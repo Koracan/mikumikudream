@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""便携包的共享事实：包内布局、Qt 白名单、CRT 文件集、许可清单与可复现归档。
+"""便携包的共享事实：包内布局、Qt 白名单、CRT 文件集与许可清单。
 
-这些常量被打包器与判据共同读取，所以只在这里定义一份；版本号来自构建文件，不写在这里。
+这些常量被打包器与验收共同读取，所以只在这里定义一份；版本号来自构建文件，不写在这里。
 """
-import io
-import gzip
 import io
 import json
 import os
@@ -31,7 +29,6 @@ REPO_ROOT = local_root.REPO_ROOT
 
 IS_WINDOWS = os.name == "nt"
 PACKAGE_PLATFORM = "win64" if IS_WINDOWS else "linux-x64"
-MANIFEST_PLATFORM = "windows-x64" if IS_WINDOWS else "linux-x64"
 ARCHIVE_SUFFIX = ".zip" if IS_WINDOWS else ".tar.gz"
 
 EXE_SUFFIX = package_names.EXE_SUFFIX
@@ -52,7 +49,6 @@ PYTHON_DIR = "python"
 QT_LIBRARY_DIR = "lib"
 #: 包内 plugins/：只有应用自己的插件，一个插件一个目录，目录名就是窗口启动时导入的包名。
 APP_PLUGIN_DIR = "plugins"
-MANIFEST_NAME = "manifest.json"
 README_NAME = "README.txt"
 #: 解压副本里会有这些目录，它们是程序运行时自己建的，不算多出来的文件。
 RUNTIME_DIRS = ("config", "projects", "cache")
@@ -171,13 +167,13 @@ QT_EXTRA = {
         "It is a plugin, so it goes next to the exe under styles/ and Qt finds it through the default plugin path.",
     "platforms/qoffscreen.dll":
         "the headless path needs it: this repository GUI sets offscreen itself when QT_QPA_PLATFORM is empty (src/gui/main.cpp, "
-        "the decision of ticket 12), and the sanitized-environment acceptance of ticket 09 is exactly headless rendering. windeployqt only lists qwindows.dll for the default platform. "
+        "and the sanitized-environment acceptance is exactly headless rendering). windeployqt only lists qwindows.dll for the default platform. "
         "Measured: without collecting it the package produced this way **will not start** (Could not find the Qt platform plugin \"offscreen\"）。",
     "qml/":
         "the QML modules (QT_QML_MODULES) are what `import QtQuick.Controls` resolves to at run time, and they come from the "
         "pinned Qt install (tools/runtime/verify_qt.py pins each module's qmldir and plugin). windeployqt does not list them for the "
         "packaged exe because that QML is compiled into the executable's own resources, so the tool never sees those "
-        "imports and the file set comes from the pinned install instead. Measured: the staged package with these files next "
+        "imports and the file set comes from the pinned install instead. Measured: the package with these files next "
         "to the exe resolves the imports and selects the Fusion style.",
 }
 
@@ -193,7 +189,7 @@ QT_QML_RUNTIME_DLLS = (
 QT_QML_RUNTIME_REASON = (
     "the QML window's import chain (Qt6Quick's import table is QmlMeta/QmlModels/OpenGL; the Controls2 style plugins "
     "import their own module DLLs). windeployqt lists these only for a program that links Quick, which is what the "
-    "package's GUI does. They come from the pinned install (tools/runtime/verify_qt.py). Measured: the staged package with these "
+    "package's GUI does. They come from the pinned install (tools/runtime/verify_qt.py). Measured: the package with these "
     "DLLs starts the QML window in a sanitized environment.")
 QT_EXTRA.update({name: QT_QML_RUNTIME_REASON for name in QT_QML_RUNTIME_DLLS})
 if not IS_WINDOWS:
@@ -205,7 +201,7 @@ QT_DROPPED = {
         "it does **not** come from the pinned Qt (it is not in $QT/bin on this machine; windeployqt found it on the PATH in "
         "another Qt / in the Windows SDK), and it cannot be obtained from the pinned install either; measured, Qt6Gui only imports "
         "d3d11/dxgi/dx12 from the system and there is no standalone RHI plugin. Whether its absence is acceptable is judged by the "
-        "**rendering** in the sanitized environment (tickets 03 / 09), not by reasoning. It is kept by name because windeployqt may still list it under some environments -- and at that moment "
+        "**rendering** in the sanitized environment, not by reasoning. It is kept by name because windeployqt may still list it under some environments -- and at that moment "
         "it has to have a destination, otherwise packaging goes red (it no longer showing up does not matter: the tool PATH is pinned).",
     "sqldrivers/":
         "we do not need Qt SQL: outside the whitelist, the whole directory is not collected (that saves both size and attack surface).",
@@ -217,7 +213,7 @@ QT_DROPPED = {
         "windeployqt lists it for a program that links Quick, but nothing in the package loads it: the one QML file among the "
         "collected modules that imports QtQuick.Shapes (QtQuick/Controls/Basic/SelectionRectangle.qml) needs a selection model "
         "this window never sets, the Shapes module itself is not collected (see the qml/ entry), and the only Qt DLL that "
-        "imports it is the design-helpers one, which is not collected either. Measured: the staged package starts the QML "
+        "imports it is the design-helpers one, which is not collected either. Measured: the package starts the QML "
         "window and draws its viewport without it.",
     "qml/":
         "only the modules in QT_QML_MODULES are collected; every other QML module directory stays out (the other styles, "
@@ -237,7 +233,7 @@ REDIST_DOC_URL = "https://learn.microsoft.com/en-us/cpp/windows/redistributing-v
 
 #: 来源写法：repo:<相对路径> / python:<归档成员名> / site:<项目>/<dist-info 相对路径> / generated:<键>。
 #: 绑定那两份按平台取：Windows 的 wheel 自带 LicenseRef-Qt-Commercial.txt，manylinux 的 wheel 不带任何许可文件
-#: （实测 0 个），所以那边出一份记录，正文取自 wheel 自己的 METADATA（见 pack_portable.binding_license_text）。
+#: （实测 0 个），所以那边生成一份许可正文，内容取自 wheel 自己的 METADATA（见 pack_portable.binding_license_text）。
 BINDING_LICENSE_ENTRIES = (
     (("licenses/PySide6-LicenseRef-Qt-Commercial.txt",
       "site:PySide6-Essentials/licenses/LicenseRef-Qt-Commercial.txt"),
@@ -270,17 +266,6 @@ THIRD_PARTY_COMPONENTS = (
 ) if IS_WINDOWS else ())
 
 
-#: 钉死为各格式能表示的最早时间；用源码时间会在没有 git 的机器上打出不同的字节。
-ZIP_MTIME = (1980, 1, 1, 0, 0, 0)
-ZIP_COMPRESSION = zipfile.ZIP_DEFLATED
-ZIP_COMPRESS_LEVEL = 9
-ZIP_CREATE_SYSTEM = 0
-
-TAR_MTIME = 0
-TAR_MODE_FILE = 0o644
-TAR_MODE_EXEC = 0o755
-
-
 sha256_file = hashing.sha256_file
 
 
@@ -288,18 +273,6 @@ def read_json(path):
     with io.open(path, encoding="utf-8") as handle:
         return json.load(handle)
 
-
-def write_json(path, data):
-    parent = os.path.dirname(os.path.abspath(path))
-    if parent:
-        os.makedirs(parent, exist_ok=True)
-    with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
-        json.dump(data, handle, ensure_ascii=False, indent=2, sort_keys=True)
-        handle.write("\n")
-
-
-STAGING_ATTRIBUTES_NAME = ".gitattributes"
-STAGING_ATTRIBUTES_RULE = "* text eol=lf"
 
 I18N_LANGUAGE_ENV = "MMDM_UI_LANG"
 I18N_CATALOG_REL = "i18n/catalog.tsv"
@@ -378,10 +351,6 @@ def render_env(language, extra=None):
 
 SCRIPT_DIR = "src/python_scripts"
 
-SCRIPT_REASON = ("a built-in script of this tree: the window runs it by module name or a menu row names it, and it"
-                 " decides what to do entirely out of operator calls, so a run prints the same per-call facts as any"
-                 " other script")
-
 
 def built_in_scripts():
     """python_scripts/ 下随包的每个脚本，按它在那个目录里的相对路径（posix 分隔符）：脚本按组住在子目录里。"""
@@ -394,11 +363,6 @@ def built_in_scripts():
                 continue
             found.append(os.path.relpath(os.path.join(dirpath, name), base).replace(os.sep, "/"))
     return sorted(found)
-
-
-PLUGIN_REASON = ("a module of a plugin that ships with this tree: plugins/ is on the search path and a plugin's"
-                 " directory name is its package name, so the window imports <name>.plugin at start-up and the plugin's"
-                 " own modules travel with it as <name>.<module>")
 
 
 def shipped_plugin_files(root=REPO_ROOT):
@@ -446,13 +410,7 @@ def assembly_manifest_paths():
 #  editor reads comes from the same generator that built the module at start-up.
 OPS_STUB_DIR = "%s/mmdm" % python_embed.SCRIPTS_DIR_NAME
 OPS_STUB_PATH = OPS_STUB_DIR + "/ops.pyi"
-OPS_STUB_WHY = ("the editor's and type checker's view of mmdm.ops: one annotated signature per operator this build"
-                " registers, printed by the same generator the program builds the module from (--python-stub), so a"
-                " script can be completed and read while the program is not running")
 PY_TYPED_PATH = OPS_STUB_DIR + "/py.typed"
-PY_TYPED_WHY = ("the PEP 561 marker in the directory the stub lives in: an empty file that tells a type checker the"
-                " signatures beside it are to be believed, so a user who installs the package keeps them instead of"
-                " having them silently ignored")
 
 
 def stub_definitions(text):
@@ -461,36 +419,19 @@ def stub_definitions(text):
 
 
 PACKAGE_TEXT_FILES = (
-    dict(path=skill_doc.SKILL_DOC_PATH, origin="generated:" + skill_doc.GENERATED_SKILL_DOC,
-         component="docs",
-         why="the document an agent reads first: the name and the description a harness directory shows, how an"
-             " operator is called from Python and what a refusal is, the scripts and plugins, the window and its two"
-             " previews, and one line per visible operator -- its name and the sentence it carries, cut to one line."
-             " It is rendered in the packaging pass from the machine-readable exit of the package's window program, so"
-             " every name in that list is a name this build has; what an operator takes, writes and answers is read"
-             " from the program itself with help()."),
+    dict(path=skill_doc.SKILL_DOC_PATH, origin="generated:" + skill_doc.GENERATED_SKILL_DOC),
     dict(path=control_port_doc.CONTROL_PORT_DOC_PATH,
-         origin="generated:" + control_port_doc.GENERATED_CONTROL_PORT_DOC,
-         component="docs",
-         why="the control port's own document, in the same directory as the skill: the wire that lets any script on this machine drive the session in front of the user -- how to find the port number, the shape of one conversation, how to write a request, one section per request, what a response looks like, queueing and busy, control-class requests and kill, the exit codes, what a wrong request gets, and the three facts (no authentication, loopback only, not a security boundary). Without it a client author can only read the implementation. It is rendered from the same machine-readable exit of the package's window program, in the same packaging pass as the skill beside it."),
+         origin="generated:" + control_port_doc.GENERATED_CONTROL_PORT_DOC),
 ) + (
-    dict(path=I18N_CATALOG_REL, origin="repo:" + I18N_CATALOG_REL, component="app",
-         why="the interface text catalog: tr() looks for it at <exe dir>/i18n/catalog.tsv, and the text of every language in the package lives in that one file"
-             "(at run time the user region picks from it); without it every menu item in the window becomes a key -- worse than not shipping it."),
+    dict(path=I18N_CATALOG_REL, origin="repo:" + I18N_CATALOG_REL),
 ) + tuple(
-    dict(path=python_embed.SCRIPTS_DIR_NAME + "/" + name, origin="repo:%s/%s" % (SCRIPT_DIR, name),
-         component="app",
-         why=SCRIPT_REASON)
+    dict(path=python_embed.SCRIPTS_DIR_NAME + "/" + name, origin="repo:%s/%s" % (SCRIPT_DIR, name))
     for name in built_in_scripts()
 ) + tuple(
-    dict(path="%s/%s" % (APP_PLUGIN_DIR, name), origin="repo:%s/%s" % (APP_PLUGIN_DIR, name),
-         component="app",
-         why=PLUGIN_REASON)
+    dict(path="%s/%s" % (APP_PLUGIN_DIR, name), origin="repo:%s/%s" % (APP_PLUGIN_DIR, name))
     for name in shipped_plugin_files()
 ) + tuple(
-    dict(path=readme_name(language), origin="generated:readme", component="app",
-         why="the %s language copy of the README: the interface text is split per language and the reader picks the one for their region"
-             "(the names in that section come from the menu listing the packaged binary reports itself in that language, so they are verbatim identical)." % language)
+    dict(path=readme_name(language), origin="generated:readme")
     for language in package_languages())
 
 def text_file_top(rel):
@@ -499,13 +440,6 @@ def text_file_top(rel):
 
 TEXT_FILE_TOPS = tuple(sorted({text_file_top(entry["path"])
                              for entry in PACKAGE_TEXT_FILES if text_file_top(entry["path"])}))
-
-
-def text_file_entry(rel):
-    for entry in PACKAGE_TEXT_FILES:
-        if entry["path"] == rel:
-            return entry
-    return None
 
 
 def walk_files(root):
@@ -517,54 +451,8 @@ def walk_files(root):
     return sorted(found)
 
 
-def write_archive(root, out_path, names):
-    if IS_WINDOWS:
-        return write_zip(root, out_path, names)
-    return write_tar_gz(root, out_path, names)
-
-
-def write_tar_gz(root, out_path, names):
-    out_path = os.path.abspath(out_path)
-    os.makedirs(os.path.dirname(out_path), exist_ok=True)
-    with open(out_path, "wb") as raw:
-        with gzip.GzipFile(fileobj=raw, mode="wb", compresslevel=ZIP_COMPRESS_LEVEL,
-                           mtime=0, filename="") as packed:
-            with tarfile.open(fileobj=packed, mode="w|", format=tarfile.PAX_FORMAT) as archive:
-                for rel in sorted(names):
-                    full = os.path.join(root, rel.replace("/", os.sep))
-                    info = tarfile.TarInfo(rel)
-                    info.size = os.path.getsize(full)
-                    info.mtime = TAR_MTIME
-                    info.uid = 0
-                    info.gid = 0
-                    info.uname = ""
-                    info.gname = ""
-                    info.mode = TAR_MODE_EXEC if os.stat(full).st_mode & 0o111 else TAR_MODE_FILE
-                    with open(full, "rb") as handle:
-                        archive.addfile(info, handle)
-    return sha256_file(out_path)
-
-
-def write_zip(root, out_path, names):
-    out_path = os.path.abspath(out_path)
-    os.makedirs(os.path.dirname(out_path), exist_ok=True)
-    with zipfile.ZipFile(out_path, "w", ZIP_COMPRESSION, allowZip64=False) as archive:
-        for rel in sorted(names):
-            full = os.path.join(root, rel.replace("/", os.sep))
-            with open(full, "rb") as handle:
-                data = handle.read()
-            info = zipfile.ZipInfo(rel, date_time=ZIP_MTIME)
-            info.compress_type = ZIP_COMPRESSION
-            info.create_system = ZIP_CREATE_SYSTEM
-            info.external_attr = 0
-            info.internal_attr = 0
-            archive.writestr(info, data, compress_type=ZIP_COMPRESSION,
-                             compresslevel=ZIP_COMPRESS_LEVEL)
-    return sha256_file(out_path)
-
-
 def archive_names(archive):
-    """归档里的成员名（不解开），与 write_archive 认得的那两种格式对应。"""
+    """归档里的成员名（不解开）。"""
     if archive.endswith(".zip"):
         with zipfile.ZipFile(archive) as handle:
             return sorted(handle.namelist())
@@ -838,7 +726,7 @@ def purified_env(extra=None):
         return env
     env = {name: os.environ[name] for name in KEEP_ENV if name in os.environ}
     env["PATH"] = r"C:\Windows\system32;C:\Windows"
-    #   解释器第一次 import 会把 __pycache__ 写进它读的目录，也就是包里；判据不该由它改包。
+    #   解释器第一次 import 会把 __pycache__ 写进它读的目录，也就是包里；验收不该由它改包。
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     for name in [name for name in env if name.startswith("MMDM_")]:
         del env[name]

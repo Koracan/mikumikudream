@@ -1,27 +1,25 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""一条命令产出便携归档：组装、判据、打包。
+"""一条命令产出便携目录与归档。
 
 用法：
 
-    <python> tools/portable/pack_portable.py                       # 组装 + 判 + 打 zip
-    <python> tools/portable/pack_portable.py --stage-only          # 只组装
-    <python> tools/portable/pack_portable.py --from-stage          # 只判 + 打 zip
+    <python> tools/portable/pack_portable.py
     <python> tools/portable/pack_portable.py --print-info
 """
 import argparse
-import datetime
 import io
 import json
 import os
 import shutil
 import subprocess
 import sys
+import tarfile
+import zipfile
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if __package__ in (None, ""):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-from tools.portable import check_portable
 from tools.package_docs import control_port_doc
 from tools.runtime import deploy_crt
 from tools.runtime import deploy_pyside6
@@ -106,7 +104,7 @@ def check_portable_build(exe_dir, cli_path, library_dirs=()):
                    % (cli_path, blob.strip().replace("\n", " | "))]
     if baked != "(undefined)":
         return 2, ["[FAIL] this is not a **portable build** exe: it has the compile-time home baked in = %s" % baked,
-                   "[FAIL]   a released package must not hold build machine absolute paths (user story 13) => build it with mise run pack",
+                   "[FAIL]   a released package must not hold build machine absolute paths => build it with mise run pack",
                    "[FAIL]   (it sets MMDM_BUILD_DIR=build\\portable-build and MMDM_PORTABLE_BUILD=ON)"]
     return 0, ["[OK] portable build confirmed: the baked MMDM_PYTHON_HOME of %s is empty (no absolute path is baked in)"
                % os.path.basename(cli_path)]
@@ -125,8 +123,8 @@ def qt_source_offer_text(qt_version, whitelist):
 源码传递义务的那个动作 —— 不是因为"我们改过 Qt"。
 
 一、你可以替换这些库
-  包内的 Qt DLL 与插件就是普通文件（见下面的清单）。把同名文件换成你自己编译的那一份即可，
-  不需要重新链接本程序。清单同时记在 manifest.json 的 qt 一节里（含每个文件的 sha256）。
+  包内的 Qt DLL 与插件就是普通文件（见第四节列出的全部文件）。把同名文件换成你自己编译的那一份即可，
+  不需要重新链接本程序。
 
 二、源码在哪拿
   Qt %s 的源码由 Qt 官方发布：
@@ -151,18 +149,16 @@ def qt_source_offer_text(qt_version, whitelist):
 %s
 
 五、Qt 许可正文
-  licenses/Qt-LGPL-3.0.txt、licenses/Qt-GPL-3.0.txt（与 qtbase %s 源码里那一份逐字节相同，
-  licenses/README.md 记了来源 URL 与 sha256）。
+  licenses/Qt-LGPL-3.0.txt、licenses/Qt-GPL-3.0.txt（与 qtbase %s 源码里那一份逐字节相同）。
 
 六、Python 绑定：PySide6 与 shiboken6（同为 LGPL-3.0-only，源码获取途径同上）
   包内 site-packages（python/ 下那一格）里的 PySide6 与 shiboken6 是 Qt for Python 的官方 wheel，
   按 LGPL-3.0-only 分发；正文即 licenses/Qt-LGPL-3.0.txt。它们的源码在：
     https://code.qt.io/cgit/pyside/pyside-setup.git   （git：tag v%s，PySide6 与 shiboken6 同一个 tag）
     https://download.qt.io/official_releases/QtForPython/  （按版本目录找源码包）
-  这两份 wheel 逐字节可查：包内 manifest.json 的 pyside6 一节记了每个随包文件的 sha256，
-  tools/runtime/pyside6_wheels.py 记了 wheel 本身的 sha256。wheel 自带的 Qt 副本（共享库 / 插件 / QML /
-  翻译）不进包：包里的 Qt 只有上面第四节列的那一份；删掉哪些、为什么，记在 manifest.json 的
-  pyside6.dropped 与 tools/runtime/deploy_pyside6.py 的 PYSIDE6_DROPPED。
+  这两份 wheel 来自 Qt for Python 的官方发布，文件名与 sha256 由本项目的 tools/runtime/pyside6_wheels.py 钉住。
+  wheel 自带的 Qt 副本（共享库 / 插件 / QML / 翻译）不进包：包里的 Qt 只有上面第四节列的那一份；
+  不收集哪些、为什么，在 tools/runtime/deploy_pyside6.py 的 PYSIDE6_DROPPED。
   这两件与 Qt 一样是可替换的普通文件：把包内 site-packages 下同名文件换成自己编译的那份即可。
 """ % ("=" * 40, qt_version, qt_version, qt_version,
        "  * 未使用 SQL / 任何 GPL-only 模块；白名单之外的东西一律不收（有判据）。",
@@ -199,7 +195,7 @@ def binding_license_text(project, prefix):
     """本平台的绑定许可记录：轮子自带的 METADATA 说什么就是什么，正文另有随包的全文。
 
     manylinux 的 wheel 不带任何许可文件，所以这份记录写的是它自己声明的许可表达式，指向包里那份 LGPL-3.0 全文，
-    以及这份 wheel 的字节身份（随包清单里也有）。-> (正文 或 None, 为什么)。
+    以及这份 wheel 的字节身份。-> (正文 或 None, 为什么)。
     """
     site = verify_pyside6.site_packages(prefix) if prefix else ""
     found = verify_pyside6.dist_info_dirs(site, project) if site else []
@@ -223,8 +219,7 @@ def binding_license_text(project, prefix):
         "name this component are in licenses/THIRD_PARTY_NOTICES. Qt for Python is also available under a",
         "commercial license from The Qt Company; this package ships it under the terms above.",
         "",
-        "The wheel this installation came from (its bytes are pinned in tools/runtime/pyside6_wheels.py and",
-        "its every shipped file is listed in manifest.json):",
+        "The wheel this installation came from (its bytes are pinned in tools/runtime/pyside6_wheels.py):",
         "    %s" % (wheel.get("filename") or "(the wheel directory of this build machine)"),
         "    sha256 %s" % (wheel.get("sha256") or "(not recorded)"),
         "    source %s" % (fields.get("Home-page") or fields.get("Project-URL") or
@@ -233,18 +228,18 @@ def binding_license_text(project, prefix):
     return "\n".join(lines) + "\n", ""
 
 
-def copy_licenses(stage, archive, prefix=None):
-    """返回 (rc, [行], [记录])；CPython 的 LICENSE.txt 从归档原样取，wheel 的那两份从已装的元数据取。"""
-    lines, records = [], []
+def copy_licenses(package_dir, archive, prefix=None):
+    """返回 (rc, [行])；CPython 的 LICENSE.txt 从归档原样取，wheel 的那两份从已装的元数据取。"""
+    lines = []
     python_member = python_embed.license_member(archive)
-    python_license = os.path.join(stage, common.PYTHON_DIR, "LICENSE.txt")
+    python_license = os.path.join(package_dir, common.PYTHON_DIR, "LICENSE.txt")
     for rel, source in common.LICENSE_ENTRIES:
-        target = os.path.join(stage, rel.replace("/", os.sep))
+        target = os.path.join(package_dir, rel.replace("/", os.sep))
         os.makedirs(os.path.dirname(target), exist_ok=True)
         if source.startswith("repo:"):
             path = os.path.join(common.REPO_ROOT, source.split(":", 1)[1].replace("/", os.sep))
             if not os.path.isfile(path):
-                return 2, lines + ["[FAIL] the repository has no %s (a license has to ship with the package)" % path], records
+                return 2, lines + ["[FAIL] the repository has no %s (a license has to ship with the package)" % path]
             shutil.copyfile(path, target)
             lines.append("[INFO]   %s <- %s" % (rel, source))
         elif source.startswith("site:"):
@@ -252,17 +247,17 @@ def copy_licenses(stage, archive, prefix=None):
             if path is None:
                 return 2, lines + ["[FAIL] the installed bindings have no %s (a released package has to ship the license "
                                    "texts of what it carries): install the pinned wheels with mise run fetch_pyside6"
-                                   % source.split(":", 1)[1]], records
+                                   % source.split(":", 1)[1]]
             shutil.copyfile(path, target)
             lines.append("[INFO]   %s <- <%s>" % (rel, source))
         elif source.startswith("python:"):
             member = source.split(":", 1)[1]
             if python_member is None:
                 return 2, lines + ["[FAIL] the runtime source has no %s (keeping it is a condition of PSF-2.0; on this "
-                                   "platform that file is %s/lib/pythonX.Y/LICENSE.txt)" % (member, common.PYTHON_DIR)], records
+                                   "platform that file is %s/lib/pythonX.Y/LICENSE.txt)" % (member, common.PYTHON_DIR)]
             if not os.path.isfile(python_license):
-                return 2, lines + ["[FAIL] %s is not in the staging directory (the runtime step should already have put it there)"
-                                   % python_license], records
+                return 2, lines + ["[FAIL] %s is not in the package directory (the runtime step should already have put it there)"
+                                   % python_license]
             shutil.copyfile(python_license, target)
             lines.append("[INFO]   %s <- python/%s (copied as it is, not copied a second time)" % (rel, python_member))
         elif source.startswith("generated:"):
@@ -272,19 +267,17 @@ def copy_licenses(stage, archive, prefix=None):
             project = {"pyside6-license": "PySide6-Essentials",
                        "shiboken6-license": "shiboken6"}.get(key)
             if project is None:
-                return 2, lines + ["[FAIL] the license table names the generated record %r and no rule writes it"
-                                   % key], records
+                return 2, lines + ["[FAIL] the license table names the generated entry %r and no rule writes it"
+                                   % key]
             text, why = binding_license_text(project, prefix)
             if text is None:
-                return 2, lines + ["[FAIL] " + why], records
+                return 2, lines + ["[FAIL] " + why]
             with io.open(target, "w", encoding="utf-8", newline="\n") as handle:
                 handle.write(text)
             lines.append("[INFO]   %s <- %s (from the wheel's own METADATA)" % (rel, source))
         else:
             continue
-        records.append({"path": rel, "source": source, "sha256": common.sha256_file(target),
-                        "size": os.path.getsize(target)})
-    return 0, lines, records
+    return 0, lines
 
 
 def qt_bin(qt_root):
@@ -345,20 +338,7 @@ def python_stub_exit(exe, library_dirs=None, timeout=300):
         shutil.rmtree(work, ignore_errors=True)
 
 
-def write_staging_attributes(stage_root, lines):
-    """行尾规则写在暂存树旁边；那份规则文件不进包，也不进清单。"""
-    os.makedirs(stage_root, exist_ok=True)
-    path = os.path.join(stage_root, common.STAGING_ATTRIBUTES_NAME)
-    with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write("# 渲染出来的包内文本（%s 等）必须**确定行尾**：它们的 sha256 记在 manifest.json 里，\n"
-                 "# 而逐字节可复现要求同一份内容在任何机器上打出同一个包）。\n"
-                 "# 规则住在这棵树旁边；不做仓库根通配。\n"
-                 "%s\n" % (skill_doc.SKILL_DOC_DIR, common.STAGING_ATTRIBUTES_RULE))
-    lines.append("[INFO] the line-ending rule of the staging root: %s (%s)"
-                 % (path, common.STAGING_ATTRIBUTES_RULE))
-
-
-def copy_shipped_text_files(stage, lines):
+def copy_shipped_text_files(package_dir, lines):
     """按字节搬的文本要在读菜单清单之前就位，否则 tr() 会回落成 key。"""
     rc = 0
     for entry in common.PACKAGE_TEXT_FILES:
@@ -370,7 +350,7 @@ def copy_shipped_text_files(stage, lines):
             lines.append("[FAIL] the repository has no %s (it has to ship with the package)" % source)
             rc = 2
             continue
-        target = os.path.join(stage, rel.replace("/", os.sep))
+        target = os.path.join(package_dir, rel.replace("/", os.sep))
         os.makedirs(os.path.dirname(target), exist_ok=True)
         #   copy2 保住 shim 的可执行位，那是它能跑起来的前提。
         shutil.copy2(source, target)
@@ -378,19 +358,18 @@ def copy_shipped_text_files(stage, lines):
     return rc
 
 
-def place_text_files(stage, stage_root, exe, lines, library_dirs=None, stub_exe=None):
+def place_text_files(package_dir, exe, lines, library_dirs=None, stub_exe=None):
     """两份文档出自同一次读出口、同一趟产出。
 
-    exe / stub_exe 传暂存树里那一份：便携构建的 exe 在清单里声明了包内的私有程序集（lib/），构建树里没有那个
+    exe / stub_exe 传包目录里那一份：便携构建的 exe 在清单里声明了包内的私有程序集（lib/），构建树里没有那个
     目录，它在那里根本起不来。
 
-    返回 (rc, [行], 记录)。
+    返回 (rc, [行])。
     """
-    records = []
     payload = None
     for entry in common.PACKAGE_TEXT_FILES:
         rel = entry["path"]
-        target = os.path.join(stage, rel.replace("/", os.sep))
+        target = os.path.join(package_dir, rel.replace("/", os.sep))
         os.makedirs(os.path.dirname(target), exist_ok=True)
         origin = entry["origin"]
         if origin == "generated:" + skill_doc.GENERATED_SKILL_DOC:
@@ -398,14 +377,14 @@ def place_text_files(stage, stage_root, exe, lines, library_dirs=None, stub_exe=
                 payload, more = api_exit(exe, library_dirs)
                 lines += more
                 if payload is None:
-                    return 2, lines, records
+                    return 2, lines
             try:
                 text = skill_doc.skill_doc_text(payload)
             except ValueError as exc:
-                return 2, lines + ["[FAIL] %s" % exc], records
+                return 2, lines + ["[FAIL] %s" % exc]
             problems = skill_doc.skill_doc_problems(payload, text)
             if problems:
-                return 2, lines + ["[FAIL] " + problem for problem in problems], records
+                return 2, lines + ["[FAIL] " + problem for problem in problems]
             with io.open(target, "w", encoding="utf-8", newline="\n") as handle:
                 handle.write(text)
             lines.append("[INFO] %s <- generated:%s (%d bytes; the same pass and the same export as %s, "
@@ -417,7 +396,7 @@ def place_text_files(stage, stage_root, exe, lines, library_dirs=None, stub_exe=
                 payload, more = api_exit(exe, library_dirs)
                 lines += more
                 if payload is None:
-                    return 2, lines, records
+                    return 2, lines
             text = control_port_doc.control_port_doc_text(payload)
             with io.open(target, "w", encoding="utf-8", newline="\n") as handle:
                 handle.write(text)
@@ -426,56 +405,46 @@ def place_text_files(stage, stage_root, exe, lines, library_dirs=None, stub_exe=
                             skill_doc.SKILL_DOC_PATH))
         elif origin == "generated:readme":
             if not os.path.isfile(target):
-                return 2, lines + ["[FAIL] %s should be in the package but is not (the assemble step did not render it)" % rel], records
-            lines.append("[INFO] %s <- generated:readme (the language copy; assemble already rendered it)" % rel)
+                return 2, lines + ["[FAIL] %s should be in the package but is not (the install step did not render it)" % rel]
+            lines.append("[INFO] %s <- generated:readme (the language copy; install already rendered it)" % rel)
         elif origin.startswith("repo:"):
             source = os.path.join(common.REPO_ROOT, origin.split(":", 1)[1].replace("/", os.sep))
             if not os.path.isfile(source):
-                return 2, lines + ["[FAIL] the repository has no %s (it has to ship with the package)" % source], records
+                return 2, lines + ["[FAIL] the repository has no %s (it has to ship with the package)" % source]
             if not os.path.isfile(target):
                 return 2, lines + ["[FAIL] %s should be in the package but is not (copy_shipped_text_files did not bring it in)"
-                   % rel], records
+                   % rel]
             if common.sha256_file(target) != common.sha256_file(source):
-                return 2, lines + ["[FAIL] the copy of %s in the package is not the same bytes as the one in the repository" % rel], records
+                return 2, lines + ["[FAIL] the copy of %s in the package is not the same bytes as the one in the repository" % rel]
             lines.append("[INFO] %s <- %s (copied as it is, bytes already checked)" % (rel, origin))
         else:
             return 2, lines + ["[FAIL] unknown placement %r (the origin of PACKAGE_TEXT_FILES only knows generated:skill, "
                                "generated:control-port, generated:readme and repo:*)"
-                               % origin], records
-        records.append({"path": rel, "origin": origin, "sha256": common.sha256_file(target),
-                        "size": os.path.getsize(target), "component": entry["component"]})
+                               % origin]
     stub_text, more = python_stub_exit(stub_exe or exe, library_dirs)
     lines += more
     if stub_text is None:
-        return 2, lines, records
-    stub_path = os.path.join(stage, common.OPS_STUB_PATH.replace("/", os.sep))
+        return 2, lines
+    stub_path = os.path.join(package_dir, common.OPS_STUB_PATH.replace("/", os.sep))
     os.makedirs(os.path.dirname(stub_path), exist_ok=True)
     with io.open(stub_path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(stub_text)
     lines.append("[INFO] %s <- generated:ops-stub (%d bytes; the generator that built the module at start-up, printed in its stub form: %d definition(s))"
                  % (common.OPS_STUB_PATH, len(stub_text.encode("utf-8")), common.stub_definitions(stub_text)))
-    records.append({"path": common.OPS_STUB_PATH, "origin": "generated:ops-stub",
-                    "sha256": common.sha256_file(stub_path), "size": os.path.getsize(stub_path),
-                    "component": "app", "why": common.OPS_STUB_WHY})
-    typed_path = os.path.join(stage, common.PY_TYPED_PATH.replace("/", os.sep))
+    typed_path = os.path.join(package_dir, common.PY_TYPED_PATH.replace("/", os.sep))
     with open(typed_path, "wb") as handle:
         handle.write(b"")
     lines.append("[INFO] %s <- generated:py-typed (%d bytes; an empty marker, so no line ending of it can vary with"
                  " the platform)" % (common.PY_TYPED_PATH, os.path.getsize(typed_path)))
-    records.append({"path": common.PY_TYPED_PATH, "origin": "generated:py-typed",
-                    "sha256": common.sha256_file(typed_path), "size": os.path.getsize(typed_path),
-                    "component": "app", "why": common.PY_TYPED_WHY})
-    write_staging_attributes(stage_root, lines)
-    return 0, lines, records
+    return 0, lines
 
 
-def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, library_dirs=()):
-    """组装暂存目录；判据在 check_portable。返回 (rc, [行], manifest 或 None)。"""
+def install(package_dir, exe_dir, qt_root=None, verbose=True, library_dirs=()):
+    """把便携包填进一个干净目录，返回 (rc, [行])。"""
     lines = []
+    shutil.rmtree(package_dir, ignore_errors=True)
+    os.makedirs(package_dir, exist_ok=True)
     library_dirs = list(library_dirs) or run_library_dirs()
-    version = common.project_version()
-    if not version:
-        return 2, ["[FAIL] cannot read project(... VERSION ...) out of the top-level CMakeLists.txt"], None
     exes, missing = find_exes(exe_dir)
     if missing:
         raise PackUnavailable(
@@ -484,15 +453,15 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
             "  fetch back with: mise run pack (it first builds once with MMDM_PORTABLE_BUILD=ON, then packages)\n"
             "  with only mmdm.exe and no mmdm_gui.exe / no launcher it is almost always because MMDM_QT_ROOT was not set (the window and its double-click entry are part of the GUI target group)"
             % (exe_dir, ", ".join(missing), exe_dir, EXE_DIR_ENV))
-    archive_rc, archive = 0, None
+    archive_rc, runtime_archive = 0, None
     try:
-        archive = python_embed.require()
+        runtime_archive = python_embed.require()
     except (python_embed.PythonEmbedUnavailable, python_embed.PythonEmbedBroken) as exc:
         raise PackUnavailable("[SKIP] packaging needs the official embeddable CPython archive.\n  %s" % exc)
-    archive_rc, more = python_embed.check_archive(archive)
+    archive_rc, more = python_embed.check_archive(runtime_archive)
     lines += more
     if archive_rc != 0:
-        return archive_rc, lines, None
+        return archive_rc, lines
 
     if qt_root is None:
         try:
@@ -502,86 +471,77 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
     qt_pin_rc, qt_blob = deploy_qt.qt_pin_check(qt_root)
     if qt_pin_rc != 0:
         return 2, lines + ["[FAIL] tools/runtime/verify_qt.py does not consider this Qt the pinned one (rc=%d): %s"
-                           % (qt_pin_rc, qt_blob.strip().replace("\n", " | "))], None
+                           % (qt_pin_rc, qt_blob.strip().replace("\n", " | "))]
     rc, more = deploy_qt.cli_is_qt_free(exes[common.CLI_PACKAGE_NAME], qt_root)
     lines += more
     if rc != 0:
-        return rc, lines, None
+        return rc, lines
 
     for package_name_, source in sorted(exes.items()):
-        target = os.path.join(stage, package_name_)
+        target = os.path.join(package_dir, package_name_)
         os.makedirs(os.path.dirname(target), exist_ok=True)
         shutil.copy2(source, target)
         lines.append("[INFO] %s <- %s" % (package_name_, source))
-    in_python = python_embed.stage_runtime(stage, archive)
-    if common.IS_WINDOWS:
-        manifest_rel = common.assembly_manifest_rel(common.PYTHON_DIR)
-        manifest_path = os.path.join(stage, manifest_rel.replace("/", os.sep))
-        with io.open(manifest_path, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(common.assembly_manifest_text(common.PYTHON_DIR,
-                                                       python_embed.runtime_dll_names()))
-        in_python.append(manifest_rel)
-        lines.append("[INFO] %s names the runtime DLLs the loader may resolve out of %s/ (both programs declare"
-                     " the dependency on that assembly)" % (manifest_rel, common.PYTHON_DIR))
-    lines.append("[INFO] the runtime goes into %s/ as it is (the product looks for <exe dir>/%s at run time): %d files"
-                 % (common.PYTHON_DIR, common.PYTHON_DIR, len(in_python)))
+    python_embed.stage_runtime(package_dir, runtime_archive)
+    lines.append("[INFO] the runtime goes into %s/ as it is (the product looks for <exe dir>/%s at run time)"
+                 % (common.PYTHON_DIR, common.PYTHON_DIR))
     pyside6_prefix = os.environ.get(verify_pyside6.PREFIX_ENV, "")
     if not pyside6_prefix:
         raise PackUnavailable(
             "[SKIP] packaging needs %s: the bindings the package ships are the ones installed in that prefix.\n"
             "  mise run pack sets it; mise run fetch_pyside6 puts the pinned wheels there\n"
             "  (tools/runtime/verify_pyside6.py names the version and the ABI)" % verify_pyside6.PREFIX_ENV)
-    rc, more, pyside6_records = deploy_pyside6.collect(stage, pyside6_prefix, verbose=verbose)
+    rc, more = deploy_pyside6.collect(package_dir, pyside6_prefix, verbose=verbose)
     lines += more
     if rc != 0:
-        return rc, lines, None
+        return rc, lines
     # 交叉核对只问 GUI：CLI 按设计不链 Qt。包里的绑定也加载 Qt，所以它们算「包里的程序」：白名单收的每一份都得有人加载。
     binding_objects = deploy_pyside6.packaged_objects(pyside6_prefix)
     rc, more = deploy_qt.crosscheck(qt_root, exes[common.GUI_PACKAGE_NAME], extra_starts=binding_objects)
     lines += more
     if rc != 0:
-        return rc, lines, None
-    rc, more, qt_records = deploy_qt.collect(stage, qt_root, verbose=verbose)
+        return rc, lines
+    rc, more = deploy_qt.collect(package_dir, qt_root, verbose=verbose)
     lines += more
     if rc != 0:
-        return rc, lines, None
-    rc, more = check_portable_build(stage, os.path.join(stage, common.CLI_PACKAGE_NAME),
+        return rc, lines
+    rc, more = check_portable_build(package_dir, os.path.join(package_dir, common.CLI_PACKAGE_NAME),
                                     library_dirs=library_dirs)
     lines += more
     if rc != 0:
-        return rc, lines, None
-    rc, more, crt_records = deploy_crt.collect(stage, build_dir=exe_dir)
+        return rc, lines
+    rc, more = deploy_crt.collect(package_dir, build_dir=exe_dir)
     if rc == 4:
         raise PackUnavailable("[SKIP] packaging needs the app-local VC++ runtime.\n  %s" % "\n  ".join(more))
     lines += more
     if rc != 0:
-        return rc, lines, None
-    rc, more = deploy_crt.dedupe_vcruntime(stage, prefer_dirs=("", common.PYTHON_DIR))
+        return rc, lines
+    rc, more = deploy_crt.dedupe_vcruntime(package_dir, prefer_dirs=("", common.PYTHON_DIR))
     lines += more
     if rc != 0:
-        return rc, lines, None
+        return rc, lines
     plugin_files = common.shipped_plugin_files()
     if not plugin_files:
         return 2, lines + ["[FAIL] there is no plugin to ship: %s holds not one file, so the package would carry the"
                            " plugin host and not a single plugin -- the people who receive it would see no row"
-                           % os.path.join(common.REPO_ROOT, common.APP_PLUGIN_DIR)], None
+                           % os.path.join(common.REPO_ROOT, common.APP_PLUGIN_DIR)]
     lines.append("[INFO] the plugins that ship with the package (they go into %s/ next to the exe, one directory per"
                  " plugin, and the window loads them at start-up): %s, %d file(s)"
                  % (common.APP_PLUGIN_DIR, ", ".join(common.shipped_plugin_directories()), len(plugin_files)))
-    rc = copy_shipped_text_files(stage, lines)
+    rc = copy_shipped_text_files(package_dir, lines)
     if rc != 0:
-        return rc, lines, None
-    rc, more, license_records = copy_licenses(stage, archive, prefix=pyside6_prefix)
+        return rc, lines
+    rc, more = copy_licenses(package_dir, runtime_archive, prefix=pyside6_prefix)
     lines += more
     if rc != 0:
-        return rc, lines, None
+        return rc, lines
     offer = qt_source_offer_text(verify_qt.QT_VERSION, deploy_qt.whitelist_paths(qt_root))
-    offer_path = os.path.join(stage, "licenses", "Qt-SOURCE-OFFER.txt")
+    offer_path = os.path.join(package_dir, "licenses", "Qt-SOURCE-OFFER.txt")
     with io.open(offer_path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(offer)
     problems = readme_doc.readme_problems()
     if problems:
-        return 2, lines + problems, None
+        return 2, lines + problems
     languages = common.package_languages()
     lines.append("[INFO] the prose of the README comes out of %s/%s (one source per language, the first language's"
                  " has no suffix): %s"
@@ -595,193 +555,91 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
         try:
             readme = readme_doc.readme_text(language)
         except ValueError as exc:
-            return 2, lines + ["[FAIL] %s" % exc], None
+            return 2, lines + ["[FAIL] %s" % exc]
         readme_name = common.readme_name(language, languages)
-        with io.open(os.path.join(stage, readme_name), "w", encoding="utf-8", newline="\n") as handle:
+        with io.open(os.path.join(package_dir, readme_name), "w", encoding="utf-8", newline="\n") as handle:
             handle.write(readme)
         lines.append("[INFO] licenses/Qt-SOURCE-OFFER.txt and %s are generated by the script"
                      "(language %s; every sentence comes from %s/%s, the menu names in it from the %s column of"
                      " %s, and it names the language when reading it and does not follow the build machine region)"
                      % (readme_name, language, readme_doc.PROSE_DIR_REL,
                         readme_doc.prose_name(language, languages), language, common.I18N_CATALOG_REL))
-    rc, more, text_records = place_text_files(stage, stage_root or os.path.dirname(stage),
-                                           os.path.join(stage, common.GUI_PACKAGE_NAME), lines,
-                                           library_dirs=run_library_dirs(qt_root),
-                                           stub_exe=os.path.join(stage, common.CLI_PACKAGE_NAME))
+    rc, more = place_text_files(package_dir, os.path.join(package_dir, common.GUI_PACKAGE_NAME), lines,
+                                library_dirs=run_library_dirs(qt_root),
+                                stub_exe=os.path.join(package_dir, common.CLI_PACKAGE_NAME))
     lines += more
     if rc != 0:
-        return rc, lines, None
-
-    components = {}
-    for name in exes:
-        components[name] = "app"
-    for record in qt_records:
-        components[record["path"]] = "qt"
-    for record in crt_records:
-        components[record["path"]] = "crt"
-    for record in pyside6_records:
-        components[record["path"]] = "pyside6"
-    for record in license_records:
-        components[record["path"]] = "licenses"
-    components[common.README_NAME] = "app"
-    for record in text_records:
-        components[record["path"]] = record["component"]
-    extra_files = [rel for rel in common.walk_files(stage)
-                   if rel not in components and rel != common.MANIFEST_NAME]
-    for rel in sorted(extra_files):
-        components[rel] = "cpython" if rel.startswith(common.PYTHON_DIR + "/") else "licenses"
-    files = []
-    for rel in sorted(components):
-        full = os.path.join(stage, rel.replace("/", os.sep))
-        if not os.path.isfile(full):
-            return 2, lines + ["[FAIL] after the assemble %s is not in the staging directory" % rel], None
-        files.append({"path": rel, "size": os.path.getsize(full),
-                      "sha256": common.sha256_file(full), "component": components[rel]})
-    commit, commit_time = git_info()
-    manifest = {
-        "package": {"name": package_name(version), "version": version, "platform": common.MANIFEST_PLATFORM,
-                    "build_type": "Release", "archive_root": package_name(version) + "/"},
-        "tool": {"version": version, "version_line": "MikuMikuDream %s (tool version)" % version,
-                 "version_source": "顶层 CMakeLists.txt 的 project(MikuMikuDream VERSION ...)"},
-        "python": {"version": python_embed.SHIPPED_VERSION, "abi": python_embed.abi(),
-                   "pin_source": "tools/runtime/verify_python_pin.py",
-                   "source": python_runtime_source(qt_root),
-                   "python_dir": common.PYTHON_DIR,
-                   "layout_note": ("python3XX.dll 与 python3.dll 也在 python/ 里，与标准库、._pth、python.exe 同处一处；"
-                                   "exe 的清单声明对 python 这个私有程序集的依赖，加载器才认这个目录里的名字"
-                                   if common.IS_WINDOWS else
-                                   "python/ 就是那个 CPython 前缀（lib/libpythonX.Y.so.1.0 与 lib/pythonX.Y/）："
-                                   "产品在运行期把 <exe 目录>/python 当 home")},
-        "qt": {"version": verify_qt.QT_VERSION, "pin_source": "tools/runtime/verify_qt.py",
-               "archives": list(verify_qt.QT_ARCHIVES),
-               "modules": list(verify_qt.QT_MODULES),
-               "whitelist": list(deploy_qt.whitelist_paths(qt_root)),
-               "dropped": dict(common.QT_DROPPED),
-               "files": [{key: record[key] for key in ("path", "sha256", "size")}
-                         for record in qt_records]},
-        "pyside6": {"version": verify_pyside6.PIN, "pin_source": "tools/runtime/verify_qt.py QT_VERSION (the criterion is "
-                                                     "in tools/runtime/verify_pyside6.py)",
-                    "abi": verify_pyside6.ABI,
-                    "site_packages": deploy_pyside6.SITE_IN_PACKAGE,
-                    "pth_line": python_embed.SITE_PACKAGES_REL,
-                    "wheel_source": "tools/runtime/pyside6_wheels.py (files in the wheel directory, installed into "
-                                    "$%s)" % verify_pyside6.PREFIX_ENV,
-                    "wheels": [dict(record) for record in pyside6_wheels.records()[0]],
-                    "files": [{key: record[key] for key in ("path", "sha256", "size")}
-                              for record in pyside6_records],
-                    "kept": list(deploy_pyside6.PYSIDE6_KEPT),
-                    "dropped": deploy_pyside6.dropped_table(),
-                    "ignored": dict(deploy_pyside6.PYSIDE6_IGNORED),
-                    "trim_note": ("the wheel's own Qt build is dropped where the pinned Qt covers the modules used; "
-                                  "whether that works is not argued, it is run: check_portable runs the packaged GUI "
-                                  "and reads qVersion and QLibraryInfo out of it")},
-        "crt": {"files": crt_records,
-                "redist_doc": common.REDIST_DOC_URL if common.IS_WINDOWS else None,
-                "rule": ("重新分发的运行库必须不旧于工具集（主版本相同、次版本不低于）；全包 vcruntime*.dll "
-                         "每个名字恰好一份" if common.IS_WINDOWS else
-                         "这个平台上的 C/C++ 运行库属于发行版（glibc / libstdc++）：包里**没有**第二份，"
-                         "包要求的发行版底线写在 docs/build/portable.md"),
-                "toolset_version": deploy_crt.toolset_version(build_dir=exe_dir)},
-        "licenses": license_records + [{"path": "licenses/Qt-SOURCE-OFFER.txt"},
-                                       {"path": common.README_NAME}],
-        "text_files": [dict(record, why=record.get("why") or common.text_file_entry(record["path"])["why"])
-                       for record in text_records],
-        "files": files,
-        "reproducible": {"archive": common.ARCHIVE_SUFFIX.lstrip("."),
-                         "mtime": ("1980-01-01T00:00:00" if common.IS_WINDOWS else "0 (the epoch)"),
-                         "compression": "deflate level 9",
-                         "file_order": "sorted by path",
-                         "metadata": ("create_system=0, no extra fields" if common.IS_WINDOWS
-                                      else "uid/gid 0, empty owner names, mode from the executable bit only"),
-                         "note": "生成时间不在这里（它进不了包，否则归档就不是逐字节可复现的）"},
-        "source": {"commit": commit, "commit_time": commit_time},
-    }
-    common.write_json(os.path.join(stage, common.MANIFEST_NAME), manifest)
-    lines.append("[OK] the manifest is written: %s (%d files)" % (common.MANIFEST_NAME, len(files)))
-    return 0, lines, manifest
+        return rc, lines
+    return 0, lines
 
 
-def python_runtime_source(qt_root):
+def archive(package_dir, archive_path):
+    """把包目录打成单根归档。"""
+    if os.path.isfile(archive_path):
+        os.remove(archive_path)
+    os.makedirs(os.path.dirname(os.path.abspath(archive_path)), exist_ok=True)
+    root = os.path.basename(os.path.abspath(package_dir))
+    names = common.walk_files(package_dir)
     if common.IS_WINDOWS:
-        return {"kind": "embeddable-archive", "name": python_embed.ARCHIVE_NAME,
-                "sha256": python_embed.PUBLISHED_SHA256, "size": python_embed.PUBLISHED_SIZE,
-                "url": python_embed.URL, "published_at": python_embed.RELEASE_PAGE}
-    return {"kind": "pinned-prefix",
-            "prefix": "the pinned CPython prefix the build links against ($MMDM_PYTHON_ROOT; "
-                      "tools/runtime/verify_python_pin.py pins the series)",
-            "libpython": python_embed.shared_library_name(),
-            "stdlib": "lib/python%s" % python_embed.SERIES}
+        with zipfile.ZipFile(archive_path, "w", zipfile.ZIP_DEFLATED) as handle:
+            for rel in names:
+                handle.write(os.path.join(package_dir, rel.replace("/", os.sep)), root + "/" + rel)
+    else:
+        with tarfile.open(archive_path, "w:gz") as handle:
+            for rel in names:
+                handle.add(os.path.join(package_dir, rel.replace("/", os.sep)),
+                           arcname=root + "/" + rel, recursive=False)
+    return archive_path
 
 
-def git_info(root=common.REPO_ROOT):
-    """返回 (commit, committer date)；拿不到就是 (None, None)。"""
-    def run(args):
-        try:
-            proc = subprocess.run(["git"] + args, cwd=root, capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace", timeout=60)
-        except (OSError, subprocess.SubprocessError):
-            return None
-        return (proc.stdout or "").strip() if proc.returncode == 0 else None
-    commit = run(["rev-parse", "HEAD"])
-    stamp = run(["log", "-1", "--format=%cI"])
-    return commit, stamp
+def clean_output(package_dir, archive_path):
+    """清掉上一次的包目录与归档。"""
+    shutil.rmtree(package_dir, ignore_errors=True)
+    if os.path.isfile(archive_path):
+        os.remove(archive_path)
 
 
-def run(stage_root, name, dist, stage_only=False, closure=True):
-    """先判全部判据再打归档；返回 (rc, [行])，判据不过就不出包。"""
-    stage = os.path.join(stage_root, name)
-    rc, lines, manifest = check_portable.check_tree(stage, closure=closure)
+def pack(exe_dir, dist, qt_root=None, verbose=True):
+    """产出一个干净的包目录及其单根归档；返回 (rc, [行])。"""
+    version = common.project_version() or "0.0.0"
+    name = package_name(version)
+    package_dir = os.path.join(dist, name)
+    archive_path = os.path.join(dist, name + common.ARCHIVE_SUFFIX)
+    clean_output(package_dir, archive_path)
+    try:
+        rc, lines = install(package_dir, exe_dir, qt_root=qt_root, verbose=verbose)
+    except PackUnavailable:
+        clean_output(package_dir, archive_path)
+        raise
     if rc != 0:
-        return rc, lines + ["[FAIL] a criterion did not hold => **no archive is produced** (a broken package is worse than no package)"]
-    archive_name = name + common.ARCHIVE_SUFFIX
-    archive_path = os.path.join(dist, archive_name)
-    # 归档只收清单声明的文件：判据可能留下 __pycache__ 等运行期文件。
-    declared = [entry["path"] for entry in manifest["files"]]
-    names = [name + "/" + rel for rel in sorted(declared + [common.MANIFEST_NAME])]
-    digest = common.write_archive(stage_root, archive_path, names)
+        clean_output(package_dir, archive_path)
+        return rc, lines
+    archive(package_dir, archive_path)
+    lines.append("[OK] the package directory is filled: %s" % package_dir)
     lines.append("[OK] the archive is built: %s" % archive_path)
-    lines.append("[INFO]   %d entries, %d bytes, sha256=%s"
-                 % (len(names), os.path.getsize(archive_path), digest))
-    if stage_only:
-        return 0, lines
-    build_info = {
-        "generated_at": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
-        "archive": {"name": archive_name, "size": os.path.getsize(archive_path), "sha256": digest},
-        "stage": stage,
-        "note": "生成时间住在这里（不进包）：manifest.json 里的任何字段都会改变归档的字节，"
-                "所以「不参与可复现性」的字段只能放在包外。",
-    }
-    info_path = os.path.join(dist, name + ".build-info.json")
-    common.write_json(info_path, build_info)
-    lines.append("[OK] the build info (not shipped in the package): %s" % info_path)
+    lines.append("[INFO]   %d bytes" % os.path.getsize(archive_path))
     return 0, lines
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="produce the portable archive with one command (tickets 06/07/08)")
+    parser = argparse.ArgumentParser(description="produce the portable package directory and archive")
     parser.add_argument("--exe-dir", default=None, help="the product directory of the portable build (default build/portable-build)")
     parser.add_argument("--qt-root", default=None, help="the Qt install root (default $MMDM_QT_ROOT, then the automatic candidates)")
-    parser.add_argument("--stage-root", default=None, help="the staging root (default build/dist/stage)")
-    parser.add_argument("--dist", default=None, help="the product directory (default build/dist)")
-    parser.add_argument("--stage-only", action="store_true", help="only assemble and judge, do not build the archive")
-    parser.add_argument("--from-stage", action="store_true", help="only judge and build the archive (do not reassemble)")
-    parser.add_argument("--no-closure", action="store_true", help="skip the import table closure")
-    parser.add_argument("--print-info", action="store_true", help="print the inputs and the criteria that will be used")
+    parser.add_argument("--dist", default=None, help="the output directory (default build/dist)")
+    parser.add_argument("--print-info", action="store_true", help="print the inputs that will be used")
     args = parser.parse_args(argv)
 
     exe_dir = exe_dir_path(args.exe_dir)
     dist = os.path.abspath(args.dist) if args.dist else os.path.join(common.REPO_ROOT,
                                                                      DEFAULT_DIST.replace("/", os.sep))
-    stage_root = (os.path.abspath(args.stage_root) if args.stage_root
-                  else os.path.join(dist, "stage"))
     version = common.project_version() or "0.0.0"
     name = package_name(version)
     if args.print_info:
         print("[INFO] package name: %s (the archive is %s%s)" % (name, name, common.ARCHIVE_SUFFIX))
         print("[INFO] version: %s (top-level CMakeLists.txt)" % version)
         print("[INFO] exe directory: %s" % exe_dir)
-        print("[INFO] staging root: %s" % stage_root)
-        print("[INFO] product directory: %s" % dist)
+        print("[INFO] package directory: %s" % os.path.join(dist, name))
+        print("[INFO] output directory: %s" % dist)
         print("[INFO] Qt pin: %s (tools/runtime/verify_qt.py)" % verify_qt.QT_VERSION)
         print("[INFO] CPython: shipped %s (a fact), pinned series %s (tools/runtime/verify_python_pin.py), "
               "runtime source %s" % (python_embed.SHIPPED_VERSION, python_embed.SERIES, python_embed.RUNTIME_SOURCE))
@@ -790,18 +648,7 @@ def main(argv=None):
         print("[INFO] fetch back with: mise run pack")
         return 0
     try:
-        if args.from_stage:
-            rc, lines = run(stage_root, name, dist, stage_only=False, closure=not args.no_closure)
-        else:
-            stage = os.path.join(stage_root, name)
-            shutil.rmtree(stage, ignore_errors=True)
-            os.makedirs(stage, exist_ok=True)
-            rc, lines, _manifest = assemble(stage, exe_dir, args.qt_root, stage_root=stage_root)
-            if rc == 0:
-                more_rc, more = run(stage_root, name, dist, stage_only=args.stage_only,
-                                    closure=not args.no_closure)
-                rc = more_rc
-                lines += more
+        rc, lines = pack(exe_dir, dist, args.qt_root)
     except PackUnavailable as exc:
         print(str(exc))
         return 4
