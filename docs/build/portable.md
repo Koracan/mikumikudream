@@ -1,81 +1,45 @@
 # 便携包
 
-## 0. 一条命令
+## 打包
 
     set MMDM_QT_ROOT=<Qt 安装根>      # Linux 上 mise run fetch_qt 之后就找得到，不用设
     mise run pack
 
-`mise run pack` 依次做便携构建、普通 Python 安装与归档；只构建不打包用 `mise run portable-build`。
-构建目录、产物目录与全部默认值在 `mise.toml` 与 `tools/portable/pack_portable.py`。
-产物（`build/**` 被 `.gitignore` 覆盖）：
+`mise run pack` 依次做便携构建、普通 Python 安装与归档；只构建不归档用 `mise run portable-build`。产物落在
+`build/dist/`（被 `.gitignore` 覆盖）：
 
-    build\dist\MikuMikuDream-<版本>-<平台>-portable\              包目录（解压即用）
-    build\dist\MikuMikuDream-<版本>-<平台>-portable.<扩展名>      单根归档，根里只有同名目录
+    MikuMikuDream-<版本>-<平台>-portable\              包目录，解压即用
+    MikuMikuDream-<版本>-<平台>-portable.<扩展名>      单根归档，根里只有同名目录
 
-## 1. 包里该有什么
+发布工作流手动触发：输入的 `v<版本>` 必须等于顶层 `CMakeLists.txt` 的 `project(... VERSION ...)`；Windows 与
+Linux 各自出包、各跑 `full` 与 `self-test` 两档，两边都绿才把归档挂到同名 GitHub Release。Linux 固定在
+`ubuntu-24.04`：归档承诺的 glibc 与 ICU 底线就是那一档。
 
-包本身是产品：包里多一份文件就是改了已有产物的语义。包内布局、Qt 与绑定的白名单、许可清单、随包文本表都只有
-一份 —— `tools/portable/portable_common.py`；加一份随包文本就是在那张表里加一行。Qt 的候选由
-`tools/runtime/deploy_qt.py` 自己造环境：起 `windeployqt` 的 `PATH` 只留 pin 的那一份 Qt 的 `bin`，不吃调用者
-机器上的。
+## 布局理由
 
-Windows 的包内布局：三个程序、5 个 VC++ 运行库与 `python3XX.dll` 在包根，Qt 的 30 个 DLL 与它的插件目录
-（`platforms`、`styles` …）都在 `lib/`，`plugins/` 只有应用自己的插件，`qml/` 在包根，CPython 整个在 `python/`
-里（含那两个 DLL 与 `python.exe`），`qt.conf` 两个平台都写（它把 `lib/` 与 `qml/` 指给 Qt）。加载器只在 exe 旁边
-找，所以便携构建的两个 exe 在应用清单里声明对 `lib` 与 `python` 两个私有程序集的依赖，`lib/lib.manifest` 与
-`python/python.manifest` 由打包器生成、逐条列出加载器可以从那个目录里解析的名字；依赖两侧都不写
-`processorArchitecture`（写一侧就 14001）。这两个目录名是承重的：改它要同时改 `cmake/mmdm_common.cmake` 里那两次
-`mmdm_attach_package_dependencies` 的参数与打包器写的那两份清单。构建树里那两份便携 exe 因此起不来（那里没有
-`lib/` 与 `python/`），打包器读出口时跑的是装好的包目录里那一份。
+Windows 包根放三个程序、VC++ 运行库与 `python3XX.dll`；Qt 动态库与插件在 `lib/`，应用插件在 `plugins/`，
+QML 在 `qml/`，CPython 在 `python/`；`qt.conf` 指向 `lib/` 与 `qml/`。
 
-## 2. 随包的文档是生成的
+Windows 加载器只在 exe 旁边找库，所以便携构建的两个 exe 声明对 `lib` 与 `python` 两个私有程序集的依赖，两份
+`<目录>.manifest` 逐条列出可从该目录解析的名字；依赖两侧都不写 `processorArchitecture`（写一侧就 14001）。这两个
+目录名是承重的：改它要同时改便携构建的依赖声明与打包器生成的两份清单。构建树里没有这两个目录，所以那两份便携
+exe 在构建树里起不来，出口读数从装好的包目录里取。
 
-两份（给 agent 的 `docs/SKILL.md`、控制端口 `docs/CONTROL-PORT.md`）都是打包时从刚构建出来的窗口程序
-`--api-json` 渲染的，同一趟、同一个出口；散文源与渲染器并排在 `tools/package_docs/`，名字与数字都由出口注入，
-散文里没有一行表。`SKILL.md` 的算子清单一条一行：可见算子的名字，加它自己那句话的第一个分句，还超长就截到词
-边界；判据逐条对导出（名字集合、顺序、每一行的摘要）。算子怎么调、写什么、答案什么形状不进文本：
-`help(mmdm.ops.<名字>)` 给。内部算子不随包，它们就是 `--api-json` 里 `visible` 为 false 的那些。
+数据落点：解到可写位置时数据在 exe 旁；不可写位置（Program Files、只读介质）落到
+`%LOCALAPPDATA%\MikuMikuDream`，同时发一条可见的 `[WARN]`，rc 仍是 0。`mmdm.exe --data-dir` 打印模式、数据根
+与四个子目录；逃生口是 `$MMDM_DATA_DIR` 与 `$MMDM_DATA_MODE`。
 
-随包的 `python_scripts/mmdm/ops.pyi` 不走这条路：同一个生成器在程序里造 `mmdm.ops`，`--python-stub` 打印它的
-stub 形态（同一份签名、函数体为空），包里那份就是这些字节。它旁边那个空的 `py.typed` 是 PEP 561 的标记：
-有了它，检查器才会把这份 stub 当真。
+## 验收
 
-## 3. 每种语言一份 README
+`mise run test --tier full` 在包外净化环境验证真实归档：把归档解到仓库外，剥掉 `PATH` 上的 Qt / Python，
+清空所有 `MMDM_*`，cwd 定在包外，再验 CLI、GUI、Python 绑定、stub 解释器、窗口路径、控制端口与无窗口宿主。
 
-语言集合的唯一来源是包内 `i18n/catalog.tsv` 的第二列（第一次出现的语言即 `README.txt` 那一种）。散文按语言放
-在 `i18n/readme_prose[.<lang>].txt`，打包时每种渲染一次，散文源不进包。缺一份、多一份、`{{action:…}}` 在目录里
-没有那一列、标题不写 `%version` 或正文写死版本号，都直接打包红。不回落英文：回落就是两份 README 又变成同一份。
+## 平台义务
 
-## 4. 净化环境验收
-
-`mise run test --tier full` 在包外净化环境验证真实归档；单跑那几条：
-
-    <python> tests/run_all.py --tier full --pattern "test_11_portable_package.py|test_16_packaged_acceptance_extended.py" --mmdm build\mmdm.exe
-
-那批用例把归档解到仓库外、剥掉 `PATH` 上的 Qt / Python、清空所有 `MMDM_*`、cwd 定在包外，然后判 CLI、GUI、
-绑定、stub 解释器、窗口路径、控制端口与无窗口宿主。
-
-## 5. 便携数据落在哪
-
-- 解到可写的位置，数据就在 exe 旁；解到不可写的位置（Program Files、只读介质）落到
-  `%LOCALAPPDATA%\MikuMikuDream`、发一条可见的 `[WARN]`，rc 仍是 0。
-- 打印模式、数据根、四个子目录与为什么是这一处：`mmdm.exe --data-dir`。逃生口是 `$MMDM_DATA_DIR` 与
-  `$MMDM_DATA_MODE`。
-
-## 6. 依赖与它们的义务
-
-- Qt 与绑定：pin、白名单、许可与剪裁各只有一份（`tools/runtime/` 与 `portable_common.py`）。Qt 是 LGPL-3.0-only：
-  正文与源码获取途径随包。
-- CPython：embeddable 3.14 那个 zip，身份是它自己的 sha256。包内解释器关掉用户站，机器上装了什么都不会被它
-  import 到。
-- VC++ 运行库：Windows app-local 部署（取自 `VC\redist`，不许修改），全包每个名字恰好一份。没有安装器，所以换
-  工具链就要重新取一份、重跑打包与净化验收。Linux 不塞运行库：那一份属于发行版。
-- Linux 的底线：glibc、libstdc++、libxcb-*、libxkbcommon-x11、libxcb-cursor0、fontconfig/freetype、libGL，以及
+- 取回：Qt、PySide6 / shiboken6、CPython 都固定版本并核对校验；Qt 与绑定版本一致。
+- Qt 与 PySide6 / shiboken6：LGPL-3.0-only，许可正文与源码获取途径随包；Qt 只分发 qtbase 与 qtdeclarative。
+- CPython：embeddable 3.14，身份是它自己的 sha256；包内解释器关掉用户站，不 import 机器上装的东西。
+- VC++ 运行库：Windows app-local 部署（取自 `VC\redist`，不许修改），全包每个名字恰好一份；没有安装器，换
+  工具链要重新取一份并重跑打包与验收。Linux 不塞运行库，由发行版提供。
+- Linux 底线：glibc、libstdc++、libxcb-*、libxkbcommon-x11、libxcb-cursor0、fontconfig/freetype、libGL，以及
   ICU 74（nanoem 用系统那份；Qt 自带 ICU 73 随包走，两条 ABI 互不相干）。
-
-## 7. 发布
-
-`release` 工作流只有手动触发一条路：输入的 `v<版本>` 必须等于顶层 `CMakeLists.txt` 的 `project(... VERSION ...)`，
-不等就在第一步红；Windows 与 Linux 各自出包、各跑 `full` 与 `self-test` 两档，两边都绿才把两个归档挂到同名
-GitHub Release 上。跑在 `ubuntu-24.04` 而不是 `ubuntu-latest` 是有意的：归档承诺的发行版底线就是那一档的 glibc
-与 ICU。
