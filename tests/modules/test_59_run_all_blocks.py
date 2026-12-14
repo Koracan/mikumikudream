@@ -50,7 +50,7 @@ def names_of(rows):
     return [row["block"] for row in rows]
 
 
-DECLARING_MODULE = "test_11_portable_package"
+DECLARING_MODULE = "test_67_run_all_result_file"
 
 
 class TheScanIsGatedOnTheBytesTest(unittest.TestCase):
@@ -72,7 +72,7 @@ class TheScanIsGatedOnTheBytesTest(unittest.TestCase):
                             "%s really carries a half of the declaration, so the gate has to admit it"
                             % name)
         self.assertIn(DECLARING_MODULE, carriers,
-                      "positive control: the module the other arms point at is one of the carriers: %r"
+                      "positive control: a real module of the tree is one of the carriers: %r"
                       % carriers)
 
 
