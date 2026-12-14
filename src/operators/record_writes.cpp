@@ -288,15 +288,17 @@ AnswerWith<EditData> morph_key_deleted(const Params &params, OperatorData data, 
 
 //   ---- the scene's own camera track ---------------------------------------------------------------------------
 Params framing_as_a_key(const CameraParameters &framing) {
-    const Operator &op = operator_named("camera_set_key");
     Params key;
-    put_param(key, op, "frame", static_cast<long long>(framing.frame));
-    put_param(key, op, "look_at", Numbers{{framing.look_at.x, framing.look_at.y, framing.look_at.z, 0.0}, 3});
-    put_param(key, op, "rotation",
+    const Operator *op = operator_named("camera_set_key");
+    if (op == nullptr)
+        return key;
+    put_param(key, *op, "frame", static_cast<long long>(framing.frame));
+    put_param(key, *op, "look_at", Numbers{{framing.look_at.x, framing.look_at.y, framing.look_at.z, 0.0}, 3});
+    put_param(key, *op, "rotation",
               Numbers{{framing.rotation.x, framing.rotation.y, framing.rotation.z, framing.rotation.w}, 4});
-    put_param(key, op, "distance", framing.distance);
-    put_param(key, op, "fov", framing.fov_degrees);
-    put_param(key, op, "perspective", framing.perspective);
+    put_param(key, *op, "distance", framing.distance);
+    put_param(key, *op, "fov", framing.fov_degrees);
+    put_param(key, *op, "perspective", framing.perspective);
     return key;
 }
 
@@ -763,14 +765,5 @@ AnswerWith<EditData> fold_records(const Params &, OperatorData data, const EditD
     return an_answer(std::move(landing));
 }
 
-using MorphKeyWriter = decltype(&morph_key_set);
-using CameraDeleteWriter = decltype(&camera_key_deleted);
-using RecordFolder = decltype(&fold_records);
-static_assert(writes_of_implementation<MorphKeyWriter> == Writes{true, false, false});
-static_assert(writes_of_implementation<CameraDeleteWriter> == Writes{true, false, false});
-static_assert(writes_of_implementation<RecordFolder> == Writes{true, false, false});
-static_assert(!touches_state_of_implementation<MorphKeyWriter>);
-static_assert(!touches_state_of_implementation<CameraDeleteWriter>);
-static_assert(!touches_state_of_implementation<RecordFolder>);
 }
 }

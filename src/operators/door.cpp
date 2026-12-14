@@ -36,14 +36,6 @@ CallStatus gate(const std::string &name, const Params &params, const Operator **
     return CallStatus::Ran;
 }
 
-std::string no_implementation_text(const std::string &name) {
-    return TextBuilder()
-        .literal("operator '")
-        .literal(name)
-        .literal("': refusing: this name carries no implementation; nothing was done")
-        .take();
-}
-
 std::string a_doomed_scope_text(const std::string &name) {
     return TextBuilder()
         .literal("'")
@@ -234,24 +226,13 @@ CallStatus OperatorDoor::run_call(const std::string &name, const Params &params,
                                   OperatorResult &out, const Operator *&found_operator, io::DataSink *sink) {
     std::string reason;
     CallStatus status = gate(name, params, &found_operator, &reason);
-    if (status == CallStatus::Ran && !found_operator->has_an_implementation()) {
-        reason = no_implementation_text(name);
-        status = CallStatus::FlagScopeRefused;
-    }
-    if (status == CallStatus::Ran && found_operator->refuses) {
-        if (const std::string why = found_operator->refuses(params, session.edit(), session.view(), session.history());
-            !why.empty()) {
-            reason = why;
-            status = CallStatus::ContextRefused;
-        }
-    }
     if (status != CallStatus::Ran) {
         out.refuse(reason);
         return status;
     }
     //   This call is the first one in its layer that can move one of the three values, so the layer keeps the value it
     //   started from now, and not one call earlier: a refused, read-only or layer-local call pays nothing.
-    if (!found_operator->declaration.writes.empty())
+    if (!found_operator->writes.empty())
         scope_->it_is_about_to_land();
     const OperatorData data(*sink);
     out = found_operator->implementation_(params, session, state(), data);
@@ -288,10 +269,9 @@ CallStatus OperatorDoor::call(const std::string &name, const Params &params, ses
         status = run_call(name, params, session, out, found_operator, sink);
         //   An answer that is not ok did nothing, whatever its type may write: the name this scope would name a
         //   checkpoint after is the last call that wrote the edit data and judged yes.
-        if (status == CallStatus::Ran && out.ok && found_operator != nullptr &&
-            found_operator->declaration.writes.edit_data)
+        if (status == CallStatus::Ran && out.ok && found_operator != nullptr && found_operator->writes.edit_data)
             scope_->report_.last_write = name;
-        const Writes writes = found_operator == nullptr ? Writes{} : found_operator->declaration.writes;
+        const Writes writes = found_operator == nullptr ? Writes{} : found_operator->writes;
         if (a_listener_reads_call(listeners_, name, writes, status, depth)) {
             OperatorCallEvent call;
             call.name = name;

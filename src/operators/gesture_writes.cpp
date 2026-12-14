@@ -591,18 +591,8 @@ AnswerWith<View> preroll_curve_held(const Params &params, OperatorData data, con
     return a_component_answer(held_view);
 }
 
-using BoneCurveHold = decltype(&bone_curve_held);
-using CameraCurveHold = decltype(&camera_curve_held);
-using PrerollCurveHold = decltype(&preroll_curve_held);
-
 static_assert(kBoneCurveChannelCount <= kChannelCurvesAtMost);
 static_assert(kCameraCurveChannelCount <= kChannelCurvesAtMost);
-static_assert(writes_of_implementation<BoneCurveHold> == Writes{false, true, false});
-static_assert(writes_of_implementation<CameraCurveHold> == Writes{false, true, false});
-static_assert(writes_of_implementation<PrerollCurveHold> == Writes{false, true, false});
-static_assert(!touches_state_of_implementation<BoneCurveHold>);
-static_assert(!touches_state_of_implementation<CameraCurveHold>);
-static_assert(!touches_state_of_implementation<PrerollCurveHold>);
 
 std::vector<OperatorParam> a_curve_face(bool on_camera) {
     std::vector<OperatorParam> face = {
@@ -633,30 +623,10 @@ std::vector<OperatorParam> a_curve_face(bool on_camera) {
     return face;
 }
 
-using PoseComponentWrite = decltype(&pose_component_written);
-using CameraNumberWrite = decltype(&camera_number_written);
-using MorphWeightWrite = decltype(&morph_weight_written);
-
-//   The face and the form are read off the implementations and never written in a declaration: these lines are what
-//   proves it. Each of the three holds one number of the candidate and writes no cell of the edit data, so each writes
-//   the view and neither touches a cell of this layer's state.
-static_assert(writes_of_implementation<PoseComponentWrite> == Writes{false, true, false});
-static_assert(writes_of_implementation<CameraNumberWrite> == Writes{false, true, false});
-static_assert(writes_of_implementation<MorphWeightWrite> == Writes{false, true, false});
-static_assert(!touches_state_of_implementation<PoseComponentWrite>);
-static_assert(!touches_state_of_implementation<CameraNumberWrite>);
-static_assert(!touches_state_of_implementation<MorphWeightWrite>);
-
-template <class Implementation> Operator a_component_write(const char *name, Implementation run) {
-    Operator op{name};
-    op.set_implementation(run);
-    return op;
-}
-
 }
 
 void register_gesture_writes() {
-    Operator pose = a_component_write("_edit_pose", pose_component_written);
+    Operator pose{"_edit_pose", pose_component_written};
     pose.summary =
         "hold one pose component of the selected bone, or of the selected controller, as the gesture candidate. The"
         " evaluation reads the candidate over the motion, so the picture moves and no key is written; one Return"
@@ -676,7 +646,7 @@ void register_gesture_writes() {
     };
     add_operator(pose);
 
-    Operator camera = a_component_write("_edit_camera", camera_number_written);
+    Operator camera{"_edit_camera", camera_number_written};
     camera.summary =
         "hold one number of the scene camera's framing as the gesture candidate. The"
         " framing this frame already reads with that one number replaced is what the assembly, the picking and the"
@@ -698,7 +668,7 @@ void register_gesture_writes() {
     };
     add_operator(camera);
 
-    Operator morph = a_component_write("_edit_morph", morph_weight_written);
+    Operator morph{"_edit_morph", morph_weight_written};
     morph.summary =
         "hold one morph weight as the gesture candidate. The evaluation reads the"
         " candidate after the motion's own sampled weight, so the picture moves and no key is written; one Return"
@@ -719,7 +689,7 @@ void register_gesture_writes() {
     };
     add_operator(morph);
 
-    Operator bone_curve = a_component_write("_hold_bone_curve", bone_curve_held);
+    Operator bone_curve{"_hold_bone_curve", bone_curve_held};
     bone_curve.summary =
         "hold or drop the candidate curve of one bone key."
         " The evaluation reads the channels it names on that key's own section, so the picture follows the draft while"
@@ -731,7 +701,7 @@ void register_gesture_writes() {
     };
     add_operator(bone_curve);
 
-    Operator camera_curve = a_component_write("_hold_camera_curve", camera_curve_held);
+    Operator camera_curve{"_hold_camera_curve", camera_curve_held};
     camera_curve.summary =
         "hold or drop the candidate curve of one camera key. The scene"
         " camera reads it for that key's own section, a framing a gesture holds still wins over it, and drop clears the"
@@ -743,7 +713,7 @@ void register_gesture_writes() {
     };
     add_operator(camera_curve);
 
-    Operator preroll_curve = a_component_write("_hold_preroll_curve", preroll_curve_held);
+    Operator preroll_curve{"_hold_preroll_curve", preroll_curve_held};
     preroll_curve.summary =
         "hold or drop the candidate curve of the pre-roll's blend segment. The world the"
         " picture reads is seeded with the four numbers while they are in hand, so a drag moves the picture and not one"

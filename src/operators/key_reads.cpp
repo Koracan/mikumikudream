@@ -231,22 +231,7 @@ Answer a_camera_key_read(const Params &params, OperatorData data, const EditData
     return answer;
 }
 
-//   The face and the purity are read off the implementations, never written in a declaration: these lines are what
-//   proves it. Every one of the three reads the three values and writes none of them.
-static_assert(writes_of_implementation<decltype(&a_key_read)>.empty());
-static_assert(writes_of_implementation<decltype(&a_morph_key_read)>.empty());
-static_assert(writes_of_implementation<decltype(&a_camera_key_read)>.empty());
-static_assert(!touches_state_of_implementation<decltype(&a_key_read)>);
-static_assert(!touches_state_of_implementation<decltype(&a_morph_key_read)>);
-static_assert(!touches_state_of_implementation<decltype(&a_camera_key_read)>);
-
 namespace {
-
-template <class Implementation> Operator a_key_reading(const char *name, Implementation run) {
-    Operator op{name};
-    op.set_implementation(run);
-    return op;
-}
 
 OperatorParam name_param() { return OperatorParam{"name", true, kTheNameThisCallReads, ParamType::Text}; }
 
@@ -259,7 +244,7 @@ OperatorParam model_param() { return OperatorParam{"model", false, kTheModelThis
 }
 
 void register_key_reads_family() {
-    Operator one = a_key_reading("motion_key", a_key_read);
+    Operator one{"motion_key", a_key_read};
     one.summary =
         "read one key at (name, frame): a name that is a bone of the model reads that bone's key, and a name the model's"
         " chain plan names reads that controller's own key - the same record either way, so the same fields: its"
@@ -276,7 +261,7 @@ void register_key_reads_family() {
     };
     add_operator(one);
 
-    Operator morph = a_key_reading("motion_morph_key", a_morph_key_read);
+    Operator morph{"motion_morph_key", a_morph_key_read};
     morph.summary =
         "read one morph key at (morph, frame): the weight it carries, and nothing else, because a morph key has no"
         " interpolation curve. Its data names the address, says whether a key stands there (found) and how many records"
@@ -291,7 +276,7 @@ void register_key_reads_family() {
     };
     add_operator(morph);
 
-    Operator camera = a_key_reading("camera_key", a_camera_key_read);
+    Operator camera{"camera_key", a_camera_key_read};
     camera.summary =
         "read one key of the scene's own camera track at (frame): its look-at point, rotation, distance, field of view,"
         " projection and six curves. Its data says whether a key stands there (found) and how many records the frame"

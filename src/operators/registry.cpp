@@ -4,6 +4,7 @@
 #include "core/text_builder.h"
 
 #include <algorithm>
+#include <stdexcept>
 
 namespace mmdm {
 namespace operators {
@@ -126,17 +127,41 @@ Registry &Registry::instance() {
     return registry;
 }
 
-bool Registry::add(const Operator &op) {
+void Registry::add(const Operator &op) {
     //   A call carries twelve parameters and no more, so a declaration that outgrows that is refused here rather than
     //   losing a value at the door. A channel map carries as many channels as its closed set names, so a set wider than
     //   the value is refused in the same place.
+    if (op.name.empty())
+        throw std::logic_error("an operator entered the table without a name");
+    if (op.summary.empty())
+        throw std::logic_error(TextBuilder()
+                                   .literal("operator '")
+                                   .literal(op.name)
+                                   .literal("' entered the table without a summary")
+                                   .take());
+    if (!op.declares_data)
+        throw std::logic_error(TextBuilder()
+                                   .literal("operator '")
+                                   .literal(op.name)
+                                   .literal("' entered the table without declaring its data")
+                                   .take());
     if (op.params.size() > kParamsAtMost)
-        return false;
+        throw std::logic_error(TextBuilder()
+                                   .literal("operator '")
+                                   .literal(op.name)
+                                   .literal("' declares more parameters than a call can carry")
+                                   .take());
     for (const OperatorParam &param : op.params) {
         if (param.type == ParamType::ChannelCurves && param.values.size() > kChannelCurvesAtMost)
-            return false;
+            throw std::logic_error(TextBuilder()
+                                       .literal("operator '")
+                                       .literal(op.name)
+                                       .literal("' declares a channel map wider than its value")
+                                       .take());
     }
-    return ops_.emplace(op.name, op).second;
+    if (!ops_.emplace(op.name, op).second)
+        throw std::logic_error(
+            TextBuilder().literal("two operators entered the table under one name: ").literal(op.name).take());
 }
 
 const Operator *Registry::find(std::string_view name) const {
@@ -153,7 +178,7 @@ std::vector<std::string> Registry::names() const {
     return out;
 }
 
-bool add_operator(const Operator &op) { return Registry::instance().add(op); }
+void add_operator(const Operator &op) { Registry::instance().add(op); }
 
 const char *param_type_name(ParamType type) {
     switch (type) {
@@ -179,11 +204,7 @@ const char *param_type_name(ParamType type) {
     return "text";
 }
 
-const Operator &operator_named(std::string_view name) {
-    static const Operator nothing{""};
-    const Operator *found = Registry::instance().find(name);
-    return found == nullptr ? nothing : *found;
-}
+const Operator *operator_named(std::string_view name) { return Registry::instance().find(name); }
 
 std::string_view param_text(const Params &params, std::string_view param_name) {
     for (std::uint8_t at = 0; at < params.count; at++) {

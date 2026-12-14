@@ -638,18 +638,10 @@ Answer crossings_of_one_frame(const Params &params, OperatorData data, const Edi
     return answer;
 }
 
-using CrossingsCall = decltype(&crossings_of_one_frame);
-
-//   The face and the purity are read off the implementation, never written in a declaration: this reading writes none of
-//   the three values and touches no cell of this layer's state.
-static_assert(writes_of_implementation<CrossingsCall>.empty());
-static_assert(!touches_state_of_implementation<CrossingsCall>);
-
 }
 
 void register_crossings_family() {
-    Operator crossings{"crossings"};
-    crossings.set_implementation(crossings_of_one_frame);
+    Operator crossings{"crossings", crossings_of_one_frame};
     crossings.summary =
         "the crossing one candidate pose leaves at one frame of the export preview. A crossing is read "
         "between two bones, as two directions (A's vertices against B's surface, and the reverse); a vertex "

@@ -129,15 +129,10 @@ Answer curve_plot_read(const Params &params, OperatorData data, const EditData &
     return answer;
 }
 
-using CurvePlotRead = decltype(&curve_plot_read);
-
-static_assert(writes_of_implementation<CurvePlotRead>.empty(), "this call writes none of the three values");
-static_assert(!touches_state_of_implementation<CurvePlotRead>);
-
 }
 
 void register_curve_plot_family() {
-    Operator plot{"curve_plot"};
+    Operator plot{"curve_plot", curve_plot_read};
     plot.summary =
         "read the plot a curve is drawn in and where a press on it lands."
         " It answers the"
@@ -173,7 +168,6 @@ void register_curve_plot_family() {
         cells.point2 = curve_handle_point(cells.rect, cells.drafted, 2);
         write_curve_plot_data(data, cells);
     };
-    plot.set_implementation(curve_plot_read);
     add_operator(plot);
 }
 

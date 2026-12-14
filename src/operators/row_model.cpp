@@ -398,16 +398,10 @@ Answer rows_this_value_shows(const Params &, OperatorData data, const EditData &
     return answer;
 }
 
-//   The face and the purity are read off the implementation, never written in a declaration: these two lines are what
-//   proves it.
-static_assert(writes_of_implementation<decltype(&rows_this_value_shows)>.empty());
-static_assert(!touches_state_of_implementation<decltype(&rows_this_value_shows)>);
-
 }
 
 void register_rows_family() {
-    Operator rows{"row_model"};
-    rows.set_implementation(rows_this_value_shows);
+    Operator rows{"row_model", rows_this_value_shows};
     rows.summary =
         "the row model of this session, read now: one row per model / display-frame group / ungrouped group / morph"
         " category / morph / camera / controller (the controllers group holds every controller the plan names - a"

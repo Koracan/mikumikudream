@@ -194,9 +194,9 @@ const PoseGroups *param_pose_groups(const Params &params, std::string_view param
 bool param_named(const Params &params, std::string_view param_name);
 
 //   The declaration a name stands for: the one source every front fills a call against, and the reason a Params never
-//   spells a name of its own. A name the table does not carry answers an empty declaration, so what it fills is refused
-//   by the door as the unknown operator it is.
-const Operator &operator_named(std::string_view name);
+//   spells a name of its own. A name the table does not carry answers nothing, so what it fills is refused by the door
+//   as the unknown operator it is.
+const Operator *operator_named(std::string_view name);
 
 //   The one way a front fills a call: the name is resolved against the declaration (so the key is the declaration's own
 //   name and outlives nothing), and the value is stored as the alternative the declaration names. A name the declaration
@@ -223,7 +223,8 @@ void put_param(Params &params, const Operator &op, std::string_view param_name, 
 //   does not carry fills nothing, so the door refuses the unknown call it always refused.
 template <class Value>
 void put_param(Params &params, std::string_view operator_name, std::string_view param_name, const Value &value) {
-    put_param(params, operator_named(operator_name), param_name, value);
+    if (const Operator *op = operator_named(operator_name))
+        put_param(params, *op, param_name, value);
 }
 
 struct OperatorParam {
@@ -250,10 +251,6 @@ struct OperatorParam {
     ParamType type;
     //   How many numbers a list parameter is; 0 for every other type.
     std::uint8_t count = 0;
-};
-
-struct OperatorDeclaration {
-    Writes writes;
 };
 
 bool is_a_promised_name(std::string_view name);
@@ -344,28 +341,27 @@ template <class AnswerType> AnswerCommon landed_answer(AnswerType answer, sessio
     return std::move(static_cast<AnswerCommon &>(answer));
 }
 
-//   One operator: the parameters it declares, the rules and the pre-refusal that run before any implementation, and
-//   the one implementation the door runs. What it writes is never written here by hand.
+//   One operator: the parameters it declares, the rules that run before any implementation, and the one implementation
+//   the door runs. What it writes is never written here by hand: the implementation's own type says it, and an operator
+//   without one is not an operator.
 struct Operator {
-    explicit Operator(std::string op_name) : name(std::move(op_name)) {}
-
     //   The ordinary door: a face that writes the edit history is refused here by a static assertion, so a fourth
     //   writer cannot enter the table by accident.
-    template <class Implementation> void set_implementation(Implementation implementation) {
+    template <class Implementation>
+    Operator(std::string op_name, Implementation implementation) : name(std::move(op_name)) {
         static_assert(!writes_of_implementation<Implementation>.history,
-                      "a face that writes the edit history enters through set_history_implementation");
-        install_implementation(std::move(implementation));
+                      "a face that writes the edit history enters through HistoryWriterKey");
+        install(std::move(implementation));
     }
 
     //   The one door a history-writing face may enter by. The key has a private constructor and the history family's
     //   hook is its only friend, so the three calls that family registers are the only ones that can come this way.
-    template <class Implementation> void set_history_implementation(HistoryWriterKey, Implementation implementation) {
+    template <class Implementation>
+    Operator(HistoryWriterKey, std::string op_name, Implementation implementation) : name(std::move(op_name)) {
         static_assert(writes_of_implementation<Implementation>.history,
                       "this door is for the three calls that write the edit history");
-        install_implementation(std::move(implementation));
+        install(std::move(implementation));
     }
-
-    bool has_an_implementation() const { return static_cast<bool>(implementation_); }
 
     std::string name;
     std::string summary;
@@ -373,21 +369,15 @@ struct Operator {
     //   The shape of this answer's data, written by the answer's own code into a sink that keeps the names and the kinds
     //   and emits nothing: what a caller is told the answer carries and what the answer carries are one code path.
     std::function<void(io::DataSink &)> declares_data;
-
-    OperatorDeclaration declaration;
-
+    Writes writes;
     std::function<std::string(const Params &)> rules_of_call;
-    //   The pre-refusal of one call: it runs before the implementation and reads what that call reads, so it has no
-    //   way to write anything.
-    std::function<std::string(const Params &, const EditData &, const session::View &, const session::EditStack &)>
-        refuses;
 
   private:
     //   The door is the only caller an implementation has.
     friend class OperatorDoor;
 
-    template <class Implementation> void install_implementation(Implementation implementation) {
-        declaration.writes = writes_of_implementation<Implementation>;
+    template <class Implementation> void install(Implementation implementation) {
+        writes = writes_of_implementation<Implementation>;
         implementation_ = [run = std::move(implementation)](const Params &params, session::Session &onto, State &state,
                                                             OperatorData data) {
             if constexpr (touches_data_of_implementation<Implementation>) {

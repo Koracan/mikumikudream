@@ -943,66 +943,10 @@ AnswerWith<View> display_this_call_shows(const Params &params, OperatorData data
     return view_this_call_wrote(std::move(answer), written);
 }
 
-using AttachViewWrite = decltype(&view_attachment_this_call_names);
-using DiscardCandidateWrite = decltype(&candidate_pose_thrown_away);
-using MoveViewWrite = decltype(&camera_this_call_moves);
-using PlayPauseWrite = decltype(&playback_this_call_turns);
-using SelectBoneWrite = decltype(&bone_this_call_names);
-using ClearKeySelectionWrite = decltype(&key_set_this_call_empties);
-using SelectKeyWrite = decltype(&key_this_call_names);
-using SelectKeysWrite = decltype(&key_block_this_call_names);
-using SelectModelWrite = decltype(&model_selection_stands_on);
-using SelectRowWrite = decltype(&row_this_call_names);
-using SetPreviewWrite = decltype(&preview_this_call_names);
-using SetRenderDeviceWrite = decltype(&render_device_this_call_names);
-using SetViewWrite = decltype(&view_framing_this_call_sets);
-using SwitchPanelWrite = decltype(&panel_this_call_puts_in_place);
-using RenderDisplayWrite = decltype(&display_this_call_shows);
-
-//   The face and the form are read off the implementations, never written in a declaration: these lines are what
-//   proves it. Every one of these writes the view alone, and none of them touches a cell of this layer's state.
-static_assert(writes_of_implementation<AttachViewWrite> == Writes{false, true, false});
-static_assert(writes_of_implementation<DiscardCandidateWrite> == Writes{false, true, false});
-static_assert(writes_of_implementation<MoveViewWrite> == Writes{false, true, false});
-static_assert(writes_of_implementation<PlayPauseWrite> == Writes{false, true, false});
-static_assert(writes_of_implementation<SelectBoneWrite> == Writes{false, true, false});
-static_assert(writes_of_implementation<ClearKeySelectionWrite> == Writes{false, true, false});
-static_assert(writes_of_implementation<SelectKeyWrite> == Writes{false, true, false});
-static_assert(writes_of_implementation<SelectKeysWrite> == Writes{false, true, false});
-static_assert(writes_of_implementation<SelectModelWrite> == Writes{false, true, false});
-static_assert(writes_of_implementation<SelectRowWrite> == Writes{false, true, false});
-static_assert(writes_of_implementation<SetPreviewWrite> == Writes{false, true, false});
-static_assert(writes_of_implementation<SetRenderDeviceWrite> == Writes{false, true, false});
-static_assert(writes_of_implementation<SetViewWrite> == Writes{false, true, false});
-static_assert(writes_of_implementation<SwitchPanelWrite> == Writes{false, true, false});
-static_assert(writes_of_implementation<RenderDisplayWrite> == Writes{false, true, false});
-
-static_assert(!touches_state_of_implementation<AttachViewWrite>);
-static_assert(!touches_state_of_implementation<DiscardCandidateWrite>);
-static_assert(!touches_state_of_implementation<MoveViewWrite>);
-static_assert(!touches_state_of_implementation<PlayPauseWrite>);
-static_assert(!touches_state_of_implementation<SelectBoneWrite>);
-static_assert(!touches_state_of_implementation<ClearKeySelectionWrite>);
-static_assert(!touches_state_of_implementation<SelectKeyWrite>);
-static_assert(!touches_state_of_implementation<SelectKeysWrite>);
-static_assert(!touches_state_of_implementation<SelectModelWrite>);
-static_assert(!touches_state_of_implementation<SelectRowWrite>);
-static_assert(!touches_state_of_implementation<SetPreviewWrite>);
-static_assert(!touches_state_of_implementation<SetRenderDeviceWrite>);
-static_assert(!touches_state_of_implementation<SetViewWrite>);
-static_assert(!touches_state_of_implementation<SwitchPanelWrite>);
-static_assert(!touches_state_of_implementation<RenderDisplayWrite>);
-
-template <class Implementation> Operator a_view_write(const char *name, Implementation run) {
-    Operator op{name};
-    op.set_implementation(run);
-    return op;
-}
-
 }
 
 void register_view_writes() {
-    Operator preview = a_view_write("set_preview", preview_this_call_names);
+    Operator preview{"set_preview", preview_this_call_names};
     preview.summary =
         "set which preview this session is in. Export is bit-for-bit reproducible and is what"
         " delivery and criteria read; real-time is the one you look at, it keeps going and is not reproducible. It is"
@@ -1023,7 +967,7 @@ void register_view_writes() {
     };
     add_operator(preview);
 
-    Operator device = a_view_write("set_render_device", render_device_this_call_names);
+    Operator device{"set_render_device", render_device_this_call_names};
     device.summary =
         "choose the renderer this run draws its frames with. It is one cell of the view and"
         " not an edit: no dirty flag, and the cell does not travel with a project file. The cell is born with the run -"
@@ -1047,7 +991,7 @@ void register_view_writes() {
     };
     add_operator(device);
 
-    Operator attach = a_view_write("attach_view", view_attachment_this_call_names);
+    Operator attach{"attach_view", view_attachment_this_call_names};
     attach.summary =
         "attach the preview view to the scene camera, or let it go. Attached, the viewport draws"
         " what the scene camera frames at this frame and the three mouse gestures write that camera - holding a"
@@ -1068,7 +1012,7 @@ void register_view_writes() {
     };
     add_operator(attach);
 
-    Operator discard = a_view_write("discard_candidate_pose", candidate_pose_thrown_away);
+    Operator discard{"discard_candidate_pose", candidate_pose_thrown_away};
     discard.summary =
         "throw away the candidate pose a drag or a numeric field is holding: no key is written and the frame goes back"
         " to the pose the keys put there. With no candidate pose held it changes nothing"
@@ -1080,7 +1024,7 @@ void register_view_writes() {
     };
     add_operator(discard);
 
-    Operator set_view = a_view_write("set_view", view_framing_this_call_sets);
+    Operator set_view{"set_view", view_framing_this_call_sets};
     set_view.summary =
         "seat the camera the viewport looks through on the framing this call names. The numbers are the five of a camera"
         " key, so a script hands this call what camera_set_key writes; the ones it leaves out keep what is already there."
@@ -1096,7 +1040,7 @@ void register_view_writes() {
     };
     add_operator(set_view);
 
-    Operator move = a_view_write("_move_view", camera_this_call_moves);
+    Operator move{"_move_view", camera_this_call_moves};
     move.summary =
         "move the camera the view is looking through by one navigation and say what it did. The canvas is the pair the"
         " caller names, because a pan is measured in pixels. Free, that is the editor camera and the gesture is a way of"
@@ -1132,7 +1076,7 @@ void register_view_writes() {
     };
     add_operator(move);
 
-    Operator playback = a_view_write("play_pause", playback_this_call_turns);
+    Operator playback{"play_pause", playback_this_call_turns};
     playback.summary =
         "put the playback cell where this call names it. The View menu row, the P key and the"
         " timeline's play button all land on this one operator, and so does a script; the row hands it the opposite of"
@@ -1152,7 +1096,7 @@ void register_view_writes() {
     };
     add_operator(playback);
 
-    Operator bone = a_view_write("_select_bone", bone_this_call_names);
+    Operator bone{"_select_bone", bone_this_call_names};
     bone.summary =
         "select a bone by index. The selection is a set of bones in the order they were"
         " clicked, and the last one is the main selection (the one the handle is drawn over and the properties panel"
@@ -1175,7 +1119,7 @@ void register_view_writes() {
     };
     add_operator(bone);
 
-    Operator key = a_view_write("_select_key", key_this_call_names);
+    Operator key{"_select_key", key_this_call_names};
     key.summary =
         "select the key that row holds at that frame and leave the cursor where it stands. A click on a diamond in the"
         " time view ends here, and none of these calls moves the playhead, because"
@@ -1213,7 +1157,7 @@ void register_view_writes() {
     };
     add_operator(key);
 
-    Operator block = a_view_write("_select_keys", key_block_this_call_names);
+    Operator block{"_select_keys", key_block_this_call_names};
     block.summary =
         "select every key one row holds inside one frame window, in one write: the same set the same clicks would leave,"
         " the window's keys in frame order, the key it ends on as the main one and as the anchor. A dense motion is why"
@@ -1247,7 +1191,7 @@ void register_view_writes() {
     };
     add_operator(block);
 
-    Operator clear = a_view_write("clear_key_selection", key_set_this_call_empties);
+    Operator clear{"clear_key_selection", key_set_this_call_empties};
     clear.summary =
         "empty the time view's key selection. A key set is a set, so emptying it is one call and"
         " not one remove per key: the set goes and the anchor a shift click extends from goes with it. The bones, the"
@@ -1262,7 +1206,7 @@ void register_view_writes() {
     };
     add_operator(clear);
 
-    Operator model = a_view_write("_select_model", model_selection_stands_on);
+    Operator model{"_select_model", model_selection_stands_on};
     model.summary =
         "select the model itself (no bone): _select_model. The bone items are cleared and the current model stays where"
         " it is (cancelling a selection never changes the model you stand on). It is the view's own: not a byte of a"
@@ -1277,7 +1221,7 @@ void register_view_writes() {
     };
     add_operator(model);
 
-    Operator row = a_view_write("select_row", row_this_call_names);
+    Operator row{"select_row", row_this_call_names};
     row.summary =
         "select what one row of the row model stands for: the bone, the morph, the controller, the model or the scene"
         " camera. The selection is a set of bones in the order they were clicked, and the last"
@@ -1309,7 +1253,7 @@ void register_view_writes() {
     };
     add_operator(row);
 
-    Operator panel = a_view_write("switch_panel", panel_this_call_puts_in_place);
+    Operator panel{"switch_panel", panel_this_call_puts_in_place};
     panel.summary =
         "show or hide one panel by its name. The second argument is the state the panel ends"
         " in and not a change: on shows it, off hides it, and asking for the state it already has changes nothing and"
@@ -1331,7 +1275,7 @@ void register_view_writes() {
     };
     add_operator(panel);
 
-    Operator display = a_view_write("render_display", display_this_call_shows);
+    Operator display{"render_display", display_this_call_shows};
     display.summary =
         "switch the four display switches a drawn frame goes through: the handles over the selected bone, the world"
         " grid, the world axes and the overlay layer (the bone markers of the selected model and the scene camera's"

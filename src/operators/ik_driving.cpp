@@ -101,18 +101,10 @@ Answer which_chain_drives_one_bone(const Params &params, OperatorData data, cons
     return answer;
 }
 
-using IkDrivingRead = decltype(&which_chain_drives_one_bone);
-
-//   The face and the purity are read off the implementation, never written in a declaration: this reading writes none of
-//   the three values and touches no cell of this layer's state.
-static_assert(writes_of_implementation<IkDrivingRead>.empty());
-static_assert(!touches_state_of_implementation<IkDrivingRead>);
-
 }
 
 void register_ik_driving() {
-    Operator driving{"_ik_driving"};
-    driving.set_implementation(which_chain_drives_one_bone);
+    Operator driving{"_ik_driving", which_chain_drives_one_bone};
     driving.summary =
         "the chain that produces one bone's local rotation on one frame, read through the one judgement the write gate"
         " reads: the model's own PMX IK, or an arm chain this tool planned, whichever is switched on there and carries a"

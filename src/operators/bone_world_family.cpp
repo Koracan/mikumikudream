@@ -193,18 +193,10 @@ Answer bone_worlds_at_one_frame(const Params &params, OperatorData data, const E
     return answer;
 }
 
-using BoneWorldsCall = decltype(&bone_worlds_at_one_frame);
-
-//   The face and the purity are read off the implementation, never written in a declaration: this reading writes none
-//   of the three values and touches no cell of this layer's state.
-static_assert(writes_of_implementation<BoneWorldsCall>.empty());
-static_assert(!touches_state_of_implementation<BoneWorldsCall>);
-
 }
 
 void register_bone_world_family() {
-    Operator worlds{"bone_world_matrices"};
-    worlds.set_implementation(bone_worlds_at_one_frame);
+    Operator worlds{"bone_world_matrices", bone_worlds_at_one_frame};
     worlds.summary =
         "the world matrix of each named bone in the pose the export preview's world has settled at one frame: the"
         " frame's own motion, with the world's write-back folded in and the controller half run, which is the pose"

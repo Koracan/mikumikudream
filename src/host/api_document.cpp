@@ -107,7 +107,7 @@ void write_operators(TextBuilder &out) {
         out.literal("      \"summary\": ").text(op->summary).literal(",\n");
         out.literal("      \"visible\": ").truth(operators::is_a_promised_name(op->name)).literal(",\n");
         out.literal("      \"writes\": ");
-        write_writes(out, op->declaration.writes);
+        write_writes(out, op->writes);
         out.literal(",\n");
         out.literal("      \"data\": ");
         write_declared_cell(out, *op);

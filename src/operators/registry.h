@@ -16,7 +16,10 @@ class Registry {
   public:
     static Registry &instance();
 
-    bool add(const Operator &op);
+    //   An operator enters the table once, under a name nothing else carries, and only whole: a name already taken, a
+    //   declaration a call cannot carry, or one that forgot to declare what its answer holds is this layer's own
+    //   failure, and a table that dropped it would answer a name it does not have.
+    void add(const Operator &op);
     const Operator *find(std::string_view name) const;
     std::vector<std::string> names() const;
 
@@ -24,7 +27,7 @@ class Registry {
     std::map<std::string, Operator, std::less<>> ops_;
 };
 
-bool add_operator(const Operator &op);
+void add_operator(const Operator &op);
 
 }
 }

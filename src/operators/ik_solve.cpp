@@ -698,18 +698,10 @@ Answer solve_one_chain_towards_a_point(const Params &params, OperatorData data, 
     return answer;
 }
 
-using IkSolveCall = decltype(&solve_one_chain_towards_a_point);
-
-//   The face and the purity are read off the implementation, never written in a declaration: this reading writes none of
-//   the three values and touches no cell of this layer's state.
-static_assert(writes_of_implementation<IkSolveCall>.empty());
-static_assert(!touches_state_of_implementation<IkSolveCall>);
-
 }
 
 void register_ik_solve() {
-    Operator solve{"ik_solve"};
-    solve.set_implementation(solve_one_chain_towards_a_point);
+    Operator solve{"ik_solve", solve_one_chain_towards_a_point};
     solve.summary =
         "one chain solved towards a point the call names, without writing anything: the point arrives either as a world"
         " point (goal_world, in MMD units) or as the value the chain's goal cell would carry (translation), and both"

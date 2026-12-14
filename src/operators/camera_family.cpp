@@ -18,11 +18,6 @@ AnswerWith<EditData> camera_key_set(const Params &params, OperatorData data, con
     return camera_key_written("camera_set_key", params, data, edit, history);
 }
 
-//   The face and the purity are read off the implementation, never written in a declaration: these lines are what
-//   proves it. This call writes one camera key of the edit data, and not one cell of the state beside the three values.
-static_assert(writes_of_implementation<decltype(&camera_key_set)> == Writes{true, false, false});
-static_assert(!touches_state_of_implementation<decltype(&camera_key_set)>);
-
 }
 
 //   The five numbers of one framing: what a camera looks at, how it is turned, how far it stands, how wide it sees and
@@ -53,8 +48,7 @@ std::vector<OperatorParam> camera_framing_params() {
 }
 
 void register_camera_family() {
-    Operator camera_set_key{"camera_set_key"};
-    camera_set_key.set_implementation(camera_key_set);
+    Operator camera_set_key{"camera_set_key", camera_key_set};
     camera_set_key.summary =
         "insert or replace one camera key of the scene's own track at frame, leaving every other camera key untouched:"
         " this call writes the numbers it names and any number of the key's channel curves, and a part it leaves out"

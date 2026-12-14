@@ -160,15 +160,10 @@ AnswerWith<session::View> pose_held(const Params &params, OperatorData data, con
     return answer;
 }
 
-using PoseHeldCall = decltype(&pose_held);
-
-static_assert(writes_of_implementation<PoseHeldCall> == Writes{false, true, false});
-static_assert(!touches_state_of_implementation<PoseHeldCall>);
-
 }
 
 void register_pose_cells_family() {
-    Operator pose{"_hold_pose"};
+    Operator pose{"_hold_pose", pose_held};
     pose.summary =
         "hold the seven cells of one pose as the gesture candidate: the translation and the rotation of the selected"
         " bone, or the value of the selected controller when the selection stands on no bone. The evaluation reads the"
@@ -200,7 +195,6 @@ void register_pose_cells_family() {
         const OperatorData data(sink);
         write_pose_held_data(data, PoseHeld{});
     };
-    pose.set_implementation(pose_held);
     add_operator(pose);
 }
 

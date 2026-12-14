@@ -519,21 +519,6 @@ Answer pixel_one_bone_stands_on(const Params &params, OperatorData data, const E
     return answer;
 }
 
-//   The face and the purity are read off the implementations, never written in a declaration: these lines are what
-//   proves it. All three of them read the three values and write none of them, and none is handed the state.
-static_assert(writes_of_implementation<decltype(&pick_under_a_pixel)>.empty());
-static_assert(writes_of_implementation<decltype(&frame_drawn_to_a_file)>.empty());
-static_assert(writes_of_implementation<decltype(&pixel_one_bone_stands_on)>.empty());
-static_assert(!touches_state_of_implementation<decltype(&pick_under_a_pixel)>);
-static_assert(!touches_state_of_implementation<decltype(&frame_drawn_to_a_file)>);
-static_assert(!touches_state_of_implementation<decltype(&pixel_one_bone_stands_on)>);
-
-template <class Implementation> Operator a_picture_operator(const char *name, Implementation run) {
-    Operator op{name};
-    op.set_implementation(run);
-    return op;
-}
-
 //   cpu 那一格是渲染器库自带的：有 render_frame 的版本就有它。界面层那一版在调这里之前把自己那几格装进表里，
 //   于是"这一版画得出什么"在参数那一格与绘制那一步是同一个答案。
 void install_cpu_renderer_once() {
@@ -591,7 +576,7 @@ ViewportSite canvas_a_call_names(const Params &params, const std::string &op, st
 
 void register_picture_family() {
     install_cpu_renderer_once();
-    Operator pick = a_picture_operator("pick", pick_under_a_pixel);
+    Operator pick{"pick", pick_under_a_pixel};
     pick.summary =
         "what one viewport pixel has under it, read now: the handle that holds the pixel (a bone marker - a circle for a"
         " bone that cannot translate and a square for one that can - a controller's marker, or the scene camera's gaze"
@@ -622,7 +607,7 @@ void register_picture_family() {
     };
     add_operator(pick);
 
-    Operator frame = a_picture_operator("render_frame", frame_drawn_to_a_file);
+    Operator frame{"render_frame", frame_drawn_to_a_file};
     frame.summary =
         "draw the frame this session stands on into a PNG: the camera is the one this viewport looks through, the"
         " display switches are the ones this view already holds, nothing moves, and the answer names the file it wrote"
@@ -660,7 +645,7 @@ void register_picture_family() {
     };
     add_operator(frame);
 
-    Operator pixel = a_picture_operator("_pixel_of", pixel_one_bone_stands_on);
+    Operator pixel{"_pixel_of", pixel_one_bone_stands_on};
     pixel.summary = "the pixel one bone stands on in this viewport at the frame the session stands on";
     pixel.params = {OperatorParam{"width", false, width_parameter_summary(), ParamType::Integer},
                     OperatorParam{"height", false, height_parameter_summary(), ParamType::Integer},

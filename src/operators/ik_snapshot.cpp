@@ -258,23 +258,10 @@ AnswerWith<EditData> ik_snapshot_written(const Params &params, OperatorData data
     return an_answer(std::move(*outcome.value));
 }
 
-using SnapshotWrite = decltype(&ik_snapshot_written);
-
-//   The face is read off the implementation and never written in a declaration: this call writes the edit data and
-//   neither the view nor the history, and it touches no cell of this layer's state.
-static_assert(writes_of_implementation<SnapshotWrite> == Writes{true, false, false});
-static_assert(!touches_state_of_implementation<SnapshotWrite>);
-
-template <class Implementation> Operator a_snapshot_write(const char *name, Implementation run) {
-    Operator op{name};
-    op.set_implementation(run);
-    return op;
-}
-
 }
 
 void register_ik_snapshot() {
-    Operator snapshot = a_snapshot_write("ik_snapshot", ik_snapshot_written);
+    Operator snapshot{"ik_snapshot", ik_snapshot_written};
     snapshot.summary =
         "make the pose this frame shows the goal of one IK chain, so the chain starts from where the arm already stands"
         " instead of from the rest pose: the end bone's world position becomes the goal value's translation (a chain the"

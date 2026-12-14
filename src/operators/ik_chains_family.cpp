@@ -240,23 +240,10 @@ Answer chains_of_one_model(const Params &params, OperatorData data, const EditDa
     return answer;
 }
 
-using IkChainsRead = decltype(&chains_of_one_model);
-
-//   The face and the purity are read off the implementation, never written in a declaration: this reading writes none of
-//   the three values and touches no cell of this layer's state.
-static_assert(writes_of_implementation<IkChainsRead>.empty());
-static_assert(!touches_state_of_implementation<IkChainsRead>);
-
-template <class Implementation> Operator a_chain_reading(const char *name, Implementation run) {
-    Operator op{name};
-    op.set_implementation(run);
-    return op;
-}
-
 }
 
 void register_ik_chains_family() {
-    Operator chains = a_chain_reading("ik_chains", chains_of_one_model);
+    Operator chains{"ik_chains", chains_of_one_model};
     chains.summary =
         "the IK chains the model this call names carries, read now: per chain its name, the constraint behind it,"
         " whether it comes from the model's own PMX IK or was generated for one arm, the bone it moves, the goal and"

@@ -526,19 +526,5 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
     write_deleted_keys_data(data, selected.size());
     return an_answer(std::move(landing));
 }
-using BoneKeySetWriter = decltype(&named_key_set);
-using BoneKeyDeleteWriter = decltype(&named_key_deleted);
-using PoseWriter = decltype(&pose_pinned);
-using KeyDeleteWriter = decltype(&selected_key_deleted);
-static_assert(writes_of_implementation<BoneKeySetWriter> == Writes{true, false, false});
-static_assert(writes_of_implementation<BoneKeyDeleteWriter> == Writes{true, false, false});
-//   The one bone-key writer whose face carries the view too: the Return lands the keys and drops the candidate it read.
-static_assert(writes_of_implementation<PoseWriter> == Writes{true, true, false});
-//   The delete door writes the edit data and nothing else: a deleted key leaves the view's key set where it was.
-static_assert(writes_of_implementation<KeyDeleteWriter> == Writes{true, false, false});
-static_assert(!touches_state_of_implementation<BoneKeySetWriter>);
-static_assert(!touches_state_of_implementation<BoneKeyDeleteWriter>);
-static_assert(!touches_state_of_implementation<PoseWriter>);
-static_assert(!touches_state_of_implementation<KeyDeleteWriter>);
 }
 }

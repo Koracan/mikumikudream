@@ -905,26 +905,10 @@ Answer export_baked_vmd(const Params &params, OperatorData data, const EditData 
     return answer;
 }
 
-//   The face and the purity are read off the implementations, never written in a declaration: these lines are what
-//   proves it.
-static_assert(writes_of_implementation<decltype(&export_progress)>.empty());
-static_assert(writes_of_implementation<decltype(&cancel_export)>.empty());
-static_assert(writes_of_implementation<decltype(&export_baked_vmd)>.empty());
-//   All three reach the export table this layer holds, so all three carry the state and none of them is pure.
-static_assert(touches_state_of_implementation<decltype(&export_progress)>);
-static_assert(touches_state_of_implementation<decltype(&cancel_export)>);
-static_assert(touches_state_of_implementation<decltype(&export_baked_vmd)>);
-
-template <class Implementation> Operator an_export_operator(const char *name, Implementation run) {
-    Operator op{name};
-    op.set_implementation(run);
-    return op;
-}
-
 }
 
 void register_export_family() {
-    Operator progress = an_export_operator("export_progress", export_progress);
+    Operator progress{"export_progress", export_progress};
     progress.summary = "where the export this run is running (or the one it ran last) stands, read now: whether one is"
                        " running at all, the frames delivered (+1 per frame, monotonically non-decreasing), the stage"
                        " it is inside, whether it has finished, was cancelled or failed, the models it was asked for,"
@@ -935,7 +919,7 @@ void register_export_family() {
     progress.declares_data = declare_export_progress;
     add_operator(progress);
 
-    Operator cancel = an_export_operator("cancel_export", cancel_export);
+    Operator cancel{"cancel_export", cancel_export};
     cancel.summary = "ask the export that is running to stop: the worker notices at the next frame boundary, installs"
                      " nothing (the files that were already there keep their bytes) and deletes its temporary directory"
                      " as it winds down, while the reading export_progress names where the cancel landed; this run is"
@@ -944,7 +928,7 @@ void register_export_family() {
     cancel.declares_data = declare_export_progress;
     add_operator(cancel);
 
-    Operator export_now = an_export_operator("export_baked_vmd", export_baked_vmd);
+    Operator export_now{"export_baked_vmd", export_baked_vmd};
     export_now.summary =
         "bake the models this call names, each with the motion it has in this scene, and write one VMD per model with"
         " the manifest that says what it was baked from beside it: the"

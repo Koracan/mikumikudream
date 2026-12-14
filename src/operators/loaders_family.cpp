@@ -385,31 +385,10 @@ AnswerWith<EditData> camera_track_this_call_names(const Params &params, Operator
     return answer;
 }
 
-//   The face and the purity are read off the implementations, never written in a declaration: these lines are what
-//   proves it.
-static_assert(writes_of_implementation<decltype(&new_project)> == Writes{true, true, false});
-static_assert(writes_of_implementation<decltype(&project_this_call_names)> == Writes{true, true, false});
-static_assert(writes_of_implementation<decltype(&motion_this_call_names)> == Writes{true, false, false});
-static_assert(writes_of_implementation<decltype(&camera_track_this_call_names)> == Writes{true, false, false});
-//   A loader writes this layer's state (the project path and the save point), so the state is a parameter of each and
-//   a pure implementation could not stand in for it.
-static_assert(touches_state_of_implementation<decltype(&new_project)>);
-static_assert(touches_state_of_implementation<decltype(&project_this_call_names)>);
-//   The two motion loaders write no cell of this layer's state: a file brings keys into the value and moves neither the
-//   project path nor the save point, so a state-taking implementation could not stand in for either of them.
-static_assert(!touches_state_of_implementation<decltype(&motion_this_call_names)>);
-static_assert(!touches_state_of_implementation<decltype(&camera_track_this_call_names)>);
-
-template <class Implementation> Operator a_loader(const char *name, Implementation run) {
-    Operator op{name};
-    op.set_implementation(run);
-    return op;
-}
-
 }
 
 void register_loaders_family() {
-    Operator fresh = a_loader("new_project", new_project);
+    Operator fresh{"new_project", new_project};
     fresh.summary =
         "clear the session to an empty project: 0 model instance(s), 0 camera key(s), this run's physics"
         " shape, the project path cleared and the save point at the new value, and the view born again - the"
@@ -430,7 +409,7 @@ void register_loaders_family() {
     };
     add_operator(fresh);
 
-    Operator project = a_loader("open_project", project_this_call_names);
+    Operator project{"open_project", project_this_call_names};
     project.summary =
         "open a project file as the session. Every model reference the file names is"
         " read; a reference this call cannot read refuses the whole load. The selection lands on a model of"
@@ -446,7 +425,7 @@ void register_loaders_family() {
     };
     add_operator(project);
 
-    Operator motion = a_loader("open_motion", motion_this_call_names);
+    Operator motion{"open_motion", motion_this_call_names};
     motion.summary = "load a VMD's bone, morph and IK keys into the current model, folded into the action it"
                      " already carries: tracks are matched by name, and every key is shifted so that the file's frame"
                      " zero lands on the CURRENT frame - the current frame is the base of the import, never the"
@@ -472,7 +451,7 @@ void register_loaders_family() {
     };
     add_operator(motion);
 
-    Operator camera = a_loader("open_camera", camera_track_this_call_names);
+    Operator camera{"open_camera", camera_track_this_call_names};
     camera.summary = "open the camera track of a VMD as this scene's camera track: the keys land on the SCENE, which is"
                      " what the viewport and the pick sample, so this works in a scene that holds no model at all and"
                      " not one key of any model is touched. A scene has one camera track, and this one is folded onto"

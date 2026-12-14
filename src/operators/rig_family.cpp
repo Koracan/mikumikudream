@@ -832,24 +832,7 @@ Answer bones_of_one_frame(const Params &params, OperatorData data, const EditDat
     return answer;
 }
 
-//   The face and the purity are read off the implementations, never written in a declaration: these lines are what
-//   proves it. Every one of the six reads the three values and writes none of them.
-static_assert(writes_of_implementation<decltype(&properties_of_selection)>.empty());
-static_assert(writes_of_implementation<decltype(&handles_over_selection)>.empty());
-static_assert(writes_of_implementation<decltype(&cost_of_each_model)>.empty());
-static_assert(writes_of_implementation<decltype(&bones_of_one_frame)>.empty());
-static_assert(!touches_state_of_implementation<decltype(&properties_of_selection)>);
-static_assert(!touches_state_of_implementation<decltype(&handles_over_selection)>);
-static_assert(!touches_state_of_implementation<decltype(&cost_of_each_model)>);
-static_assert(!touches_state_of_implementation<decltype(&bones_of_one_frame)>);
-
 namespace {
-
-template <class Implementation> Operator a_rig_reading(const char *name, Implementation run) {
-    Operator op{name};
-    op.set_implementation(run);
-    return op;
-}
 
 const char *const kTheModelThisCallNames =
     "which model this call is about, by the identity the readings report (#3); left out (or None) means the model this"
@@ -858,7 +841,7 @@ const char *const kTheModelThisCallNames =
 }
 
 void register_rig_family() {
-    Operator properties = a_rig_reading("properties", properties_of_selection);
+    Operator properties{"properties", properties_of_selection};
     properties.summary =
         "the numbers the properties panel shows for the selection at this frame, read now: the seven cells of the"
         " selected bone (as they stand, and only if this frame has been computed) or of the selected controller (the"
@@ -875,7 +858,7 @@ void register_rig_family() {
     };
     add_operator(properties);
 
-    Operator handles = a_rig_reading("_handles", handles_over_selection);
+    Operator handles{"_handles", handles_over_selection};
     handles.summary =
         "the handles drawn over the selection at this frame, read now: which families are drawn, the screen-space"
         " geometry of each family (its pivot, every candidate's two points and radius, and whether it is degenerate),"
@@ -890,7 +873,7 @@ void register_rig_family() {
     };
     add_operator(handles);
 
-    Operator model_usage = a_rig_reading("_model_usage", cost_of_each_model);
+    Operator model_usage{"_model_usage", cost_of_each_model};
     model_usage.summary =
         "what rebuilding each model of this scene cost so far, read now: the state it was built with and the sampler"
         " bound to its motion, one row per model in scene order, with the two batch sums of those rows. The rows are"
@@ -902,7 +885,7 @@ void register_rig_family() {
     };
     add_operator(model_usage);
 
-    Operator dump_bones = a_rig_reading("dump_bones", bones_of_one_frame);
+    Operator dump_bones{"dump_bones", bones_of_one_frame};
     dump_bones.summary =
         "write the bones of the frame this session stands on, computed by this layer's own evaluator: one JSON object"
         " per bone, carrying that bone's world matrix. It writes the product and nothing else";

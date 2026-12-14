@@ -174,15 +174,10 @@ Answer json_echo(const Params &params, OperatorData data, const EditData &, cons
     return answer;
 }
 
-static_assert(writes_of_implementation<decltype(&json_echo)>.empty());
-static_assert(!touches_state_of_implementation<decltype(&json_echo)>);
-static_assert(touches_data_of_implementation<decltype(&json_echo)>);
-
 }
 
 void register_json_echo() {
-    Operator echo{"_json_echo"};
-    echo.set_implementation(json_echo);
+    Operator echo{"_json_echo", json_echo};
     echo.summary =
         "the document one text holds, read by this build's JSON reader and answered node by node, so a case set can"
         " be compared against an independent implementation: a node is one object and the cell it carries says its"

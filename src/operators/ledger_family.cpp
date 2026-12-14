@@ -176,32 +176,10 @@ Answer fail_on_purpose(const Params &, const EditData &, const session::View &, 
     throw std::runtime_error("this operator throws on purpose, so a layer can be judged on a call that threw");
 }
 
-//   The face and the form are read off the implementations, never written in a declaration: these lines are what
-//   proves it. The cap and the world's reset move a cell of the store and still take four parameters, because the cell
-//   they move is the store's and not the layer's state.
-static_assert(writes_of_implementation<decltype(&account_of_store)>.empty());
-static_assert(writes_of_implementation<decltype(&cap_of_store)>.empty());
-static_assert(writes_of_implementation<decltype(&account_of_world)>.empty());
-static_assert(writes_of_implementation<decltype(&world_thrown_away)>.empty());
-static_assert(!touches_state_of_implementation<decltype(&account_of_store)>);
-static_assert(!touches_state_of_implementation<decltype(&cap_of_store)>);
-static_assert(!touches_state_of_implementation<decltype(&account_of_world)>);
-static_assert(!touches_state_of_implementation<decltype(&world_thrown_away)>);
-static_assert(writes_of_implementation<decltype(&no_op)>.empty());
-static_assert(!touches_state_of_implementation<decltype(&no_op)>);
-static_assert(writes_of_implementation<decltype(&fail_on_purpose)>.empty());
-static_assert(!touches_state_of_implementation<decltype(&fail_on_purpose)>);
-
-template <class Implementation> Operator a_ledger_reading(const char *name, Implementation run) {
-    Operator op{name};
-    op.set_implementation(run);
-    return op;
-}
-
 }
 
 void register_ledger_family() {
-    Operator derived_store_op = a_ledger_reading("_derived_store", account_of_store);
+    Operator derived_store_op{"_derived_store", account_of_store};
     derived_store_op.summary =
         "this layer's store, read now: the cells it holds, the bytes each of them stands for, the cap"
         " it settles to, how many cells a cap has dropped so far, and how many times the surface of one"
@@ -213,7 +191,7 @@ void register_ledger_family() {
     };
     add_operator(derived_store_op);
 
-    Operator derived_store_budget = a_ledger_reading("_derived_store_budget", cap_of_store);
+    Operator derived_store_budget{"_derived_store_budget", cap_of_store};
     derived_store_budget.summary =
         "set the cap this layer's store settles to: bytes = the cap in bytes (a positive whole number; 0 and negative"
         " are refused by name). A cap over the store drops whole cells the cheapest to rebuild first - the resolved"
@@ -230,7 +208,7 @@ void register_ledger_family() {
     };
     add_operator(derived_store_budget);
 
-    Operator world_diagnostics = a_ledger_reading("_world_diagnostics", account_of_world);
+    Operator world_diagnostics{"_world_diagnostics", account_of_world};
     world_diagnostics.summary =
         "what this layer's world has paid, read now: how many times it was built over the stepper's whole life, how"
         " many times a snapshot put it back, how many frames such a tail replayed, whether the last read was a hit (the"
@@ -245,7 +223,7 @@ void register_ledger_family() {
     };
     add_operator(world_diagnostics);
 
-    Operator no_op_operator = a_ledger_reading("_no_op", no_op);
+    Operator no_op_operator{"_no_op", no_op};
     no_op_operator.summary =
         "reach the door and return: this call reads no cell of the three values, writes none, and answers no_op. It is"
         " what one call costs when the call itself is the only thing the call does";
@@ -255,14 +233,14 @@ void register_ledger_family() {
     };
     add_operator(no_op_operator);
 
-    Operator fail_on_purpose_operator = a_ledger_reading("_fail_on_purpose", fail_on_purpose);
+    Operator fail_on_purpose_operator{"_fail_on_purpose", fail_on_purpose};
     fail_on_purpose_operator.summary =
         "throw instead of answering: the one call this table has so that what a layer does with a call that threw can be"
         " judged from outside. It takes no parameter, reads and writes none of the three values, and never answers";
     fail_on_purpose_operator.declares_data = [](io::DataSink &) {};
     add_operator(fail_on_purpose_operator);
 
-    Operator reset_physics = a_ledger_reading("reset_physics", world_thrown_away);
+    Operator reset_physics{"reset_physics", world_thrown_away};
     reset_physics.summary =
         "discard the world this layer's store holds: every body, every snapshot and the key it was built on go with it,"
         " the next read builds one again, the frame number does not move, the motion is untouched, and the count of"

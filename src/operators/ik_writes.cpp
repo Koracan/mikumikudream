@@ -172,25 +172,8 @@ AnswerWith<EditData> ik_key_written(const Params &params, OperatorData data, con
     return an_answer(std::move(next));
 }
 
-namespace {
-
-using IkKeyWrite = decltype(&ik_key_written);
-
-//   The face and the form are read off the implementation and never written in a declaration: this write may write the
-//   edit data, and it writes neither the view nor the history nor touches a cell of this layer's state.
-static_assert(writes_of_implementation<IkKeyWrite> == Writes{true, false, false});
-static_assert(!touches_state_of_implementation<IkKeyWrite>);
-
-template <class Implementation> Operator a_rule_write(const char *name, Implementation run) {
-    Operator op{name};
-    op.set_implementation(run);
-    return op;
-}
-
-}
-
 void register_ik_writes() {
-    Operator key = a_rule_write("ik_set_key", ik_key_written);
+    Operator key{"ik_set_key", ik_key_written};
     key.summary =
         "write this frame's switch of one IK chain: driven=true makes that frame IK driven, driven=false switches it off,"
         " and a call that names no driven takes this frame's switch record out, so the chain reads on from there the way"

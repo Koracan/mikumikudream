@@ -213,27 +213,10 @@ AnswerWith<EditData> model_moved(const Params &params, OperatorData data, const 
     return answer;
 }
 
-//   The face and the purity are read off the implementations, never written in a declaration: these lines are what
-//   proves it.
-static_assert(writes_of_implementation<decltype(&model_file_added)> == Writes{true, true, false});
-static_assert(writes_of_implementation<decltype(&model_taken_out)> == Writes{true, true, false});
-static_assert(writes_of_implementation<decltype(&model_moved)> == Writes{true, false, false});
-//   These three write no cell of this layer's state: a model file is read, a scene is reordered, and not one cell of
-//   the state beside the three values moves.
-static_assert(!touches_state_of_implementation<decltype(&model_file_added)>);
-static_assert(!touches_state_of_implementation<decltype(&model_taken_out)>);
-static_assert(!touches_state_of_implementation<decltype(&model_moved)>);
-
-template <class Implementation> Operator a_scene_operator(const char *name, Implementation run) {
-    Operator op{name};
-    op.set_implementation(run);
-    return op;
-}
-
 }
 
 void register_scene_family() {
-    Operator add = a_scene_operator("add_model", model_file_added);
+    Operator add{"add_model", model_file_added};
     add.summary = "append one model file to the scene: the file is read through the same asset cache a project load"
                   " reads its models through, the model joins the end of the scene's order with its own number, and"
                   " the models that were there keep their identity and their motion. The selection is"
@@ -251,7 +234,7 @@ void register_scene_family() {
     };
     add_operator(add);
 
-    Operator remove = a_scene_operator("delete_model", model_taken_out);
+    Operator remove{"delete_model", model_taken_out};
     remove.summary = "take one model instance out of the scene: its motion goes with it, and the models"
                      " after it move up by one position and keep their own numbers. Its data says"
                      " The selection lands on the model that takes the removed one's place - the one at that position,"
@@ -271,7 +254,7 @@ void register_scene_family() {
     };
     add_operator(remove);
 
-    Operator move = a_scene_operator("move_model", model_moved);
+    Operator move{"move_model", model_moved};
     move.summary = "move one model instance to another position in the scene's order: the order is edit data, and"
                    " nothing but the order moves - every model keeps its own number, its"
                    " motion and where that motion puts it. A move to the position the model already"
