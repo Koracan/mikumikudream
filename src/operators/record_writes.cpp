@@ -290,7 +290,7 @@ AnswerWith<EditData> morph_key_deleted(const Params &params, OperatorData data, 
 //   ---- the scene's own camera track ---------------------------------------------------------------------------
 Params framing_as_a_key(const CameraParameters &framing) {
     Params key;
-    const Operator *op = operator_named("camera_set_key");
+    const Operator *op = OperatorTable::instance().find("camera_set_key");
     if (op == nullptr)
         return key;
     put_param(key, *op, "frame", static_cast<long long>(framing.frame));

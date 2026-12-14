@@ -14,7 +14,7 @@
 #include "operators/export_table.h"
 #include "operators/reading_text.h"
 #include "operators/state.h"
-#include "operators/table.h"
+#include "operators/table_internal.h"
 #include "operators/values.h"
 #include "report/digest.h"
 #include "report/manifest.h"

@@ -1,7 +1,7 @@
 #include "core/project_value.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
-#include "operators/table.h"
+#include "operators/table_internal.h"
 #include "operators/values.h"
 #include "operators/world.h"
 #include "operators/write_gates.h"

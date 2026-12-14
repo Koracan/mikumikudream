@@ -8,7 +8,7 @@
 #include "operators/derived_store.h"
 #include "operators/operator.h"
 #include "operators/picture.h"
-#include "operators/table.h"
+#include "operators/table_internal.h"
 #include "operators/values.h"
 #include "operators/viewport_scene.h"
 #include "operators/world.h"

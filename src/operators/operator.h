@@ -297,13 +297,14 @@ struct Operator {
         install(std::move(implementation));
     }
 
+    Writes writes() const { return writes_; }
+
     std::string name;
     std::string summary;
     std::vector<OperatorParam> params;
     //   The shape of this answer's data, written by the answer's own code into a sink that keeps the names and the kinds
     //   and emits nothing: what a caller is told the answer carries and what the answer carries are one code path.
     std::function<void(io::DataSink &)> declares_data;
-    Writes writes;
     std::function<std::string(const Params &)> rules_of_call;
 
   private:
@@ -311,7 +312,7 @@ struct Operator {
     friend class OperatorDoor;
 
     template <class Implementation> void install(Implementation implementation) {
-        writes = writes_of_implementation<Implementation>;
+        writes_ = writes_of_implementation<Implementation>;
         implementation_ = [run = std::move(implementation)](const Params &params, session::Session &onto, State &state,
                                                             OperatorData data) {
             return landed_answer(answer_of(run, params, data, onto.edit(), onto.view(), onto.history(), state), onto);
@@ -319,6 +320,7 @@ struct Operator {
     }
 
     std::function<AnswerCommon(const Params &, session::Session &, State &, OperatorData)> implementation_;
+    Writes writes_;
 };
 
 std::string validate_params(const Operator &op, const Params &params);

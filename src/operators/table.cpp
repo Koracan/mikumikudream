@@ -1,3 +1,5 @@
+#include "operators/table_internal.h"
+
 #include "operators/table.h"
 
 #include "core/text_builder.h"
@@ -46,8 +48,6 @@ void check_one(const Operator &op) {
     }
 }
 
-//   The assembly: every business file of this layer answers its own operators, this is the one place that says which
-//   files there are and in what order they are asked.
 std::vector<Operator> assembled() {
     std::vector<Operator> table;
     const auto add = [&table](std::vector<Operator> from) {
@@ -106,14 +106,12 @@ const OperatorTable &OperatorTable::instance() {
 OperatorTable::OperatorTable() : operators_(assembled()) {}
 
 const Operator *OperatorTable::find(std::string_view name) const {
-    for (const Operator &op : operators_) {
-        if (op.name == name)
-            return &op;
-    }
-    return nullptr;
+    const auto at = std::lower_bound(operators_.begin(), operators_.end(), name,
+                                     [](const Operator &op, std::string_view one) { return op.name < one; });
+    if (at == operators_.end() || at->name != name)
+        return nullptr;
+    return &*at;
 }
-
-const Operator *operator_named(std::string_view name) { return OperatorTable::instance().find(name); }
 
 }
 }

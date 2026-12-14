@@ -11,7 +11,7 @@
 #include "operators/operator.h"
 #include "operators/picture.h"
 #include "operators/row_model.h"
-#include "operators/table.h"
+#include "operators/table_internal.h"
 #include "operators/values.h"
 #include "operators/text_lists.h"
 #include "session/gizmo.h"

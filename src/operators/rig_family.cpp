@@ -13,7 +13,7 @@
 #include "operators/operator.h"
 #include "operators/answer.h"
 #include "operators/reading_text.h"
-#include "operators/table.h"
+#include "operators/table_internal.h"
 #include "operators/values.h"
 #include "report/digest.h"
 #include "session/model_assets.h"

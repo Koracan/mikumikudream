@@ -4,7 +4,7 @@
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"
-#include "operators/table.h"
+#include "operators/table_internal.h"
 #include "session/phase_ledger.h"
 
 #include <algorithm>

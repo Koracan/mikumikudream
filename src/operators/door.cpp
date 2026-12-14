@@ -232,7 +232,7 @@ CallStatus OperatorDoor::run_call(const std::string &name, const Params &params,
     }
     //   This call is the first one in its layer that can move one of the three values, so the layer keeps the value it
     //   started from now, and not one call earlier: a refused, read-only or layer-local call pays nothing.
-    if (!found_operator->writes.empty())
+    if (!found_operator->writes().empty())
         scope_->it_is_about_to_land();
     const OperatorData data(*sink);
     out = found_operator->implementation_(params, session, state(), data);
@@ -269,9 +269,9 @@ CallStatus OperatorDoor::call(const std::string &name, const Params &params, ses
         status = run_call(name, params, session, out, found_operator, sink);
         //   An answer that is not ok did nothing, whatever its type may write: the name this scope would name a
         //   checkpoint after is the last call that wrote the edit data and judged yes.
-        if (status == CallStatus::Ran && out.ok && found_operator != nullptr && found_operator->writes.edit_data)
+        if (status == CallStatus::Ran && out.ok && found_operator != nullptr && found_operator->writes().edit_data)
             scope_->report_.last_write = name;
-        const Writes writes = found_operator == nullptr ? Writes{} : found_operator->writes;
+        const Writes writes = found_operator == nullptr ? Writes{} : found_operator->writes();
         if (a_listener_reads_call(listeners_, name, writes, status, depth)) {
             OperatorCallEvent call;
             call.name = name;

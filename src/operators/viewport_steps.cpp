@@ -10,7 +10,7 @@
 #include "operators/reading_text.h"
 #include "operators/rig_family.h"
 #include "operators/scene_camera.h"
-#include "operators/table.h"
+#include "operators/table_internal.h"
 #include "operators/text_lists.h"
 #include "operators/values.h"
 #include "operators/viewport_scene.h"

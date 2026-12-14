@@ -16,7 +16,7 @@
 #include "operators/answer.h"
 #include "operators/bytes_on_disk.h"
 #include "operators/state.h"
-#include "operators/table.h"
+#include "operators/table_internal.h"
 #include "operators/values.h"
 #include "report/digest.h"
 #include "format/project_format.h"

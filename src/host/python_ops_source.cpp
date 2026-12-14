@@ -132,7 +132,7 @@ std::string doc_of(const operators::Operator &op, const std::string &answer_text
     out.literal(op.summary);
     for (const operators::OperatorParam &param : op.params)
         out.literal("\n\n").literal(param.name).literal(": ").literal(param.help);
-    out.literal("\n\n").literal(writes_sentence(op.writes));
+    out.literal("\n\n").literal(writes_sentence(op.writes()));
     out.literal("\n\nReturns: ").literal(answer_text);
     return out.take();
 }

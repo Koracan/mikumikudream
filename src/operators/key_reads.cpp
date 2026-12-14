@@ -4,7 +4,7 @@
 #include "operators/answer.h"
 #include "operators/edit_writes_internal.h"
 #include "operators/operator.h"
-#include "operators/table.h"
+#include "operators/table_internal.h"
 
 #include <cstddef>
 #include <limits>

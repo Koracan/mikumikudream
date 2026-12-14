@@ -1,7 +1,7 @@
 #include "operators/history_family.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
-#include "operators/table.h"
+#include "operators/table_internal.h"
 #include "operators/values.h"
 #include "session/edit_data.h"
 #include "session/undo.h"

@@ -4,7 +4,7 @@
 #include "operators/derived_store.h"
 #include "operators/frame_cells.h"
 #include "operators/operator.h"
-#include "operators/table.h"
+#include "operators/table_internal.h"
 #include "operators/values.h"
 #include "report/digest.h"
 #include "session/app_state.h"

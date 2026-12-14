@@ -10,7 +10,7 @@
 #include "operators/motion_files.h"
 #include "operators/operator.h"
 #include "operators/state.h"
-#include "operators/table.h"
+#include "operators/table_internal.h"
 #include "operators/values.h"
 #include "operators/write_gates.h"
 #include "physics/physics_profile_load.h"
