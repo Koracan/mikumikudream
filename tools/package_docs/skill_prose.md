@@ -37,9 +37,9 @@ mmdm.ops.motion_set_key(name="center", frame=0, rotation=[0, 0, 0, 1])
 
 One interpreter serves every script of a run, so what a script adds to `sys.path` outlives it. `python_scripts` (in front) and `plugins` (at the end) sit beside the executable, and a script run from a file gets its own directory too.
 
-A built-in script is a module of that tree, one per menu row in `commands.py`. A row imports its module when it runs and calls that module's `main()`, so the import serves the cached module after the first call; the same `main()` is what the module calls under `__main__`, so one still runs as a program.
+A built-in script is a module of that tree, and a menu row names one of its functions: the window imports the module once at startup and connects the row to that function, so a click is a plain Python call; the call joins the step it runs in and opens one when there is none.
 
-A plugin is a directory under `plugins/` named as a Python package, with `plugin.py` in it. The window imports each one once at startup, in directory order: no manifest, no switch, no reload, no sandbox. `register(host)` is the entry — it adds menu rows, says a toast and adds a catalog of words — and `host.api` is that surface's version, which nothing negotiates.
+A plugin is a directory under `plugins/` named as a Python package, with `plugin.py` in it. The window imports each one once at startup, in directory order: no manifest, no switch, no reload, no sandbox. Its `register(add_menu_actions)` is the entry: `add_menu_actions(menu, rows)` hands one menu the rows it adds, each row a label and a callable; the window translates the label through the plugin's own `catalog.tsv` when it has one, appends the rows in the order given, and connects each one through `{{module_entry:callback}}`, the same path the window's own rows take. A plugin row carries no combination: the key table names the window's own rows.
 
 ## Performance
 

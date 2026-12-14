@@ -173,7 +173,7 @@ bool leave_the_interpreter() {
 
 namespace {
 
-//   The run's interpreter may already be up: a window imports its commands module before this script is run, so that
+//   The run's interpreter may already be up: a window imports its scripts before this script is run, so that
 //   holder is still there when the script arrives. Such a script joins that interpreter instead of initializing a
 //   second one - one run, one interpreter, one __main__ - and puts its own words in sys.argv, which the config below
 //   sets only on the path that initializes.

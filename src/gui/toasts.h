@@ -25,7 +25,7 @@ const char *toast_kind_name(ToastKind kind);
 ToastKind toast_kind_named(const std::string &name);
 
 //   What this window has to say right now. It stands on the window and not on the interpreter, because the run whose
-//   commands module or plugin host did not arrive is exactly the run that most needs to say so. A row carries its
+//   window scripts or plugins did not arrive is exactly the run that most needs to say so. A row carries its
 //   stable number, its text and its kind; an informational row also carries a clock that fades it out, and a failure
 //   stays until a person closes it. Only kOnScreen rows are on the screen; the rest wait in the order they came.
 class ToastStack : public QObject {
