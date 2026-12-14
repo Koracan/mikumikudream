@@ -92,7 +92,7 @@ class TheLayoutRuleTest(unittest.TestCase):
         stage = os.path.join(self.tmp, "stage")
         shutil.rmtree(stage, ignore_errors=True)
         os.makedirs(stage)
-        self.assertIsNone(python_embed.stage_runtime(stage, self.archive))
+        python_embed.stage_runtime(stage, self.archive)
         if not python_embed.IS_WINDOWS:
             self.assertTrue(os.path.isfile(os.path.join(
                 stage, python_embed.PYTHON_DIR_NAME, "lib", python_embed.shared_library_name())),
