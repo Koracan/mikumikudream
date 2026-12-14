@@ -847,28 +847,6 @@ EditData morph_track_dropped_if_empty(const EditData &edit, std::size_t model, c
 //   The camera track's own two readings: how many records stand at a frame, and where the nearest ones are.
 std::size_t camera_keys_at(const EditData &edit, FrameIndex frame) { return edit.camera_keys().count_at(frame); }
 
-namespace {
-
-std::string flag_scope_refusal(const std::string &op, const Params &params, const char *what) {
-    for (const Param<std::string_view> named : {kModel, kMotion, kOutput}) {
-        if (!named(params).empty())
-            return TextBuilder()
-                .literal(op)
-                .literal(": ")
-                .literal(named.name)
-                .literal(" is not accepted by the interactive entry: the scene comes from the session and the product"
-                         " is the host's to save, so the file you named would be silently ignored -- refusing instead")
-                .take();
-    }
-    return {};
-}
-
-std::string motion_set_morph_key_rules(const Params &params) {
-    return flag_scope_refusal("motion_set_morph_key", params, "morph");
-}
-
-}
-
 std::vector<Operator> edit_writes_operators() {
     std::vector<Operator> table;
     Operator set_key{"motion_set_key", named_key_set};
@@ -956,12 +934,8 @@ std::vector<Operator> edit_writes_operators() {
                     " written; written means the key was written, and action says whether it"
                     " was inserted or replaced";
     morph.params = {kMorph.required("the morph name, matched the way MMD matches it"),
-                    kFrame.required("the frame to key"),
-                    kWeight.required("the weight, written exactly as given"),
-                    kModel.optional("which model this call writes into"),
-                    kMotion.optional("not accepted by the window: the motion comes from the session"),
-                    kOutput.optional("not accepted by the window: it leaves saving to the host")};
-    morph.rules_of_call = motion_set_morph_key_rules;
+                    kFrame.required("the frame to key"), kWeight.required("the weight, written exactly as given"),
+                    kModel.optional("which model this call writes into")};
     morph.declares_data = declare_morph_key_data;
     table.push_back(std::move(morph));
 
