@@ -125,7 +125,7 @@ def qml_module_problems(root):
 
 def check_required(root, manifest):
     lines = []
-    required = [common.CLI_PACKAGE_NAME, common.GUI_PACKAGE_NAME]
+    required = [common.CLI_PACKAGE_NAME, common.GUI_PACKAGE_NAME, common.MCP_PACKAGE_NAME]
     if common.LAUNCHER_PACKAGE_NAME:
         required.append(common.LAUNCHER_PACKAGE_NAME)
     required += list(python_embed.package_runtime_paths())

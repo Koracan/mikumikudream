@@ -146,8 +146,9 @@ const char *const kUserDataMode = "user";
 const char *const kExplicitDataMode = "explicit";
 const char *const kDataSubdirs[4] = {"config", "projects", "cache", kPackagesSubdirName};
 
-bool executable_dir_is_writable(std::string *why) {
-    const std::string dir = executable_dir();
+namespace {
+
+bool directory_is_writable(const std::string &dir, std::string *why) {
     if (dir.empty()) {
         *why = "cannot get the exe's own directory";
         return false;
@@ -193,13 +194,18 @@ bool executable_dir_is_writable(std::string *why) {
 #endif
 }
 
-DataDirs resolve_data_dirs() {
+}
+
+bool executable_dir_is_writable(std::string *why) { return directory_is_writable(executable_dir(), why); }
+
+DataDirs resolve_data_dirs() { return resolve_data_dirs_beside(executable_dir()); }
+
+DataDirs resolve_data_dirs_beside(const std::string &exe_dir) {
     DataDirs dirs;
     const char *const explicit_root_env = mmdm::environment(kDataDirEnv);
     const char *const forced_mode_env = mmdm::environment(kDataModeEnv);
     const std::string explicit_root = explicit_root_env != nullptr ? explicit_root_env : "";
     const std::string forced_mode = forced_mode_env != nullptr ? forced_mode_env : "";
-    const std::string exe_dir = executable_dir();
 
     if (!explicit_root.empty()) {
         dirs.root = explicit_root;
@@ -212,7 +218,7 @@ DataDirs resolve_data_dirs() {
                           .take();
     } else if (forced_mode == kPortableDataMode) {
         std::string why;
-        const bool writable = executable_dir_is_writable(&why);
+        const bool writable = directory_is_writable(exe_dir, &why);
         dirs.root = exe_dir;
         dirs.mode = kPortableDataMode;
         dirs.forced = true;
@@ -248,7 +254,7 @@ DataDirs resolve_data_dirs() {
                 "the user directory is forced, but even %LOCALAPPDATA% / %USERPROFILE% / %TEMP% are all missing";
     } else {
         std::string why;
-        if (executable_dir_is_writable(&why)) {
+        if (directory_is_writable(exe_dir, &why)) {
             dirs.root = exe_dir;
             dirs.mode = kPortableDataMode;
             dirs.reason = TextBuilder()

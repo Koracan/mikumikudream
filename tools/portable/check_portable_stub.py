@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """包内那个 python/python.exe：净化环境里真的跑一次，标准库、绑定与内建脚本都要 import 到。
 
-它是 exe 之外的第二份解释器（mcp/mmdm-mcp 就是跑它），路径配置读的是它加载到的
+它是 exe 之外的第二份解释器（窗口的 Python 侧与 mmdm python 在 Windows 上就是跑它），路径配置读的是它加载到的
 python3XX.dll 旁边那份 ._pth —— 那两个 DLL 在包根，所以这一条判的是包根那份 ._pth
 写对了没有，而不是 python/ 里有没有文件。三件事（encodings / PySide6+shiboken6 /
 mmdm 库）各自只在一处成立：前两件由包内的 zip 与 site-packages 给，第三件由包根的
@@ -108,14 +108,13 @@ def check_the_stub_interpreter(package_root, timeout=STUB_TIMEOUT):
     root = os.path.abspath(package_root)
     rel = "%s/%s" % (python_embed.PYTHON_DIR_NAME, STUB_EXE_NAME)
     if not common.IS_WINDOWS:
-        return 0, ["[INFO] this platform ships no stub interpreter: the runtime is the prefix under %s/, and an "
-                   "outside agent runs it through the package's own program (mcp/mmdm-mcp execs a python "
-                   "subcommand of that exe), which the bindings criterion already drives"
+        return 0, ["[INFO] this platform ships no stub interpreter: the runtime is the prefix under %s/, and the "
+                   "package's programs embed or resolve it themselves, which the bindings criterion already drives"
                    % python_embed.PYTHON_DIR_NAME]
     stub = stub_path(root)
     if not os.path.isfile(stub):
-        return 2, ["[FAIL] the package has no %s: an outside agent drives the package's Python through that file "
-                   "(mcp/mmdm-mcp runs exactly it), so without it the front door is closed" % rel]
+        return 2, ["[FAIL] the package has no %s: the window's Python side and mmdm python drive the package's "
+                   "Python through that file, so without it that front door is closed" % rel]
     work = tempfile.mkdtemp(prefix="mmdm-stub-interpreter-")
     try:
         env = stub_env(root, os.path.join(work, "appdata"))

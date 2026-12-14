@@ -153,63 +153,10 @@ class TheCounterProofSetTest(unittest.TestCase):
 
 SYSTEM_PATH = common.purified_env()["PATH"]
 QT_PLATFORM_ENV = "QT_QPA_PLATFORM"
-SHIM_TIMEOUT = 900
-MCP_SHIM = "mmdm-mcp"
-MCP_SHIM_PS1 = "mmdm-mcp.ps1"
-SHIM_SOURCE = os.path.join(ROOT, "mcp", MCP_SHIM)
-#: 跑包内脚本的那个东西：Windows 是 python/ 里那份 embeddable 解释器；本平台的包不带第二个解释器，
-#: 走 exe 自己的 python 子命令。
-PACKAGED_PYTHON = "python/python.exe" if common.IS_WINDOWS else common.CLI_PACKAGE_NAME
-AGENT_FILES = (tuple("%s/%s" % (common.MCP_DIR, name) for name in common.MCP_FILES)
-               + (PACKAGED_PYTHON,))
-
-NATIVE_PATH_SHAPE = r"C:\Windows\system32;C:\Windows"
+AGENT_FILES = (common.MCP_PACKAGE_NAME,)
 
 
-def bash_candidates():
-    found = [shutil.which("bash")]
-    git = shutil.which("git")
-    if git:
-        root = os.path.dirname(os.path.dirname(os.path.abspath(git)))
-        found += [os.path.join(root, "bin", "bash.exe"), os.path.join(root, "usr", "bin", "bash.exe")]
-    return [path for path in found if path and os.path.isfile(path)]
-
-
-def reads_this_path(launcher, path):
-    try:
-        proc = subprocess.run([launcher, "-c", 'test -f "$1"', "_", path],
-                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    except (OSError, subprocess.SubprocessError):
-        return False
-    return proc.returncode == 0
-
-
-# Windows 上 PATH 里先撞到的 bash 常常是 WSL 的启动器：它看不见 C:\... 这样的路径，拿它跑这份 shim 只会得到
-# 一句 No such file or directory。这份判据要的是能把包按它自己的路径读出来的 shell，不是名叫 bash 的任何东西。
-BASH_CANDIDATES = bash_candidates()
-BASH = next((candidate for candidate in BASH_CANDIDATES if reads_this_path(candidate, SHIM_SOURCE)), None)
-POWERSHELL = shutil.which("powershell")
-
-
-def normalized_path(text):
-    shown = str(text).replace("\\", "/")
-    if shown.startswith("/") and len(shown) > 2 and shown[2] == "/":
-        shown = shown[1] + ":" + shown[2:]
-    return os.path.normcase(shown).rstrip("/")
-
-
-def tried_locations(text):
-    marker = "(tried: "
-    start = str(text).find(marker)
-    if start < 0:
-        return None
-    end = str(text).find(")", start)
-    if end < 0:
-        return None
-    return [item.strip() for item in str(text)[start + len(marker):end].split(",")]
-
-
-def shim_env(extra=None):
+def client_env(extra=None):
     env = common.purified_env(extra)
     env["PATH"] = SYSTEM_PATH
     # 真窗口那一跑要这台机器的显示会话：它不是构建树的一部分，净化时按名字放行。
@@ -217,65 +164,22 @@ def shim_env(extra=None):
     return env
 
 
-def no_shell_reason(shim, tried):
-    named = ", ".join(entry for entry in tried if entry) or "nothing on PATH"
-    return ("this machine has no shell that can read the %s shim at its own path (tried: %s): the shim is in the"
-            " package, but nothing here can drive it" % (shim, named))
-
-
-def _run_shim(tree, shim, launcher, argv, work, data_dir=None, stdin=None, extra=None, tried=()):
-    script = os.path.join(os.path.abspath(tree), common.MCP_DIR, shim)
-    if not os.path.isfile(script):
-        raise AssertionError("[FAIL] the package has no %s/%s -- that is the agent front end this criterion "
-                             "drives (tried: %s)" % (common.MCP_DIR, shim, script))
-    if not launcher:
-        raise unittest.SkipTest(no_shell_reason(shim, tried))
-    env = shim_env(extra)
+def run_mcp_client(tree, argv, work, data_dir=None, stdin=None, extra=None):
+    binary = os.path.join(os.path.abspath(tree), common.MCP_PACKAGE_NAME.replace("/", os.sep))
+    if not os.path.isfile(binary):
+        raise AssertionError("[FAIL] the package has no %s -- that is the agent front end this criterion "
+                             "drives (tried: %s)" % (common.MCP_PACKAGE_NAME, binary))
+    env = client_env(extra)
     if data_dir:
         env["MMDM_DATA_DIR"] = os.path.abspath(data_dir)
     try:
-        return subprocess.run(launcher + [script] + list(argv), input=stdin, stdout=subprocess.PIPE,
+        return subprocess.run([binary] + list(argv), input=stdin, stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE, env=env, cwd=work)
     except (OSError, subprocess.SubprocessError) as exc:
-        raise AssertionError("[FAIL] cannot run the %s shim %s: %s" % (shim, script, exc))
+        raise AssertionError("[FAIL] cannot run %s: %s" % (binary, exc))
 
 
-def run_bash_shim(tree, argv, work, data_dir=None, stdin=None, extra=None):
-    return _run_shim(tree, MCP_SHIM, [BASH] if BASH else None, argv, work, data_dir, stdin, extra,
-                     tried=BASH_CANDIDATES)
-
-
-def run_ps_shim(tree, argv, work, data_dir=None, stdin=None, extra=None):
-    launcher = [POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"] if POWERSHELL else None
-    return _run_shim(tree, MCP_SHIM_PS1, launcher, argv, work, data_dir, stdin, extra, tried=[POWERSHELL])
-
-
-def run_bash_shim_under(tree, argv, work, shape, data_dir=None, stdin=None):
-    #   shim 得看见调用者那种拼法的 PATH 本身：所以源进来跑，起一个 bash 子进程会先把原生拼法转写一遍。
-    script = os.path.join(os.path.abspath(tree), common.MCP_DIR, MCP_SHIM)
-    if not os.path.isfile(script):
-        raise AssertionError("[FAIL] the package has no %s/%s -- that is the agent front end this criterion "
-                             "drives (tried: %s)" % (common.MCP_DIR, MCP_SHIM, script))
-    if not BASH:
-        raise unittest.SkipTest(no_shell_reason(MCP_SHIM, BASH_CANDIDATES))
-    env = shim_env()
-    env["PATH"] = shape
-    if data_dir:
-        env["MMDM_DATA_DIR"] = os.path.abspath(data_dir)
-    try:
-        return subprocess.run([BASH, "-c", 'PATH="%s"; export PATH; . "%s" %s' % (shape, script, " ".join(argv))],
-                              input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, cwd=work)
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise AssertionError("[FAIL] cannot run the %s shim %s: %s" % (MCP_SHIM, script, exc))
-
-
-def path_shapes():
-    if common.IS_WINDOWS:
-        return [NATIVE_PATH_SHAPE, common.PURIFIED_PATH]
-    return [common.PURIFIED_PATH]
-
-
-def shim_json(proc):
+def client_json(proc):
     body = proc.stdout[:-1] if proc.stdout.endswith(b"\x00") else proc.stdout
     return json.loads(body.decode("utf-8"))
 
@@ -307,14 +211,14 @@ def agent_files_problems(tree):
     return lines
 
 
-class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
+class TheAgentDrivesThatWindowThroughTheMcpClientTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
         if not machine_has_a_display():
             raise unittest.SkipTest("this machine names no display (both $DISPLAY and $WAYLAND_DISPLAY are"
                                     " empty): this criterion opens the packaged window and drives it through"
-                                    " the shim, and the offscreen platform opens no window to drive; start an X"
+                                    " the mcp client, and the offscreen platform opens no window to drive; start an X"
                                     " or Wayland session and run this again on it")
         _zip, cls.stage, _blob = package_parts(cls)
         # 缺 mcp 目录 / 包内解释器就红并点名，不是 skip。
@@ -346,14 +250,14 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
         cls.end_frame = facts[check_portable.WINDOW_PATH_MOTION]["end_frame"]
         cls.scrub = max(1, cls.end_frame // 2)
         cls.port = check_portable.PackagedPort(cls.copy, cls.work,
-                                               env=shim_env({QT_PLATFORM_ENV: support.QPA_PLATFORM}))
+                                               env=client_env({QT_PLATFORM_ENV: support.QPA_PLATFORM}))
         if cls.port.port is None:
             # setUpClass 抛出后 tearDownClass 不会被调，所以要先把那个进程与工作目录收干净。
             blob = cls.port.blob()[-500:]
             cls.port.close()
             shutil.rmtree(cls.work, ignore_errors=True)
             raise AssertionError("the packaged window did not open a control port in the sanitized environment "
-                                 "(nothing can be driven through the shim): %s" % blob)
+                                 "(nothing can be driven through the mcp client): %s" % blob)
         cls.driven = None
 
     @classmethod
@@ -364,17 +268,15 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
             shutil.rmtree(cls.work, ignore_errors=True)
 
 
-    def shim_run(self, argv, data_dir=None, stdin=None, shim=MCP_SHIM, tree=None):
-        if shim == MCP_SHIM_PS1:
-            return run_ps_shim(tree or self.copy, argv, self.work, data_dir=data_dir, stdin=stdin)
-        return run_bash_shim(tree or self.copy, argv, self.work, data_dir=data_dir, stdin=stdin)
+    def mcp_run(self, argv, data_dir=None, stdin=None, tree=None):
+        return run_mcp_client(tree or self.copy, argv, self.work, data_dir=data_dir, stdin=stdin)
 
-    def call_ok(self, argv, data_dir=None, stdin=None, shim=MCP_SHIM, tree=None):
-        proc = self.shim_run(argv, data_dir=data_dir, stdin=stdin, shim=shim, tree=tree)
+    def call_ok(self, argv, data_dir=None, stdin=None, tree=None):
+        proc = self.mcp_run(argv, data_dir=data_dir, stdin=stdin, tree=tree)
         self.assertEqual(proc.returncode, 0, "%s was refused or failed (rc=%s): %s / %s"
                          % (argv, proc.returncode, proc.stderr.decode("utf-8", "replace")[-400:],
                             proc.stdout.decode("utf-8", "replace")[-300:]))
-        return proc, shim_json(proc)
+        return proc, client_json(proc)
 
     def call_operator(self, name, values=()):
         declared = self.operators.get(name)
@@ -406,7 +308,7 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
         return type(self).driven
 
 
-    def test_the_shim_reaches_that_window(self):
+    def test_the_mcp_client_reaches_that_window(self):
         # 会话状态里没有「有没有窗口」那一格，要问宿主；真窗口与离屏空壳在同一算子名下给出不同结局，不能用「非空」混为一谈。
         _state_proc, state = self.call_operator("state")
         self.assertNotIn("has_window", state,
@@ -428,21 +330,10 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
                                     stdin=(operator_call_support.prelude() + "result = call('state')['data']['frame']\n").encode("utf-8"))
         # 拒绝的那些都是 [FAIL] 开头的行；宿主报一句它用的是哪个解释器是正常的（那行在 stderr 上，不占 stdout 的 JSON）。
         said = proc.stderr.decode("utf-8", "replace")
-        self.assertNotIn("[FAIL]", said, "the shim reached no window (it said: %s)" % said[-300:])
-        self.assertIsInstance(result, int, "the run through the shim brought no frame back: %r" % (result,))
+        self.assertNotIn("[FAIL]", said, "the mcp client reached no window (it said: %s)" % said[-300:])
+        self.assertIsInstance(result, int, "the run through the mcp client brought no frame back: %r" % (result,))
         self.assertEqual(str((self.port.port_file or {}).get("pid")), str(self.port.proc.pid),
                          "the port file in the package copy does not belong to that window")
-
-    def test_the_shim_comes_up_under_either_path_shape(self):
-        for shape in path_shapes():
-            proc = run_bash_shim_under(self.copy, ["run", "-"], self.work, shape,
-                                       stdin=b"result = {'reached': True}\n")
-            self.assertEqual(proc.returncode, 0,
-                             "the shim did not come up with the caller's PATH spelled as %r (rc=%s): %s"
-                             % (shape, proc.returncode, proc.stderr.decode("utf-8", "replace")[-300:]))
-            self.assertEqual(json.loads(proc.stdout.decode("utf-8")), {"reached": True},
-                             "the shim ran under %r but handed no result back: %r" % (shape, proc.stdout[-200:]))
-
 
 class TheAgentFrontEndIsNotOptionalTest(unittest.TestCase):
 
@@ -472,29 +363,31 @@ class TheAgentFrontEndIsNotOptionalTest(unittest.TestCase):
         for name in common.MCP_FILES:
             self.assertIn("%s/%s" % (common.MCP_DIR, name), blob,
                           "the red line has to name %s/%s: %s" % (common.MCP_DIR, name, blob))
-        rc, lines = check_portable.check_text_files(tree)
-        self.assertEqual(rc, 2, "the whitelist did not catch the missing mcp folder: %s" % "\n".join(lines)[-300:])
-        self.assertIn("%s/%s" % (common.MCP_DIR, MCP_SHIM), "\n".join(lines))
+        manifest = common.read_json(os.path.join(tree, common.MANIFEST_NAME))
+        rc, lines = check_portable.check_required(tree, manifest)
+        self.assertEqual(rc, 2, "the required-files check did not catch the missing mcp folder: %s"
+                         % "\n".join(lines)[-300:])
+        self.assertIn(common.MCP_PACKAGE_NAME, "\n".join(lines))
         with self.assertRaises(AssertionError) as caught:
-            run_bash_shim(tree, ["status"], self.work)
-        self.assertIn("%s/%s" % (common.MCP_DIR, MCP_SHIM), str(caught.exception),
-                      "the failure has to name the shim it looked for: %s" % caught.exception)
+            run_mcp_client(tree, ["status"], self.work)
+        self.assertIn(common.MCP_PACKAGE_NAME, str(caught.exception),
+                      "the failure has to name the client it looked for: %s" % caught.exception)
         data = os.path.join(self.tmp, "host")
         os.makedirs(data, exist_ok=True)
         cli = os.path.join(self.stage, common.CLI_PACKAGE_NAME)
-        env = shim_env({"MMDM_DATA_DIR": data})
+        env = client_env({"MMDM_DATA_DIR": data})
         start_rc, start_out, start_err = check_portable.run_the_packaged_cli(cli, ["--session", "start"],
                                                                            self.work, env=env)
         try:
             self.assertEqual(start_rc, 0, "the packaged command line program did not hold a session (%s):"
-                             " without one there is nothing for the shim to drive"
+                             " without one there is nothing for the mcp client to drive"
                              % (start_err or start_out)[-300:])
-            proc = run_bash_shim(self.stage, ["run", "-"], self.work, data_dir=data,
-                                 stdin=b"result = {'restored': True}\n")
+            proc = run_mcp_client(self.stage, ["run", "-"], self.work, data_dir=data,
+                                  stdin=b"result = {'restored': True}\n")
             self.assertEqual(proc.returncode, 0, "after restoring it has to turn green: %s"
                              % proc.stderr.decode("utf-8", "replace")[-300:])
             self.assertEqual(json.loads(proc.stdout.decode("utf-8")), {"restored": True},
-                             "the restored shim ran but handed no result back: %r" % proc.stdout[-200:])
+                             "the restored mcp client ran but handed no result back: %r" % proc.stdout[-200:])
         finally:
             check_portable.run_the_packaged_cli(cli, ["--session", "stop"], self.work, env=env)
 

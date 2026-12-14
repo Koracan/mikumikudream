@@ -44,6 +44,7 @@ LAUNCHER_PACKAGE_NAME = package_names.LAUNCHER_PACKAGE_NAME
 DOUBLE_CLICK_BUILD_NAME = package_names.DOUBLE_CLICK_BUILD_NAME
 DOUBLE_CLICK_PACKAGE_NAME = package_names.DOUBLE_CLICK_PACKAGE_NAME
 EXE_MAP = package_names.EXE_MAP
+MCP_PACKAGE_NAME = package_names.MCP_PACKAGE_NAME
 
 PYTHON_DIR = "python"
 #: 包内库目录：exe 的清单里声明了这个名字的私有程序集，加载器就去 <exe>/<这个名字> 里解析文件名（另一个是 python/）。
@@ -56,9 +57,8 @@ README_NAME = "README.txt"
 #: 解压副本里会有这些目录，它们是程序运行时自己建的，不算多出来的文件。
 RUNTIME_DIRS = ("config", "projects", "cache")
 
-#: 按字节搬：bash 那份 shim 的行尾一改就跑不起来。
-MCP_DIR = "mcp"
-MCP_FILES = ("mmdm-mcp.py", "mmdm-mcp", "mmdm-mcp.ps1")
+MCP_DIR = package_names.MCP_DIR
+MCP_FILES = (os.path.basename(MCP_PACKAGE_NAME),)
 
 
 QT_DLL_WHITELIST = (
@@ -473,10 +473,6 @@ PACKAGE_TEXT_FILES = (
          origin="generated:" + control_port_doc.GENERATED_CONTROL_PORT_DOC,
          component="docs",
          why="the control port's own document, in the same directory as the skill: the wire that lets any script on this machine drive the session in front of the user -- how to find the port number, the shape of one conversation, how to write a request, one section per request, what a response looks like, queueing and busy, control-class requests and kill, the exit codes, what a wrong request gets, and the three facts (no authentication, loopback only, not a security boundary). Without it a client author can only read the implementation. It is rendered from the same machine-readable exit of the package's window program, in the same packaging pass as the skill beside it."),
-) + tuple(
-    dict(path="%s/%s" % (MCP_DIR, name), origin="repo:%s/%s" % (MCP_DIR, name), component=MCP_DIR,
-         why="the agent front end that ships with the package (the wrapper program or one of its two shims): it is a client of the control port and finds the package it lives in by itself, so the user only has to put this folder on PATH. Copied byte for byte: those bytes are what makes it run, so it is neither rendered nor edited on the way in.")
-    for name in MCP_FILES
 ) + (
     dict(path=I18N_CATALOG_REL, origin="repo:" + I18N_CATALOG_REL, component="app",
          why="the interface text catalog: tr() looks for it at <exe dir>/i18n/catalog.tsv, and the text of every language in the package lives in that one file"

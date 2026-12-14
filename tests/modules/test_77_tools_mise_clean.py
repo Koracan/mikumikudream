@@ -58,6 +58,7 @@ KEEP_FILES = (
     "build/portable-build/src/core/mmdm_core.lib",
     "build/portable-build/i18n/catalog.tsv",
     "build/portable-build/mmdm.exe",
+    "build/mcp/mmdm-mcp",
 )
 
 SCENE_FILES = (
@@ -74,7 +75,6 @@ SCENE_FILES = (
     "build/lead18x/x.log",
     "build/test-tmp/t03/out.txt",
     "build/logs/fetch_qt.log",
-    "build/mcp/mmdm-mcp.py",
     "build/portable-build/junk.log",
     "build/legacy_scan/cc/d1/build/mmdm.exe",
     "build/legacy_scan/cc/d1/build/CMakeCache.txt",

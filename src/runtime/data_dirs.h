@@ -29,6 +29,7 @@ struct DataDirs {
 };
 
 DataDirs resolve_data_dirs();
+DataDirs resolve_data_dirs_beside(const std::string &exe_dir);
 
 //   用户自己装进来的那些发行版只有一个落点：数据根下的那一格。它是解释器唯一多出来的 import 根。
 std::string packages_dir(const DataDirs &dirs);

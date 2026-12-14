@@ -509,7 +509,9 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None, librar
         return rc, lines, None
 
     for package_name_, source in sorted(exes.items()):
-        shutil.copy2(source, os.path.join(stage, package_name_))
+        target = os.path.join(stage, package_name_)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        shutil.copy2(source, target)
         lines.append("[INFO] %s <- %s" % (package_name_, source))
     in_python = python_embed.stage_runtime(stage, archive)
     if common.IS_WINDOWS:

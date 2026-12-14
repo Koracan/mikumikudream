@@ -54,7 +54,7 @@ what is deleted:
   under <repo>/build, everything outside this whitelist:
   build/{CMakeCache.txt,build.ninja,rules.ninja,cmake_install.cmake,CPackConfig.cmake,
          CPackSourceConfig.cmake,compile_commands.json,.ninja_deps,.ninja_log}
-  build/{CMakeFiles,.qt,src,third_party,_deps,i18n,config,projects,cache,dist,screenshots,
+  build/{CMakeFiles,.qt,src,third_party,_deps,i18n,config,projects,cache,dist,screenshots,mcp,
          test-results,bench-results} and the portable build tree ($MMDM_PACK_EXE_DIR)
   the build's own products at the root of each build tree: *.exe *.dll *.pdb *.lib *.exp *.ilk
   (the layout rules only look at the root of a build tree: a scene directory holding a copy of a
@@ -111,6 +111,9 @@ BUILD_KEEP_DIRS = {
         "python scripts sit beside exe",
     "plugins":
         "plugins sit beside exe",
+    "mcp":
+        "the mcp client build product sits in build/mcp/ so the directory above it is the package"
+        " root, the same shape as the shipped package",
 }
 
 #: 整份保留的文件名（任何一层）-> 理由。
