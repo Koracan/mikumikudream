@@ -83,7 +83,7 @@ struct TheProjection {
     bool gizmo = true;
     bool grid = true;
     bool axes = true;
-    bool bones = false;
+    bool overlay = false;
     bool physics = false;
     bool attached = false;
     std::string preview;
@@ -115,15 +115,13 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     Q_PROPERTY(bool gizmoVisible READ gizmo_visible NOTIFY display_changed)
     Q_PROPERTY(bool gridVisible READ grid_visible NOTIFY display_changed)
     Q_PROPERTY(bool axesVisible READ axes_visible NOTIFY display_changed)
-    Q_PROPERTY(bool bonesVisible READ bones_visible NOTIFY display_changed)
+    Q_PROPERTY(bool overlayVisible READ overlay_visible NOTIFY display_changed)
     Q_PROPERTY(bool physicsOn READ physics_on NOTIFY physics_changed)
     Q_PROPERTY(bool attached READ attached NOTIFY attached_changed)
     Q_PROPERTY(QString previewName READ preview_name_q NOTIFY preview_changed)
     Q_PROPERTY(bool playing READ playing NOTIFY playing_changed)
     Q_PROPERTY(bool canUndo READ can_undo NOTIFY history_changed)
     Q_PROPERTY(bool canRedo READ can_redo NOTIFY history_changed)
-    Q_PROPERTY(bool commandsReady READ commands_ready NOTIFY commands_changed)
-    Q_PROPERTY(QString commandsProblem READ commands_problem_q NOTIFY commands_changed)
     Q_PROPERTY(QString helpText READ help_text_q NOTIFY help_text_changed)
     Q_PROPERTY(int panelInset READ panel_inset CONSTANT)
     Q_PROPERTY(QObject *rowsModel READ rows_model_object CONSTANT)
@@ -208,15 +206,6 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     std::string run_menu_row(const std::string &name, std::string *problem = nullptr);
 
     std::string run_console_line(const std::string &code);
-    //   The one thing this window does with a gesture of the time view: it hands the gesture to the script this program
-    //   carries, which reads time_gesture and decides what to write. The window decides nothing itself.
-    void run_time_gesture();
-    //   The time view's other gesture, the keyboard's ctrl+a: the same road, and the script reads the rows the view
-    //   shows and the keys on them. False says the script did not land.
-    Q_INVOKABLE bool select_all_keys();
-    //   The same road for the IK switch's three cells: the script decides which chain the selection is the goal of and
-    //   what its frame's record is, and this window only runs it and says what it said when it did not land.
-    void run_ik_script(const std::string &module);
 
     //   One publish, and the one entry a scope close, a click and the refresh call all take: the projection is recomputed,
     //   compared whole with the one this window published last, and only the cells that moved are told to the scene.
@@ -343,25 +332,10 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     Q_INVOKABLE void resetPhysics();
     Q_INVOKABLE void helpUsage();
     Q_INVOKABLE void helpAbout();
-    //   The three cells of the IK switch, one script each: on and off write this frame's record and none takes it out.
-    Q_INVOKABLE void ik_switch_on();
-    Q_INVOKABLE void ik_switch_off();
-    Q_INVOKABLE void ik_switch_clear();
-    //   The one quit road: the File menu's row, the key that lands on that row and the title bar's close all enter here,
-    //   and the script at its end answers whether the window closes.
     Q_INVOKABLE void quit();
-    //   The question the title bar's close asks of that road: false leaves the window open, and the close the road itself
-    //   asks for is the one that goes ahead, because it arrives while the road runs.
     Q_INVOKABLE bool close_goes_ahead();
-    //   The data root's commands module hands this window the object its File menu calls, once, at startup; what it
-    //   published is what the six rows that run a command are switched on for.
-    Q_INVOKABLE void publish_commands(QObject *commands);
-    //   The plugin host does the same with the one object it made: the window keeps it and publishes it as the scene's
-    //   'plugins' property, and asks it to rewrite its rows after each language pass.
-    Q_INVOKABLE void publish_plugins(QObject *plugins);
-    //   The one line a plugin has to say to the person: a row of the same stack every failed command and every menu row
-    //   writes, and an informational one, because a plugin reporting how it stands is not a failure.
-    Q_INVOKABLE void plugin_status(const QString &text);
+    Q_INVOKABLE void set_close_guard(QObject *guard) { close_guard_ = guard; }
+    Q_INVOKABLE void show_properties_problem(const QString &line);
 
     //   The one handle a script has on those sentences: it raises one and reads back the ones on the screen. Both take
     //   and answer Qt's own types, because the caller is on the other side of a language boundary.
@@ -398,15 +372,13 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     bool gizmo_visible() const { return published_.gizmo; }
     bool grid_visible() const { return published_.grid; }
     bool axes_visible() const { return published_.axes; }
-    bool bones_visible() const { return published_.bones; }
+    bool overlay_visible() const { return published_.overlay; }
     bool physics_on() const { return published_.physics; }
     bool attached() const { return published_.attached; }
     QString preview_name_q() const { return QString::fromStdString(published_.preview); }
     bool playing() const { return published_.playing; }
     bool can_undo() const { return published_.can_undo; }
     bool can_redo() const { return published_.can_redo; }
-    bool commands_ready() const { return commands_ready_; }
-    QString commands_problem_q() const { return QString::fromStdString(commands_problem_); }
 
     QColor color_window() const { return application_colour(QPalette::Window); }
     QColor color_window_text() const { return application_colour(QPalette::WindowText); }
@@ -441,7 +413,10 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     void preview_changed();
     void playing_changed();
     void history_changed();
-    void commands_changed();
+    void time_gesture();
+    void files_dropped(const QVariantList &urls);
+    void ik_switch_requested(bool driven);
+    void ik_clear_requested();
     void export_popup_changed();
     void pane_requested(const QString &panel, int pixels);
 
@@ -451,10 +426,8 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     void read_export_progress();
     QString export_popup_text() const;
     void load_scene();
-    void load_commands();
+    void load_actions();
     void load_plugins();
-    void retranslate_plugins();
-    bool the_quit_script_says_close();
     //   The one pass that puts this run's words on the scene's own menu rows and titles, read from their object names.
     void translate_scene();
     //   The one pass that runs once the scene is up: every menu row a key lands on is asked for by name, and the ones
@@ -473,7 +446,6 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     ScriptInterpreter &interpreter();
     //   One module of this program's own script tree, run and said when it did not land: the time view's gestures
     //   and their keys both enter here.
-    bool run_time_script(const std::string &module);
     void start_beat();
     void stop_beat();
     void arm_next_beat(std::int64_t now_ns);
@@ -554,12 +526,8 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     std::string help_text_;
     //   The port cell is written once and read by the scene and by a script, so it is kept as the text both of them get.
     QString port_text_;
-    //   The commands object this run published, whether it arrived, and the sentence that says why it did not.
-    QPointer<QObject> commands_;
-    QPointer<QObject> plugins_;
-    bool commands_ready_ = false;
+    QPointer<QObject> close_guard_;
     bool quit_is_running_ = false;
-    std::string commands_problem_;
     bool in_beat_ = false;
     long long beats_ = 0;
 

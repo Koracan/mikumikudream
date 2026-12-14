@@ -25,7 +25,7 @@ TMP = tmp_root.tmp_dir("t112-the-edit-and-help-rows")
 MARK = "[T112] "
 MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 ROWS = ("mmdm_action_undo", "mmdm_action_redo", "mmdm_action_keypose", "mmdm_action_copy_keys",
-        "mmdm_action_cut_keys", "mmdm_action_paste_keys", "mmdm_action_paste_keys_relatively",
+        "mmdm_action_cut_keys", "mmdm_action_paste_keys",
         "mmdm_action_edit_start_frame", "mmdm_action_physics_config", "mmdm_action_help_usage",
         "mmdm_action_help_about")
 MENUS = ("mmdm_menu_edit", "mmdm_menu_help")
@@ -40,7 +40,6 @@ _scripts = os.path.join(os.path.dirname(sys.executable), "python_scripts")
 if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 import mmdm
-from mmdm import window
 from mmdm import window
 from mmdm import i18n
 from PySide6.QtCore import QObject

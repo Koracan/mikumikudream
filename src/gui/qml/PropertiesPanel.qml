@@ -177,7 +177,7 @@ PanelFrame {
                             text: panel.view.ikOnLabel
                             width: ikPage.cellWidth
                             active: panel.view.ikState === "ik_on"
-                            onClicked: if (!active) backend.ik_switch_on()
+                            onClicked: if (!active) backend.ik_switch_requested(true)
                             Component.onCompleted: backend.register_named("mmdm_prop_ik_on", ikOn)
                         }
 
@@ -188,7 +188,7 @@ PanelFrame {
                             text: panel.view.ikOffLabel
                             width: ikPage.cellWidth
                             active: panel.view.ikState === "ik_off"
-                            onClicked: if (!active) backend.ik_switch_off()
+                            onClicked: if (!active) backend.ik_switch_requested(false)
                             Component.onCompleted: backend.register_named("mmdm_prop_ik_off", ikOff)
                         }
 
@@ -199,7 +199,7 @@ PanelFrame {
                             text: panel.view.ikNoneLabel
                             width: ikPage.cellWidth
                             active: panel.view.ikState === "ik_none"
-                            onClicked: if (!active) backend.ik_switch_clear()
+                            onClicked: if (!active) backend.ik_clear_requested()
                             Component.onCompleted: backend.register_named("mmdm_prop_ik_none", ikNone)
                         }
                     }

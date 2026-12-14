@@ -73,7 +73,7 @@ def words():
 '''
 
 SETUP = r'''
-say(arm="setup", ready=backend.property("commandsReady"), keymap=keymap)
+say(arm="setup", keymap=keymap)
 '''
 
 SPEAK = r'''
@@ -129,7 +129,6 @@ def the_reading():
     with Port(argv=["--port", "0"], label="t110-the-file-rows", env={"MMDM_DATA_DIR": os.path.dirname(
             os.path.abspath(environment.exe))}) as port:
         for block in _ask(port, _code(SETUP)):
-            reading["ready"] = block["ready"]
             reading["keymap"] = block["keymap"]
         for language in ("zh", "en"):
             for block in _ask(port, _code(SPEAK, language)):
@@ -154,14 +153,13 @@ class TheFileRowsTest(unittest.TestCase):
 
     def test_every_row_and_its_menu_are_found_by_their_object_names(self):
         reading = the_reading()
-        self.assertTrue(reading["ready"], "the window has no commands object: %r" % (reading["ready"],))
         for language in ("zh", "en"):
             arm = reading[language]
             for name in ROWS:
                 self.assertTrue(arm["found"][name],
                                 "the window has no row named %r in %s" % (name, language))
                 self.assertTrue(arm["enabled"][name],
-                                "the row %r is switched off although the commands module is there" % (name,))
+                                "the row %r is switched off" % (name,))
 
     def test_the_rows_and_the_menu_speak_the_catalog_in_either_language_without_a_restart(self):
         reading = the_reading()

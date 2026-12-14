@@ -161,7 +161,7 @@ def ik_problems(reading):
 def long_name_problems(reading):
     problems = []
     arm = reading["arms"][2]
-    said = arm["printed"] + "".join(arm["said"])
+    said = arm["printed"]
     if "1 bone name" not in said:
         problems.append("the line counts no bone name over the field: %r" % (said,))
     if MODEL not in said:
@@ -214,8 +214,7 @@ class TheMotionLandsTest(unittest.TestCase):
     def test_a_bone_name_the_field_cannot_hold_is_counted(self):
         problems = long_name_problems(self.reading)
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[PMM] long names: %r" % ((self.reading["arms"][2]["printed"]
-                                         + "".join(self.reading["arms"][2]["said"])).strip(),))
+        print("[PMM] long names: %r" % (self.reading["arms"][2]["printed"].strip(),))
 
 
 class TheDoctoredReadingsGoRedTest(unittest.TestCase):

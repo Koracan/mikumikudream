@@ -1,4 +1,7 @@
+import traceback
+
 import mmdm
+from mmdm import window
 
 
 #   A refusal is the one answer both a person and a caller can act on: the script writes nothing, and the sentence it says
@@ -38,3 +41,17 @@ def clear():
     call('ik_set_key', chain=cell['chain'], frame=cell['frame'])
     return {'chain': cell['chain'], 'frame': cell['frame'],
             'frames': [frame for frame in cell['switch_keys'] if frame != cell['frame']]}
+
+def connect(backend):
+    def problem(failure):
+        traceback.print_exception(failure)
+        backend.show_properties_problem(str(failure).strip().split("\n")[-1])
+
+    def write(driven=None):
+        reading = clear() if driven is None else switch(driven)
+        backend.show_properties_problem("")
+        return reading
+
+    write_in_scope = mmdm.callback(write, on_failure=problem)
+    backend.ik_switch_requested.connect(write_in_scope)
+    backend.ik_clear_requested.connect(write_in_scope)

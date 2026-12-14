@@ -72,7 +72,8 @@ Qt::KeyboardModifiers modifiers_of(const KeyRow &row) {
 //   its own rows, so the table keeps out of the way while one of them is up. The menus are the window's own popups and
 //   the ones it registers by name.
 bool a_menu_of_this_window_is_open(const MainWindow &window) {
-    for (const char *menu : {"mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help"}) {
+    for (const char *menu :
+         {"mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_playback", "mmdm_menu_help"}) {
         const QObject *found = window.widget_named(menu);
         if (found != nullptr && found->property("visible").toBool())
             return true;
@@ -152,8 +153,6 @@ const std::vector<KeyRow> &keymap() {
          "put those keys into the key clipboard and delete them from the motion: one step, so one undo brings them"
          " back"},
         {"v", true, false, false, KeyLanding::MenuRow, "mmdm_action_paste_keys",
-         "write the key clipboard onto the frames it was copied from, overwriting whatever stands there"},
-        {"v", true, true, false, KeyLanding::MenuRow, "mmdm_action_paste_keys_relatively",
          "write the key clipboard shifted by the cursor's frame minus the frame it was copied at"},
         {"a", true, false, false, KeyLanding::MenuRow, "mmdm_action_select_all_keys",
          "select every key on every frame of the rows the time view shows: which rows those are is the filter's"
@@ -173,7 +172,7 @@ const std::vector<KeyRow> &keymap() {
          "move the cursor back ten frames, clamped to the first frame"},
         {"pagedown", false, false, false, KeyLanding::MenuRow, "mmdm_action_step_forward_ten",
          "move the cursor forward ten frames, clamped to the last frame"},
-        {"c", false, false, false, KeyLanding::MenuRow, "mmdm_action_view_bones",
+        {"c", false, false, false, KeyLanding::MenuRow, "mmdm_action_view_overlay",
          "show or hide the overlay layer: the selected model's bone markers and the scene camera's gizmo"},
         {"g", false, false, false, KeyLanding::DragKey, "g",
          "start a translate drag on the bone, the controller or the scene camera this viewport has selected"},

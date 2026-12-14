@@ -8,7 +8,6 @@
 #include <vector>
 
 #include "core/app_paths.h"
-#include "core/json_writer.h"
 #include "core/text_builder.h"
 #include "operators/answer.h"
 #include "runtime/data_dirs.h"
@@ -627,8 +626,7 @@ std::string ScriptInterpreter::pending_indent() {
     return indent;
 }
 
-ScriptReport ScriptInterpreter::run_source(const std::string &code, const std::string &filename, bool program,
-                                           PortScript *request) {
+ScriptReport ScriptInterpreter::run_fresh(const std::string &code, PortScript *request) {
     return execute([&] {
         std::unique_ptr<PyObject, decltype(&Py_DecRef)> globals(host_->fresh_globals(), Py_DecRef);
         if (!globals || (request && !request->result.preset(globals.get()))) {
@@ -637,28 +635,28 @@ ScriptReport ScriptInterpreter::run_source(const std::string &code, const std::s
         }
         if (request && !request->begin())
             return refused_script("the request was killed before Python started");
-        ScriptReport report = evaluate(code, filename, program, globals.get());
+        ScriptReport report = evaluate(code, globals.get());
         if (request && report.ran)
             request->result.collect(globals.get());
         return report;
     });
 }
 
-ScriptReport ScriptInterpreter::evaluate(const std::string &code, const std::string &filename, bool program,
-                                         PyObject *globals) {
+ScriptReport ScriptInterpreter::evaluate(const std::string &code, PyObject *globals) {
+    constexpr const char *filename = "<console>";
     ScriptReport report;
     {
         const ScriptStreams streams;
 
-        PyObject *compiled = program ? nullptr : Py_CompileString(code.c_str(), filename.c_str(), Py_eval_input);
+        PyObject *compiled = Py_CompileString(code.c_str(), filename, Py_eval_input);
         bool expression = compiled != nullptr;
         if (!expression) {
-            if (!program && !PyErr_ExceptionMatches(PyExc_SyntaxError)) {
+            if (!PyErr_ExceptionMatches(PyExc_SyntaxError)) {
                 PyErr_Clear();
                 return refused_script("the embedded interpreter cannot compile this line");
             }
             PyErr_Clear();
-            compiled = Py_CompileString(code.c_str(), filename.c_str(), Py_file_input);
+            compiled = Py_CompileString(code.c_str(), filename, Py_file_input);
         }
         PyObject *object = compiled == nullptr ? nullptr : PyEval_EvalCode(compiled, globals, globals);
         Py_XDECREF(compiled);
@@ -718,10 +716,6 @@ ScriptArguments script_this_line_names(const std::vector<std::string> &args) {
     }
     named.script_args.assign(args.begin() + static_cast<std::vector<std::string>::difference_type>(from), args.end());
     return named;
-}
-
-ScriptReport ScriptInterpreter::run_fresh(const std::string &code, PortScript *request) {
-    return run_source(code, "<console>", false, request);
 }
 
 namespace {
@@ -826,17 +820,6 @@ void program_directories_on_path() {
     const std::string packages = packages_dir(resolve_data_dirs());
     if (!packages.empty() && directory_exists(packages))
         a_directory_on_path(packages, true);
-}
-
-ScriptReport ScriptInterpreter::run_module(const std::string &module) {
-    //  The module name is the whole request: runpy resolves it on the search path the program just published, and a
-    //  module that is not there is an ordinary exception on this run.
-    const std::string source = TextBuilder()
-                                   .literal("import runpy\n\nrunpy.run_module(")
-                                   .literal(json::quote(module))
-                                   .literal(", run_name='__main__')\n")
-                                   .take();
-    return run_source(source, TextBuilder().literal("<module ").literal(module).literal(">").take(), true);
 }
 
 void interrupt_running_script() { PyErr_SetInterrupt(); }

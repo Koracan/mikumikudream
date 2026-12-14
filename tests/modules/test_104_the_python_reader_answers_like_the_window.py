@@ -55,7 +55,7 @@ def catalogs_are_written_and_the_plugin_is_appended():
         handle.write(MAIN_ROWS)
     with open(PLUGIN, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(PLUGIN_ROWS)
-    i18n.add_catalog(PLUGIN)
+    i18n._add_catalog(PLUGIN)
     READY.append(True)
 
 

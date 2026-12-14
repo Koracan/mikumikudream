@@ -44,7 +44,7 @@ bool playhead_moved(const TheProjection &was, const TheProjection &now) {
 }
 
 bool display_moved(const TheProjection &was, const TheProjection &now) {
-    return was.gizmo != now.gizmo || was.grid != now.grid || was.axes != now.axes || was.bones != now.bones;
+    return was.gizmo != now.gizmo || was.grid != now.grid || was.axes != now.axes || was.overlay != now.overlay;
 }
 
 bool physics_moved(const TheProjection &was, const TheProjection &now) { return was.physics != now.physics; }
@@ -130,7 +130,7 @@ TheProjection MainWindow::projection_now() {
     now.gizmo = the.view().display().gizmo;
     now.grid = the.view().display().grid;
     now.axes = the.view().display().axes;
-    now.bones = the.view().overlay();
+    now.overlay = the.view().overlay();
     now.physics = the.edit().project().session().physics;
     now.attached = the.view().attached();
     now.preview = the.view().preview();
@@ -192,7 +192,6 @@ void MainWindow::tell_language(const TheProjection &, const TheProjection &now) 
     structure_->retranslate();
     time_view_->retranslate();
     properties_->retranslate();
-    retranslate_plugins();
     emit language_changed();
     emit export_popup_changed();
 }
@@ -212,7 +211,7 @@ void MainWindow::tell_display(const TheProjection &, const TheProjection &now) {
     published_.gizmo = now.gizmo;
     published_.grid = now.grid;
     published_.axes = now.axes;
-    published_.bones = now.bones;
+    published_.overlay = now.overlay;
     emit display_changed();
 }
 

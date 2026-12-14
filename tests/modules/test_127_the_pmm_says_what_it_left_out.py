@@ -25,7 +25,6 @@ from control_port_support import Port, run_code, WINDOW_LANGUAGE  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t127-pmm-say")
 PMM_CATALOG = os.path.join(ROOT, "plugins", "mmd_pmm", "catalog.tsv")
-ROW = "mmdm_plugin_row_mmd_pmm_import_pmm"
 PENDULUM = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 SECOND = os.path.join(ROOT, "assets", "fixtures", "collision-pair.pmx")
 MISSING = "models/not-here.pmx"
@@ -41,20 +40,21 @@ import json
 import os
 
 import mmdm
-from mmdm import window
-from mmdm import window
+from mmdm import i18n, window
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlEngine
 from PySide6.QtQuick import QQuickWindow
 
-ROW = __ROW__
+LABEL = "plugin.mmd_pmm.import"
 ANSWER = __ANSWER__
 STATE_FILE = __STATE_FILE__
 
 scene = [window for window in QGuiApplication.topLevelWindows() if isinstance(window, QQuickWindow)][0]
 backend = QQmlEngine.contextForObject(scene).contextProperty("backend")
-row = scene.findChild(QObject, ROW)
+menu = scene.findChild(QObject, "mmdm_menu_file")
+row = next((action for action in menu.findChildren(QObject)
+            if action.inherits("QQuickAction") and action.property("text") == i18n.tr(LABEL)), None)
 with open(STATE_FILE, encoding="utf-8") as handle:
     plan = json.load(handle)
 
@@ -70,7 +70,7 @@ window.open_path = chosen
 CLICK = '''
 
 call("new_project")
-row.click()
+row.trigger(None)
 print("[CLICK] " + json.dumps({"done": True}))
 '''
 
@@ -148,7 +148,7 @@ def the_window():
     os.makedirs(TMP, exist_ok=True)
     data = support.data_root_beside("t127-data")
     paths = _paths()
-    prelude = (PRELUDE.replace("__ROW__", repr(ROW)).replace("__ANSWER__", repr(ANSWER))
+    prelude = (PRELUDE.replace("__ANSWER__", repr(ANSWER))
                .replace("__STATE_FILE__", repr(STATE_FILE)))
     port = Port(env={"MMDM_DATA_DIR": data}, label="pmm-say")
     try:

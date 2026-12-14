@@ -35,8 +35,6 @@ action.open_project	en	Open Project
 action.open_project	zh	打开工程
 action.paste_keys	en	Paste Keys
 action.paste_keys	zh	粘贴键
-action.paste_keys_relatively	en	Paste Keys Relatively
-action.paste_keys_relatively	zh	相对粘贴键
 action.physics_config	en	Physics Configuration
 action.physics_config	zh	物理配置
 action.play_pause	en	Play / Pause
@@ -63,8 +61,8 @@ action.view_attach	en	Attach View
 action.view_attach	zh	附着视角
 action.view_axes	en	Axes
 action.view_axes	zh	坐标轴
-action.view_bones	en	Overlay
-action.view_bones	zh	叠加层
+action.view_overlay	en	Overlay
+action.view_overlay	zh	叠加层
 action.view_console	en	Python Console
 action.view_console	zh	Python 控制台
 action.view_gizmo	en	Gizmo
@@ -111,10 +109,8 @@ action_tip.new_project	en	File: new project
 action_tip.new_project	zh	File：新建工程
 action_tip.open_project	en	File: open a project file
 action_tip.open_project	zh	File：打开工程
-action_tip.paste_keys	en	Edit: write the key clipboard onto the frames it was copied from
-action_tip.paste_keys	zh	Edit：把键剪贴板落回它们被复制时的帧
-action_tip.paste_keys_relatively	en	Edit: write the key clipboard moved to where the cursor stands
-action_tip.paste_keys_relatively	zh	Edit：把键剪贴板整体挪到光标所在帧落下
+action_tip.paste_keys	en	Edit: shift the copied keys by the distance from the copy cursor to the current cursor
+action_tip.paste_keys	zh	Edit：将复制的键整体移动，偏移量为当前光标帧减复制时的光标帧
 action_tip.physics_config	en	Edit: this document's pre-roll - its start, its two lengths and its curve, with this run's reading
 action_tip.physics_config	zh	Edit：这份工程的预滚——起点、两段步数与曲线，连同这一次预滚的读数
 action_tip.play_pause	en	View: start or stop playback
@@ -141,24 +137,24 @@ action_tip.view_attach	en	View: viewport attaches the scene camera
 action_tip.view_attach	zh	View：视口附着场景相机
 action_tip.view_axes	en	View: turn on / off the three world axes
 action_tip.view_axes	zh	View：开关坐标轴
-action_tip.view_bones	en	View: turn on / off the overlay layer
-action_tip.view_bones	zh	View：开关叠加层
+action_tip.view_overlay	en	View: turn on / off the overlay layer
+action_tip.view_overlay	zh	View：开关叠加层
 action_tip.view_console	en	View: show/hide the Python console panel
 action_tip.view_console	zh	View：Python 控制台面板的显隐
 action_tip.view_gizmo	en	View: turn on / off the three handles over the selected bone
 action_tip.view_gizmo	zh	View：开关选中骨骼上的三个手柄
 action_tip.view_grid	en	View: turn on / off the world grid on the ground
 action_tip.view_grid	zh	View：开关地面上那张世界网格
-action_tip.view_physics	en	View: turn on / off the physics preview
-action_tip.view_physics	zh	View：开关物理预览
-action_tip.view_preview_export	en	View: turn on / off the export preview
-action_tip.view_preview_export	zh	View：开关导出预览
-action_tip.view_preview_real_time	en	View: turn on / off the real-time preview
-action_tip.view_preview_real_time	zh	View：开关实时预览
+action_tip.view_physics	en	Playback: turn on / off the physics preview
+action_tip.view_physics	zh	Playback：开关物理预览
+action_tip.view_preview_export	en	Playback: turn on / off the export preview
+action_tip.view_preview_export	zh	Playback：开关导出预览
+action_tip.view_preview_real_time	en	Playback: turn on / off the real-time preview
+action_tip.view_preview_real_time	zh	Playback：开关实时预览
 action_tip.view_properties	en	View: show/hide the properties dock
 action_tip.view_properties	zh	View：属性视图的显隐
-action_tip.view_reset_physics	en	View: reset physics
-action_tip.view_reset_physics	zh	View：重置物理
+action_tip.view_reset_physics	en	Playback: reset physics
+action_tip.view_reset_physics	zh	Playback：重置物理
 action_tip.view_structure	en	View: show/hide the structure dock
 action_tip.view_structure	zh	View：结构视图的显隐
 action_tip.view_timeline	en	View: show/hide the time view
@@ -427,6 +423,8 @@ menu.help	en	Help
 menu.help	zh	帮助
 menu.view	en	View
 menu.view	zh	视图
+menu.playback	en	Playback
+menu.playback	zh	播放
 prop.camera.perspective_off	en	off
 prop.camera.perspective_off	zh	关
 prop.camera.perspective_on	en	on
@@ -591,8 +589,6 @@ toast.keys.cut	en	Cut %s key(s) from %s row(s) into the key clipboard
 toast.keys.cut	zh	剪切了 %s 条键（%s 行）进键剪贴板
 toast.keys.pasted	en	Pasted %s key(s) onto frames %s to %s: %s written, %s unchanged
 toast.keys.pasted	zh	粘贴了 %s 条键，落在第 %s 到第 %s 帧：写下 %s 条，%s 条原样不动
-toast.keys.pasted_relatively	en	Pasted %s key(s) moved to the cursor, onto frames %s to %s: %s written, %s unchanged
-toast.keys.pasted_relatively	zh	相对粘贴了 %s 条键，落在第 %s 到第 %s 帧：写下 %s 条，%s 条原样不动
 toast.kind.failure	en	Failure
 toast.kind.failure	zh	失败
 toast.kind.info	en	Info
@@ -601,38 +597,16 @@ toast.problem.call_failed	en	the call %1 failed: %2
 toast.problem.call_failed	zh	调用 %1 失败：%2
 toast.problem.command_line	en	a command failed: %1
 toast.problem.command_line	zh	一条命令失败：%1
-toast.problem.commands_import	en	the commands module at %1 could not be imported: %2
-toast.problem.commands_import	zh	%1 那个 commands 模块导入失败：%2
-toast.problem.commands_missing	en	no commands module is at %1
-toast.problem.commands_missing	zh	没有 commands 模块在 %1
-toast.problem.commands_no_exe_dir	en	this run cannot get the exe's own directory, so its commands module has no path
-toast.problem.commands_no_exe_dir	zh	这一跑取不到 exe 自己的目录，它的 commands 模块没有路径
-toast.problem.commands_no_object	en	the commands module at %1 published no object
-toast.problem.commands_no_object	zh	%1 那个 commands 模块没有交出对象
 toast.problem.drop_failed	en	the dropped file %s could not be opened: %s
 toast.problem.drop_failed	zh	拖进来的文件 %s 打不开：%s
 toast.problem.drop_unknown	en	the dropped path %s is not one this window opens (it opens .pmx, .vmd, .mmdm and .mmdm.json)
 toast.problem.drop_unknown	zh	拖进来的 %s 不是这个窗口能打开的东西（它能打开 .pmx、.vmd、.mmdm 与 .mmdm.json）
-toast.problem.gesture_failed	en	the time view's gesture failed: %1
-toast.problem.gesture_failed	zh	时间视图的动作失败：%1
-toast.problem.gesture_script_missing	en	the time view's gesture script is not beside this program (%1)
-toast.problem.gesture_script_missing	zh	时间视图的动作脚本不在这个程序旁边（%1）
 toast.problem.key_without_a_row	en	the keymap sends %1 to '%2', which this scene writes no row named
 toast.problem.key_without_a_row	zh	键 %1 指向 %2，这一份场景没有那一行
 toast.problem.menu_row_missing	en	this scene writes no row named '%1'
 toast.problem.menu_row_missing	zh	这一份场景没有名为 %1 的行
 toast.problem.plugin_not_loaded	en	plugin '%s' at %s: could not be loaded: %s
 toast.problem.plugin_not_loaded	zh	插件 %s（在 %s）没能加载：%s
-toast.problem.plugin_row_not_added	en	plugin '%s' at %s: could not add a row: %s
-toast.problem.plugin_row_not_added	zh	插件 %s（在 %s）没能加一行：%s
-toast.problem.plugins_import	en	the plugins module at %1 could not be imported: %2
-toast.problem.plugins_import	zh	%1 那个 plugins 模块导入失败：%2
-toast.problem.plugins_missing	en	no plugins module is at %1
-toast.problem.plugins_missing	zh	没有 plugins 模块在 %1
-toast.problem.plugins_no_object	en	the plugins module at %1 published no object
-toast.problem.plugins_no_object	zh	%1 那个 plugins 模块没有交出对象
-toast.problem.quit_unanswered	en	this run's commands module answers no quit command
-toast.problem.quit_unanswered	zh	这一跑里的 commands 模块不答 quit
 
 toast.problem.time_view	en	the time view could not read a number: %1
 toast.problem.time_view	zh	时间视图读不出一个数字：%1

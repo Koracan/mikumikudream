@@ -36,7 +36,7 @@ def _table(path):
     with open(path, 'rb') as handle:
         text = handle.read().decode('utf-8', 'replace')
     table = {}
-    for line in text.split('\n'):
+    for line in text.splitlines():
         if not line or line.startswith('#'):
             continue
         fields = line.split('\t')
@@ -61,7 +61,7 @@ def _main():
     return _main_table
 
 
-def add_catalog(path):
+def _add_catalog(path):
     table = _table(path)
     if not table:
         raise ValueError("the catalog at %s has no usable row" % path)
@@ -69,7 +69,7 @@ def add_catalog(path):
     return table
 
 
-def drop_catalog(handle):
+def _drop_catalog(handle):
     for index, table in enumerate(_added_tables):
         if table is handle:
             del _added_tables[index]

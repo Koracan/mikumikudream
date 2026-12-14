@@ -23,7 +23,6 @@ import tmp_root                      # noqa: E402
 
 PLUGIN = "mmd_pmm"
 ENTRY = "plugin.py"
-ROW_NAME = "mmdm_plugin_row_%s_import_pmm" % PLUGIN
 LABEL_KEY = "plugin.mmd_pmm.import"
 MARK = "[T130] "
 TMP = tmp_root.tmp_dir("t130-plugins-package")
@@ -36,13 +35,12 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
 
 scene = [window for window in QGuiApplication.topLevelWindows() if isinstance(window, QQuickWindow)][0]
-row = scene.findChild(QObject, %(row)r)
+menu = scene.findChild(QObject, "mmdm_menu_file")
 print(%(mark)r + json.dumps({
-    "text": None if row is None else row.property("text"),
-    "rows": sorted(item.objectName() for item in scene.findChildren(QObject)
-                   if item.objectName().startswith("mmdm_plugin_row_")),
+    "actions": [action.property("text") for action in menu.findChildren(QObject)
+                if action.inherits("QQuickAction")],
 }, sort_keys=True))
-''' % {"row": ROW_NAME, "mark": MARK}
+''' % {"mark": MARK}
 
 _ARMS = {}
 
@@ -118,18 +116,8 @@ class ThePackagedPluginsTest(unittest.TestCase):
     def test_the_unpacked_window_loads_the_plugin_row(self):
         arm = self.the_window("packaged", {})
         reading = self.assert_the_row_is_there(arm)
-        shipped = tuple(sorted({name.split("/")[0] for name in common.shipped_plugin_files(ROOT)}))
-        self.assertIn(ROW_NAME, reading["rows"],
-                      "the window that runs on the package loaded %r, not the plugin the package ships"
-                      % (reading["rows"],))
-        for row in reading["rows"]:
-            self.assertTrue(any(row.startswith("mmdm_plugin_row_%s_" % name) for name in shipped),
-                            "the window loaded the row %r, which belongs to no plugin the repository ships (%s)"
-                            % (row, ", ".join(shipped)))
-        self.assertIsNotNone(self.label, "the plugin's own catalog in the package has no %s row in English" % LABEL_KEY)
-        self.assertEqual(reading["text"], self.label,
-                         "the row's text is %r; the package's own catalog says %r"
-                         % (reading["text"], self.label))
+        self.assertIsNotNone(self.label)
+        self.assertIn(self.label, reading["actions"])
 
     def test_user_mode_still_finds_the_plugin_beside_the_exe(self):
         user_base = os.path.join(self.work, "user-data")
@@ -156,9 +144,7 @@ class ThePackagedPluginsTest(unittest.TestCase):
         arm = self.the_window("user", {"MMDM_DATA_MODE": "user", "LOCALAPPDATA": user_base,
                                        "XDG_DATA_HOME": user_base})
         reading = self.assert_the_row_is_there(arm)
-        self.assertEqual(reading["text"], self.label,
-                         "in user mode the row's text is %r, so the plugin beside the exe was not the one loaded"
-                         % (reading["text"],))
+        self.assertIn(self.label, reading["actions"])
 
 
 

@@ -26,7 +26,7 @@ TMP = tmp_root.tmp_dir("t114-the-keys-reach-the-rows")
 MARK = "[T114] "
 MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 MOTION = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.vmd")
-BONES_ROW = "mmdm_action_view_bones"
+OVERLAY_ROW = "mmdm_action_view_overlay"
 UNDO_ROW = "mmdm_action_undo"
 REDO_ROW = "mmdm_action_redo"
 STEP_ROW = "mmdm_action_step_forward_one"
@@ -34,14 +34,8 @@ SAVE_ROW = "mmdm_action_save_project"
 COPY_ROW = "mmdm_action_copy_keys"
 CUT_ROW = "mmdm_action_cut_keys"
 PASTE_ROW = "mmdm_action_paste_keys"
-PASTE_ROW_RELATIVELY = "mmdm_action_paste_keys_relatively"
 HISTORY_ROWS = (UNDO_ROW, REDO_ROW)
-#   These four work on the key clipboard: a copy moves no session value at all, and the two pastes have nothing to write
-#   on a scene whose keys stand where they were copied from. They are driven by an arm of their own, which prepares the
-#   scene each one needs, and the loop below keeps to the rows a bare reset already gives work to.
-KEY_ROWS = (COPY_ROW, CUT_ROW, PASTE_ROW, PASTE_ROW_RELATIVELY)
-PASTE_ROWS = (PASTE_ROW, PASTE_ROW_RELATIVELY)
-LANDS_APART = {PASTE_ROW_RELATIVELY: 20}
+KEY_ROWS = (COPY_ROW, CUT_ROW, PASTE_ROW)
 #   The history rows move a stack nothing has filled yet and the save row moves a file rather than the session, so each
 #   is driven by an arm of its own: this loop keeps the rows whose effect is the session itself.
 OTHER_ROADS = (SAVE_ROW,)
@@ -145,12 +139,12 @@ def a_selected_key():
     return None
 
 
-def a_landing_ready(apart):
+def a_landing_ready():
     #   A paste is a no-op where the keys already stand, so the key is taken out of the motion first and the cursor is
     #   put where the paste should land: the anchor is the frame the clipboard was copied at, which is the first key's.
     chosen = a_selected_key()
     invoke("_delete_key")
-    invoke("set_frame", frame=chosen["frame"] + apart)
+    invoke("set_frame", frame=chosen["frame"] + 20)
     return chosen
 
 
@@ -169,8 +163,7 @@ SAVE_ROW = __SAVE__
 OTHER_ROADS = __OTHER__
 SELECTION_ROWS = __SELECTION__
 KEY_ROWS = __KEY_ROWS__
-PASTE_ROWS = __PASTE_ROWS__
-LANDS_APART = __LANDS_APART__
+PASTE_ROW = __PASTE_ROW__
 CTRL_Z = {"key": "z", "ctrl": True, "shift": False, "alt": False}
 CTRL_Y = {"key": "y", "ctrl": True, "shift": False, "alt": False}
 CTRL_S = {"key": "s", "ctrl": True, "shift": False, "alt": False}
@@ -196,7 +189,8 @@ REQUESTS = (
      '        "text": one.property("text"), "shortcut_set": bool(one.property("shortcut")),\n'
      '        "shortcut_text": one.property("shortcutText"), "enabled": one.property("enabled")}\n'
      'say(arm="targets", targets=k["menu_targets"], rows=the_menu_rows(), actions=actions,\n'
-     '    status_at_start=backend.property("statusText"))\n'),
+     '    status_at_start=backend.property("statusText"),\n'
+     '    shifted_paste=window.press_key(key="v", ctrl=True, shift=True)["bound"])\n'),
     ("the two roads",
      'pairs = []\n'
      'skipped = []\n'
@@ -238,9 +232,9 @@ REQUESTS = (
      'say(arm="pairs", pairs=pairs, history_rows=skipped, other_roads=other_roads, key_rows=key_rows,\n'
      '    selection_rows=selection_rows)\n'),
     ("a row that moved",
-     'mine = row(__BONES__)\n'
-     'mine.setObjectName(__BONES__ + "_moved")\n'
-     'target = [one for one in face.data("keymap")["menu_targets"] if one["target"] == __BONES__][0]\n'
+     'mine = row(__OVERLAY__)\n'
+     'mine.setObjectName(__OVERLAY__ + "_moved")\n'
+     'target = [one for one in face.data("keymap")["menu_targets"] if one["target"] == __OVERLAY__][0]\n'
      'before = cells()\n'
      'answer = press(C_KEY)\n'
      'after = cells()\n'
@@ -250,7 +244,7 @@ REQUESTS = (
      'invoke("set_frame", frame=20)\n'
      'other = press(RIGHT)\n'
      'moved = invoke("state")["frame"]\n'
-     'mine.setObjectName(__BONES__)\n'
+     'mine.setObjectName(__OVERLAY__)\n'
      'back = press(C_KEY)\n'
      'say(arm="renamed", target=target, before=before, after=after, status=status, said=said,\n'
      '    landed=answer["landed"], other_key={"lands_on": other["lands_on"], "frame": moved},\n'
@@ -259,12 +253,11 @@ REQUESTS = (
      'arms = []\n'
      'for name in KEY_ROWS:\n'
      '    one = [entry for entry in the_menu_rows() if entry["lands_on"] == name][0]\n'
-     '    apart = LANDS_APART.get(name, 0)\n'
-     '    chosen = a_landing_ready(apart) if name in PASTE_ROWS else a_selected_key()\n'
+     '    chosen = a_landing_ready() if name == PASTE_ROW else a_selected_key()\n'
      '    before = cells()\n'
      '    row(name).trigger(None)\n'
      '    by_click = cells()\n'
-     '    chosen = a_landing_ready(apart) if name in PASTE_ROWS else a_selected_key()\n'
+     '    chosen = a_landing_ready() if name == PASTE_ROW else a_selected_key()\n'
      '    again = cells()\n'
      '    answer = press(one)\n'
      '    by_key = cells()\n'
@@ -347,15 +340,14 @@ def the_reading():
                .replace("__MOTION__", repr(MOTION)).replace("__HISTORY__", repr(HISTORY_ROWS))
                .replace("__PROJECT__", repr(os.path.join(TMP, "the-save-row.json")))
                .replace("__SAVE__", repr(SAVE_ROW)).replace("__OTHER__", repr(OTHER_ROADS))
-               .replace("__KEY_ROWS__", repr(KEY_ROWS)).replace("__PASTE_ROWS__", repr(PASTE_ROWS))
-               .replace("__SELECTION__", repr(SELECTION_ROWS))
-               .replace("__LANDS_APART__", repr(LANDS_APART)))
+               .replace("__KEY_ROWS__", repr(KEY_ROWS)).replace("__PASTE_ROW__", repr(PASTE_ROW))
+               .replace("__SELECTION__", repr(SELECTION_ROWS)))
     seen = {}
     with Port(label="t114-the-keys-reach-the-rows", env={"MMDM_DATA_DIR": exe_dir}) as port:
         if port.port is None:
             raise AssertionError("the window opened no control port at all: %s" % " / ".join(port.lines[-20:]))
         for label, code in REQUESTS:
-            code = code.replace("__BONES__", repr(BONES_ROW)).replace("__UNDO__", repr(UNDO_ROW))
+            code = code.replace("__OVERLAY__", repr(OVERLAY_ROW)).replace("__UNDO__", repr(UNDO_ROW))
             for block in _readings_of(run_code(port.port, prelude + code), label):
                 arm = block.pop("arm")
                 seen[arm] = block["greyed"] if arm == "greyed" else block
@@ -372,9 +364,9 @@ def the_reading():
                     continue
                 seen["history"][block.pop("label")] = block
         seen["said_on_stderr"] = [line for line in port.lines
-                                  if line.startswith("[FAIL]") and BONES_ROW in line]
+                                  if line.startswith("[FAIL]") and OVERLAY_ROW in line]
         seen["stderr_arrived"] = port.wait_for_lines(
-            lambda lines: any(line.startswith("[FAIL]") and BONES_ROW in line for line in lines))
+            lambda lines: any(line.startswith("[FAIL]") and OVERLAY_ROW in line for line in lines))
     _READING.append(seen)
     return seen
 
@@ -398,6 +390,7 @@ class TheKeysReachTheRowsTest(unittest.TestCase):
 
     def test_the_reading_names_every_row_the_keys_land_on_and_the_scene_holds_it(self):
         reading = the_reading()
+        self.assertFalse(reading["targets"]["shifted_paste"])
         targets = reading["targets"]["targets"]
         landings = {one["lands_on"] for one in reading["targets"]["rows"]}
         self.assertTrue(targets, "the keymap reports no menu row at all: nothing would be judged")
@@ -526,9 +519,9 @@ class TheKeysReachTheRowsTest(unittest.TestCase):
         self.assertEqual(arm["after"], arm["before"],
                          "the key of a row that moved moved the session: %r -> %r" % (arm["before"], arm["after"]))
         self.assertEqual(arm["landed"], "", "the key of a row that moved ran %r" % (arm["landed"],))
-        self.assertTrue([one for one in arm["said"] if BONES_ROW in one],
+        self.assertTrue([one for one in arm["said"] if OVERLAY_ROW in one],
                         "no failure row names the row that moved: %r" % (arm["said"],))
-        self.assertNotIn(BONES_ROW, arm["status"],
+        self.assertNotIn(OVERLAY_ROW, arm["status"],
                          "the status line names the row that moved: %r" % (arm["status"],))
         self.assertTrue(reading["stderr_arrived"],
                         "the row that moved was said in a row and nowhere on stderr: %r"
@@ -538,7 +531,7 @@ class TheKeysReachTheRowsTest(unittest.TestCase):
         self.assertEqual(arm["other_key"]["frame"], 21,
                          "another key did not work beside the row that moved: the cursor is at %r"
                          % (arm["other_key"]["frame"],))
-        self.assertEqual(arm["back"]["lands_on"], BONES_ROW,
+        self.assertEqual(arm["back"]["lands_on"], OVERLAY_ROW,
                          "the row put back is not reached by its key: %r" % (arm["back"],))
         self.assertNotEqual(arm["back"]["display"]["overlay"], arm["after"]["display"]["overlay"],
                             "the key of the row put back moved nothing")

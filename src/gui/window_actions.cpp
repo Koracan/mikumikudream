@@ -13,14 +13,6 @@
 
 namespace mmdm {
 namespace gui {
-namespace {
-
-//   The display switches are the operator's own names, except the one the menu row and its cell call bones: the overlay
-//   layer is the switch that row turns.
-std::string display_switch_named(const std::string &name) { return name == "bones" ? "overlay" : name; }
-
-}
-
 //   One call landed as a menu row lands it: the answer's own text, and the line the scene shows when the call refused.
 //   A call that ran says the session's line, which is the one a refusal replaces.
 std::string MainWindow::land_a_call(const std::string &name, const operators::Params &params) {
@@ -78,7 +70,7 @@ void MainWindow::setPanel(const QString &name, bool on) {
 
 void MainWindow::setDisplay(const QString &name, bool on) {
     operators::Params params;
-    operators::put_param(params, "render_display", display_switch_named(name.toStdString()), on);
+    operators::put_param(params, "render_display", name.toStdString(), on);
     land_a_call("render_display", params);
 }
 
@@ -124,42 +116,21 @@ void MainWindow::helpAbout() {
         say(refusal.toStdString(), ToastKind::Failure);
 }
 
-//   The script at the end of the quit road is the only thing that knows whether this session may close: it asks, it saves
-//   what the answer says to save, and what it answers is what the window does. A run whose module never arrived has no
-//   such script, and a module that answers no quit is broken and says so: neither leaves anything to ask, so the
-//   window closes.
-bool MainWindow::the_quit_script_says_close() {
-    if (commands_ == nullptr)
-        return true;
-    bool closes = false;
-    if (QMetaObject::invokeMethod(commands_, "quit", Qt::DirectConnection, Q_RETURN_ARG(bool, closes)))
-        return closes;
-    const std::string said = "this run's commands module answers no quit command, so a session with unsaved changes"
-                             " closes without asking";
-    std::fprintf(stderr, "[FAIL] %s\n", said.c_str());
-    std::fflush(stderr);
-    say(mmdm::gui::tr("toast.problem.quit_unanswered").toStdString(), ToastKind::Failure);
-    return true;
-}
-
 void MainWindow::quit() {
-    if (quit_is_running_)
-        return;
-    quit_is_running_ = true;
-    const bool closes = the_quit_script_says_close();
-    if (closes && window_ != nullptr)
+    if (!quit_is_running_ && window_ != nullptr)
         window_->close();
-    quit_is_running_ = false;
 }
 
-//   The title bar's X is the File menu's quit row, and the answer it gets is the one the window applies here: the
-//   window cannot be closed from inside the close event that asked (Qt drops a close asked for inside a close), so a yes
-//   is this event going ahead. The close the row itself asks for arrives with the road still running, and goes ahead for
-//   that reason.
 bool MainWindow::close_goes_ahead() {
     if (quit_is_running_)
+        return false;
+    if (close_guard_ == nullptr)
         return true;
-    return the_quit_script_says_close();
+    quit_is_running_ = true;
+    bool closes = false;
+    QMetaObject::invokeMethod(close_guard_, "confirm", Qt::DirectConnection, Q_RETURN_ARG(bool, closes));
+    quit_is_running_ = false;
+    return closes;
 }
 
 }

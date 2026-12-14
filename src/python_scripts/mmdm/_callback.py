@@ -13,14 +13,14 @@ class _Scope:
         _close_a_scope(held, kind is not None)
 
 
-def callback(function):
+def callback(function, *, on_failure=_report_a_command_failure):
     @wraps(function)
     def run(*args, **kwargs):
         try:
             with _Scope():
                 return function(*args, **kwargs)
         except Exception as failure:
-            _report_a_command_failure(failure)
+            on_failure(failure)
             return None
 
     return run

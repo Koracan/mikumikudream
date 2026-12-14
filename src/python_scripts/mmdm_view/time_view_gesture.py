@@ -2,11 +2,9 @@ import json
 
 import mmdm
 from mmdm import window
+from mmdm_edit.key_writes import selection_state
 
 AGGREGATE = ('group', 'model')
-#   The cell a key selection stands on when the window publishes no row for its anchor or its main key: the model row
-#   at frame -1.
-NO_ANCHOR = ('model:0', -1)
 
 
 def call(name, **params):
@@ -22,38 +20,6 @@ def index_of(rows, identity):
         if row['identity'] == identity:
             return at
     return -1
-
-
-#   The keys the selection holds, row by row, the cell a block starts from and the main one of them: the three cells
-#   the window publishes about its own key selection, read off the one row table both the structure view and the time
-#   view stand on.
-def selection():
-    #   The row table is the window's last publish, so a script that wrote the selection in this same run sees the
-    #   previous one unless it asks for the publish here.
-    window.refresh_widgets()
-    model = window.window().property('rowsModel')
-    named = {bytes(name).decode(): role for role, name in model.roleNames().items()}
-    held = []
-    anchor = NO_ANCHOR
-    main = NO_ANCHOR
-    for at in range(model.rowCount()):
-        index = model.index(at, 0)
-        frames = [int(frame) for frame in model.data(index, named['selectedKeyFrames'])]
-        frame = int(model.data(index, named['mainKeyFrame']))
-        anchor_frame = int(model.data(index, named['anchorKeyFrame']))
-        if not frames and frame < 0 and anchor_frame < 0:
-            continue
-        identity = str(model.data(index, named['identity']))
-        held += [(identity, one) for one in frames]
-        if anchor_frame >= 0:
-            anchor = (identity, anchor_frame)
-        if frame >= 0:
-            main = (identity, frame)
-    return held, anchor, main
-
-
-def held_keys():
-    return selection()[0]
 
 
 def block(rows, anchor, clicked):
@@ -80,7 +46,7 @@ def add_key(key):
 
 
 def a_block_from_anchor(clicked):
-    keys = block(rows(), selection()[1], clicked)
+    keys = block(rows(), selection_state()[1], clicked)
     for key in keys:
         if key != clicked:
             add_key(key)
@@ -94,7 +60,7 @@ def a_click(gesture):
         return
     clicked = (gesture['from_row'], gesture['key_frame'])
     if gesture['ctrl']:
-        mode = 'remove' if clicked in held_keys() else 'add'
+        mode = 'remove' if clicked in selection_state()[0] else 'add'
         call('_select_key', row=clicked[0], frame=clicked[1], mode=mode)
     elif gesture['shift']:
         a_block_from_anchor(clicked)
@@ -109,7 +75,7 @@ def a_rectangle(gesture):
                          (gesture['to_row'], gesture['to_frame']))
     held = []
     if gesture['ctrl'] or gesture['shift']:
-        held = held_keys()
+        held = selection_state()[0]
     else:
         call('clear_key_selection')
     for key in keys:
@@ -125,11 +91,12 @@ def ruler(gesture):
         call('set_frame', frame=gesture['from_frame'])
 
 
-gesture = json.loads(window.window().property('timeView').gestureJson())
-if gesture['region'] == 'ruler':
-    ruler(gesture)
-elif gesture['region'] == 'grid' and gesture['phase'] == 'release':
-    if gesture['band']:
-        a_rectangle(gesture)
-    else:
-        a_click(gesture)
+def respond():
+    gesture = json.loads(window.window().property('timeView').gestureJson())
+    if gesture['region'] == 'ruler':
+        ruler(gesture)
+    elif gesture['region'] == 'grid' and gesture['phase'] == 'release':
+        if gesture['band']:
+            a_rectangle(gesture)
+        else:
+            a_click(gesture)
