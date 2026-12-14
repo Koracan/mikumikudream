@@ -7,6 +7,7 @@
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"
+#include "operators/param.h"
 #include "operators/picture.h"
 #include "operators/table_internal.h"
 #include "operators/values.h"
@@ -139,7 +140,7 @@ const session::PickCandidate *candidate_that_won(const session::PickResult &pick
 //   The path is a cell of the call, so it is judged before the implementation runs. The device is not: whether this
 //   build carries that renderer is the renderer table's answer, and that is asked of the table itself.
 std::string frame_call_names(const Params &params) {
-    if (param_text(params, "output").empty())
+    if (kOutput(params).empty())
         return "render_frame: refusing: it has to name output: a picture that is written nowhere is not a picture;"
                " nothing was drawn";
     return {};
@@ -148,7 +149,7 @@ std::string frame_call_names(const Params &params) {
 //   The device this call names: without one this run draws with the renderer the view holds. A name is not checked
 //   here - the table below is the one place that answers whether this build carries it.
 std::string device_this_call_names(const Params &params, const session::View &view) {
-    const std::string named{param_text(params, "device")};
+    const std::string named{kDevice(params)};
     return named.empty() ? view.render_device() : named;
 }
 
@@ -317,12 +318,12 @@ Answer pick_under_a_pixel(const Params &params, OperatorData data, const EditDat
     }
     reading.width = canvas.width;
     reading.height = canvas.height;
-    reading.x = param_number(params, "x");
-    reading.y = param_number(params, "y");
-    const std::string model_named{param_text(params, "model")};
+    reading.x = kX(params);
+    reading.y = kY(params);
+    const std::string model_named{kModel(params)};
     std::size_t model = 0;
     std::string refusal;
-    if (!model_a_call_names(edit, view, param_named(params, "model"), model_named, &model, &refusal)) {
+    if (!model_a_call_names(edit, view, kModel.named(params), model_named, &model, &refusal)) {
         answer.refuse(TextBuilder().literal("pick: refusing: ").literal(refusal).literal("; nothing was read"));
         return answer;
     }
@@ -406,7 +407,7 @@ Answer pick_under_a_pixel(const Params &params, OperatorData data, const EditDat
 Answer frame_drawn_to_a_file(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
                              const session::EditStack &) {
     Answer answer;
-    const std::string path{param_text(params, "output")};
+    const std::string path{kOutput(params)};
     const std::string device = device_this_call_names(params, view);
     //   表里没有那一格就是具名拒绝：这一版没有它，就说没有它，不悄悄退回 cpu。
     const cpu_render::RendererRegistry &table = cpu_render::RendererRegistry::instance();
@@ -421,7 +422,7 @@ Answer frame_drawn_to_a_file(const Params &params, OperatorData data, const Edit
     }
     const cpu_render::Renderer *renderer = table.find(device);
     //   染色是这一次调用的选择，而画不画得出它由渲染器自己说：问名字就会在加第三个渲染器时悄悄撒谎。
-    const bool coloured = param_switch(params, "part_colours");
+    const bool coloured = kPartColours(params);
     if (coloured && !renderer->draws_part_colours) {
         answer.refuse(TextBuilder()
                           .literal("render_frame: refusing: this renderer ('")
@@ -501,7 +502,7 @@ Answer frame_drawn_to_a_file(const Params &params, OperatorData data, const Edit
 Answer pixel_one_bone_stands_on(const Params &params, OperatorData data, const EditData &edit,
                                 const session::View &view, const session::EditStack &) {
     Answer answer;
-    const int bone = static_cast<int>(param_integer(params, "bone"));
+    const int bone = static_cast<int>(kBoneIndex(params));
     std::string no_canvas;
     const ViewportSite site = canvas_a_call_names(params, "_pixel_of", &no_canvas);
     if (!no_canvas.empty()) {
@@ -539,12 +540,12 @@ const char *height_parameter_summary() {
 
 ViewportSite canvas_a_call_names(const Params &params, const std::string &op, std::string *refusal) {
     ViewportSite site;
-    const bool named_width = param_named(params, "width");
-    const bool named_height = param_named(params, "height");
+    const bool named_width = kWidth.named(params);
+    const bool named_height = kHeight.named(params);
     if (named_width)
-        site.width = static_cast<int>(param_integer(params, "width"));
+        site.width = static_cast<int>(kWidth(params));
     if (named_height)
-        site.height = static_cast<int>(param_integer(params, "height"));
+        site.height = static_cast<int>(kHeight(params));
     if (!named_width || !named_height) {
         TextBuilder why;
         why.literal(op).literal(": refusing: this call names no canvas (");
@@ -586,21 +587,15 @@ std::vector<Operator> picture_operators() {
         " The canvas it reads on is the pixel pair the call itself names: the window"
         " reads it off its own viewport widget and a script declares its own";
     pick.params = {
-        OperatorParam{"width", false, width_parameter_summary(), ParamType::Integer},
-        OperatorParam{"height", false, height_parameter_summary(), ParamType::Integer},
-        OperatorParam{"x", true,
-                      "the x coordinate of the viewport pixel to ask about, in the viewport widget's own pixels (origin"
-                      " at the top left, the same pair the click itself reports)",
-                      ParamType::Number},
-        OperatorParam{"y", true,
-                      "the y coordinate of the viewport pixel to ask about, in the viewport widget's own pixels"
-                      " (origin at the top left, y downwards)",
-                      ParamType::Number},
-        OperatorParam{"model", false,
-                      "which model this call is about, by the identity the readings report (#3); left out (or None)"
-                      " means the model the selection stands on. A position is not an identity, and a name no model of"
-                      " this scene carries is refused by name",
-                      ParamType::Text}};
+        kWidth.optional(width_parameter_summary()), kHeight.optional(height_parameter_summary()),
+        kX.required("the x coordinate of the viewport pixel to ask about, in the viewport widget's own pixels (origin"
+                    " at the top left, the same pair the click itself reports)"),
+        kY.required("the y coordinate of the viewport pixel to ask about, in the viewport widget's own pixels"
+                    " (origin at the top left, y downwards)"),
+        kModel.optional(
+            "which model this call is about, by the identity the readings report (#3); left out (or None)"
+            " means the model the selection stands on. A position is not an identity, and a name no model of"
+            " this scene carries is refused by name")};
     pick.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_pick_data(data, PickReading{});
@@ -621,19 +616,16 @@ std::vector<Operator> picture_operators() {
         " frame at the export rule's world, so the same value at the same frame draws the same bytes however the world"
         " got there. The picture is a product on disk: this call writes no cell of the three values";
     frame.params = {
-        OperatorParam{"output", true, "where the PNG is written (an empty path writes nothing)", ParamType::Text},
-        OperatorParam{"width", false, width_parameter_summary(), ParamType::Integer},
-        OperatorParam{"height", false, height_parameter_summary(), ParamType::Integer},
-        OperatorParam{"device", false,
-                      "the renderer this run draws with, one of the values cell (the renderer table this build"
-                      " carries); without it this call draws with the renderer the view holds, which is the one the"
-                      " run was born with, and an override changes nothing outside this one run",
-                      ParamType::Text, cpu_render::RendererRegistry::instance().names()},
-        OperatorParam{"part_colours", false,
-                      "true = paint every material segment in the colour of its vertex-side group, and answer the"
-                      " table of group, material name and colour the picture was drawn in; only the gpu renderer draws"
-                      " it, the cpu raster draws one neutral grey and refuses this cell by name",
-                      ParamType::Switch}};
+        kOutput.required("where the PNG is written (an empty path writes nothing)"),
+        kWidth.optional(width_parameter_summary()), kHeight.optional(height_parameter_summary()),
+        kDevice.optional("the renderer this run draws with, one of the values cell (the renderer table this build"
+                         " carries); without it this call draws with the renderer the view holds, which is the one the"
+                         " run was born with, and an override changes nothing outside this one run",
+                         cpu_render::RendererRegistry::instance().names()),
+        kPartColours.optional(
+            "true = paint every material segment in the colour of its vertex-side group, and answer the"
+            " table of group, material name and colour the picture was drawn in; only the gpu renderer draws"
+            " it, the cpu raster draws one neutral grey and refuses this cell by name")};
     frame.rules_of_call = frame_call_names;
     //   声明要说出那一栏的键，所以它带着一行：一次没有表的调用写不出这一栏，而没有表正是"关着"。
     frame.declares_data = [](io::DataSink &sink) {
@@ -647,10 +639,8 @@ std::vector<Operator> picture_operators() {
 
     Operator pixel{"_pixel_of", pixel_one_bone_stands_on};
     pixel.summary = "the pixel one bone stands on in this viewport at the frame the session stands on";
-    pixel.params = {OperatorParam{"width", false, width_parameter_summary(), ParamType::Integer},
-                    OperatorParam{"height", false, height_parameter_summary(), ParamType::Integer},
-                    OperatorParam{"bone", true, "which bone, by the index the session's own bone list gives it",
-                                  ParamType::Integer}};
+    pixel.params = {kWidth.optional(width_parameter_summary()), kHeight.optional(height_parameter_summary()),
+                    kBoneIndex.required("which bone, by the index the session's own bone list gives it")};
     pixel.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_pixel_of_data(data, BonePixel{});

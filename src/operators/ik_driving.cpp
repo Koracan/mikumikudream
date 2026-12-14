@@ -4,6 +4,7 @@
 #include "operators/edit_writes_internal.h"
 #include "operators/gesture_writes.h"
 #include "operators/operator.h"
+#include "operators/param.h"
 #include "operators/table_internal.h"
 #include "operators/values.h"
 
@@ -50,7 +51,7 @@ Answer which_chain_drives_one_bone(const Params &params, OperatorData data, cons
     Answer answer;
     std::size_t model = 0;
     std::string refusal;
-    if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal)) {
+    if (!model_a_call_names(edit, view, kModel.named(params), kModel(params), &model, &refusal)) {
         answer.refuse(TextBuilder()
                           .literal(op)
                           .literal(": refusing: ")
@@ -60,7 +61,7 @@ Answer which_chain_drives_one_bone(const Params &params, OperatorData data, cons
         return answer;
     }
     bind_assets(edit);
-    const std::string name{param_text(params, "name")};
+    const std::string name{kName(params)};
     const ModelAsset *asset = asset_of(edit, model);
     const Model *held = edit.model_at(model);
     if (asset == nullptr || held == nullptr) {
@@ -69,7 +70,7 @@ Answer which_chain_drives_one_bone(const Params &params, OperatorData data, cons
             " is no skeleton to read a chain from; nothing was read"));
         return answer;
     }
-    if (const std::string outside = frame_refused(op, param_integer(params, "frame")); !outside.empty()) {
+    if (const std::string outside = frame_refused(op, kFrame(params)); !outside.empty()) {
         answer.refuse(outside);
         return answer;
     }
@@ -93,7 +94,7 @@ Answer which_chain_drives_one_bone(const Params &params, OperatorData data, cons
     IkDrivingReading reading;
     reading.model = model_identity_cell(edit, model);
     reading.model_name = asset->name;
-    reading.frame = static_cast<FrameIndex>(param_integer(params, "frame"));
+    reading.frame = static_cast<FrameIndex>(kFrame(params));
     reading.name = name;
     reading.chain = ik_chain_driving_at(*asset, planned.plan, held->motion(), reading.frame, bone);
     write_ik_driving_data(data, reading);
@@ -111,9 +112,8 @@ std::vector<Operator> ik_driving_operators() {
         " goal value. It says whether a chain drives that bone (driven), which of the two sources it comes from, the name"
         " a caller passes to ik_set_key, the constraint behind it, the goal it pulls to, and the bone whose IK track"
         " carries its switch; a bone no chain drives answers driven=false and empty names. Nothing is written";
-    driving.params = {OperatorParam{"name", true, "the bone whose local rotation this call is about", ParamType::Text},
-                      OperatorParam{"frame", true, "the frame this call is about", ParamType::Integer},
-                      OperatorParam{"model", false, kModelNamedHelp, ParamType::Text}};
+    driving.params = {kName.required("the bone whose local rotation this call is about"),
+                      kFrame.required("the frame this call is about"), kModel.optional(kModelNamedHelp)};
     driving.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         IkDrivingReading one;

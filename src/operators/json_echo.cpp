@@ -2,6 +2,7 @@
 #include "core/text_builder.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
+#include "operators/param.h"
 #include "operators/table_internal.h"
 
 #include <cstddef>
@@ -155,7 +156,7 @@ Answer json_echo(const Params &params, OperatorData data, const EditData &, cons
                  const session::EditStack &) {
     std::string bytes;
     Answer answer;
-    if (!bytes_of_hex(param_text(params, "hex"), &bytes)) {
+    if (!bytes_of_hex(kHex(params), &bytes)) {
         answer.refuse(TextBuilder()
                           .literal("_json_echo: refusing: hex must be the text's bytes spelled as an even run of"
                                    " hex digits, two per byte and no separators; nothing was read")
@@ -187,12 +188,10 @@ std::vector<Operator> json_echo_operators() {
         " members is one object per member in the document's own order, each carrying key (its bytes as hex) and"
         " value. A text the reader will not take is refused with the reader's own sentence, which names the line and"
         " the column";
-    echo.params.push_back(OperatorParam{
-        "hex", true,
+    echo.params.push_back(kHex.required(
         "the text as its bytes spelled in hex digits, two per byte and no separators (any case); spelling the bytes"
         " is how a case carries a text that is not valid UTF-8, which the reader refuses like any other text it"
-        " will not take",
-        ParamType::Text});
+        " will not take"));
     echo.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         data.key("document");

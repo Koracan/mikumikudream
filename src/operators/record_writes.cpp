@@ -7,6 +7,7 @@
 #include "operators/scene_camera.h"
 #include "operators/table.h"
 #include "operators/values.h"
+#include "operators/param.h"
 
 #include <cmath>
 #include <cstddef>
@@ -158,9 +159,9 @@ AnswerWith<EditData> morph_key_set(const Params &params, OperatorData data, cons
     std::string why;
     if (!model_of_this_call(params, edit, view, &cells, &why))
         return keep_edit_data(AnswerWith<EditData>{}, edit, TextBuilder().literal(model_refused(op, why)));
-    const std::string morph{param_text(params, "morph")};
-    const long long frame = param_integer(params, "frame");
-    MorphKeyOutcome outcome = morph_key_written(edit, cells, morph, frame, param_number(params, "weight"));
+    const std::string morph{kMorph(params)};
+    const long long frame = kFrame(params);
+    MorphKeyOutcome outcome = morph_key_written(edit, cells, morph, frame, kWeight(params));
     if (!outcome.ok)
         return keep_edit_data(AnswerWith<EditData>{}, edit, TextBuilder().literal(outcome.refusal));
     write_morph_key_data(data, morph, static_cast<FrameIndex>(frame), outcome.weight, outcome.changed,
@@ -201,7 +202,7 @@ AnswerWith<EditData> morph_key_deleted(const Params &params, OperatorData data, 
     std::string why;
     if (!model_of_this_call(params, edit, view, &cells, &why))
         return keep_edit_data(AnswerWith<EditData>{}, edit, TextBuilder().literal(model_refused(op, why)));
-    const std::string morph{param_text(params, "morph")};
+    const std::string morph{kMorph(params)};
     if (morph.empty())
         return keep_edit_data(AnswerWith<EditData>{}, edit,
                               TextBuilder().literal(op).literal(
@@ -222,7 +223,7 @@ AnswerWith<EditData> morph_key_deleted(const Params &params, OperatorData data, 
                               why.literal("); refusing instead of deleting a key nothing can reach (VMD tracks are"
                                           " matched by name); nothing was written"));
     }
-    const long long frame = param_integer(params, "frame");
+    const long long frame = kFrame(params);
     if (const std::string outside = frame_refused(op, static_cast<FrameIndex>(frame)); !outside.empty())
         return keep_edit_data(AnswerWith<EditData>{}, edit, TextBuilder().literal(outside));
     const MorphTrackValue *track = morph_track_named(*cells.motion, morph);
@@ -293,13 +294,13 @@ Params framing_as_a_key(const CameraParameters &framing) {
     const Operator *op = OperatorTable::instance().find("camera_set_key");
     if (op == nullptr)
         return key;
-    put_param(key, *op, "frame", static_cast<long long>(framing.frame));
-    put_param(key, *op, "look_at", Numbers{{framing.look_at.x, framing.look_at.y, framing.look_at.z, 0.0}, 3});
-    put_param(key, *op, "rotation",
+    put_param(key, *op, kFrame, static_cast<long long>(framing.frame));
+    put_param(key, *op, kLookAt, Numbers{{framing.look_at.x, framing.look_at.y, framing.look_at.z, 0.0}, 3});
+    put_param(key, *op, kRotation,
               Numbers{{framing.rotation.x, framing.rotation.y, framing.rotation.z, framing.rotation.w}, 4});
-    put_param(key, *op, "distance", framing.distance);
-    put_param(key, *op, "fov", framing.fov_degrees);
-    put_param(key, *op, "perspective", framing.perspective);
+    put_param(key, *op, kDistance, framing.distance);
+    put_param(key, *op, kFov, framing.fov_degrees);
+    put_param(key, *op, kPerspective, framing.perspective);
     return key;
 }
 
@@ -322,21 +323,21 @@ struct CameraKeyNumbers {
 };
 
 void camera_numbers_read(const Params &params, CameraKeyNumbers *numbers) {
-    const NumbersView look_at = param_numbers(params, "look_at");
+    const NumbersView look_at = kLookAt(params);
     numbers->has_look_at = !look_at.empty();
     numbers->look_at =
         Vec3{static_cast<float>(look_at[0]), static_cast<float>(look_at[1]), static_cast<float>(look_at[2])};
-    const NumbersView rotation = param_numbers(params, "rotation");
+    const NumbersView rotation = kRotation(params);
     numbers->has_rotation = !rotation.empty();
     numbers->rotation = Quat{static_cast<float>(rotation[0]), static_cast<float>(rotation[1]),
                              static_cast<float>(rotation[2]), static_cast<float>(rotation[3])};
-    numbers->has_distance = param_named(params, "distance");
-    numbers->distance = param_number(params, "distance");
-    numbers->has_fov = param_named(params, "fov");
-    numbers->fov = param_number(params, "fov");
-    numbers->has_perspective = param_named(params, "perspective");
-    numbers->perspective = param_switch(params, "perspective");
-    if (const ChannelCurves *curves = param_curves(params, "interpolation"); curves != nullptr)
+    numbers->has_distance = kDistance.named(params);
+    numbers->distance = kDistance(params);
+    numbers->has_fov = kFov.named(params);
+    numbers->fov = kFov(params);
+    numbers->has_perspective = kPerspective.named(params);
+    numbers->perspective = kPerspective(params);
+    if (const ChannelCurves *curves = kInterpolation(params); curves != nullptr)
         numbers->curves = *curves;
 }
 
@@ -454,7 +455,7 @@ bool camera_framing_of_a_call(const std::string &op, const Params &params, const
 //   keeps what the key at that frame already reads - a frame with no key reads the track's own framing there.
 AnswerWith<EditData> camera_key_written(const std::string &op, const Params &params, OperatorData data,
                                         const EditData &edit, const session::EditStack &) {
-    const long long frame = param_integer(params, "frame");
+    const long long frame = kFrame(params);
     if (frame < 0 || frame > kTheCameraFrameBound)
         return keep_edit_data(AnswerWith<EditData>{}, edit,
                               TextBuilder()
@@ -528,7 +529,7 @@ AnswerWith<EditData> camera_key_written(const std::string &op, const Params &par
 AnswerWith<EditData> camera_key_deleted(const Params &params, OperatorData data, const EditData &edit,
                                         const session::View &, const session::EditStack &) {
     const std::string op = "camera_delete_key";
-    const long long frame = param_integer(params, "frame");
+    const long long frame = kFrame(params);
     if (frame < 0)
         return keep_edit_data(AnswerWith<EditData>{}, edit,
                               TextBuilder()

@@ -2,6 +2,7 @@
 
 #include "core/switch.h"
 #include "core/text_builder.h"
+#include "operators/param.h"
 
 #include <cstdint>
 #include <string>
@@ -33,91 +34,44 @@ ParamValue *slot_of(Params &params, const OperatorParam &spec) {
     return &entry.value;
 }
 
-void store_text(Params &params, const Operator &op, std::string_view name, std::string_view value) {
+//   One value stored as the alternative its declaration names, and only when the declaration takes that kind: the one
+//   place a fill decides what a call carries. A name the declaration does not carry is not carried, and neither is a value
+//   whose kind it does not take.
+template <class Value> void store(Params &params, const Operator &op, std::string_view name, const Value &value) {
     const OperatorParam *spec = declared_param(op, name);
     if (spec == nullptr)
         return;
-    if (spec->type != ParamType::Text)
-        return;
+    ParamValue stored;
+    if constexpr (std::same_as<Value, std::string_view> || std::same_as<Value, const char *> ||
+                  std::same_as<Value, std::string>) {
+        if (spec->type != ParamType::Text)
+            return;
+        stored = std::string_view(value);
+    } else if constexpr (std::same_as<Value, long long> || std::same_as<Value, int>) {
+        if (spec->type == ParamType::Integer)
+            stored = static_cast<long long>(value);
+        else if (spec->type == ParamType::Number)
+            stored = static_cast<double>(value);
+        else
+            return;
+    } else if constexpr (std::same_as<Value, double>) {
+        if (spec->type == ParamType::Number)
+            stored = value;
+        else if (spec->type == ParamType::Integer)
+            stored = static_cast<long long>(value);
+        else
+            return;
+    } else if constexpr (std::same_as<Value, Numbers>) {
+        if (spec->type != ParamType::Numbers || (spec->count != 0 && spec->count != value.count))
+            return;
+        stored = value;
+    } else {
+        if (spec->type != ParamTypeOf<Value>::type)
+            return;
+        stored = value;
+    }
     if (ParamValue *slot = slot_of(params, *spec); slot != nullptr)
-        *slot = value;
-}
-
-void store_texts(Params &params, const Operator &op, std::string_view name, const Texts &value) {
-    const OperatorParam *spec = declared_param(op, name);
-    if (spec == nullptr)
-        return;
-    if (spec->type != ParamType::Texts)
-        return;
-    if (ParamValue *slot = slot_of(params, *spec); slot != nullptr)
-        *slot = value;
-}
-
-//   A number is stored as the alternative the declaration names: a whole number that a number parameter carries becomes
-//   that number, and a number an integer parameter carries is cut to a whole one, which is what it always was.
-void store_number(Params &params, const Operator &op, std::string_view name, long long whole, double real) {
-    const OperatorParam *spec = declared_param(op, name);
-    if (spec == nullptr)
-        return;
-    ParamValue *slot = slot_of(params, *spec);
-    if (slot == nullptr)
-        return;
-    if (spec->type == ParamType::Integer)
-        *slot = whole;
-    else if (spec->type == ParamType::Number)
-        *slot = real;
-}
-
-void store_flag(Params &params, const Operator &op, std::string_view name, bool value) {
-    const OperatorParam *spec = declared_param(op, name);
-    if (spec == nullptr)
-        return;
-    if (spec->type != ParamType::Switch)
-        return;
-    if (ParamValue *slot = slot_of(params, *spec); slot != nullptr)
-        *slot = value;
-}
-
-void store_channel_curves(Params &params, const Operator &op, std::string_view name, const ChannelCurves &value) {
-    const OperatorParam *spec = declared_param(op, name);
-    if (spec == nullptr)
-        return;
-    if (spec->type != ParamType::ChannelCurves)
-        return;
-    if (ParamValue *slot = slot_of(params, *spec); slot != nullptr)
-        *slot = value;
-}
-
-void store_pose_groups(Params &params, const Operator &op, std::string_view name, const PoseGroups &value) {
-    const OperatorParam *spec = declared_param(op, name);
-    if (spec == nullptr)
-        return;
-    if (spec->type != ParamType::PoseGroups)
-        return;
-    if (ParamValue *slot = slot_of(params, *spec); slot != nullptr)
-        *slot = value;
-}
-
-void store_text_groups(Params &params, const Operator &op, std::string_view name, const TextGroups &value) {
-    const OperatorParam *spec = declared_param(op, name);
-    if (spec == nullptr)
-        return;
-    if (spec->type != ParamType::TextGroups)
-        return;
-    if (ParamValue *slot = slot_of(params, *spec); slot != nullptr)
-        *slot = value;
-}
-
-void store_list(Params &params, const Operator &op, std::string_view name, const Numbers &value) {
-    const OperatorParam *spec = declared_param(op, name);
-    if (spec == nullptr)
-        return;
-    if (spec->type != ParamType::Numbers)
-        return;
-    if (spec->count != 0 && spec->count != value.count)
-        return;
-    if (ParamValue *slot = slot_of(params, *spec); slot != nullptr)
-        *slot = value;
+        *slot = stored;
 }
 
 }
@@ -146,148 +100,54 @@ const char *param_type_name(ParamType type) {
     return "text";
 }
 
-std::string_view param_text(const Params &params, std::string_view param_name) {
-    for (std::uint8_t at = 0; at < params.count; at++) {
-        if (params.entries[at].name != param_name)
-            continue;
-        const std::string_view *text = std::get_if<std::string_view>(&params.entries[at].value);
-        return text == nullptr ? std::string_view() : *text;
-    }
-    return std::string_view();
-}
-
-TextsView param_texts(const Params &params, std::string_view param_name) {
-    for (std::uint8_t at = 0; at < params.count; at++) {
-        if (params.entries[at].name != param_name)
-            continue;
-        const Texts *list = std::get_if<Texts>(&params.entries[at].value);
-        return list == nullptr ? TextsView() : TextsView{list->value.data(), list->count};
-    }
-    return TextsView();
-}
-
-long long param_integer(const Params &params, std::string_view param_name) {
-    for (std::uint8_t at = 0; at < params.count; at++) {
-        if (params.entries[at].name != param_name)
-            continue;
-        const long long *number = std::get_if<long long>(&params.entries[at].value);
-        return number == nullptr ? 0 : *number;
-    }
-    return 0;
-}
-
-double param_number(const Params &params, std::string_view param_name) {
-    for (std::uint8_t at = 0; at < params.count; at++) {
-        if (params.entries[at].name != param_name)
-            continue;
-        const double *number = std::get_if<double>(&params.entries[at].value);
-        return number == nullptr ? 0.0 : *number;
-    }
-    return 0.0;
-}
-
-bool param_switch(const Params &params, std::string_view param_name) {
-    for (std::uint8_t at = 0; at < params.count; at++) {
-        if (params.entries[at].name != param_name)
-            continue;
-        const bool *flag = std::get_if<bool>(&params.entries[at].value);
-        return flag != nullptr && *flag;
-    }
-    return false;
-}
-
-NumbersView param_numbers(const Params &params, std::string_view param_name) {
-    for (std::uint8_t at = 0; at < params.count; at++) {
-        if (params.entries[at].name != param_name)
-            continue;
-        const Numbers *list = std::get_if<Numbers>(&params.entries[at].value);
-        return list == nullptr ? NumbersView() : NumbersView{list->value.data(), list->count};
-    }
-    return NumbersView();
-}
-
-const ChannelCurves *param_curves(const Params &params, std::string_view param_name) {
-    for (std::uint8_t at = 0; at < params.count; at++) {
-        if (params.entries[at].name != param_name)
-            continue;
-        return std::get_if<ChannelCurves>(&params.entries[at].value);
-    }
-    return nullptr;
-}
-
-const PoseGroups *param_pose_groups(const Params &params, std::string_view param_name) {
-    for (std::uint8_t at = 0; at < params.count; at++) {
-        if (params.entries[at].name != param_name)
-            continue;
-        return std::get_if<PoseGroups>(&params.entries[at].value);
-    }
-    return nullptr;
-}
-
-const TextGroups *param_text_groups(const Params &params, std::string_view param_name) {
-    for (std::uint8_t at = 0; at < params.count; at++) {
-        if (params.entries[at].name != param_name)
-            continue;
-        return std::get_if<TextGroups>(&params.entries[at].value);
-    }
-    return nullptr;
-}
-
-bool param_named(const Params &params, std::string_view param_name) {
-    for (std::uint8_t at = 0; at < params.count; at++) {
-        if (params.entries[at].name == param_name)
-            return true;
-    }
-    return false;
-}
-
 void put_param(Params &params, const Operator &op, std::string_view param_name, std::string_view value) {
-    store_text(params, op, param_name, value);
+    store(params, op, param_name, value);
 }
 
 void put_param(Params &params, const Operator &op, std::string_view param_name, const char *value) {
-    store_text(params, op, param_name, value);
+    store(params, op, param_name, value);
 }
 
 void put_param(Params &params, const Operator &op, std::string_view param_name, const std::string &value) {
-    store_text(params, op, param_name, value);
+    store(params, op, param_name, value);
 }
 
 void put_param(Params &params, const Operator &op, std::string_view param_name, long long value) {
-    store_number(params, op, param_name, value, static_cast<double>(value));
+    store(params, op, param_name, value);
 }
 
 void put_param(Params &params, const Operator &op, std::string_view param_name, int value) {
-    store_number(params, op, param_name, value, static_cast<double>(value));
+    store(params, op, param_name, value);
 }
 
 void put_param(Params &params, const Operator &op, std::string_view param_name, double value) {
-    store_number(params, op, param_name, static_cast<long long>(value), value);
+    store(params, op, param_name, value);
 }
 
 void put_param(Params &params, const Operator &op, std::string_view param_name, bool value) {
-    store_flag(params, op, param_name, value);
+    store(params, op, param_name, value);
 }
 
 void put_param(Params &params, const Operator &op, std::string_view param_name, const Numbers &value) {
-    store_list(params, op, param_name, value);
-}
-
-void put_param(Params &params, const Operator &op, std::string_view param_name, const ChannelCurves &value) {
-    store_channel_curves(params, op, param_name, value);
+    store(params, op, param_name, value);
 }
 
 void put_param(Params &params, const Operator &op, std::string_view param_name, const Texts &value) {
-    store_texts(params, op, param_name, value);
+    store(params, op, param_name, value);
 }
 
 void put_param(Params &params, const Operator &op, std::string_view param_name, const TextGroups &value) {
-    store_text_groups(params, op, param_name, value);
+    store(params, op, param_name, value);
+}
+
+void put_param(Params &params, const Operator &op, std::string_view param_name, const ChannelCurves &value) {
+    store(params, op, param_name, value);
 }
 
 void put_param(Params &params, const Operator &op, std::string_view param_name, const PoseGroups &value) {
-    store_pose_groups(params, op, param_name, value);
+    store(params, op, param_name, value);
 }
+
 std::string validate_params(const Operator &op, const Params &params) {
     for (std::uint8_t at = 0; at < params.count; at++) {
         if (declared_param(op, params.entries[at].name) == nullptr)
@@ -309,7 +169,7 @@ std::string validate_params(const Operator &op, const Params &params) {
         }
     }
     for (const OperatorParam &spec : op.params) {
-        if (spec.required && !param_named(params, spec.name))
+        if (spec.required && given_param(params, spec.name) == nullptr)
             return TextBuilder()
                 .literal("operator '")
                 .literal(op.name)

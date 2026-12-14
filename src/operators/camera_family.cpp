@@ -4,6 +4,7 @@
 #include "operators/answer.h"
 #include "operators/edit_writes_internal.h"
 #include "operators/operator.h"
+#include "operators/param.h"
 #include "operators/table_internal.h"
 
 #include <utility>
@@ -27,25 +28,19 @@ AnswerWith<EditData> camera_key_set(const Params &params, OperatorData data, con
 //   them here once, so a number means the same thing in both.
 std::vector<OperatorParam> camera_framing_params() {
     return std::vector<OperatorParam>{
-        OperatorParam{
-            "look_at", false,
+        kLookAt.optional(
             "x,y,z: the point the camera looks at (the MMD camera's own units); left out keeps what is already"
             " there",
-            ParamType::Numbers, 3},
-        OperatorParam{
-            "rotation", false,
-            "x,y,z,w quaternion in VMD order: the camera's own rotation; left out keeps what is already there",
-            ParamType::Numbers, 4},
-        OperatorParam{"distance", false,
-                      "the MMD camera's distance; NEGATIVE means the eye stands in front of the look-at point; left out"
-                      " keeps what is already there",
-                      ParamType::Number},
-        OperatorParam{"fov", false, "the field of view in degrees; left out keeps what is already there",
-                      ParamType::Number},
-        OperatorParam{"perspective", false,
-                      "true for the perspective camera, false for the orthographic one; left out keeps what is already"
-                      " there",
-                      ParamType::Switch},
+            3),
+        kRotation.optional(
+            "x,y,z,w quaternion in VMD order: the camera's own rotation; left out keeps what is already there", 4),
+        kDistance.optional(
+            "the MMD camera's distance; NEGATIVE means the eye stands in front of the look-at point; left out"
+            " keeps what is already there"),
+        kFov.optional("the field of view in degrees; left out keeps what is already there"),
+        kPerspective.optional(
+            "true for the perspective camera, false for the orthographic one; left out keeps what is already"
+            " there"),
     };
 }
 
@@ -62,19 +57,17 @@ std::vector<Operator> camera_operators() {
         " fov, perspective and the six curves - plus action (inserted or replaced); no_op means the key already read"
         " exactly these numbers and curves, so nothing was written";
     camera_set_key.params = camera_framing_params();
-    camera_set_key.params.insert(
-        camera_set_key.params.begin(),
-        OperatorParam{"frame", true, "the frame to write the camera key at, as a whole number", ParamType::Integer});
-    camera_set_key.params.push_back(
-        OperatorParam{"interpolation", false,
-                      TextBuilder()
-                          .literal("the curves this call writes, as a dict of channel name to its four numbers,"
-                                   " each in ")
-                          .literal(curve_range_text())
-                          .literal(" in the VMD order x1,y1,x2,y2: {'rotation': [x1, y1, x2, y2]} writes that one"
-                                   " channel. A channel it does not name keeps the key's own curve")
-                          .take(),
-                      ParamType::ChannelCurves, camera_curve_channel_names()});
+    camera_set_key.params.insert(camera_set_key.params.begin(),
+                                 kFrame.required("the frame to write the camera key at, as a whole number"));
+    camera_set_key.params.push_back(kInterpolation.optional(
+        TextBuilder()
+            .literal("the curves this call writes, as a dict of channel name to its four numbers,"
+                     " each in ")
+            .literal(curve_range_text())
+            .literal(" in the VMD order x1,y1,x2,y2: {'rotation': [x1, y1, x2, y2]} writes that one"
+                     " channel. A channel it does not name keeps the key's own curve")
+            .take(),
+        camera_curve_channel_names()));
     camera_set_key.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_camera_key_set_data(data, CameraKeyframe{}, true, true);

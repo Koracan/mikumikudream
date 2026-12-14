@@ -1,6 +1,7 @@
 #include "core/project_value.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
+#include "operators/param.h"
 #include "operators/table_internal.h"
 #include "operators/values.h"
 #include "operators/world.h"
@@ -82,7 +83,7 @@ void write_start_frame_data(OperatorData &data, FrameIndex start, FrameIndex fra
 AnswerWith<EditData, session::View> start_frame_written(const Params &params, OperatorData data, const EditData &edit,
                                                         const session::View &view, const session::EditStack &) {
     const std::string op = "set_start_frame";
-    const long long asked = param_integer(params, "frame");
+    const long long asked = kFrame(params);
     const long long most = static_cast<long long>(std::numeric_limits<FrameIndex>::max());
     if (asked < 0 || asked > most) {
         AnswerWith<EditData, session::View> answer;
@@ -123,7 +124,7 @@ AnswerWith<EditData, session::View> start_frame_written(const Params &params, Op
 //   the next read costs and nothing this answer carries.
 AnswerWith<session::View> cursor_stands_on_frame(const Params &params, OperatorData data, const EditData &edit,
                                                  const session::View &view, const session::EditStack &) {
-    const long long asked = param_integer(params, "frame");
+    const long long asked = kFrame(params);
     const FrameIndex frame = static_cast<FrameIndex>(asked);
     const FrameIndex start = edit.start_frame();
     const FrameIndex max_key = max_key_frame(edit);
@@ -152,7 +153,7 @@ AnswerWith<session::View> cursor_stands_on_frame(const Params &params, OperatorD
 AnswerWith<session::View> cursor_steps_from_where_it_stands(const Params &params, OperatorData data,
                                                             const EditData &edit, const session::View &view,
                                                             const session::EditStack &) {
-    const long long frames = param_integer(params, "frames");
+    const long long frames = kFrames(params);
     if (frames == 0) {
         AnswerWith<session::View> answer;
         answer.view() = view;
@@ -188,7 +189,7 @@ std::vector<Operator> frame_operators() {
         " clamped. Its data answers the frame, the start frame, the last frame the keys reach, whether the view moved"
         " (written, or no_op when it already stood there) and what the world read cost: hit, substeps, world_builds,"
         " came_from_frame and walked_frames";
-    set_frame.params = {OperatorParam{"frame", true, "the frame to scrub to, as a whole number", ParamType::Integer}};
+    set_frame.params = {kFrame.required("the frame to scrub to, as a whole number")};
     set_frame.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_move_data(data, 0, 0, 0, true, WorldRead{}, WorldAccount{});
@@ -204,11 +205,10 @@ std::vector<Operator> frame_operators() {
         " it lands on, writes the view and nothing else, and answers the same frame and world cells set_frame answers,"
         " written when the cursor moved and no_op when it already stood on the frame the step lands on, which is what a"
         " step clamped at the start frame does";
-    step_frame.params = {OperatorParam{"frames", true,
-                                       "how many frames to move the cursor by, as a whole number (negative moves back);"
-                                       " a step back past the start frame is clamped to it and says so, and zero is"
-                                       " refused by name",
-                                       ParamType::Integer}};
+    step_frame.params = {
+        kFrames.required("how many frames to move the cursor by, as a whole number (negative moves back);"
+                         " a step back past the start frame is clamped to it and says so, and zero is"
+                         " refused by name")};
     step_frame.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_step_data(data, 0, 0, true, 0, 0, 0, true, WorldRead{}, WorldAccount{});
@@ -225,11 +225,9 @@ std::vector<Operator> frame_operators() {
         " moves. Keys before the new start frame stay in the motion (they are hidden, not deleted). Its data answers the"
         " start frame, the frame the cursor stands on afterwards and whether this call moved anything (written, or no_op"
         " when the timeline already began there)";
-    set_start_frame.params = {
-        OperatorParam{"frame", true,
-                      "the frame this session begins at, as a whole number from 0 to the largest frame number (a frame"
-                      " outside that range is refused rather than clamped)",
-                      ParamType::Integer}};
+    set_start_frame.params = {kFrame.required(
+        "the frame this session begins at, as a whole number from 0 to the largest frame number (a frame"
+        " outside that range is refused rather than clamped)")};
     set_start_frame.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_start_frame_data(data, 0, 0, true);

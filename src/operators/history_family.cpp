@@ -1,6 +1,7 @@
 #include "operators/history_family.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
+#include "operators/param.h"
 #include "operators/table_internal.h"
 #include "operators/values.h"
 #include "session/edit_data.h"
@@ -18,7 +19,7 @@ namespace operators {
 namespace {
 
 std::string label_named(const Params &params) {
-    const std::string named{param_text(params, "label")};
+    const std::string named{kLabel(params)};
     return named.empty() ? std::string("checkpoint") : named;
 }
 
@@ -148,11 +149,9 @@ std::vector<Operator> history_operators() {
         " is appended and the answer says so as no_op. The door's"
         " listener calls it once when an outermost scope closes, and a script may call it by name to make a step"
         " sooner. It writes the history and nothing else";
-    checkpoint.params = {OperatorParam{
-        "label", false,
+    checkpoint.params = {kLabel.optional(
         "what this checkpoint is called in the history; left out means 'checkpoint'. The scope close names it after the"
-        " last call in the scope that wrote the edit data",
-        ParamType::Text}};
+        " last call in the scope that wrote the edit data")};
     checkpoint.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_checkpoint_data(data, std::string(), true, 0, 0);

@@ -9,6 +9,7 @@
 #include "io/nanoem_support.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"
+#include "operators/param.h"
 #include "operators/answer.h"
 #include "operators/bytes_on_disk.h"
 #include "operators/export_table.h"
@@ -458,10 +459,10 @@ bool bake_window(const Params &params, const EditData &edit, BakeWindow *window,
     const long long start = static_cast<long long>(edit.start_frame());
     long long first = start;
     long long last = static_cast<long long>(max_key_frame(edit));
-    if (param_named(params, "first_frame"))
-        first = param_integer(params, "first_frame");
-    if (param_named(params, "last_frame"))
-        last = param_integer(params, "last_frame");
+    if (kFirstFrame.named(params))
+        first = kFirstFrame(params);
+    if (kLastFrame.named(params))
+        last = kLastFrame(params);
     if (first < start) {
         *refusal = TextBuilder()
                        .literal("the write window cannot begin at frame ")
@@ -658,8 +659,8 @@ Answer export_baked_vmd(const Params &params, OperatorData data, const EditData 
                                   " to bake. Import a .pmx first, or open a project that carries one."));
         return answer;
     }
-    const TextsView named_models = param_texts(params, "models");
-    const TextsView named_paths = param_texts(params, "paths");
+    const TextsView named_models = kModels(params);
+    const TextsView named_paths = kPaths(params);
     std::vector<std::size_t> models;
     std::string refusal;
     if (named_models.empty()) {
@@ -940,22 +941,17 @@ std::vector<Operator> export_operators() {
         " and walked to last_frame, so cutting a product short changes which frames are written, never where their"
         " values come from. Left out (or None) means the current model and one path";
     export_now.params = {
-        OperatorParam{"models", false,
-                      "the models this call bakes, each by the identity the readings report (#3); left out means the"
-                      " model the selection stands on, so one path is then the only length that fits",
-                      ParamType::Texts},
-        OperatorParam{"paths", true, "where to write each baked VMD, one per model in the same order",
-                      ParamType::Texts},
-        OperatorParam{"first_frame", false,
-                      "the first frame every product carries, as a whole number no earlier than this session's start"
-                      " frame; left out means the start frame itself. A frame before the start frame is refused by"
-                      " name, because the world is seeded there and walked forward",
-                      ParamType::Integer},
-        OperatorParam{"last_frame", false,
-                      "the last frame every product carries, as a whole number no earlier than first_frame; left out"
-                      " means the largest frame any key reaches. A frame past that one is a normal frame with no key,"
-                      " and a frame before first_frame is refused by name",
-                      ParamType::Integer}};
+        kModels.optional("the models this call bakes, each by the identity the readings report (#3); left out means the"
+                         " model the selection stands on, so one path is then the only length that fits"),
+        kPaths.required("where to write each baked VMD, one per model in the same order"),
+        kFirstFrame.optional(
+            "the first frame every product carries, as a whole number no earlier than this session's start"
+            " frame; left out means the start frame itself. A frame before the start frame is refused by"
+            " name, because the world is seeded there and walked forward"),
+        kLastFrame.optional(
+            "the last frame every product carries, as a whole number no earlier than first_frame; left out"
+            " means the largest frame any key reaches. A frame past that one is a normal frame with no key,"
+            " and a frame before first_frame is refused by name")};
     export_now.declares_data = declare_export_progress;
     table.push_back(std::move(export_now));
     return table;

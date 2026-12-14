@@ -5,6 +5,7 @@
 #include "operators/edit_writes_internal.h"
 #include "operators/gesture_writes.h"
 #include "operators/operator.h"
+#include "operators/param.h"
 #include "operators/table_internal.h"
 #include "operators/values.h"
 
@@ -17,10 +18,6 @@ namespace mmdm {
 namespace operators {
 
 namespace {
-
-//   The one cell an ik_set_key call writes, as the table spells it. A call that names no cell at all takes this frame's
-//   switch record out.
-constexpr const char *kDrivenCell = "driven";
 
 //   What one call wrote: the chain it named, the frame, the switch this frame now shows with the bone its record lives
 //   on, whether this call took the frame's record out, and whether this call landed the record or the frame already
@@ -64,14 +61,14 @@ AnswerWith<EditData> ik_key_written(const Params &params, OperatorData data, con
     const std::string op = "ik_set_key";
     std::size_t model = 0;
     std::string why;
-    if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &why))
+    if (!model_a_call_names(edit, view, kModel.named(params), kModel(params), &model, &why))
         return a_refusal(
             edit,
             TextBuilder().literal(op).literal(": refusing: ").literal(why).literal("; nothing was written").take());
-    const long long frame_number = param_integer(params, "frame");
+    const long long frame_number = kFrame(params);
     if (const std::string outside = frame_refused(op, frame_number); !outside.empty())
         return a_refusal(edit, outside);
-    const std::string token{param_text(params, "chain")};
+    const std::string token{kChain(params)};
     if (token.empty())
         return a_refusal(edit, TextBuilder()
                                    .literal(op)
@@ -106,7 +103,7 @@ AnswerWith<EditData> ik_key_written(const Params &params, OperatorData data, con
             TextBuilder().literal(op).literal(": refusing: ").literal(error).literal("; nothing was written").take());
     const IkChain &chain = chains.chains[which];
     const FrameIndex frame = static_cast<FrameIndex>(frame_number);
-    const bool names_driven = param_named(params, kDrivenCell);
+    const bool names_driven = kDriven.named(params);
     const bool now = read_ik_switch(*asset, held->motion(), chain.switch_bone, frame).enabled;
 
     EditData next = edit;
@@ -118,7 +115,7 @@ AnswerWith<EditData> ik_key_written(const Params &params, OperatorData data, con
     reading.constraint = chain.constraint;
     reading.frame = frame;
     reading.switch_bone = chain.switch_bone;
-    reading.driven = names_driven ? param_switch(params, kDrivenCell) : now;
+    reading.driven = names_driven ? kDriven(params) : now;
     if (!names_driven) {
         IkSwitchWrite write;
         write.model = model;
@@ -184,17 +181,13 @@ std::vector<Operator> ik_writes_operators() {
         " cells of this call: their native values are keys of the motion (motion_set_key, motion_delete_key) and the"
         " world point a chain should start from is ik_snapshot's.";
     key.params = {
-        OperatorParam{"chain", true,
-                      "which chain this call is about: the name ik_chains lists, or that chain's constraint when two"
-                      " chains share one name",
-                      ParamType::Text},
-        OperatorParam{"frame", true, "the frame whose switch this call writes", ParamType::Integer},
-        OperatorParam{
-            "driven", false,
+        kChain.required("which chain this call is about: the name ik_chains lists, or that chain's constraint when two"
+                        " chains share one name"),
+        kFrame.required("the frame whose switch this call writes"),
+        kDriven.optional(
             "true = this frame is driven by that chain's IK, false = it is not; left out means this call takes"
-            " this frame's switch record out instead",
-            ParamType::Switch},
-        OperatorParam{"model", false, kModelNamedHelp, ParamType::Text}};
+            " this frame's switch record out instead"),
+        kModel.optional(kModelNamedHelp)};
     key.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         IkKeyReading written;

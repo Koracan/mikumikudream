@@ -13,6 +13,7 @@
 #include "io/text_encoding.h"
 #include "io/vmd_file.h"
 #include "operators/operator.h"
+#include "operators/param.h"
 #include "operators/answer.h"
 #include "operators/bytes_on_disk.h"
 #include "operators/state.h"
@@ -264,21 +265,6 @@ std::string target_is_a_directory(const std::string &what, const std::string &pa
         .take();
 }
 
-struct TextParam {
-    const char *name;
-
-    OperatorParam declare(bool required, std::string help, std::vector<std::string> values = {}) const {
-        return {name, required, std::move(help), ParamType::Text, std::move(values)};
-    }
-
-    std::string_view operator()(const Params &params) const { return param_text(params, name); }
-};
-
-constexpr TextParam kPath{"path"};
-constexpr TextParam kEncoding{"encoding"};
-constexpr TextParam kOutputDir{"output_dir"};
-constexpr TextParam kSpecDir{"spec_dir"};
-
 //   A call that wrote nothing refuses in its own words: the answer carries no cell, so there is nothing to hand back.
 Answer refused_answer(Answer answer, const TextBuilder &why) {
     answer.refuse(why);
@@ -406,9 +392,8 @@ Answer generate_fixtures(const Params &params, OperatorData data, const EditData
             answer, TextBuilder()
                         .literal("_generate_fixtures: refusing: no spec dir - this call reads the .spec files of ")
                         .literal(spec_dir)
-                        .literal(param_named(params, kSpecDir.name)
-                                     ? " (the directory this call named)"
-                                     : " (it sits next to the executable when spec_dir is absent)")
+                        .literal(kSpecDir.named(params) ? " (the directory this call named)"
+                                                        : " (it sits next to the executable when spec_dir is absent)")
                         .literal(", and there is no such directory; nothing was written"));
     std::error_code error;
     std::filesystem::create_directories(from_utf8(output_dir), error);
@@ -499,12 +484,11 @@ std::vector<Operator> writing_operators() {
                    " and what that file says: outputs (role project, path, bytes, sha256), instances, reference and"
                    " camera_keys. The encoding is binary (the default) or text";
     save.params = {
-        kPath.declare(true, "where to write the project file. The file extension is just for decoration;"
-                            " depending on the encoding, it's recommended to use .mmdm or .mmdm.json"),
-        kEncoding.declare(false,
-                          "which of the two encodings to write: binary is the compressed one, text is the indented one"
-                          " the same document is written in under the same format number",
-                          param_values(format::kEncodingNames))};
+        kPath.required("where to write the project file. The file extension is just for decoration;"
+                       " depending on the encoding, it's recommended to use .mmdm or .mmdm.json"),
+        kEncoding.optional("which of the two encodings to write: binary is the compressed one, text is the indented one"
+                           " the same document is written in under the same format number",
+                           param_values(format::kEncodingNames))};
     save.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_saved_project_data(data, std::string(), format::ProjectDocument{}, 0, std::string(), std::string(),
@@ -519,7 +503,7 @@ std::vector<Operator> writing_operators() {
         " carries 0 bone keys and 0 morph keys. A model's own product is export_baked_vmd's business."
         " Its data is the file it left and what landed in it: outputs (role camera-vmd,"
         " path, bytes, sha256), camera_keys, bone_keys, morph_keys, start_frame, end_frame and instances";
-    camera.params = {kPath.declare(true, "where to write the scene's camera track as a VMD")};
+    camera.params = {kPath.required("where to write the scene's camera track as a VMD")};
     camera.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_exported_camera_data(data, std::string(), 0, std::string(), 0, 0, 0, 0);
@@ -531,9 +515,9 @@ std::vector<Operator> writing_operators() {
                        " data names the spec_dir it read, one specs entry per .spec file (id, path, ok, and the samples"
                        " it produced with role, path, bytes, sha256 and whether this call had to write them) and"
                        " outputs, one object per file it left on disk";
-    fixtures.params = {kOutputDir.declare(true, "directory to write the samples into (created if it does not exist)"),
-                       kSpecDir.declare(false, "directory of .spec files (default: <exe dir>/assets/specs, next to the"
-                                               " executable)")};
+    fixtures.params = {kOutputDir.required("directory to write the samples into (created if it does not exist)"),
+                       kSpecDir.optional("directory of .spec files (default: <exe dir>/assets/specs, next to the"
+                                         " executable)")};
     fixtures.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_fixtures_data(data, std::string(), std::vector<FixtureSpec>{});

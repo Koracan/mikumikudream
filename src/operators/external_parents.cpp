@@ -8,6 +8,7 @@
 #include "operators/edit_writes_internal.h"
 #include "operators/gesture_writes.h"
 #include "operators/operator.h"
+#include "operators/param.h"
 #include "operators/table_internal.h"
 #include "operators/values.h"
 #include "operators/write_gates.h"
@@ -198,23 +199,23 @@ AnswerWith<EditData> external_parent_written(const Params &params, OperatorData 
     std::string refusal;
     if (!model_of_this_call(params, edit, view, &cells, &refusal))
         return a_refusal(edit, model_refused(op, refusal));
-    const long long frame_number = param_integer(params, "frame");
+    const long long frame_number = kFrame(params);
     if (const std::string outside = frame_refused(op, frame_number); !outside.empty())
         return a_refusal(edit, outside);
-    const std::string node{param_text(params, "node")};
+    const std::string node{kNode(params)};
     if (node.empty())
         return a_refusal(edit, TextBuilder()
                                    .literal(op)
                                    .literal(": refusing: no node was named: node wants the name of a bone of that"
                                             " model or of a controller its chain plan names -- nothing was written")
                                    .take());
-    const std::string target_text{param_text(params, "target_model")};
-    const std::string target_bone{param_text(params, "target_bone")};
+    const std::string target_text{kTargetModel(params)};
+    const std::string target_bone{kTargetBone(params)};
     ExternalParentWrite write;
     write.model = cells.index;
     write.node = node;
     write.frame = static_cast<FrameIndex>(frame_number);
-    write.delete_the_record = param_switch(params, "delete");
+    write.delete_the_record = kDelete(params);
     write.has_a_target = !target_text.empty() || !target_bone.empty();
     write.writer = node_local_writer(*cells.asset, planned_controllers_of(*cells.asset), node);
     if (write.has_a_target) {
@@ -266,7 +267,7 @@ Answer external_parents_of_one_model(const Params &params, OperatorData data, co
     const std::string op = "external_parents";
     std::size_t model = 0;
     std::string refusal;
-    if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal)) {
+    if (!model_a_call_names(edit, view, kModel.named(params), kModel(params), &model, &refusal)) {
         answer.refuse(
             TextBuilder().literal(op).literal(": refusing: ").literal(refusal).literal("; nothing was read").take());
         return answer;
@@ -282,8 +283,8 @@ Answer external_parents_of_one_model(const Params &params, OperatorData data, co
         return answer;
     }
     FrameIndex frame = frame_this_session_stands_on(edit, view);
-    if (const bool named = param_named(params, "frame"); named) {
-        const long long asked = param_integer(params, "frame");
+    if (const bool named = kFrame.named(params); named) {
+        const long long asked = kFrame(params);
         if (asked < 0 || asked > kTheAbsurdFrameBound) {
             answer.refuse(TextBuilder()
                               .literal(op)
@@ -335,7 +336,7 @@ Answer external_parent_targets_of_one_model(const Params &params, OperatorData d
     const std::string op = "_external_parent_targets";
     std::size_t model = 0;
     std::string refusal;
-    if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal)) {
+    if (!model_a_call_names(edit, view, kModel.named(params), kModel(params), &model, &refusal)) {
         answer.refuse(
             TextBuilder().literal(op).literal(": refusing: ").literal(refusal).literal("; nothing was read").take());
         return answer;
@@ -471,24 +472,17 @@ std::vector<Operator> external_parents_operators() {
         " refused. Its data is the node, the frame, where it hangs on afterwards, and whether this call wrote or took one"
         " away";
     write.params = {
-        OperatorParam{"node", true,
-                      "the name of the node that hangs: a bone of that model, or a controller its chain plan names",
-                      ParamType::Text},
-        OperatorParam{"frame", true, "the frame this record starts at", ParamType::Integer},
-        OperatorParam{
-            "target_model", false,
+        kNode.required("the name of the node that hangs: a bone of that model, or a controller its chain plan names"),
+        kFrame.required("the frame this record starts at"),
+        kTargetModel.optional(
             "the identity of the model the node hangs on (#3, written the way the readings write a model); left"
-            " out together with target_bone means this frame's record says the node hangs on nothing",
-            ParamType::Text},
-        OperatorParam{"target_bone", false,
-                      "the name of the bone the node hangs on, in the target model's skeleton; left out together with"
-                      " target_model means this frame's record says the node hangs on nothing",
-                      ParamType::Text},
-        OperatorParam{"delete", false,
-                      "true = take this frame's record of that node out whole instead of writing one, so the record"
-                      " before it holds again; it names no target, and a frame that carries no record is refused",
-                      ParamType::Switch},
-        OperatorParam{"model", false, kModelNamedHelp, ParamType::Text}};
+            " out together with target_bone means this frame's record says the node hangs on nothing"),
+        kTargetBone.optional(
+            "the name of the bone the node hangs on, in the target model's skeleton; left out together with"
+            " target_model means this frame's record says the node hangs on nothing"),
+        kDelete.optional("true = take this frame's record of that node out whole instead of writing one, so the record"
+                         " before it holds again; it names no target, and a frame that carries no record is refused"),
+        kModel.optional(kModelNamedHelp)};
     write.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         ExternalParentBinding bound;
@@ -514,10 +508,9 @@ std::vector<Operator> external_parents_operators() {
         " one this session stands on unless the call names another): per node where it hangs on at that frame, the"
         " frames its records stand on, and whether that target still stands - a record whose model is gone or whose bone"
         " the skeleton no longer names is dead, and says so rather than reading as never bound. Nothing is written";
-    read.params = {OperatorParam{"model", false, kModelNamedHelp, ParamType::Text},
-                   OperatorParam{"frame", false,
-                                 "the frame the bindings are read at; left out means the frame this session stands on",
-                                 ParamType::Integer}};
+    read.params = {
+        kModel.optional(kModelNamedHelp),
+        kFrame.optional("the frame the bindings are read at; left out means the frame this session stands on")};
     read.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         ExternalParentsReading reading;
@@ -535,7 +528,7 @@ std::vector<Operator> external_parents_operators() {
         "the bones one model offers a node to hang on: that model's identity, its name and every bone its skeleton"
         " names, in skeleton order; a model whose file this session could not parse is refused by name. The target side"
         " of the fifth track refuses only a model or a bone nothing answers, so nothing of that skeleton is left out";
-    targets.params = {OperatorParam{"model", false, kModelNamedHelp, ParamType::Text}};
+    targets.params = {kModel.optional(kModelNamedHelp)};
     targets.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         ExternalParentTargetsReading reading;
