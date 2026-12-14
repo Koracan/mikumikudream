@@ -8,6 +8,7 @@
 #include "session/view.h"
 #include "session/landing.h"
 
+#include <span>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -38,31 +39,18 @@ struct Writes {
 //   on this path builds text, and a number stays a number all the way to the other side.
 struct OperatorData {
     io::DataSink *sink = nullptr;
-    //   Whether what is written here is the shape of an answer rather than an answer.
-    bool declaring = false;
 
     OperatorData() = default;
-    explicit OperatorData(io::DataSink &into) : sink(&into), declaring(into.declaring()) {}
-
-    //   The handle a declaration of one written answer reads its shape through: the sink keeps the keys this answer
-    //   wrote, and a branch the answer did not take keeps writing nothing, so an answer that writes no_op where it
-    //   would have written declares the write.
-    static OperatorData written_answer(io::DataSink &into) {
-        OperatorData out(into);
-        out.declaring = false;
-        return out;
-    }
+    explicit OperatorData(io::DataSink &into) : sink(&into) {}
 
     bool writing() const { return sink != nullptr; }
+    bool declaring() const { return sink != nullptr && sink->declaring(); }
 
-    //   The handle one branch writes through: a branch this call did not take writes nothing, and a declaration takes
-    //   every branch, because every key an answer can carry is what a caller is told it carries.
-    OperatorData when(bool taken) const { return (taken || declaring) ? *this : OperatorData{}; }
+    //   One branch's handle: a branch this call did not take writes nothing, and a declaration takes every branch.
+    OperatorData when(bool taken) const { return (taken || declaring()) ? *this : OperatorData{}; }
 
-    //   The elements a list answer walks: what the call gave, or the one element a declaration stands on in a list the
-    //   call left empty, so a list of objects declares the keys of its elements.
-    template <class Element> io::Elements<Element> each(const std::vector<Element> &given) const {
-        return io::elements(given, sink != nullptr && sink->declaring());
+    template <class Element> std::span<const Element> each(const std::vector<Element> &given) const {
+        return io::elements(given, declaring());
     }
 
     OperatorData key(std::string_view name) const {

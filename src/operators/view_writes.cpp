@@ -187,7 +187,7 @@ void write_view_movement_data(OperatorData data, const std::string &gesture, boo
 }
 
 void declare_view_movement_data(io::DataSink &sink) {
-    const OperatorData data = OperatorData::written_answer(sink);
+    OperatorData data(sink);
     write_view_movement_data(data, {}, false, 0.0, 0.0, 0, true);
 }
 
@@ -254,11 +254,6 @@ void write_row_selected_data(OperatorData data, const std::string &row, values::
 void declare_row_selected_data(io::DataSink &sink) {
     OperatorData data(sink);
     write_row_selected_data(data, {}, values::RowKind::Bone, SelectMode::Replace, {}, -1, {}, View{}, nullptr, false);
-}
-
-void declare_bone_selected_data(io::DataSink &sink) {
-    const OperatorData data = OperatorData::written_answer(sink);
-    write_row_selected_data(data, {}, values::RowKind::Bone, SelectMode::Replace, {}, -1, {}, View{}, nullptr, true);
 }
 
 //   One key of one row: the row's identity, the frame it stands on, the mode the pick landed with and how many keys the
@@ -1145,7 +1140,7 @@ std::vector<Operator> view_writes_operators() {
             "which model the bone belongs to, by the identity the readings report (#3); left out means the"
             " model the selection stands on. A position is not an identity, so a number without the #, or one"
             " no model of this scene carries, is refused by name")};
-    bone.declares_data = declare_bone_selected_data;
+    bone.declares_data = declare_row_selected_data;
     table.push_back(std::move(bone));
 
     Operator key{"_select_key", key_this_call_names};

@@ -119,7 +119,6 @@ void write_no_op_data(OperatorData data) { data.key("no_op").truth(true); }
 
 void declare_no_op_data(io::DataSink &sink) { write_no_op_data(OperatorData(sink)); }
 
-//   The one call that answers no data at all.
 void declare_no_data(io::DataSink &) {}
 
 //   The world's account, read now. No cell of it is one of the three values: the world belongs to this layer, and this
