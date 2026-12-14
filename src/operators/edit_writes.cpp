@@ -171,10 +171,13 @@ void write_key_facts(OperatorData &data, const std::string &name, const BoneKeyf
 
 void write_key_set_data(OperatorData &data, const std::string &name, const BoneKeyOutcome &outcome) {
     write_key_facts(data, name, outcome.key);
-    if (!outcome.changed)
-        data.key("no_op").truth(true);
-    else
-        data.key("action").text(outcome.inserted ? "inserted" : "replaced");
+    data.when(outcome.changed).key("action").text(outcome.inserted ? "inserted" : "replaced");
+    data.when(!outcome.changed).key("no_op").truth(true);
+}
+
+void declare_key_set_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_key_set_data(data, {}, BoneKeyOutcome{});
 }
 
 void write_camera_key_facts(OperatorData &data, const CameraKeyframe &key) {
@@ -202,10 +205,13 @@ void write_camera_key_facts(OperatorData &data, const CameraKeyframe &key) {
 //   the key already read exactly these numbers and curves.
 void write_camera_key_set_data(OperatorData &data, const CameraKeyframe &key, bool changed, bool inserted) {
     write_camera_key_facts(data, key);
-    if (!changed)
-        data.key("no_op").truth(true);
-    else
-        data.key("action").text(inserted ? "inserted" : "replaced");
+    data.when(changed).key("action").text(inserted ? "inserted" : "replaced");
+    data.when(!changed).key("no_op").truth(true);
+}
+
+void declare_camera_key_set_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_camera_key_set_data(data, CameraKeyframe{}, false, false);
 }
 
 AnswerWith<EditData> a_refusal(const EditData &edit, const std::string &why) {
@@ -894,14 +900,7 @@ std::vector<Operator> edit_writes_operators() {
                 .take(),
             bone_curve_channel_names()),
         kModel.optional("which model this call writes into, by the identity the readings report (#3)")};
-    set_key.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        BoneKeyOutcome written;
-        written.changed = true;
-        written.inserted = true;
-        write_key_set_data(data, std::string(), written);
-        write_key_set_data(data, std::string(), BoneKeyOutcome{});
-    };
+    set_key.declares_data = declare_key_set_data;
     table.push_back(std::move(set_key));
 
     Operator delete_key_row{"motion_delete_key", named_key_deleted};
@@ -913,10 +912,7 @@ std::vector<Operator> edit_writes_operators() {
             "the bone's name, or the name of a controller this model's chain plan names, matched the way MMD matches"
             " a bone's name"),
         kFrame.required("the frame whose key is deleted")};
-    delete_key_row.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_deleted_key_data(data, std::string(), 0, 0);
-    };
+    delete_key_row.declares_data = declare_deleted_key_data;
     table.push_back(std::move(delete_key_row));
 
     Operator pose{"keypose", pose_pinned};
@@ -932,15 +928,7 @@ std::vector<Operator> edit_writes_operators() {
         kFrame.required(
             "the frame to write the key at as a whole number; a negative frame means the frame the cursor stands"
             " on")};
-    pose.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_pinned_rows_data(data,
-                               std::vector<RowWritten>{RowWritten{"bone", std::string(), 0, true},
-                                                       RowWritten{"morph", std::string(), 0, false},
-                                                       RowWritten{"camera", std::string(), 0, false}},
-                               true);
-        write_pinned_rows_data(data, std::vector<RowWritten>{}, false);
-    };
+    pose.declares_data = declare_pinned_rows_data;
     table.push_back(std::move(pose));
 
     Operator morph_delete{"motion_delete_morph_key", morph_key_deleted};
@@ -948,10 +936,7 @@ std::vector<Operator> edit_writes_operators() {
                            " last key of a track takes the track with it";
     morph_delete.params = {kMorph.required("the morph name, matched the way MMD matches it"),
                            kFrame.required("the frame whose key is deleted")};
-    morph_delete.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_deleted_morph_key_data(data, std::string(), 0, 0);
-    };
+    morph_delete.declares_data = declare_deleted_morph_key_data;
     table.push_back(std::move(morph_delete));
 
     Operator selected{"_delete_key", selected_key_deleted};
@@ -961,10 +946,7 @@ std::vector<Operator> edit_writes_operators() {
                        " camera_delete_key. The view is not written: the selected"
                        " keys and the rest of the selection stay where they are. Its data is one number: how many keys"
                        " the call took away, never the keys themselves: _delete_key";
-    selected.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_deleted_keys_data(data, 0);
-    };
+    selected.declares_data = declare_deleted_keys_data;
     table.push_back(std::move(selected));
 
     Operator morph{"motion_set_morph_key", morph_key_set};
@@ -980,12 +962,7 @@ std::vector<Operator> edit_writes_operators() {
                     kMotion.optional("not accepted by the window: the motion comes from the session"),
                     kOutput.optional("not accepted by the window: it leaves saving to the host")};
     morph.rules_of_call = motion_set_morph_key_rules;
-    morph.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_morph_key_data(data, std::string(), 0, 0.0, true, true);
-        write_morph_key_data(data, std::string(), 0, 0.0, true, false);
-        write_morph_key_data(data, std::string(), 0, 0.0, false, false);
-    };
+    morph.declares_data = declare_morph_key_data;
     table.push_back(std::move(morph));
 
     Operator fold{"fold_records", fold_records};
@@ -995,24 +972,14 @@ std::vector<Operator> edit_writes_operators() {
         " one byte else. The first record is the one the evaluator reads at that frame, so every frame evaluates to the"
         " same pose and the same framing it did before. Its data says how many frames of each list it folded and how"
         " many records went; a session with no such frame answers no_op and writes nothing";
-    fold.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        FoldCounts folded;
-        folded.bone_frames = 1;
-        folded.records_removed = 1;
-        write_folded_records_data(data, folded);
-        write_folded_records_data(data, FoldCounts{});
-    };
+    fold.declares_data = declare_folded_records_data;
     table.push_back(std::move(fold));
 
     Operator camera_delete{"camera_delete_key", camera_key_deleted};
     camera_delete.summary = "delete one camera key of this scene's track at (frame), leaving every other camera key"
                             " untouched: a frame with two records is ambiguous and refused";
     camera_delete.params = {kFrame.required("the frame whose camera key is deleted")};
-    camera_delete.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_deleted_camera_key_data(data, 0, 0);
-    };
+    camera_delete.declares_data = declare_deleted_camera_key_data;
     table.push_back(std::move(camera_delete));
 
     Operator profile{"set_profile", profile_put};
@@ -1023,11 +990,7 @@ std::vector<Operator> edit_writes_operators() {
     profile.params = {
         kProfile.optional("the profile this run names: a profile name, a .json path, or 'none' (plain FK/IK); an"
                           " empty name is the default profile")};
-    profile.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_profile_data(data, std::string(), true, 0, true);
-        write_profile_data(data, std::string(), false, 0, false);
-    };
+    profile.declares_data = declare_profile_data;
     table.push_back(std::move(profile));
 
     Operator physics{"_switch_physics", physics_switched};
@@ -1037,11 +1000,7 @@ std::vector<Operator> edit_writes_operators() {
         " the real name; no_op when the edit data's physics cell already stood where the call puts it, written when it"
         " turned";
     physics.params = {kOn.required("true = the named physics profile, false = no physics (pure FK/IK)")};
-    physics.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_physics_data(data, true, std::string(), 0, true);
-        write_physics_data(data, false, std::string(), 0, false);
-    };
+    physics.declares_data = declare_physics_data;
     table.push_back(std::move(physics));
 
     //   The edit data's pre-roll segment, written whole: one call names all four cells, so a call that is refused leaves
@@ -1072,11 +1031,7 @@ std::vector<Operator> edit_writes_operators() {
             " x2, y2, each in 0..127",
             kCurveNumbers),
     };
-    preroll.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_preroll_data(data, ResolvedPreroll{}, true);
-        write_preroll_data(data, ResolvedPreroll{}, false);
-    };
+    preroll.declares_data = declare_preroll_data;
     table.push_back(std::move(preroll));
 
     Operator prune_preroll{"reset_preroll", preroll_reset};
@@ -1085,11 +1040,7 @@ std::vector<Operator> edit_writes_operators() {
         " record, and the four cells in effect are the profile's segment again, which is what the reading's source says."
         " Edit data that declares no pre-roll already reads the profile and answers no_op without moving anything. Its"
         " data answers the same four cells and source set_preroll answers";
-    prune_preroll.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_preroll_data(data, ResolvedPreroll{}, true);
-        write_preroll_data(data, ResolvedPreroll{}, false);
-    };
+    prune_preroll.declares_data = declare_preroll_data;
     table.push_back(std::move(prune_preroll));
     return table;
 }

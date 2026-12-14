@@ -26,12 +26,14 @@ void write_morph_key_data(OperatorData &data, const std::string &morph, FrameInd
     data.key("morph").text(morph);
     data.key("frame").integer(static_cast<long long>(frame));
     data.key("weight").number(weight);
-    if (!changed) {
-        data.key("no_op").truth(true);
-        return;
-    }
-    data.key("written").truth(true);
-    data.key("action").text(inserted ? "inserted" : "replaced");
+    data.when(changed).key("written").truth(true);
+    data.when(changed).key("action").text(inserted ? "inserted" : "replaced");
+    data.when(!changed).key("no_op").truth(true);
+}
+
+void declare_morph_key_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_morph_key_data(data, {}, 0, 0.0, false, false);
 }
 
 //   One morph key taken away, and how many keys the track it left behind holds: a track that loses its last key leaves
@@ -43,10 +45,20 @@ void write_deleted_morph_key_data(OperatorData &data, const std::string &morph, 
     data.key("keys_left").integer(static_cast<long long>(keys_left));
 }
 
+void declare_deleted_morph_key_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_deleted_morph_key_data(data, {}, 0, 0);
+}
+
 //   One camera key taken away, and how many keys the track it left behind holds.
 void write_deleted_camera_key_data(OperatorData &data, FrameIndex frame, std::size_t keys_left) {
     data.key("frame").integer(static_cast<long long>(frame));
     data.key("keys_left").integer(static_cast<long long>(keys_left));
+}
+
+void declare_deleted_camera_key_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_deleted_camera_key_data(data, 0, 0);
 }
 
 //   ---- one morph key -----------------------------------------------------------------------------------------
@@ -629,17 +641,20 @@ template <class Key> std::size_t removed_records_of(const std::vector<FoldedKey<
 }
 
 void write_folded_records_data(OperatorData &data, const FoldCounts &counts) {
-    if (!counts.folded()) {
-        data.key("no_op").truth(true);
-        return;
-    }
-    data.key("bone_frames").integer(static_cast<long long>(counts.bone_frames));
-    data.key("morph_frames").integer(static_cast<long long>(counts.morph_frames));
-    data.key("ik_frames").integer(static_cast<long long>(counts.ik_frames));
-    data.key("controller_frames").integer(static_cast<long long>(counts.controller_frames));
-    data.key("camera_frames").integer(static_cast<long long>(counts.camera_frames));
-    data.key("records_removed").integer(static_cast<long long>(counts.records_removed));
-    data.key("written").truth(true);
+    const OperatorData folded = data.when(counts.folded());
+    folded.key("bone_frames").integer(static_cast<long long>(counts.bone_frames));
+    folded.key("morph_frames").integer(static_cast<long long>(counts.morph_frames));
+    folded.key("ik_frames").integer(static_cast<long long>(counts.ik_frames));
+    folded.key("controller_frames").integer(static_cast<long long>(counts.controller_frames));
+    folded.key("camera_frames").integer(static_cast<long long>(counts.camera_frames));
+    folded.key("records_removed").integer(static_cast<long long>(counts.records_removed));
+    folded.key("written").truth(true);
+    data.when(!counts.folded()).key("no_op").truth(true);
+}
+
+void declare_folded_records_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_folded_records_data(data, FoldCounts{});
 }
 
 //   Every frame of every model's action, and of the scene's own camera track, that carries more than one record, folded

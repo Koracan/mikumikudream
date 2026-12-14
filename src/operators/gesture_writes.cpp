@@ -52,15 +52,19 @@ void write_pose_component_data(OperatorData &data, const std::string &bone, Fram
     data.key("frame").integer(static_cast<long long>(frame));
     data.key("component").text(component);
     data.key("value").number(value);
-    if (projection.applied) {
-        data.key("axis").begin_array();
-        data.number(projection.axis.x);
-        data.number(projection.axis.y);
-        data.number(projection.axis.z);
-        data.end_array();
-        data.key("kept_degrees").number(projection.kept_degrees);
-        data.key("dropped_degrees").number(projection.dropped_degrees);
-    }
+    const OperatorData turned = data.when(projection.applied);
+    turned.key("axis").begin_array();
+    turned.number(projection.axis.x);
+    turned.number(projection.axis.y);
+    turned.number(projection.axis.z);
+    turned.end_array();
+    turned.key("kept_degrees").number(projection.kept_degrees);
+    turned.key("dropped_degrees").number(projection.dropped_degrees);
+}
+
+void declare_pose_component_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_pose_component_data(data, {}, 0, {}, 0.0, FixedAxisProjection{});
 }
 
 //   The facts of a held camera number: the frame and the number the candidate carries. A commit's facts are the ones the
@@ -72,6 +76,11 @@ void write_held_camera_data(OperatorData &data, const std::string &component, Fr
     data.key("value").number(value);
 }
 
+void declare_held_camera_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_held_camera_data(data, {}, 0, 0.0);
+}
+
 //   The facts of a held morph weight. A weight the call had to pull into [0, 1] is the value that warned.
 void write_held_morph_data(OperatorData &data, const std::string &morph, FrameIndex frame, double weight,
                            bool clamped) {
@@ -79,8 +88,12 @@ void write_held_morph_data(OperatorData &data, const std::string &morph, FrameIn
     data.key("morph").text(morph);
     data.key("frame").integer(static_cast<long long>(frame));
     data.key("weight").number(weight);
-    if (clamped)
-        data.key("clamped").number(weight);
+    data.when(clamped).key("clamped").number(weight);
+}
+
+void declare_held_morph_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_held_morph_data(data, {}, 0, 0.0, false);
 }
 
 AnswerWith<View> a_component_answer(View view) {
@@ -365,6 +378,11 @@ void write_curve_held_data(OperatorData &data, const CurveHeld &held) {
     data.end_array();
 }
 
+void declare_curve_held_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_curve_held_data(data, CurveHeld{});
+}
+
 //   The facts of one candidate pre-roll curve: whether the view holds one now, the phase that was asked, and the four
 //   numbers the world is seeded with after this call - the candidate's while one is in hand, the resolved curve's
 //   otherwise.
@@ -383,6 +401,11 @@ void write_preroll_curve_held_data(OperatorData &data, const PrerollCurveHeld &h
     data.integer(held.curve.x2);
     data.integer(held.curve.y2);
     data.end_array();
+}
+
+void declare_preroll_curve_held_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_preroll_curve_held_data(data, PrerollCurveHeld{});
 }
 
 //   The phase one of the two curve calls was driven in: the refusal is the answer itself, and it names every value the
@@ -631,13 +654,7 @@ std::vector<Operator> gesture_writes_operators() {
     pose.params = {
         kComponent.required("which pose component of the selected bone to hold", param_values(kPoseComponentNames)),
         kValue.required("the number to hold as that component, as a decimal number")};
-    pose.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        FixedAxisProjection projected;
-        projected.applied = true;
-        write_pose_component_data(data, std::string(), 0, std::string(), 0.0, projected);
-        write_pose_component_data(data, std::string(), 0, std::string(), 0.0, FixedAxisProjection{});
-    };
+    pose.declares_data = declare_pose_component_data;
     table.push_back(std::move(pose));
 
     Operator camera{"_edit_camera", camera_number_written};
@@ -653,10 +670,7 @@ std::vector<Operator> gesture_writes_operators() {
                         " (not degrees), the MMD camera's own distance (NEGATIVE means the eye stands in front"
                         " of the look-at point), whole degrees for the field of view, 1 / 0 for the"
                         " perspective switch")};
-    camera.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_held_camera_data(data, std::string(), 0, 0.0);
-    };
+    camera.declares_data = declare_held_camera_data;
     table.push_back(std::move(camera));
 
     Operator morph{"_edit_morph", morph_weight_written};
@@ -670,11 +684,7 @@ std::vector<Operator> gesture_writes_operators() {
         kWeight.required("the weight to hold; a number outside [0, 1] is held at the nearer end of that range, and the"
                          " answer says which number was typed"),
         kModel.optional(kModelNamedHelp)};
-    morph.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_held_morph_data(data, std::string(), 0, 0.0, true);
-        write_held_morph_data(data, std::string(), 0, 0.0, false);
-    };
+    morph.declares_data = declare_held_morph_data;
     table.push_back(std::move(morph));
 
     Operator bone_curve{"_hold_bone_curve", bone_curve_held};
@@ -683,10 +693,7 @@ std::vector<Operator> gesture_writes_operators() {
         " The evaluation reads the channels it names on that key's own section, so the picture follows the draft while"
         " the key keeps its numbers; drop clears the draft curve and leaves the pose, camera and morph candidates alone";
     bone_curve.params = a_curve_face(false);
-    bone_curve.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_curve_held_data(data, CurveHeld{});
-    };
+    bone_curve.declares_data = declare_curve_held_data;
     table.push_back(std::move(bone_curve));
 
     Operator camera_curve{"_hold_camera_curve", camera_curve_held};
@@ -695,10 +702,7 @@ std::vector<Operator> gesture_writes_operators() {
         " camera reads it for that key's own section, a framing a gesture holds still wins over it, and drop clears the"
         " draft curve and nothing else";
     camera_curve.params = a_curve_face(true);
-    camera_curve.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_curve_held_data(data, CurveHeld{});
-    };
+    camera_curve.declares_data = declare_curve_held_data;
     table.push_back(std::move(camera_curve));
 
     Operator preroll_curve{"_hold_preroll_curve", preroll_curve_held};
@@ -718,10 +722,7 @@ std::vector<Operator> gesture_writes_operators() {
                 .take(),
             static_cast<std::uint8_t>(kCurveNumbers)),
     };
-    preroll_curve.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_preroll_curve_held_data(data, PrerollCurveHeld{});
-    };
+    preroll_curve.declares_data = declare_preroll_curve_held_data;
     table.push_back(std::move(preroll_curve));
     return table;
 }

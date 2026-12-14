@@ -180,12 +180,22 @@ void write_digest_data(OperatorData &data, const DigestCells &cells) {
     data.key("frame").integer(cells.frame);
 }
 
+void declare_digest_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_digest_data(data, DigestCells{});
+}
+
 void write_timeline_data(OperatorData &data, const TimelineCells &cells) {
     data.key("start_frame").integer(cells.start_frame);
     data.key("fps").integer(cells.fps);
     data.key("max_key_frame").integer(cells.max_key_frame);
     data.key("camera_keys").integer(static_cast<long long>(cells.camera_keys));
     data.key("camera_end").integer(cells.camera_end);
+}
+
+void declare_timeline_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_timeline_data(data, TimelineCells{});
 }
 
 //   One call's digest answer, filled once and said by the one digest reading.
@@ -362,10 +372,7 @@ std::vector<Operator> digest_operators() {
         " The answer names the scope, the 64 hex digits and the frame it is about; a request that pins a"
         " frame, a start frame or a preview to something this session is not on is refused by name";
     digest_op.params = params_of_a_digest();
-    digest_op.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_digest_data(data, DigestCells{});
-    };
+    digest_op.declares_data = declare_digest_data;
     table.push_back(std::move(digest_op));
 
     Operator timeline_op{"timeline", timeline};
@@ -374,10 +381,7 @@ std::vector<Operator> digest_operators() {
         " the keys reach (the right edge the time view is drawn to), beside the camera track (how many"
         " keys it holds and where the last one stands). The last frame is derived from the keys of every"
         " motion and of the camera track and is never earlier than the start frame";
-    timeline_op.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_timeline_data(data, TimelineCells{});
-    };
+    timeline_op.declares_data = declare_timeline_data;
     table.push_back(std::move(timeline_op));
     return table;
 }

@@ -80,6 +80,8 @@ void write_pose_held_data(OperatorData data, const PoseHeld &pose) {
     data.key("dropped_degrees").number(pose.projection.dropped_degrees);
 }
 
+void declare_pose_held_data(io::DataSink &sink) { write_pose_held_data(OperatorData(sink), PoseHeld{}); }
+
 AnswerWith<session::View> pose_refused(const session::View &view, const std::string &why) {
     AnswerWith<session::View> answer;
     answer.view() = view;
@@ -183,10 +185,7 @@ std::vector<Operator> pose_cells_operators() {
             "true = this hold closes the four rotation cells as one rotation, which makes them unit; false ="
             " the number is still being typed and is held as it stands"),
     };
-    pose.declares_data = [](io::DataSink &sink) {
-        const OperatorData data(sink);
-        write_pose_held_data(data, PoseHeld{});
-    };
+    pose.declares_data = declare_pose_held_data;
     table.push_back(std::move(pose));
     return table;
 }

@@ -20,10 +20,20 @@ void write_display_switches(OperatorData &data, bool gizmo, bool grid, bool axes
     data.key("overlay").truth(overlay);
 }
 
+void declare_display_switches(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_display_switches(data, false, false, false, false);
+}
+
 //   How the playback stands and the frame it stands on.
 void write_playback_data(OperatorData &data, bool playing, long long frame) {
     data.key("playing").truth(playing);
     data.key("frame").integer(frame);
+}
+
+void declare_playback_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_playback_data(data, false, 0);
 }
 
 Answer switches_read(const Params &, OperatorData data, const EditData &, const View &view,
@@ -41,6 +51,11 @@ void write_panel_switches(OperatorData &data, const session::AppViewFlags &panel
         const bool *cell = session::panel_cell(&panels, panel);
         data.key(session::app_panel_name(panel)).truth(cell != nullptr && *cell);
     }
+}
+
+void declare_panel_switches(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_panel_switches(data, session::AppViewFlags{});
 }
 
 Answer panels_read(const Params &, OperatorData data, const EditData &, const View &view, const session::EditStack &) {
@@ -64,28 +79,19 @@ std::vector<Operator> view_reads_operators() {
     switches.summary =
         "the display switches this viewport is drawn with: the handles, the grid, the axes and the bone overlay";
     switches.params = {};
-    switches.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_display_switches(data, false, false, false, false);
-    };
+    switches.declares_data = declare_display_switches;
     table.push_back(std::move(switches));
 
     Operator panels{"_panel_switches", panels_read};
     panels.summary = "which of the panels this window shows";
     panels.params = {};
-    panels.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_panel_switches(data, session::AppViewFlags{});
-    };
+    panels.declares_data = declare_panel_switches;
     table.push_back(std::move(panels));
 
     Operator playback{"playback", playback_read};
     playback.summary = "how the playback stands: whether it runs, the frame it stands on and the speed it runs at";
     playback.params = {};
-    playback.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_playback_data(data, false, 0);
-    };
+    playback.declares_data = declare_playback_data;
     table.push_back(std::move(playback));
     return table;
 }

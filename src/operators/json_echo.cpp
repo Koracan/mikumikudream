@@ -152,6 +152,12 @@ json::Value a_node_of_every_kind() {
     return node;
 }
 
+void declare_a_node(io::DataSink &sink) {
+    OperatorData data(sink);
+    data.key("document");
+    write_a_node(data, a_node_of_every_kind());
+}
+
 Answer json_echo(const Params &params, OperatorData data, const EditData &, const session::View &,
                  const session::EditStack &) {
     std::string bytes;
@@ -192,11 +198,7 @@ std::vector<Operator> json_echo_operators() {
         "the text as its bytes spelled in hex digits, two per byte and no separators (any case); spelling the bytes"
         " is how a case carries a text that is not valid UTF-8, which the reader refuses like any other text it"
         " will not take"));
-    echo.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        data.key("document");
-        write_a_node(data, a_node_of_every_kind());
-    };
+    echo.declares_data = declare_a_node;
     table.push_back(std::move(echo));
     return table;
 }

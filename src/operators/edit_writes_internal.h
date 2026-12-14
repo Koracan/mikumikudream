@@ -86,9 +86,11 @@ struct BoneKeyOutcome {
 //   or that it wrote nothing because the key already read exactly these numbers and curves. A bone's key and a
 //   controller's key are one record, so one function answers both. The declaring sink runs this same function.
 void write_key_set_data(OperatorData &data, const std::string &name, const BoneKeyOutcome &outcome);
+void declare_key_set_data(io::DataSink &sink);
 //   The same answer for one camera key: its own fields as they now read, and the action that wrote it or that it already
 //   read exactly these numbers and curves. One spelling, read by the answer and by the declaration.
 void write_camera_key_set_data(OperatorData &data, const CameraKeyframe &key, bool changed, bool inserted);
+void declare_camera_key_set_data(io::DataSink &sink);
 
 //   The fields of one key, and of one camera key, written once for every answer that carries them: the readings declare
 //   and answer them with this function, and the writes that carry them name the same fields through it.
@@ -209,9 +211,18 @@ void write_deleted_keys_data(OperatorData &data, std::size_t keys);
 void write_morph_key_data(OperatorData &data, const std::string &morph, FrameIndex frame, double weight, bool changed,
                           bool inserted);
 void write_deleted_camera_key_data(OperatorData &data, FrameIndex frame, std::size_t keys_left);
+void declare_deleted_key_data(io::DataSink &sink);
+void declare_deleted_morph_key_data(io::DataSink &sink);
+void declare_pinned_rows_data(io::DataSink &sink);
+void declare_deleted_keys_data(io::DataSink &sink);
+void declare_morph_key_data(io::DataSink &sink);
+void declare_deleted_camera_key_data(io::DataSink &sink);
 void write_profile_data(OperatorData &data, const std::string &profile, bool stepper, int substeps, bool changed);
 void write_physics_data(OperatorData &data, bool on, const std::string &profile, int substeps, bool changed);
 void write_preroll_data(OperatorData &data, const ResolvedPreroll &preroll, bool changed);
+void declare_profile_data(io::DataSink &sink);
+void declare_physics_data(io::DataSink &sink);
+void declare_preroll_data(io::DataSink &sink);
 
 //   What one fold of repeated records wrote: how many frames each of the five lists folded, and how many records went.
 struct FoldCounts {
@@ -226,6 +237,7 @@ struct FoldCounts {
 };
 
 void write_folded_records_data(OperatorData &data, const FoldCounts &counts);
+void declare_folded_records_data(io::DataSink &sink);
 
 //   Every frame of this session's action and camera track that carries more than one record folded onto its first
 //   record, which is the one the evaluator reads there, so no frame evaluates any differently.

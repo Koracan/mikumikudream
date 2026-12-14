@@ -19,7 +19,7 @@ namespace {
 //   The store's own account: the cells it holds, what each of them costs now, what a cap has dropped of it, the cap
 //   itself, the total, the four counts a byte figure cannot say, and the controller half of the IK read on the frame in
 //   hand. A call that moved the cap says so as written.
-void write_ledger_data(OperatorData &data, const DerivedStore &store, bool written) {
+void write_ledger_data(OperatorData &data, const DerivedStore &store) {
     const DerivedStore::Account account = store.account();
     data.key("budget_bytes").integer(store.budget_bytes);
     data.key("held_bytes").integer(account.total());
@@ -54,8 +54,22 @@ void write_ledger_data(OperatorData &data, const DerivedStore &store, bool writt
     data.key("hierarchy_builds").integer(static_cast<long long>(ik.hierarchy_builds));
     data.key("internal_pose_copies").integer(static_cast<long long>(ik.internal_pose_copies));
     data.end_object();
-    if (written)
-        data.key("written").truth(true);
+}
+
+void declare_ledger_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_ledger_data(data, derived_store());
+}
+
+//   The same account, and that this call is where the cap went.
+void write_moved_ledger_data(OperatorData &data, const DerivedStore &store) {
+    write_ledger_data(data, store);
+    data.key("written").truth(true);
+}
+
+void declare_moved_ledger_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_moved_ledger_data(data, derived_store());
 }
 
 //   The pre-roll the world in hand ran: whether there was one to ask, the two lengths it was seeded with, the dynamic
@@ -87,6 +101,25 @@ void write_world_data(OperatorData &data, const WorldAccount &account) {
     write_preroll_data(data, account);
     data.end_object();
 }
+
+void declare_world_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_world_data(data, WorldAccount{});
+}
+
+//   The world this call threw away, and the account that carried on.
+void write_reset_world_data(OperatorData data, const WorldAccount &account) {
+    data.key("written").truth(true);
+    write_world_data(data, account);
+}
+
+void declare_reset_world_data(io::DataSink &sink) { write_reset_world_data(OperatorData(sink), WorldAccount{}); }
+
+void write_no_op_data(OperatorData data) { data.key("no_op").truth(true); }
+
+void declare_no_op_data(io::DataSink &sink) { write_no_op_data(OperatorData(sink)); }
+
+void declare_no_data(io::DataSink &) {}
 
 //   The world's account, read now. No cell of it is one of the three values: the world belongs to this layer, and this
 //   answer is the cost's own reading - it fills nothing, drops nothing and moves no frame.
@@ -126,8 +159,7 @@ Answer world_thrown_away(const Params &, OperatorData data, const EditData &, co
                                   " nothing was done"));
         return answer;
     }
-    data.key("written").truth(true);
-    write_world_data(data, world_account());
+    write_reset_world_data(data, world_account());
     return answer;
 }
 
@@ -135,7 +167,7 @@ Answer world_thrown_away(const Params &, OperatorData data, const EditData &, co
 //   answer is the account of a cache and not a cell of the session, and reading it fills and drops nothing.
 Answer account_of_store(const Params &, OperatorData data, const EditData &, const session::View &,
                         const session::EditStack &) {
-    write_ledger_data(data, derived_store(), false);
+    write_ledger_data(data, derived_store());
     Answer answer;
     return answer;
 }
@@ -158,7 +190,7 @@ Answer cap_of_store(const Params &params, OperatorData data, const EditData &, c
         return answer;
     }
     store.budget_bytes = bytes;
-    write_ledger_data(data, store, true);
+    write_moved_ledger_data(data, store);
     Answer answer;
     return answer;
 }
@@ -166,7 +198,7 @@ Answer cap_of_store(const Params &params, OperatorData data, const EditData &, c
 //   The cheapest call that still goes through the door: it reads none of the three values, writes none of them, and
 //   answers that it did nothing.
 Answer no_op(const Params &, OperatorData data, const EditData &, const session::View &, const session::EditStack &) {
-    data.key("no_op").truth(true);
+    write_no_op_data(data);
     Answer answer;
     return answer;
 }
@@ -187,10 +219,7 @@ std::vector<Operator> ledger_operators() {
         " it settles to, how many cells a cap has dropped so far, and how many times the surface of one"
         " asset was built. The parsed assets are the asset cache's own account and are not in this one."
         " It is a reading: no cell is filled or dropped by it";
-    derived_store_op.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_ledger_data(data, derived_store(), false);
-    };
+    derived_store_op.declares_data = declare_ledger_data;
     table.push_back(std::move(derived_store_op));
 
     Operator derived_store_budget{"_derived_store_budget", cap_of_store};
@@ -202,11 +231,7 @@ std::vector<Operator> ledger_operators() {
     derived_store_budget.params = {
         kBytes.required("the cap in bytes, a positive whole number; 0 and negative are refused"
                         " by name")};
-    derived_store_budget.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_ledger_data(data, derived_store(), true);
-        write_ledger_data(data, derived_store(), false);
-    };
+    derived_store_budget.declares_data = declare_moved_ledger_data;
     table.push_back(std::move(derived_store_budget));
 
     Operator world_diagnostics{"_world_diagnostics", account_of_world};
@@ -218,27 +243,21 @@ std::vector<Operator> ledger_operators() {
         " hand ran: whether there was a world to ask, the two lengths it was seeded with, the dynamic bodies it moved,"
         " the steps it took and the three residuals it settled to (reported, never judged). None of it is a cell of any"
         " of the three values: it is the cost's own reading, and it fills and moves nothing";
-    world_diagnostics.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_world_data(data, WorldAccount{});
-    };
+    world_diagnostics.declares_data = declare_world_data;
     table.push_back(std::move(world_diagnostics));
 
     Operator no_op_operator{"_no_op", no_op};
     no_op_operator.summary =
         "reach the door and return: this call reads no cell of the three values, writes none, and answers no_op. It is"
         " what one call costs when the call itself is the only thing the call does";
-    no_op_operator.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        data.key("no_op").truth(true);
-    };
+    no_op_operator.declares_data = declare_no_op_data;
     table.push_back(std::move(no_op_operator));
 
     Operator fail_on_purpose_operator{"_fail_on_purpose", fail_on_purpose};
     fail_on_purpose_operator.summary =
         "throw instead of answering: the one call this table has so that what a layer does with a call that threw can be"
         " judged from outside. It takes no parameter, reads and writes none of the three values, and never answers";
-    fail_on_purpose_operator.declares_data = [](io::DataSink &) {};
+    fail_on_purpose_operator.declares_data = declare_no_data;
     table.push_back(std::move(fail_on_purpose_operator));
 
     Operator reset_physics{"reset_physics", world_thrown_away};
@@ -248,11 +267,7 @@ std::vector<Operator> ledger_operators() {
         " builds carries on because it belongs to the stepper. A store that holds no world"
         " has nothing to reseed and is refused by name; written says there was a world to throw away and this call is"
         " where it went";
-    reset_physics.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        data.key("written").truth(true);
-        write_world_data(data, WorldAccount{});
-    };
+    reset_physics.declares_data = declare_reset_world_data;
     table.push_back(std::move(reset_physics));
     return table;
 }

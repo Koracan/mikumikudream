@@ -20,6 +20,8 @@ class DeclaringSink : public DataSink {
         const char *type = "null";
     };
 
+    bool declaring() const override { return true; }
+
     const std::vector<Written> &written() const { return written_; }
 
     void key(std::string_view name) override { pending_.assign(name); }

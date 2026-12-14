@@ -8,6 +8,7 @@
 #include "session/view.h"
 #include "session/landing.h"
 
+#include <span>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -43,6 +44,14 @@ struct OperatorData {
     explicit OperatorData(io::DataSink &into) : sink(&into) {}
 
     bool writing() const { return sink != nullptr; }
+    bool declaring() const { return sink != nullptr && sink->declaring(); }
+
+    //   One branch's handle: a branch this call did not take writes nothing, and a declaration takes every branch.
+    OperatorData when(bool taken) const { return (taken || declaring()) ? *this : OperatorData{}; }
+
+    template <class Element> std::span<const Element> each(const std::vector<Element> &given) const {
+        return io::elements(given, declaring());
+    }
 
     OperatorData key(std::string_view name) const {
         if (sink != nullptr)

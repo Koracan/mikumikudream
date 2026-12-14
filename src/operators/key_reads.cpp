@@ -106,6 +106,12 @@ void write_key_reading(OperatorData data, const std::string &name, FrameIndex fr
     data.key("records").integer(static_cast<long long>(records));
 }
 
+void declare_key_reading(io::DataSink &sink) {
+    OperatorData data(sink);
+    const BoneKeyframe key;
+    write_key_reading(data, {}, 0, &key, 1);
+}
+
 void write_camera_key_reading(OperatorData data, FrameIndex frame, const CameraKeyframe *key, std::size_t records) {
     if (key != nullptr) {
         write_camera_key_facts(data, *key);
@@ -114,6 +120,12 @@ void write_camera_key_reading(OperatorData data, FrameIndex frame, const CameraK
     }
     data.key("found").truth(records >= 1);
     data.key("records").integer(static_cast<long long>(records));
+}
+
+void declare_camera_key_reading(io::DataSink &sink) {
+    OperatorData data(sink);
+    const CameraKeyframe key;
+    write_camera_key_reading(data, 0, &key, 1);
 }
 
 //   The same for one morph key: it carries a weight and no curves, and the weight is the reading of the one record that
@@ -126,6 +138,12 @@ void write_morph_key_reading(OperatorData data, const std::string &morph, FrameI
         data.key("weight").number(static_cast<double>(key->weight));
     data.key("found").truth(records >= 1);
     data.key("records").integer(static_cast<long long>(records));
+}
+
+void declare_morph_key_reading(io::DataSink &sink) {
+    OperatorData data(sink);
+    const MorphKeyframe key;
+    write_morph_key_reading(data, {}, 0, &key, 1);
 }
 
 bool name_of_this_call(const std::string &op, const Params &params, const EditData &edit, const session::View &view,
@@ -255,12 +273,7 @@ std::vector<Operator> key_reads_operators() {
         " the frame carries (records), and gives the key's own fields only when exactly one record stands there - two"
         " records do not name one key, so none is picked. A name that is neither is refused with both readings named";
     one.params = {name_param(), frame_param(), model_param()};
-    one.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        const BoneKeyframe key;
-        write_key_reading(data, std::string(), 0, &key, 1);
-        write_key_reading(data, std::string(), 0, nullptr, 0);
-    };
+    one.declares_data = declare_key_reading;
     table.push_back(std::move(one));
 
     Operator morph{"motion_morph_key", a_morph_key_read};
@@ -270,12 +283,7 @@ std::vector<Operator> key_reads_operators() {
         " the frame carries (records), and gives the weight only when exactly one record stands there - two records do"
         " not name one key, so no weight is picked. A morph this model does not carry is refused by name";
     morph.params = {morph_param(), frame_param(), model_param()};
-    morph.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        const MorphKeyframe key;
-        write_morph_key_reading(data, std::string(), 0, &key, 1);
-        write_morph_key_reading(data, std::string(), 0, nullptr, 0);
-    };
+    morph.declares_data = declare_morph_key_reading;
     table.push_back(std::move(morph));
 
     Operator camera{"camera_key", a_camera_key_read};
@@ -285,12 +293,7 @@ std::vector<Operator> key_reads_operators() {
         " carries (records), and gives the key's own fields only when exactly one record stands there; a frame with no"
         " key answers found false";
     camera.params = {frame_param()};
-    camera.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        const CameraKeyframe key;
-        write_camera_key_reading(data, 0, &key, 1);
-        write_camera_key_reading(data, 0, nullptr, 0);
-    };
+    camera.declares_data = declare_camera_key_reading;
     table.push_back(std::move(camera));
     return table;
 }

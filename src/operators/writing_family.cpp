@@ -160,13 +160,13 @@ void write_outputs(OperatorData data, const std::string &role, const std::string
 void write_fixtures_data(OperatorData data, const std::string &spec_dir, const std::vector<FixtureSpec> &specs) {
     data.key("spec_dir").text(spec_dir);
     data.key("specs").begin_array();
-    for (const FixtureSpec &spec : specs) {
+    for (const FixtureSpec &spec : data.each(specs)) {
         data.begin_object();
         data.key("id").text(spec.id);
         data.key("path").text(spec.path);
         data.key("ok").truth(spec.ok);
         data.key("samples").begin_array();
-        for (const FixtureSample &sample : spec.samples) {
+        for (const FixtureSample &sample : data.each(spec.samples)) {
             data.begin_object();
             data.key("role").text(sample.role);
             data.key("path").text(sample.path);
@@ -180,12 +180,14 @@ void write_fixtures_data(OperatorData data, const std::string &spec_dir, const s
     }
     data.end_array();
     data.key("outputs").begin_array();
-    for (const FixtureSpec &spec : specs) {
-        for (const FixtureSample &sample : spec.samples)
+    for (const FixtureSpec &spec : data.each(specs)) {
+        for (const FixtureSample &sample : data.each(spec.samples))
             write_output(data, sample.role, sample.path, sample.bytes, sample.sha256);
     }
     data.end_array();
 }
+
+void declare_fixtures_data(io::DataSink &sink) { write_fixtures_data(OperatorData(sink), {}, {}); }
 
 //   What a saved project says about itself: the file it left, the keys the file carries, and the history it did not
 //   touch.
@@ -200,6 +202,10 @@ void write_saved_project_data(OperatorData data, const std::string &path, const 
     data.key("undo_cursor").integer(static_cast<long long>(history.cursor()));
 }
 
+void declare_saved_project_data(io::DataSink &sink) {
+    write_saved_project_data(OperatorData(sink), {}, format::ProjectDocument{}, 0, {}, {}, session::EditStack{});
+}
+
 //   What an exported camera track says: the file, how many keys landed in it, the frames they span and the keys of the
 //   other two kinds the product does not carry.
 void write_exported_camera_data(OperatorData data, const std::string &path, std::size_t bytes,
@@ -212,6 +218,10 @@ void write_exported_camera_data(OperatorData data, const std::string &path, std:
     data.key("start_frame").integer(static_cast<long long>(first));
     data.key("end_frame").integer(static_cast<long long>(last));
     data.key("instances").integer(static_cast<long long>(instances));
+}
+
+void declare_exported_camera_data(io::DataSink &sink) {
+    write_exported_camera_data(OperatorData(sink), {}, 0, {}, 0, 0, 0, 0);
 }
 
 //   The project document this value writes: every cell comes from the three values, so a save is the value's own
@@ -489,11 +499,7 @@ std::vector<Operator> writing_operators() {
         kEncoding.optional("which of the two encodings to write: binary is the compressed one, text is the indented one"
                            " the same document is written in under the same format number",
                            param_values(format::kEncodingNames))};
-    save.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_saved_project_data(data, std::string(), format::ProjectDocument{}, 0, std::string(), std::string(),
-                                 session::EditStack{});
-    };
+    save.declares_data = declare_saved_project_data;
     table.push_back(std::move(save));
 
     Operator camera{"export_camera", export_camera};
@@ -504,10 +510,7 @@ std::vector<Operator> writing_operators() {
         " Its data is the file it left and what landed in it: outputs (role camera-vmd,"
         " path, bytes, sha256), camera_keys, bone_keys, morph_keys, start_frame, end_frame and instances";
     camera.params = {kPath.required("where to write the scene's camera track as a VMD")};
-    camera.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_exported_camera_data(data, std::string(), 0, std::string(), 0, 0, 0, 0);
-    };
+    camera.declares_data = declare_exported_camera_data;
     table.push_back(std::move(camera));
 
     Operator fixtures{"_generate_fixtures", generate_fixtures};
@@ -518,15 +521,7 @@ std::vector<Operator> writing_operators() {
     fixtures.params = {kOutputDir.required("directory to write the samples into (created if it does not exist)"),
                        kSpecDir.optional("directory of .spec files (default: <exe dir>/assets/specs, next to the"
                                          " executable)")};
-    fixtures.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_fixtures_data(data, std::string(), std::vector<FixtureSpec>{});
-        FixtureSpec one;
-        FixtureSample a_sample;
-        a_sample.written = true;
-        one.samples.push_back(a_sample);
-        write_fixtures_data(data, std::string(), std::vector<FixtureSpec>{one});
-    };
+    fixtures.declares_data = declare_fixtures_data;
     table.push_back(std::move(fixtures));
     return table;
 }

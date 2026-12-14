@@ -141,16 +141,23 @@ void write_ik_chains_data(OperatorData data, const IkChainsReading &reading, con
         data.text(line);
     data.end_array();
     data.key("chains").begin_array();
-    for (std::size_t i = 0; i < reading.list.chains.size(); i++) {
+    std::size_t i = 0;
+    for (const IkChain &chain : data.each(reading.list.chains)) {
         const Vec3 goal = i < reading.goal_world.size() ? reading.goal_world[i] : Vec3{};
         const Vec3 pole = i < reading.pole_world.size() ? reading.pole_world[i] : Vec3{};
         const long long at = i < reading.solve_of_chain.size() ? reading.solve_of_chain[i] : -1;
         const IkApplyEntry *solved = at >= 0 && static_cast<std::size_t>(at) < half.entries.size()
                                          ? &half.entries[static_cast<std::size_t>(at)]
                                          : nullptr;
-        write_one_chain(data, reading.list.chains[i], motion, reading.frame, goal, pole, solved);
+        write_one_chain(data, chain, motion, reading.frame, goal, pole, solved);
+        i++;
     }
     data.end_array();
+}
+
+void declare_ik_chains_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_ik_chains_data(data, IkChainsReading{}, MotionValue{}, IkApplyReadings{});
 }
 
 Answer chains_of_one_model(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
@@ -259,17 +266,7 @@ std::vector<Operator> ik_chains_operators() {
         "which model this call is about, by the identity the readings report (#3); left out (or None)"
         " means the model this session is on. A position is not an identity, and a name no model of this"
         " scene carries is refused by name")};
-    chains.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        IkChainsReading sample;
-        sample.list.chains.push_back(IkChain{});
-        sample.list.refused.push_back(std::string());
-        sample.goal_world.push_back(Vec3{});
-        sample.pole_world.push_back(Vec3{});
-        sample.solve_of_chain.push_back(0);
-        const IkApplyReadings half;
-        write_ik_chains_data(data, sample, MotionValue{}, half);
-    };
+    chains.declares_data = declare_ik_chains_data;
     table.push_back(std::move(chains));
     return table;
 }

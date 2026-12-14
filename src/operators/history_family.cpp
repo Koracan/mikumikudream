@@ -32,26 +32,31 @@ void write_checkpoint_data(OperatorData &data, const std::string &label, bool ap
     data.key("label").text(label);
     data.key("undo_depth").integer(static_cast<long long>(depth));
     data.key("undo_cursor").integer(static_cast<long long>(cursor));
-    if (!appended)
-        data.key("no_op").truth(true);
+    data.when(!appended).key("no_op").truth(true);
+}
+
+void declare_checkpoint_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_checkpoint_data(data, {}, false, 0, 0);
 }
 
 //   One step of the cursor: which way it moved, the checkpoint it landed on and where it stands now. It is written
 //   where the step did land; a step with nothing above or below it is the refusal below, which writes the direction and
 //   nothing else.
-void write_step_data(OperatorData &data, const char *action, const std::string &label,
+void write_step_data(OperatorData &data, const char *action, bool landed, const std::string &label,
                      const std::string &landed_identity, std::size_t depth, std::size_t cursor) {
     data.key("action").text(action);
-    data.key("label").text(label);
-    data.key("landed_identity").text(landed_identity);
-    data.key("undo_depth").integer(static_cast<long long>(depth));
-    data.key("undo_cursor").integer(static_cast<long long>(cursor));
+    const OperatorData stepped = data.when(landed);
+    stepped.key("label").text(label);
+    stepped.key("landed_identity").text(landed_identity);
+    stepped.key("undo_depth").integer(static_cast<long long>(depth));
+    stepped.key("undo_cursor").integer(static_cast<long long>(cursor));
+    data.when(!landed).key("landed").truth(false);
 }
 
-//   A step the history cannot take: the direction it was asked for is the whole of what the call knows.
-void write_refused_step_data(OperatorData &data, const char *action) {
-    data.key("action").text(action);
-    data.key("landed").truth(false);
+void declare_step_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_step_data(data, "undo", false, {}, {}, 0, 0);
 }
 
 //   One checkpoint: the value this session now holds goes on the history. The value is the only judge: a scope that
@@ -83,7 +88,7 @@ AnswerWith<EditData, session::View, session::EditStack> a_step_of_cursor(bool un
         answer.edit() = edit_data;
         answer.view() = view;
         answer.history() = history;
-        write_refused_step_data(data, action);
+        write_step_data(data, action, false, {}, {}, 0, 0);
         answer.refuse(why);
         return answer;
     };
@@ -122,7 +127,7 @@ AnswerWith<EditData, session::View, session::EditStack> a_step_of_cursor(bool un
     answer.edit() = *target;
     answer.view() = view_on_the_edit_data(*target, view);
     answer.history() = std::move(stepped);
-    write_step_data(data, action, label, answer.edit().identity().hex(), depth_after, cursor_after);
+    write_step_data(data, action, true, label, answer.edit().identity().hex(), depth_after, cursor_after);
     return answer;
 }
 
@@ -152,11 +157,7 @@ std::vector<Operator> history_operators() {
     checkpoint.params = {kLabel.optional(
         "what this checkpoint is called in the history; left out means 'checkpoint'. The scope close names it after the"
         " last call in the scope that wrote the edit data")};
-    checkpoint.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_checkpoint_data(data, std::string(), true, 0, 0);
-        write_checkpoint_data(data, std::string(), false, 0, 0);
-    };
+    checkpoint.declares_data = declare_checkpoint_data;
     table.push_back(std::move(checkpoint));
 
     Operator undo{HistoryWriterKey{}, "undo", step_back};
@@ -168,11 +169,7 @@ std::vector<Operator> history_operators() {
         " A scope that has written the edit data and has not closed has no step to take back - one step is one scope,"
         " so a script pushes a checkpoint of its own first; action names the direction the cursor was asked for, and it"
         " is there whether the step landed or the history refused it";
-    undo.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_step_data(data, "undo", std::string(), std::string(), 0, 0);
-        write_refused_step_data(data, "undo");
-    };
+    undo.declares_data = declare_step_data;
     table.push_back(std::move(undo));
 
     Operator redo{HistoryWriterKey{}, "redo", step_forward};
@@ -184,11 +181,7 @@ std::vector<Operator> history_operators() {
         " A step taken after an undo starts a new tail and drops the checkpoints that stood above the cursor; action"
         " names the direction the cursor was asked for, and it is there whether the step landed or the history refused"
         " it";
-    redo.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_step_data(data, "redo", std::string(), std::string(), 0, 0);
-        write_refused_step_data(data, "redo");
-    };
+    redo.declares_data = declare_step_data;
     table.push_back(std::move(redo));
     return table;
 }

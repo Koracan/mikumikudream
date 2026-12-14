@@ -581,7 +581,7 @@ void write_export_progress_data(OperatorData data, const ExportProgress &report)
         data.text(one);
     data.end_array();
     data.key("products").begin_array();
-    for (const ExportProduct &one : report.products)
+    for (const ExportProduct &one : data.each(report.products))
         write_one_product_data(data, one);
     data.end_array();
     data.key("scratch").text(report.scratch);
@@ -590,16 +590,7 @@ void write_export_progress_data(OperatorData data, const ExportProgress &report)
     data.key("world_rigid_bodies").integer(report.world_rigid_bodies);
 }
 
-//   A flight as a declaration carries it: the same cells a real answer writes, with one model and one product so the
-//   shape of the two lists is in the declaration too.
-ExportProgress a_sample_flight() {
-    ExportProgress sample;
-    sample.models.push_back(std::string());
-    sample.products.push_back(ExportProduct{});
-    return sample;
-}
-
-void declare_export_progress(io::DataSink &sink) { write_export_progress_data(OperatorData(sink), a_sample_flight()); }
+void declare_export_progress(io::DataSink &sink) { write_export_progress_data(OperatorData(sink), ExportProgress{}); }
 
 std::string file_name_of(const std::string &path) {
     const std::size_t slash = path.find_last_of("/\\");

@@ -1,6 +1,8 @@
 #pragma once
 
+#include <span>
 #include <string_view>
+#include <vector>
 
 namespace mmdm {
 namespace io {
@@ -21,6 +23,10 @@ class DataSink {
     virtual void end_object() = 0;
     virtual void begin_array() = 0;
     virtual void end_array() = 0;
+
+    //   Whether this sink keeps the names and kinds of what is written and nothing else, so a writer can tell a
+    //   declaration from the answer it declares.
+    virtual bool declaring() const { return false; }
 
     //   Whether this call wrote anything at all: an answer that carries no data writes nothing into any sink.
     bool wrote() const { return wrote_; }
@@ -50,6 +56,15 @@ class NullSink : public DataSink {
 inline NullSink &null_sink() {
     static NullSink sink;
     return sink;
+}
+
+//   The elements of a list an answer carries, as the writer that writes them walks them: the list the call gave, or
+//   the one element a declaration stands on when the call left the list empty, so a list of objects declares its keys.
+template <class Element> std::span<const Element> elements(const std::vector<Element> &given, bool declaring) {
+    if (!given.empty() || !declaring)
+        return given;
+    static const Element one{};
+    return std::span<const Element>(&one, 1);
 }
 
 }

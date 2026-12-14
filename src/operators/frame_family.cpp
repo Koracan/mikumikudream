@@ -43,15 +43,18 @@ void write_move_data(OperatorData &data, FrameIndex frame, FrameIndex start, Fra
     data.key("frame").integer(static_cast<long long>(frame));
     data.key("start_frame").integer(static_cast<long long>(start));
     data.key("max_key_frame").integer(static_cast<long long>(max_key));
-    if (moved)
-        data.key("written").truth(true);
-    else
-        data.key("no_op").truth(true);
+    data.when(moved).key("written").truth(true);
     data.key("hit").truth(read.hit);
     data.key("substeps").integer(account.substeps);
     data.key("world_builds").integer(account.world_builds);
     data.key("came_from_frame").integer(static_cast<long long>(read.walked_from));
     data.key("walked_frames").integer(frames_walked(read, frame));
+    data.when(!moved).key("no_op").truth(true);
+}
+
+void declare_move_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_move_data(data, 0, 0, 0, false, WorldRead{}, WorldAccount{});
 }
 
 //   A relative move beside the absolute one: the frame it started from, the frame it asked for, and whether the
@@ -61,9 +64,13 @@ void write_step_data(OperatorData &data, FrameIndex from, long long asked, bool 
                      const WorldAccount &account) {
     data.key("from_frame").integer(static_cast<long long>(from));
     data.key("asked_frame").integer(asked);
-    if (clamped)
-        data.key("clamped").truth(true);
+    data.when(clamped).key("clamped").truth(true);
     write_move_data(data, frame, start, max_key, moved, read, account);
+}
+
+void declare_step_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_step_data(data, 0, 0, false, 0, 0, 0, false, WorldRead{}, WorldAccount{});
 }
 
 //   The start frame's own answer: the frame the timeline now begins at, the frame the cursor stands on afterwards (a
@@ -71,10 +78,13 @@ void write_step_data(OperatorData &data, FrameIndex from, long long asked, bool 
 void write_start_frame_data(OperatorData &data, FrameIndex start, FrameIndex frame, bool moved) {
     data.key("start_frame").integer(static_cast<long long>(start));
     data.key("frame").integer(static_cast<long long>(frame));
-    if (moved)
-        data.key("written").truth(true);
-    else
-        data.key("no_op").truth(true);
+    data.when(moved).key("written").truth(true);
+    data.when(!moved).key("no_op").truth(true);
+}
+
+void declare_start_frame_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_start_frame_data(data, 0, 0, false);
 }
 
 //   The one writable end of the timeline. The edit data's own cell is written, and the cursor is brought along in the
@@ -190,11 +200,7 @@ std::vector<Operator> frame_operators() {
         " (written, or no_op when it already stood there) and what the world read cost: hit, substeps, world_builds,"
         " came_from_frame and walked_frames";
     set_frame.params = {kFrame.required("the frame to scrub to, as a whole number")};
-    set_frame.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_move_data(data, 0, 0, 0, true, WorldRead{}, WorldAccount{});
-        write_move_data(data, 0, 0, 0, false, WorldRead{}, WorldAccount{});
-    };
+    set_frame.declares_data = declare_move_data;
     table.push_back(std::move(set_frame));
 
     Operator step_frame{"step_frame", cursor_steps_from_where_it_stands};
@@ -209,11 +215,7 @@ std::vector<Operator> frame_operators() {
         kFrames.required("how many frames to move the cursor by, as a whole number (negative moves back);"
                          " a step back past the start frame is clamped to it and says so, and zero is"
                          " refused by name")};
-    step_frame.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_step_data(data, 0, 0, true, 0, 0, 0, true, WorldRead{}, WorldAccount{});
-        write_step_data(data, 0, 0, false, 0, 0, 0, false, WorldRead{}, WorldAccount{});
-    };
+    step_frame.declares_data = declare_step_data;
     table.push_back(std::move(step_frame));
 
     Operator set_start_frame{"set_start_frame", start_frame_written};
@@ -228,11 +230,7 @@ std::vector<Operator> frame_operators() {
     set_start_frame.params = {kFrame.required(
         "the frame this session begins at, as a whole number from 0 to the largest frame number (a frame"
         " outside that range is refused rather than clamped)")};
-    set_start_frame.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_start_frame_data(data, 0, 0, true);
-        write_start_frame_data(data, 0, 0, false);
-    };
+    set_start_frame.declares_data = declare_start_frame_data;
     table.push_back(std::move(set_start_frame));
     return table;
 }

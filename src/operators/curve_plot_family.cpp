@@ -64,6 +64,11 @@ void write_curve_plot_data(OperatorData &data, const CurvePlotCells &cells) {
     data.end_array();
 }
 
+void declare_curve_plot_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_curve_plot_data(data, CurvePlotCells{});
+}
+
 CurvePlotCells curve_plot_cells_of(const InterpolationCurve &curve, int width, int height, const CurvePoint &pointer,
                                    bool a_pointer, int handle) {
     CurvePlotCells cells;
@@ -158,14 +163,7 @@ std::vector<Operator> curve_plot_operators() {
         kHandle.optional(
             "which handle the pointer holds while it is dragged, 1 or 2; left out means no drag is in flight"),
     };
-    plot.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        CurvePlotCells cells;
-        curve_polyline(cells.rect, cells.drafted, cells.points.data());
-        cells.point1 = curve_handle_point(cells.rect, cells.drafted, 1);
-        cells.point2 = curve_handle_point(cells.rect, cells.drafted, 2);
-        write_curve_plot_data(data, cells);
-    };
+    plot.declares_data = declare_curve_plot_data;
     table.push_back(std::move(plot));
     return table;
 }

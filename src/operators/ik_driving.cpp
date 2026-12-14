@@ -42,6 +42,11 @@ void write_ik_driving_data(OperatorData data, const IkDrivingReading &reading) {
     data.key("switch_bone").text(reading.chain.switch_bone);
 }
 
+void declare_ik_driving_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_ik_driving_data(data, IkDrivingReading{});
+}
+
 //   One bone of one model on one frame, read through the one judgement the write gate reads too: the chains are the
 //   plan the evaluator solves with, so the answer this call gives and the refusal a rotation key would get are the same
 //   sentence about the same chain.
@@ -114,13 +119,7 @@ std::vector<Operator> ik_driving_operators() {
         " carries its switch; a bone no chain drives answers driven=false and empty names. Nothing is written";
     driving.params = {kName.required("the bone whose local rotation this call is about"),
                       kFrame.required("the frame this call is about"), kModel.optional(kModelNamedHelp)};
-    driving.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        IkDrivingReading one;
-        one.chain.driving = true;
-        write_ik_driving_data(data, one);
-        write_ik_driving_data(data, IkDrivingReading{});
-    };
+    driving.declares_data = declare_ik_driving_data;
     table.push_back(std::move(driving));
     return table;
 }
