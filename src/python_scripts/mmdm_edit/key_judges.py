@@ -6,7 +6,7 @@ FRAME_END = 1000000
 
 
 def the_keys_of_the_selection():
-    chosen = key_writes.selection()
+    chosen, _, _ = key_writes.selection_state()
     if not chosen:
         raise Refused("no key is selected, and the keys are what this action works on: click the diamonds of the keys"
                       " in the time view, or drag a band over them, and run this again; nothing was written")
@@ -55,8 +55,6 @@ def frames_inside(keys):
                       " nothing was written" % (key['kind'], key['name'], key['frame'], FRAME_END))
 
 
-#   The two models are named by the label the readings give them (identity and the asset's own name): a clipboard
-#   filled in one model lands in that one model, and a person reading the refusal has to see which two it means.
 def the_same_model(keys, state, source):
     if not any(key['kind'] in key_value.MODEL_KINDS and key['model'] != state['model_identity']
                for key in keys):
@@ -77,19 +75,17 @@ def the_row_of_a_key(key, current, held):
                   % (current, key['kind'], key['name'], key['model']))
 
 
-#   The batch asks the one judgement the write gate asks, per key, before the first one lands: _ik_driving answers which
-#   chain produces that bone's local rotation on that frame, whichever of the two sources it comes from. A controller is
-#   not a bone of the model, so no chain drives one and none is asked about here.
-def ik_locks(keys):
-    moving = [key for key in keys
-              if key['kind'] == key_value.BONE and not key_value.stands_where_it_was(key)]
-    if not moving:
-        return
+def ik_locks(keys, *, sampled_pose=False):
     hits = []
-    for key in moving:
+    for key in keys:
+        if key['kind'] != key_value.BONE or not (sampled_pose or 'rotation' in key['value']):
+            continue
         answer = key_writes.call('_ik_driving', name=key['name'], frame=key['frame'], model=key['model'])
-        if answer['driven']:
-            hits.append((key['name'], answer['chain'], key['frame']))
+        if not answer['driven']:
+            continue
+        if not sampled_pose and _already_carries(key):
+            continue
+        hits.append((key['name'], answer['chain'], key['frame']))
     if hits:
         raise Refused("the local rotation of %s at %s is produced by the chain %s, which this motion has switched on"
                       " there: switch that chain's IK off at those frames with ik_set_key, or leave those rows out of the"
@@ -97,6 +93,11 @@ def ik_locks(keys):
                       % (_quoted(sorted({one[0] for one in hits})),
                          _span(sorted({one[2] for one in hits})),
                          _quoted(sorted({one[1] for one in hits}))))
+
+
+def _already_carries(key):
+    current = key_writes.read_one(key, key['frame'])
+    return current['records'] == 1 and all(current.get(field) == value for field, value in key['value'].items())
 
 
 def _model_label(identity, name):

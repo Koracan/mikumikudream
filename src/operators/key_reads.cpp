@@ -260,6 +260,31 @@ OperatorParam frame_param() { return kFrame.required(kTheFrameThisCallReads); }
 
 OperatorParam model_param() { return kModel.optional(kTheModelThisCallReads); }
 
+void write_selected_key(OperatorData data, const session::SelectedKey &key) {
+    data.begin_object();
+    data.key("row").text(key.row.text());
+    data.key("frame").integer(key.frame);
+    data.end_object();
+}
+
+void write_key_selection(OperatorData data, const session::KeySelection &selection) {
+    const auto held = selection.keys.to_a_sequence();
+    data.key("held").begin_array();
+    for (const session::SelectedKey &key : data.each(held))
+        write_selected_key(data, key);
+    data.end_array();
+    write_selected_key(data.key("anchor"), selection.anchor);
+    write_selected_key(data.key("main"), selection.present() ? selection.main() : session::SelectedKey{});
+}
+
+void declare_key_selection(io::DataSink &sink) { write_key_selection(OperatorData(sink), session::KeySelection{}); }
+
+Answer key_selection_read(const Params &, OperatorData data, const EditData &, const session::View &view,
+                          const session::EditStack &) {
+    write_key_selection(data, view.selection().keys);
+    return Answer{};
+}
+
 }
 
 std::vector<Operator> key_reads_operators() {
@@ -295,6 +320,12 @@ std::vector<Operator> key_reads_operators() {
     camera.params = {frame_param()};
     camera.declares_data = declare_camera_key_reading;
     table.push_back(std::move(camera));
+
+    Operator selection{"_key_selection", key_selection_read};
+    selection.summary = "the session's held key cells, anchor and main key, including held cells whose keys are gone";
+    selection.params = {};
+    selection.declares_data = declare_key_selection;
+    table.push_back(std::move(selection));
     return table;
 }
 
