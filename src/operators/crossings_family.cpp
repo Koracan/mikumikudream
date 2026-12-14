@@ -1,5 +1,3 @@
-#include "operators/crossings_family.h"
-
 #include "core/text_builder.h"
 #include "eval/crossings_frame.h"
 #include "eval/crossings_kernel.h"
@@ -9,7 +7,7 @@
 #include "operators/derived_store.h"
 #include "operators/operator.h"
 #include "operators/pose_table.h"
-#include "operators/registry.h"
+#include "operators/table.h"
 #include "operators/values.h"
 #include "session/model_assets.h"
 
@@ -640,7 +638,8 @@ Answer crossings_of_one_frame(const Params &params, OperatorData data, const Edi
 
 }
 
-void register_crossings_family() {
+std::vector<Operator> crossings_operators() {
+    std::vector<Operator> table;
     Operator crossings{"crossings", crossings_of_one_frame};
     crossings.summary =
         "the crossing one candidate pose leaves at one frame of the export preview. A crossing is read "
@@ -703,7 +702,8 @@ void register_crossings_family() {
         shape.candidates.push_back(std::move(asking));
         write_crossings_data(data, shape);
     };
-    add_operator(crossings);
+    table.push_back(std::move(crossings));
+    return table;
 }
 
 }

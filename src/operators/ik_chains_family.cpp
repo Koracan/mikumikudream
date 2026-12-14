@@ -1,5 +1,3 @@
-#include "operators/ik_chains_family.h"
-
 #include "core/edit_values.h"
 #include "core/gesture_override.h"
 #include "core/model_asset.h"
@@ -10,7 +8,7 @@
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
+#include "operators/table.h"
 #include "operators/values.h"
 #include "session/view_write.h"
 
@@ -242,7 +240,8 @@ Answer chains_of_one_model(const Params &params, OperatorData data, const EditDa
 
 }
 
-void register_ik_chains_family() {
+std::vector<Operator> ik_chains_operators() {
+    std::vector<Operator> table;
     Operator chains{"ik_chains", chains_of_one_model};
     chains.summary =
         "the IK chains the model this call names carries, read now: per chain its name, the constraint behind it,"
@@ -272,7 +271,8 @@ void register_ik_chains_family() {
         const IkApplyReadings half;
         write_ik_chains_data(data, sample, MotionValue{}, half);
     };
-    add_operator(chains);
+    table.push_back(std::move(chains));
+    return table;
 }
 
 }

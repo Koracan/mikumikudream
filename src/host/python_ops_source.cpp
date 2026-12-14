@@ -4,7 +4,7 @@
 #include "io/data_sink_declaring.h"
 #include "io/declared_shape.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
+#include "operators/table.h"
 
 #include <cstddef>
 #include <string>
@@ -190,11 +190,11 @@ void write_operator(TextBuilder &out, const operators::Operator &op, bool for_a_
 void write_the_directory(TextBuilder &out) {
     out.literal("_dir_names = [");
     bool first = true;
-    for (const std::string &name : operators::Registry::instance().names()) {
+    for (const operators::Operator &op : operators::OperatorTable::instance().operators()) {
         if (!first)
             out.literal(", ");
         first = false;
-        out.literal("'").literal(name).literal("'");
+        out.literal("'").literal(op.name).literal("'");
     }
     out.literal("]\n\n");
     out.literal("def __dir__():\n").literal(kIndent).literal("return list(_dir_names)\n\n");
@@ -205,12 +205,8 @@ void write_the_directory(TextBuilder &out) {
 std::string python_ops_source(bool for_a_stub) {
     TextBuilder out;
     out.literal(kImports);
-    for (const std::string &name : operators::Registry::instance().names()) {
-        const operators::Operator *op = operators::Registry::instance().find(name);
-        if (op == nullptr)
-            continue;
-        write_operator(out, *op, for_a_stub);
-    }
+    for (const operators::Operator &op : operators::OperatorTable::instance().operators())
+        write_operator(out, op, for_a_stub);
     //   The stub names types and nothing else, so it has no directory to answer for.
     if (!for_a_stub)
         write_the_directory(out);

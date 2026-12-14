@@ -3,6 +3,7 @@
 #include "gui/language.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
+#include "operators/table.h"
 
 #include <QtCore/QString>
 

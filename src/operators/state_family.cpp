@@ -1,12 +1,10 @@
-#include "operators/state_family.h"
-
 #include "eval/vmd_draft.h"
 #include "io/vmd_file.h"
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/frame_cells.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
+#include "operators/table.h"
 #include "operators/values.h"
 #include "report/digest.h"
 #include "session/app_state.h"
@@ -386,7 +384,8 @@ Answer product_of_one_model(const Params &params, OperatorData data, const EditD
 
 }
 
-void register_state_family() {
+std::vector<Operator> state_operators() {
+    std::vector<Operator> table;
     Operator state{"state", state_of_session};
     state.summary = "the live state of this session, read now: not a cached copy of a previous call. Its data carries"
                     " the cells this session's three values decide, one key per cell, plus the save point this layer's"
@@ -399,7 +398,7 @@ void register_state_family() {
         write_state_data(data, named);
         write_state_data(data, StateCells{});
     };
-    add_operator(state);
+    table.push_back(std::move(state));
 
     Operator phases{"_phases", phase_ledger};
     phases.summary = "how long each phase of this session's work has taken so far, read off the one ledger every host"
@@ -414,7 +413,7 @@ void register_state_family() {
         write_phases_data(data, values::PhaseTotals{}, 0);
         write_phases_data(data, values::PhaseTotals{}, 1);
     };
-    add_operator(phases);
+    table.push_back(std::move(phases));
 
     Operator appearance{"_appearance", picture};
     appearance.summary = "the picture in hand: the batch of bytes the last assembly handed over, with the frame it was"
@@ -424,7 +423,7 @@ void register_state_family() {
         OperatorData data(sink);
         write_appearance_data(data, AppearanceCells{});
     };
-    add_operator(appearance);
+    table.push_back(std::move(appearance));
 
     Operator evidence{"evidence", product_of_one_model};
     evidence.summary = "the product the motion of the model this call names encodes to right now: which model it is,"
@@ -439,7 +438,8 @@ void register_state_family() {
         OperatorData data(sink);
         write_evidence_data(data, EvidenceCells{});
     };
-    add_operator(evidence);
+    table.push_back(std::move(evidence));
+    return table;
 }
 
 }

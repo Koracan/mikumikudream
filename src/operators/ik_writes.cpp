@@ -1,5 +1,3 @@
-#include "operators/ik_writes.h"
-
 #include "eval/ik_chains.h"
 #include "eval/motion_edit.h"
 #include "operators/answer.h"
@@ -7,12 +5,13 @@
 #include "operators/edit_writes_internal.h"
 #include "operators/gesture_writes.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
+#include "operators/table.h"
 #include "operators/values.h"
 
 #include <cstddef>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace mmdm {
 namespace operators {
@@ -172,7 +171,8 @@ AnswerWith<EditData> ik_key_written(const Params &params, OperatorData data, con
     return an_answer(std::move(next));
 }
 
-void register_ik_writes() {
+std::vector<Operator> ik_writes_operators() {
+    std::vector<Operator> table;
     Operator key{"ik_set_key", ik_key_written};
     key.summary =
         "write this frame's switch of one IK chain: driven=true makes that frame IK driven, driven=false switches it off,"
@@ -206,7 +206,8 @@ void register_ik_writes() {
         cleared.cleared = true;
         write_ik_key_data(data, cleared);
     };
-    add_operator(key);
+    table.push_back(std::move(key));
+    return table;
 }
 
 }

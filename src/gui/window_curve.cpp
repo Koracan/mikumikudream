@@ -11,6 +11,7 @@
 #include "operators/answer.h"
 #include "operators/operator.h"
 #include "operators/row_model.h"
+#include "operators/table.h"
 #include "operators/values.h"
 
 #include <QtCore/QString>

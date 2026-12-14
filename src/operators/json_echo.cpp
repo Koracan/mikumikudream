@@ -1,15 +1,14 @@
-#include "operators/json_echo.h"
-
 #include "io/json_reader.h"
 #include "core/text_builder.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
+#include "operators/table.h"
 
 #include <cstddef>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace mmdm {
 namespace operators {
@@ -176,7 +175,8 @@ Answer json_echo(const Params &params, OperatorData data, const EditData &, cons
 
 }
 
-void register_json_echo() {
+std::vector<Operator> json_echo_operators() {
+    std::vector<Operator> table;
     Operator echo{"_json_echo", json_echo};
     echo.summary =
         "the document one text holds, read by this build's JSON reader and answered node by node, so a case set can"
@@ -198,7 +198,8 @@ void register_json_echo() {
         data.key("document");
         write_a_node(data, a_node_of_every_kind());
     };
-    add_operator(echo);
+    table.push_back(std::move(echo));
+    return table;
 }
 
 }

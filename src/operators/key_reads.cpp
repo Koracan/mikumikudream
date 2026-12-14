@@ -1,16 +1,16 @@
-#include "operators/key_reads.h"
-
 #include "core/edit_values.h"
 #include "core/key_types.h"
 #include "eval/motion_edit.h"
 #include "operators/answer.h"
 #include "operators/edit_writes_internal.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
+#include "operators/table.h"
 
 #include <cstddef>
 #include <limits>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace mmdm {
 namespace operators {
@@ -243,7 +243,8 @@ OperatorParam model_param() { return OperatorParam{"model", false, kTheModelThis
 
 }
 
-void register_key_reads_family() {
+std::vector<Operator> key_reads_operators() {
+    std::vector<Operator> table;
     Operator one{"motion_key", a_key_read};
     one.summary =
         "read one key at (name, frame): a name that is a bone of the model reads that bone's key, and a name the model's"
@@ -259,7 +260,7 @@ void register_key_reads_family() {
         write_key_reading(data, std::string(), 0, &key, 1);
         write_key_reading(data, std::string(), 0, nullptr, 0);
     };
-    add_operator(one);
+    table.push_back(std::move(one));
 
     Operator morph{"motion_morph_key", a_morph_key_read};
     morph.summary =
@@ -274,7 +275,7 @@ void register_key_reads_family() {
         write_morph_key_reading(data, std::string(), 0, &key, 1);
         write_morph_key_reading(data, std::string(), 0, nullptr, 0);
     };
-    add_operator(morph);
+    table.push_back(std::move(morph));
 
     Operator camera{"camera_key", a_camera_key_read};
     camera.summary =
@@ -289,7 +290,8 @@ void register_key_reads_family() {
         write_camera_key_reading(data, 0, &key, 1);
         write_camera_key_reading(data, 0, nullptr, 0);
     };
-    add_operator(camera);
+    table.push_back(std::move(camera));
+    return table;
 }
 
 }

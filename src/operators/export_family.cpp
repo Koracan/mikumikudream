@@ -1,5 +1,3 @@
-#include "operators/export_family.h"
-
 #include "bake/engine.h"
 #include "session/edit_data.h"
 #include "core/export_report.h"
@@ -11,12 +9,12 @@
 #include "io/nanoem_support.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
 #include "operators/answer.h"
 #include "operators/bytes_on_disk.h"
 #include "operators/export_table.h"
 #include "operators/reading_text.h"
 #include "operators/state.h"
+#include "operators/table.h"
 #include "operators/values.h"
 #include "report/digest.h"
 #include "report/manifest.h"
@@ -907,7 +905,8 @@ Answer export_baked_vmd(const Params &params, OperatorData data, const EditData 
 
 }
 
-void register_export_family() {
+std::vector<Operator> export_operators() {
+    std::vector<Operator> table;
     Operator progress{"export_progress", export_progress};
     progress.summary = "where the export this run is running (or the one it ran last) stands, read now: whether one is"
                        " running at all, the frames delivered (+1 per frame, monotonically non-decreasing), the stage"
@@ -917,7 +916,7 @@ void register_export_family() {
                        " nothing, and the window's export popup is written from this one answer. With no export"
                        " started in this run it is refused by name";
     progress.declares_data = declare_export_progress;
-    add_operator(progress);
+    table.push_back(std::move(progress));
 
     Operator cancel{"cancel_export", cancel_export};
     cancel.summary = "ask the export that is running to stop: the worker notices at the next frame boundary, installs"
@@ -926,7 +925,7 @@ void register_export_family() {
                      " free for another export right away. With no export running there is nothing to cancel, and the"
                      " call is refused by name";
     cancel.declares_data = declare_export_progress;
-    add_operator(cancel);
+    table.push_back(std::move(cancel));
 
     Operator export_now{"export_baked_vmd", export_baked_vmd};
     export_now.summary =
@@ -958,7 +957,8 @@ void register_export_family() {
                       " and a frame before first_frame is refused by name",
                       ParamType::Integer}};
     export_now.declares_data = declare_export_progress;
-    add_operator(export_now);
+    table.push_back(std::move(export_now));
+    return table;
 }
 
 }

@@ -1,5 +1,4 @@
 #include "operators/rig_family.h"
-
 #include "core/editor_camera.h"
 #include "core/path_text.h"
 #include "eval/ik_apply.h"
@@ -12,9 +11,9 @@
 #include "operators/external_parents.h"
 #include "operators/gizmo_machine_detail.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
 #include "operators/answer.h"
 #include "operators/reading_text.h"
+#include "operators/table.h"
 #include "operators/values.h"
 #include "report/digest.h"
 #include "session/model_assets.h"
@@ -840,7 +839,8 @@ const char *const kTheModelThisCallNames =
 
 }
 
-void register_rig_family() {
+std::vector<Operator> rig_operators() {
+    std::vector<Operator> table;
     Operator properties{"properties", properties_of_selection};
     properties.summary =
         "the numbers the properties panel shows for the selection at this frame, read now: the seven cells of the"
@@ -856,7 +856,7 @@ void register_rig_family() {
         OperatorData data(sink);
         write_properties_data(data, PropertiesReading{});
     };
-    add_operator(properties);
+    table.push_back(std::move(properties));
 
     Operator handles{"_handles", handles_over_selection};
     handles.summary =
@@ -871,7 +871,7 @@ void register_rig_family() {
         OperatorData data(sink);
         write_handles_data(data, HandlesReading{});
     };
-    add_operator(handles);
+    table.push_back(std::move(handles));
 
     Operator model_usage{"_model_usage", cost_of_each_model};
     model_usage.summary =
@@ -883,7 +883,7 @@ void register_rig_family() {
         write_model_usage_data(data, ModelUsageReading{}, std::vector<std::string>{});
         write_model_usage_data(data, ModelUsageReading{}, std::vector<std::string>{std::string()});
     };
-    add_operator(model_usage);
+    table.push_back(std::move(model_usage));
 
     Operator dump_bones{"dump_bones", bones_of_one_frame};
     dump_bones.summary =
@@ -910,7 +910,8 @@ void register_rig_family() {
         OperatorData data(sink);
         write_bones_data(data, BonesReading{});
     };
-    add_operator(dump_bones);
+    table.push_back(std::move(dump_bones));
+    return table;
 }
 
 }

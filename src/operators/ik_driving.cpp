@@ -1,17 +1,16 @@
-#include "operators/ik_driving.h"
-
 #include "eval/ik_chains.h"
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/edit_writes_internal.h"
 #include "operators/gesture_writes.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
+#include "operators/table.h"
 #include "operators/values.h"
 
 #include <cstddef>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace mmdm {
 namespace operators {
@@ -103,7 +102,8 @@ Answer which_chain_drives_one_bone(const Params &params, OperatorData data, cons
 
 }
 
-void register_ik_driving() {
+std::vector<Operator> ik_driving_operators() {
+    std::vector<Operator> table;
     Operator driving{"_ik_driving", which_chain_drives_one_bone};
     driving.summary =
         "the chain that produces one bone's local rotation on one frame, read through the one judgement the write gate"
@@ -121,7 +121,8 @@ void register_ik_driving() {
         write_ik_driving_data(data, one);
         write_ik_driving_data(data, IkDrivingReading{});
     };
-    add_operator(driving);
+    table.push_back(std::move(driving));
+    return table;
 }
 
 }

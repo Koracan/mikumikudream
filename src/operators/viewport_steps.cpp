@@ -1,5 +1,4 @@
 #include "operators/viewport_steps.h"
-
 #include "core/editor_camera.h"
 #include "core/gesture_override.h"
 #include "core/text_builder.h"
@@ -9,9 +8,9 @@
 #include "operators/operator.h"
 #include "operators/picture.h"
 #include "operators/reading_text.h"
-#include "operators/registry.h"
 #include "operators/rig_family.h"
 #include "operators/scene_camera.h"
+#include "operators/table.h"
 #include "operators/text_lists.h"
 #include "operators/values.h"
 #include "operators/viewport_scene.h"
@@ -573,7 +572,8 @@ BeatBatchSlot take_beat_batch() {
     return batch;
 }
 
-void register_viewport_steps_family() {
+std::vector<Operator> viewport_steps_operators() {
+    std::vector<Operator> table;
     Operator beat{"beat", beat_this_call_walks};
     beat.summary =
         "hand the session one beat of the picture: walk the playback one frame, or carry the real-time world one frame"
@@ -599,7 +599,7 @@ void register_viewport_steps_family() {
         write_beat_data(data, assembled);
         write_beat_data(data, BeatFacts{});
     };
-    add_operator(beat);
+    table.push_back(std::move(beat));
 
     Operator pointer{"_pointer_step", pointer_this_call_steps};
     pointer.summary =
@@ -629,7 +629,7 @@ void register_viewport_steps_family() {
         write_pointer_step_data(data, std::string(), true, GestureStep{});
         write_pointer_step_data(data, std::string(), false, GestureStep{});
     };
-    add_operator(pointer);
+    table.push_back(std::move(pointer));
 
     Operator drag{"_drag_key", drag_key_this_call_types};
     drag.summary =
@@ -657,7 +657,8 @@ void register_viewport_steps_family() {
         write_axis_key_data(data, std::string(), false, false, false);
         write_axis_key_data(data, std::string(), true, false, false);
     };
-    add_operator(drag);
+    table.push_back(std::move(drag));
+    return table;
 }
 
 }

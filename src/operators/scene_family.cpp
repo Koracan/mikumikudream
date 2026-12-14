@@ -1,11 +1,9 @@
-#include "operators/scene_family.h"
-
 #include "session/edit_data_write.h"
 #include "core/model_asset.h"
 #include "operators/answer.h"
 #include "operators/model_files.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
+#include "operators/table.h"
 #include "operators/values.h"
 #include "operators/write_gates.h"
 #include "core/text_builder.h"
@@ -215,7 +213,8 @@ AnswerWith<EditData> model_moved(const Params &params, OperatorData data, const 
 
 }
 
-void register_scene_family() {
+std::vector<Operator> scene_operators() {
+    std::vector<Operator> table;
     Operator add{"add_model", model_file_added};
     add.summary = "append one model file to the scene: the file is read through the same asset cache a project load"
                   " reads its models through, the model joins the end of the scene's order with its own number, and"
@@ -232,7 +231,7 @@ void register_scene_family() {
         OperatorData data(sink);
         write_model_added_data(data, 0, std::string(), 0, EditData{});
     };
-    add_operator(add);
+    table.push_back(std::move(add));
 
     Operator remove{"delete_model", model_taken_out};
     remove.summary = "take one model instance out of the scene: its motion goes with it, and the models"
@@ -252,7 +251,7 @@ void register_scene_family() {
         OperatorData data(sink);
         write_model_removed_data(data, 0, std::string(), 0, 0, EditData{});
     };
-    add_operator(remove);
+    table.push_back(std::move(remove));
 
     Operator move{"move_model", model_moved};
     move.summary = "move one model instance to another position in the scene's order: the order is edit data, and"
@@ -274,7 +273,8 @@ void register_scene_family() {
         OperatorData data(sink);
         write_model_moved_data(data, std::string(), 0, 0, EditData{});
     };
-    add_operator(move);
+    table.push_back(std::move(move));
+    return table;
 }
 
 }

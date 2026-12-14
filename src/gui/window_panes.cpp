@@ -4,6 +4,7 @@
 
 #include "session/view.h"
 #include "session/view_write.h"
+#include "operators/table.h"
 
 #include <QtCore/QTimer>
 #include <QtQuick/QQuickItem>

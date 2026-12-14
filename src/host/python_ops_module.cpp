@@ -8,7 +8,7 @@
 #include "core/text_builder.h"
 #include "operators/door.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
+#include "operators/table.h"
 
 #include <exception>
 #include <string>
@@ -54,7 +54,7 @@ PyObject *call_one_operator(PyObject *, PyObject *args) {
         PyErr_SetString(PyExc_TypeError, "_call takes an operator's values as a tuple");
         return nullptr;
     }
-    const operators::Operator *op = operators::Registry::instance().find(name);
+    const operators::Operator *op = operators::OperatorTable::instance().find(name);
     if (op == nullptr) {
         PyErr_Format(PyExc_AttributeError, "mmdm.ops has no operator named '%s'", name);
         return nullptr;
@@ -96,7 +96,6 @@ PyObject *call_one_operator(PyObject *, PyObject *args) {
         PyErr_Format(PyExc_AttributeError, "mmdm.ops has no operator named '%s'", name);
         return nullptr;
     case operators::CallStatus::InvalidParams:
-    case operators::CallStatus::FlagScopeRefused:
         PyErr_SetString(PyExc_TypeError, answer.error.c_str());
         return nullptr;
     case operators::CallStatus::ContextRefused:
@@ -139,10 +138,10 @@ bool attach_the_promised_names(PyObject *ops_module) {
     PyObject *all = PyList_New(0);
     if (all == nullptr)
         return false;
-    for (const std::string &name : operators::Registry::instance().names()) {
-        if (!operators::is_a_promised_name(name))
+    for (const operators::Operator &op : operators::OperatorTable::instance().operators()) {
+        if (!operators::is_a_promised_name(op.name))
             continue;
-        PyObject *named = PyUnicode_FromString(name.c_str());
+        PyObject *named = PyUnicode_FromString(op.name.c_str());
         if (named == nullptr || PyList_Append(all, named) != 0) {
             Py_XDECREF(named);
             Py_DECREF(all);

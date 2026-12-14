@@ -1,5 +1,4 @@
 #include "operators/gesture_writes.h"
-
 #include "core/gesture_override.h"
 #include "eval/camera_components.h"
 #include "eval/key_space.h"
@@ -10,7 +9,7 @@
 #include "operators/edit_writes_internal.h"
 #include "operators/gizmo_machine_detail.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
+#include "operators/table.h"
 #include "operators/values.h"
 #include "operators/scene_camera.h"
 #include "operators/text_lists.h"
@@ -625,7 +624,8 @@ std::vector<OperatorParam> a_curve_face(bool on_camera) {
 
 }
 
-void register_gesture_writes() {
+std::vector<Operator> gesture_writes_operators() {
+    std::vector<Operator> table;
     Operator pose{"_edit_pose", pose_component_written};
     pose.summary =
         "hold one pose component of the selected bone, or of the selected controller, as the gesture candidate. The"
@@ -644,7 +644,7 @@ void register_gesture_writes() {
         write_pose_component_data(data, std::string(), 0, std::string(), 0.0, projected);
         write_pose_component_data(data, std::string(), 0, std::string(), 0.0, FixedAxisProjection{});
     };
-    add_operator(pose);
+    table.push_back(std::move(pose));
 
     Operator camera{"_edit_camera", camera_number_written};
     camera.summary =
@@ -666,7 +666,7 @@ void register_gesture_writes() {
         OperatorData data(sink);
         write_held_camera_data(data, std::string(), 0, 0.0);
     };
-    add_operator(camera);
+    table.push_back(std::move(camera));
 
     Operator morph{"_edit_morph", morph_weight_written};
     morph.summary =
@@ -687,7 +687,7 @@ void register_gesture_writes() {
         write_held_morph_data(data, std::string(), 0, 0.0, true);
         write_held_morph_data(data, std::string(), 0, 0.0, false);
     };
-    add_operator(morph);
+    table.push_back(std::move(morph));
 
     Operator bone_curve{"_hold_bone_curve", bone_curve_held};
     bone_curve.summary =
@@ -699,7 +699,7 @@ void register_gesture_writes() {
         OperatorData data(sink);
         write_curve_held_data(data, CurveHeld{});
     };
-    add_operator(bone_curve);
+    table.push_back(std::move(bone_curve));
 
     Operator camera_curve{"_hold_camera_curve", camera_curve_held};
     camera_curve.summary =
@@ -711,7 +711,7 @@ void register_gesture_writes() {
         OperatorData data(sink);
         write_curve_held_data(data, CurveHeld{});
     };
-    add_operator(camera_curve);
+    table.push_back(std::move(camera_curve));
 
     Operator preroll_curve{"_hold_preroll_curve", preroll_curve_held};
     preroll_curve.summary =
@@ -736,7 +736,8 @@ void register_gesture_writes() {
         OperatorData data(sink);
         write_preroll_curve_held_data(data, PrerollCurveHeld{});
     };
-    add_operator(preroll_curve);
+    table.push_back(std::move(preroll_curve));
+    return table;
 }
 
 }

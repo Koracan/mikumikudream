@@ -1,14 +1,14 @@
-#include "operators/ledger_family.h"
-
 #include "eval/ik_apply.h"
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
+#include "operators/table.h"
 #include "operators/world.h"
 
 #include <stdexcept>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace mmdm {
 namespace operators {
@@ -178,7 +178,8 @@ Answer fail_on_purpose(const Params &, const EditData &, const session::View &, 
 
 }
 
-void register_ledger_family() {
+std::vector<Operator> ledger_operators() {
+    std::vector<Operator> table;
     Operator derived_store_op{"_derived_store", account_of_store};
     derived_store_op.summary =
         "this layer's store, read now: the cells it holds, the bytes each of them stands for, the cap"
@@ -189,7 +190,7 @@ void register_ledger_family() {
         OperatorData data(sink);
         write_ledger_data(data, derived_store(), false);
     };
-    add_operator(derived_store_op);
+    table.push_back(std::move(derived_store_op));
 
     Operator derived_store_budget{"_derived_store_budget", cap_of_store};
     derived_store_budget.summary =
@@ -206,7 +207,7 @@ void register_ledger_family() {
         write_ledger_data(data, derived_store(), true);
         write_ledger_data(data, derived_store(), false);
     };
-    add_operator(derived_store_budget);
+    table.push_back(std::move(derived_store_budget));
 
     Operator world_diagnostics{"_world_diagnostics", account_of_world};
     world_diagnostics.summary =
@@ -221,7 +222,7 @@ void register_ledger_family() {
         OperatorData data(sink);
         write_world_data(data, WorldAccount{});
     };
-    add_operator(world_diagnostics);
+    table.push_back(std::move(world_diagnostics));
 
     Operator no_op_operator{"_no_op", no_op};
     no_op_operator.summary =
@@ -231,14 +232,14 @@ void register_ledger_family() {
         OperatorData data(sink);
         data.key("no_op").truth(true);
     };
-    add_operator(no_op_operator);
+    table.push_back(std::move(no_op_operator));
 
     Operator fail_on_purpose_operator{"_fail_on_purpose", fail_on_purpose};
     fail_on_purpose_operator.summary =
         "throw instead of answering: the one call this table has so that what a layer does with a call that threw can be"
         " judged from outside. It takes no parameter, reads and writes none of the three values, and never answers";
     fail_on_purpose_operator.declares_data = [](io::DataSink &) {};
-    add_operator(fail_on_purpose_operator);
+    table.push_back(std::move(fail_on_purpose_operator));
 
     Operator reset_physics{"reset_physics", world_thrown_away};
     reset_physics.summary =
@@ -252,7 +253,8 @@ void register_ledger_family() {
         data.key("written").truth(true);
         write_world_data(data, WorldAccount{});
     };
-    add_operator(reset_physics);
+    table.push_back(std::move(reset_physics));
+    return table;
 }
 
 }

@@ -1,5 +1,3 @@
-#include "operators/bone_world_family.h"
-
 #include "core/edit_values.h"
 #include "core/math.h"
 #include "core/text_builder.h"
@@ -7,7 +5,7 @@
 #include "operators/gesture_writes.h"
 #include "operators/operator.h"
 #include "operators/pose_table.h"
-#include "operators/registry.h"
+#include "operators/table.h"
 #include "operators/values.h"
 #include "session/model_assets.h"
 #include "session/view.h"
@@ -195,7 +193,8 @@ Answer bone_worlds_at_one_frame(const Params &params, OperatorData data, const E
 
 }
 
-void register_bone_world_family() {
+std::vector<Operator> bone_world_operators() {
+    std::vector<Operator> table;
     Operator worlds{"bone_world_matrices", bone_worlds_at_one_frame};
     worlds.summary =
         "the world matrix of each named bone in the pose the export preview's world has settled at one frame: the"
@@ -223,7 +222,8 @@ void register_bone_world_family() {
         shape.rows.push_back(BoneWorldRow{});
         write_bone_world_data(data, shape);
     };
-    add_operator(worlds);
+    table.push_back(std::move(worlds));
+    return table;
 }
 
 }

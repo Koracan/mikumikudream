@@ -4,7 +4,7 @@
 
 #include "core/model_asset.h"
 
-#include "operators/registry.h"
+#include "operators/table.h"
 #include "operators/viewport_steps.h"
 
 #include <QtCore/QTimer>
@@ -82,7 +82,7 @@ void MainWindow::beat_once() {
     //   build that carries no such name has nothing to hand over, and the clock does not turn that absence into a
     //   refusal line thirty times a second.
     Viewport *widget = viewport();
-    if (widget != nullptr && operators::Registry::instance().find(kThePictureCallName) != nullptr) {
+    if (widget != nullptr && operators::OperatorTable::instance().find(kThePictureCallName) != nullptr) {
         const QSize canvas = widget->canvas();
         operators::Params params;
         operators::put_param(params, kThePictureCallName, "width", static_cast<long long>(canvas.width()));

@@ -1,12 +1,10 @@
-#include "operators/digest_family.h"
-
 #include "core/switch.h"
 #include "core/text_builder.h"
 #include "operators/answer.h"
+#include "operators/table.h"
 #include "operators/text_lists.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
 #include "operators/values.h"
 
 #include <cstddef>
@@ -355,7 +353,8 @@ std::vector<OperatorParam> params_of_a_digest() {
 
 }
 
-void register_digest_family() {
+std::vector<Operator> digest_operators() {
+    std::vector<Operator> table;
     Operator digest_op{"digest", digest};
     digest_op.summary =
         "the digest of one scope of this session: the edit data, the batch of bytes the viewport would"
@@ -368,7 +367,7 @@ void register_digest_family() {
         OperatorData data(sink);
         write_digest_data(data, DigestCells{});
     };
-    add_operator(digest_op);
+    table.push_back(std::move(digest_op));
 
     Operator timeline_op{"timeline", timeline};
     timeline_op.summary =
@@ -380,7 +379,8 @@ void register_digest_family() {
         OperatorData data(sink);
         write_timeline_data(data, TimelineCells{});
     };
-    add_operator(timeline_op);
+    table.push_back(std::move(timeline_op));
+    return table;
 }
 
 }

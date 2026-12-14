@@ -1,5 +1,3 @@
-#include "operators/picture.h"
-
 #include "core/camera.h"
 #include "core/path_text.h"
 #include "cpu_render/part_colours.h"
@@ -9,7 +7,8 @@
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
+#include "operators/picture.h"
+#include "operators/table.h"
 #include "operators/values.h"
 #include "operators/viewport_scene.h"
 #include "operators/world.h"
@@ -574,7 +573,8 @@ ViewportSite canvas_a_call_names(const Params &params, const std::string &op, st
     return site;
 }
 
-void register_picture_family() {
+std::vector<Operator> picture_operators() {
+    std::vector<Operator> table;
     install_cpu_renderer_once();
     Operator pick{"pick", pick_under_a_pixel};
     pick.summary =
@@ -605,7 +605,7 @@ void register_picture_family() {
         OperatorData data(sink);
         write_pick_data(data, PickReading{});
     };
-    add_operator(pick);
+    table.push_back(std::move(pick));
 
     Operator frame{"render_frame", frame_drawn_to_a_file};
     frame.summary =
@@ -643,7 +643,7 @@ void register_picture_family() {
                                   cpu_render::RenderImage{}, cpu_render::Renderer{}, std::string(), 0, std::string(),
                                   &colours);
     };
-    add_operator(frame);
+    table.push_back(std::move(frame));
 
     Operator pixel{"_pixel_of", pixel_one_bone_stands_on};
     pixel.summary = "the pixel one bone stands on in this viewport at the frame the session stands on";
@@ -655,7 +655,8 @@ void register_picture_family() {
         OperatorData data(sink);
         write_pixel_of_data(data, BonePixel{});
     };
-    add_operator(pixel);
+    table.push_back(std::move(pixel));
+    return table;
 }
 
 BonePixel pixel_of_a_bone(const EditData &edit, const session::View &view, ViewportSite site, int bone) {

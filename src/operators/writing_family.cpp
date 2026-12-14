@@ -1,5 +1,3 @@
-#include "operators/writing_family.h"
-
 #include "core/app_paths.h"
 #include "session/edit_data.h"
 #include "core/export_report.h"
@@ -15,10 +13,10 @@
 #include "io/text_encoding.h"
 #include "io/vmd_file.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
 #include "operators/answer.h"
 #include "operators/bytes_on_disk.h"
 #include "operators/state.h"
+#include "operators/table.h"
 #include "operators/values.h"
 #include "report/digest.h"
 #include "format/project_format.h"
@@ -494,7 +492,8 @@ Answer generate_fixtures(const Params &params, OperatorData data, const EditData
 
 }
 
-void register_writing_family() {
+std::vector<Operator> writing_operators() {
+    std::vector<Operator> table;
     Operator save{"save_project", save_project};
     save.summary = "write the session to a project file. Its data is the file it left"
                    " and what that file says: outputs (role project, path, bytes, sha256), instances, reference and"
@@ -511,7 +510,7 @@ void register_writing_family() {
         write_saved_project_data(data, std::string(), format::ProjectDocument{}, 0, std::string(), std::string(),
                                  session::EditStack{});
     };
-    add_operator(save);
+    table.push_back(std::move(save));
 
     Operator camera{"export_camera", export_camera};
     camera.summary =
@@ -525,7 +524,7 @@ void register_writing_family() {
         OperatorData data(sink);
         write_exported_camera_data(data, std::string(), 0, std::string(), 0, 0, 0, 0);
     };
-    add_operator(camera);
+    table.push_back(std::move(camera));
 
     Operator fixtures{"_generate_fixtures", generate_fixtures};
     fixtures.summary = "write the samples a spec directory declares: <id>.pmx and <id>.vmd for every .spec file. Its"
@@ -544,7 +543,8 @@ void register_writing_family() {
         one.samples.push_back(a_sample);
         write_fixtures_data(data, std::string(), std::vector<FixtureSpec>{one});
     };
-    add_operator(fixtures);
+    table.push_back(std::move(fixtures));
+    return table;
 }
 
 }

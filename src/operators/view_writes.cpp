@@ -1,5 +1,3 @@
-#include "operators/view_writes.h"
-
 #include "core/display_options.h"
 #include "core/editor_camera.h"
 #include "core/gesture_override.h"
@@ -12,8 +10,8 @@
 #include "operators/gizmo_machine_detail.h"
 #include "operators/operator.h"
 #include "operators/picture.h"
-#include "operators/registry.h"
 #include "operators/row_model.h"
+#include "operators/table.h"
 #include "operators/values.h"
 #include "operators/text_lists.h"
 #include "session/gizmo.h"
@@ -945,7 +943,8 @@ AnswerWith<View> display_this_call_shows(const Params &params, OperatorData data
 
 }
 
-void register_view_writes() {
+std::vector<Operator> view_writes_operators() {
+    std::vector<Operator> table;
     Operator preview{"set_preview", preview_this_call_names};
     preview.summary =
         "set which preview this session is in. Export is bit-for-bit reproducible and is what"
@@ -965,7 +964,7 @@ void register_view_writes() {
         write_preview_data(data, std::string(), true);
         write_preview_data(data, std::string(), false);
     };
-    add_operator(preview);
+    table.push_back(std::move(preview));
 
     Operator device{"set_render_device", render_device_this_call_names};
     device.summary =
@@ -989,7 +988,7 @@ void register_view_writes() {
         write_view_change(data, true);
         write_view_change(data, false);
     };
-    add_operator(device);
+    table.push_back(std::move(device));
 
     Operator attach{"attach_view", view_attachment_this_call_names};
     attach.summary =
@@ -1010,7 +1009,7 @@ void register_view_writes() {
         write_attachment_data(data, false, 0, std::string(), true);
         write_attachment_data(data, false, 0, std::string(), false);
     };
-    add_operator(attach);
+    table.push_back(std::move(attach));
 
     Operator discard{"discard_candidate_pose", candidate_pose_thrown_away};
     discard.summary =
@@ -1022,7 +1021,7 @@ void register_view_writes() {
         write_candidate_discarded_data(data, 1, 1, true);
         write_candidate_discarded_data(data, 0, 0, false);
     };
-    add_operator(discard);
+    table.push_back(std::move(discard));
 
     Operator set_view{"set_view", view_framing_this_call_sets};
     set_view.summary =
@@ -1038,7 +1037,7 @@ void register_view_writes() {
         write_view_framing_data(data, true, CameraParameters{}, true);
         write_view_framing_data(data, false, CameraParameters{}, false);
     };
-    add_operator(set_view);
+    table.push_back(std::move(set_view));
 
     Operator move{"_move_view", camera_this_call_moves};
     move.summary =
@@ -1074,7 +1073,7 @@ void register_view_writes() {
         OperatorData data(sink);
         write_view_movement_data(data, std::string(), true, 0.0, 0.0, 0, true);
     };
-    add_operator(move);
+    table.push_back(std::move(move));
 
     Operator playback{"play_pause", playback_this_call_turns};
     playback.summary =
@@ -1094,7 +1093,7 @@ void register_view_writes() {
         write_playback_data(data, false, 0, false);
         write_playback_data(data, true, 0, true);
     };
-    add_operator(playback);
+    table.push_back(std::move(playback));
 
     Operator bone{"_select_bone", bone_this_call_names};
     bone.summary =
@@ -1117,7 +1116,7 @@ void register_view_writes() {
         write_row_selected_data(data, std::string(), values::RowKind::Bone, SelectMode::Replace, std::string(), -1,
                                 std::string(), View{}, nullptr, true);
     };
-    add_operator(bone);
+    table.push_back(std::move(bone));
 
     Operator key{"_select_key", key_this_call_names};
     key.summary =
@@ -1155,7 +1154,7 @@ void register_view_writes() {
         write_key_selected_data(data, std::string(), 0, SelectMode::Replace, View{}, true);
         write_key_selected_data(data, std::string(), 0, SelectMode::Add, View{}, false);
     };
-    add_operator(key);
+    table.push_back(std::move(key));
 
     Operator block{"_select_keys", key_block_this_call_names};
     block.summary =
@@ -1189,7 +1188,7 @@ void register_view_writes() {
         write_key_block_selected_data(data, std::string(), SelectMode::Replace, 0, 0, true);
         write_key_block_selected_data(data, std::string(), SelectMode::Add, 1, 1, false);
     };
-    add_operator(block);
+    table.push_back(std::move(block));
 
     Operator clear{"clear_key_selection", key_set_this_call_empties};
     clear.summary =
@@ -1204,7 +1203,7 @@ void register_view_writes() {
         write_key_selection_emptied_data(data, 1, View{});
         write_key_selection_emptied_data(data, 0, View{});
     };
-    add_operator(clear);
+    table.push_back(std::move(clear));
 
     Operator model{"_select_model", model_selection_stands_on};
     model.summary =
@@ -1219,7 +1218,7 @@ void register_view_writes() {
         write_view_change(data, true);
         write_view_change(data, false);
     };
-    add_operator(model);
+    table.push_back(std::move(model));
 
     Operator row{"select_row", row_this_call_names};
     row.summary =
@@ -1251,7 +1250,7 @@ void register_view_writes() {
         write_row_selected_data(data, std::string(), values::RowKind::Morph, SelectMode::Replace, std::string(), -1,
                                 std::string(), View{}, nullptr, false);
     };
-    add_operator(row);
+    table.push_back(std::move(row));
 
     Operator panel{"switch_panel", panel_this_call_puts_in_place};
     panel.summary =
@@ -1273,7 +1272,7 @@ void register_view_writes() {
         write_panel_data(data, AppPanel::Viewport, AppViewFlags{}, true);
         write_panel_data(data, AppPanel::Viewport, AppViewFlags{}, false);
     };
-    add_operator(panel);
+    table.push_back(std::move(panel));
 
     Operator display{"render_display", display_this_call_shows};
     display.summary =
@@ -1308,7 +1307,8 @@ void register_view_writes() {
         write_display_data(data, false, false, false, false, true);
         write_display_data(data, false, false, false, false, false);
     };
-    add_operator(display);
+    table.push_back(std::move(display));
+    return table;
 }
 
 }

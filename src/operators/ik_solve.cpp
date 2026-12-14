@@ -1,5 +1,3 @@
-#include "operators/ik_solve.h"
-
 #include "core/bone_hierarchy.h"
 #include "core/gesture_override.h"
 #include "core/text_builder.h"
@@ -17,7 +15,7 @@
 #include "operators/edit_writes_internal.h"
 #include "operators/gesture_writes.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
+#include "operators/table.h"
 #include "operators/values.h"
 #include "session/view_write.h"
 
@@ -700,7 +698,8 @@ Answer solve_one_chain_towards_a_point(const Params &params, OperatorData data, 
 
 }
 
-void register_ik_solve() {
+std::vector<Operator> ik_solve_operators() {
+    std::vector<Operator> table;
     Operator solve{"ik_solve", solve_one_chain_towards_a_point};
     solve.summary =
         "one chain solved towards a point the call names, without writing anything: the point arrives either as a world"
@@ -743,7 +742,8 @@ void register_ik_solve() {
         reading.bones.push_back(IkSolveBone{});
         write_ik_solve_data(data, reading);
     };
-    add_operator(solve);
+    table.push_back(std::move(solve));
+    return table;
 }
 
 }

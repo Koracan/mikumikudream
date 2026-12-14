@@ -1,5 +1,3 @@
-#include "operators/ik_snapshot.h"
-
 #include "core/gesture_override.h"
 #include "eval/ik_apply.h"
 #include "eval/ik_chains.h"
@@ -11,7 +9,7 @@
 #include "operators/edit_writes_internal.h"
 #include "operators/gesture_writes.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
+#include "operators/table.h"
 #include "operators/values.h"
 #include "session/view_write.h"
 
@@ -260,7 +258,8 @@ AnswerWith<EditData> ik_snapshot_written(const Params &params, OperatorData data
 
 }
 
-void register_ik_snapshot() {
+std::vector<Operator> ik_snapshot_operators() {
+    std::vector<Operator> table;
     Operator snapshot{"ik_snapshot", ik_snapshot_written};
     snapshot.summary =
         "make the pose this frame shows the goal of one IK chain, so the chain starts from where the arm already stands"
@@ -290,7 +289,8 @@ void register_ik_snapshot() {
         kept.kept_rotation = true;
         write_ik_snapshot_data(data, kept);
     };
-    add_operator(snapshot);
+    table.push_back(std::move(snapshot));
+    return table;
 }
 
 }

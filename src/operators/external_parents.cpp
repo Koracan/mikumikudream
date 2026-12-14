@@ -1,5 +1,4 @@
 #include "operators/external_parents.h"
-
 #include "core/edit_values.h"
 #include "core/external_parent.h"
 #include "core/model_asset.h"
@@ -9,7 +8,7 @@
 #include "operators/edit_writes_internal.h"
 #include "operators/gesture_writes.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
+#include "operators/table.h"
 #include "operators/values.h"
 #include "operators/write_gates.h"
 #include "session/edit_data_write.h"
@@ -457,7 +456,8 @@ ExternalParentCellReading external_parent_cell_of(const EditData &edit, std::siz
     return out;
 }
 
-void register_external_parents() {
+std::vector<Operator> external_parents_operators() {
+    std::vector<Operator> table;
     Operator write{"external_parent", external_parent_written};
     write.summary =
         "bind one node of one model to a bone of any model, its own included, from one frame on, end that binding"
@@ -506,7 +506,7 @@ void register_external_parents() {
         taken_away.deleted = true;
         write_binding_data(data, taken_away);
     };
-    add_operator(write);
+    table.push_back(std::move(write));
 
     Operator read{"external_parents", external_parents_of_one_model};
     read.summary =
@@ -528,7 +528,7 @@ void register_external_parents() {
         reading.rows.push_back(std::move(row));
         write_external_parents_data(data, reading);
     };
-    add_operator(read);
+    table.push_back(std::move(read));
 
     Operator targets{"_external_parent_targets", external_parent_targets_of_one_model};
     targets.summary =
@@ -542,7 +542,8 @@ void register_external_parents() {
         reading.bones.push_back(std::string());
         write_external_parent_targets_data(data, reading);
     };
-    add_operator(targets);
+    table.push_back(std::move(targets));
+    return table;
 }
 
 }

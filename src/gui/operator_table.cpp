@@ -4,7 +4,7 @@
 #include "cpu_render/image_decode.h"
 #include "cpu_render/interface_layer_renderers.h"
 #include "cpu_render/renderer_registry.h"
-#include "operators/families.h"
+#include "operators/table.h"
 
 namespace mmdm {
 namespace gui {
@@ -22,7 +22,7 @@ void install_renderers() {
 
 void install_operators() {
     install_renderers();
-    operators::register_every_family();
+    (void)operators::OperatorTable::instance();
 }
 
 }

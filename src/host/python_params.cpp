@@ -2,7 +2,7 @@
 
 #include "core/text_builder.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
+#include "operators/table.h"
 #include "operators/text_lists.h"
 
 #include <algorithm>

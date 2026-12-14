@@ -10,6 +10,7 @@
 #include "io/data_sink_text.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
+#include "operators/table.h"
 
 #include <QtCore/QStringList>
 #include <QtCore/QVariantMap>

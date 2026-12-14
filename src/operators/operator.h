@@ -139,7 +139,7 @@ struct GivenParam {
 };
 
 //   The table's widest declaration is nine parameters, and a call cannot carry more than this: a declaration that
-//   outgrows it is refused when it registers, not at the door.
+//   outgrows it never reaches the table, and the door refuses nothing on account of it.
 inline constexpr std::uint8_t kParamsAtMost = 12;
 
 //   One call's parameters: no key is owned here (a name is a view, and a text value is a view), so a copy of this
@@ -193,11 +193,6 @@ const ChannelCurves *param_curves(const Params &params, std::string_view param_n
 const PoseGroups *param_pose_groups(const Params &params, std::string_view param_name);
 bool param_named(const Params &params, std::string_view param_name);
 
-//   The declaration a name stands for: the one source every front fills a call against, and the reason a Params never
-//   spells a name of its own. A name the table does not carry answers nothing, so what it fills is refused by the door
-//   as the unknown operator it is.
-const Operator *operator_named(std::string_view name);
-
 //   The one way a front fills a call: the name is resolved against the declaration (so the key is the declaration's own
 //   name and outlives nothing), and the value is stored as the alternative the declaration names. A name the declaration
 //   does not carry is not carried, and neither is a value whose kind it does not take.
@@ -218,14 +213,6 @@ void put_param(Params &params, const Operator &op, std::string_view param_name, 
 void put_param(Params &params, const Operator &op, std::string_view param_name, const TextGroups &value);
 void put_param(Params &params, const Operator &op, std::string_view param_name, const ChannelCurves &value);
 void put_param(Params &params, const Operator &op, std::string_view param_name, const PoseGroups &value);
-
-//   The same fill for a front that knows the call by its name: the declaration is resolved here, and a name the table
-//   does not carry fills nothing, so the door refuses the unknown call it always refused.
-template <class Value>
-void put_param(Params &params, std::string_view operator_name, std::string_view param_name, const Value &value) {
-    if (const Operator *op = operator_named(operator_name))
-        put_param(params, *op, param_name, value);
-}
 
 struct OperatorParam {
     OperatorParam(std::string param_name, bool param_required, std::string param_help, ParamType param_type,
@@ -255,84 +242,30 @@ struct OperatorParam {
 
 bool is_a_promised_name(std::string_view name);
 
-//   The two forms a call may take: a pure implementation reads the three values, an impure one is handed the state it
-//   may write beside them. Which one it has is decided by its own signature, so neither is ever written by hand.
-struct A_pure_form {};
-struct An_impure_form {};
-struct A_data_form {};
-struct A_data_state_form {};
+//   The one place an implementation's signature is read: it is handed the call's parameters and the values the call
+//   stands on, and which of those it takes is what its own declaration says. What it returns is the answer, so the type
+//   of an answer is deduced here and a declaration has no second place to be wrong.
+template <class Implementation>
+auto answer_of(Implementation &run, const Params &params, OperatorData data, const EditData &edit,
+               const session::View &view, const session::EditStack &history, State &state) {
+    if constexpr (requires { run(params, data, edit, view, history, state); })
+        return run(params, data, edit, view, history, state);
+    else if constexpr (requires { run(params, data, edit, view, history); })
+        return run(params, data, edit, view, history);
+    else if constexpr (requires { run(params, edit, view, history, state); })
+        return run(params, edit, view, history, state);
+    else
+        return run(params, edit, view, history);
+}
 
 template <class Implementation>
-auto call_form(int)
-    -> decltype(std::declval<Implementation &>()(std::declval<const Params &>(), std::declval<OperatorData>(),
-                                                 std::declval<const EditData &>(),
-                                                 std::declval<const session::View &>(),
-                                                 std::declval<const session::EditStack &>(), std::declval<State &>()),
-                A_data_state_form{});
+using answer_of_implementation =
+    decltype(answer_of(std::declval<Implementation &>(), std::declval<const Params &>(), std::declval<OperatorData>(),
+                       std::declval<const EditData &>(), std::declval<const session::View &>(),
+                       std::declval<const session::EditStack &>(), std::declval<State &>()));
 
 template <class Implementation>
-auto call_form(long)
-    -> decltype(std::declval<Implementation &>()(std::declval<const Params &>(), std::declval<OperatorData>(),
-                                                 std::declval<const EditData &>(),
-                                                 std::declval<const session::View &>(),
-                                                 std::declval<const session::EditStack &>()),
-                A_data_form{});
-
-template <class Implementation>
-auto call_form(char)
-    -> decltype(std::declval<Implementation &>()(std::declval<const Params &>(), std::declval<const EditData &>(),
-                                                 std::declval<const session::View &>(),
-                                                 std::declval<const session::EditStack &>(), std::declval<State &>()),
-                An_impure_form{});
-
-template <class Implementation>
-auto call_form(...)
-    -> decltype(std::declval<Implementation &>()(std::declval<const Params &>(), std::declval<const EditData &>(),
-                                                 std::declval<const session::View &>(),
-                                                 std::declval<const session::EditStack &>()),
-                A_pure_form{});
-
-template <class Implementation, class Form = decltype(call_form<Implementation>(0))> struct answer_of;
-
-template <class Implementation> struct answer_of<Implementation, A_pure_form> {
-    using type = decltype(std::declval<Implementation &>()(
-        std::declval<const Params &>(), std::declval<const EditData &>(), std::declval<const session::View &>(),
-        std::declval<const session::EditStack &>()));
-    static constexpr bool touches_state = false;
-    static constexpr bool touches_data = false;
-};
-
-template <class Implementation> struct answer_of<Implementation, An_impure_form> {
-    using type = decltype(std::declval<Implementation &>()(
-        std::declval<const Params &>(), std::declval<const EditData &>(), std::declval<const session::View &>(),
-        std::declval<const session::EditStack &>(), std::declval<State &>()));
-    static constexpr bool touches_state = true;
-    static constexpr bool touches_data = false;
-};
-
-template <class Implementation> struct answer_of<Implementation, A_data_form> {
-    using type = decltype(std::declval<Implementation &>()(
-        std::declval<const Params &>(), std::declval<OperatorData>(), std::declval<const EditData &>(),
-        std::declval<const session::View &>(), std::declval<const session::EditStack &>()));
-    static constexpr bool touches_state = false;
-    static constexpr bool touches_data = true;
-};
-
-template <class Implementation> struct answer_of<Implementation, A_data_state_form> {
-    using type = decltype(std::declval<Implementation &>()(
-        std::declval<const Params &>(), std::declval<OperatorData>(), std::declval<const EditData &>(),
-        std::declval<const session::View &>(), std::declval<const session::EditStack &>(), std::declval<State &>()));
-    static constexpr bool touches_state = true;
-    static constexpr bool touches_data = true;
-};
-
-template <class Implementation>
-constexpr Writes writes_of_implementation = writes_of<typename answer_of<Implementation>::type>::value;
-
-template <class Implementation>
-constexpr bool touches_state_of_implementation = answer_of<Implementation>::touches_state;
-
-template <class Implementation> constexpr bool touches_data_of_implementation = answer_of<Implementation>::touches_data;
+constexpr Writes writes_of_implementation = writes_of<answer_of_implementation<Implementation>>::value;
 
 //   The cells of an answer are landed where they belong, on the session the call came in on, and what is left is the
 //   half of that answer which is not cells. Which cells there were is gone from here on: the type stops at this one.
@@ -354,8 +287,9 @@ struct Operator {
         install(std::move(implementation));
     }
 
-    //   The one door a history-writing face may enter by. The key has a private constructor and the history family's
-    //   hook is its only friend, so the three calls that family registers are the only ones that can come this way.
+    //   The one door a history-writing face may enter by. The key has a private constructor and the history family's one
+    //   assembly function is its only friend, so the three calls that file puts in the table are the only ones that can
+    //   come this way.
     template <class Implementation>
     Operator(HistoryWriterKey, std::string op_name, Implementation implementation) : name(std::move(op_name)) {
         static_assert(writes_of_implementation<Implementation>.history,
@@ -380,17 +314,7 @@ struct Operator {
         writes = writes_of_implementation<Implementation>;
         implementation_ = [run = std::move(implementation)](const Params &params, session::Session &onto, State &state,
                                                             OperatorData data) {
-            if constexpr (touches_data_of_implementation<Implementation>) {
-                if constexpr (touches_state_of_implementation<Implementation>)
-                    return landed_answer(run(params, data, onto.edit(), onto.view(), onto.history(), state), onto);
-                else
-                    return landed_answer(run(params, data, onto.edit(), onto.view(), onto.history()), onto);
-            } else {
-                if constexpr (touches_state_of_implementation<Implementation>)
-                    return landed_answer(run(params, onto.edit(), onto.view(), onto.history(), state), onto);
-                else
-                    return landed_answer(run(params, onto.edit(), onto.view(), onto.history()), onto);
-            }
+            return landed_answer(answer_of(run, params, data, onto.edit(), onto.view(), onto.history(), state), onto);
         };
     }
 

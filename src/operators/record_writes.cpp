@@ -5,6 +5,7 @@
 #include "eval/motion_sampler.h"
 #include "core/text_builder.h"
 #include "operators/scene_camera.h"
+#include "operators/table.h"
 #include "operators/values.h"
 
 #include <cmath>

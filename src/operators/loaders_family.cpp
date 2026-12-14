@@ -1,5 +1,3 @@
-#include "operators/loaders_family.h"
-
 #include "session/edit_data_write.h"
 #include "session/view_write.h"
 #include "core/model_asset.h"
@@ -11,8 +9,8 @@
 #include "operators/model_files.h"
 #include "operators/motion_files.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
 #include "operators/state.h"
+#include "operators/table.h"
 #include "operators/values.h"
 #include "operators/write_gates.h"
 #include "physics/physics_profile_load.h"
@@ -387,7 +385,8 @@ AnswerWith<EditData> camera_track_this_call_names(const Params &params, Operator
 
 }
 
-void register_loaders_family() {
+std::vector<Operator> loaders_operators() {
+    std::vector<Operator> table;
     Operator fresh{"new_project", new_project};
     fresh.summary =
         "clear the session to an empty project: 0 model instance(s), 0 camera key(s), this run's physics"
@@ -407,7 +406,7 @@ void register_loaders_family() {
         write_new_project_data(data, EditData{}, false);
         write_new_project_data(data, EditData{}, true);
     };
-    add_operator(fresh);
+    table.push_back(std::move(fresh));
 
     Operator project{"open_project", project_this_call_names};
     project.summary =
@@ -423,7 +422,7 @@ void register_loaders_family() {
         OperatorData data(sink);
         write_opened_project_data(data, std::string(), EditData{});
     };
-    add_operator(project);
+    table.push_back(std::move(project));
 
     Operator motion{"open_motion", motion_this_call_names};
     motion.summary = "load a VMD's bone, morph and IK keys into the current model, folded into the action it"
@@ -449,7 +448,7 @@ void register_loaders_family() {
         write_loaded_motion_data(data, std::string(), 0, std::string(), 0, 0, 0, 0, 0, EditData{},
                                  std::vector<LoadWarning>(1));
     };
-    add_operator(motion);
+    table.push_back(std::move(motion));
 
     Operator camera{"open_camera", camera_track_this_call_names};
     camera.summary = "open the camera track of a VMD as this scene's camera track: the keys land on the SCENE, which is"
@@ -471,7 +470,8 @@ void register_loaders_family() {
         OperatorData data(sink);
         write_loaded_camera_data(data, std::string(), 0, 0, EditData{}, 0, 0);
     };
-    add_operator(camera);
+    table.push_back(std::move(camera));
+    return table;
 }
 
 }

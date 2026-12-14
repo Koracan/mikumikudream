@@ -2,9 +2,9 @@
 
 #include "core/text_builder.h"
 #include "operators/derived_store.h"
-#include "operators/registry.h"
 #include "operators/scope.h"
 #include "operators/state.h"
+#include "operators/table.h"
 #include "session/landing.h"
 
 #include <exception>
@@ -18,7 +18,7 @@ namespace operators {
 namespace {
 
 CallStatus gate(const std::string &name, const Params &params, const Operator **found_operator, std::string *reason) {
-    *found_operator = Registry::instance().find(name);
+    *found_operator = OperatorTable::instance().find(name);
     if (*found_operator == nullptr) {
         refuse(reason, TextBuilder().literal("unknown operator: ").literal(name));
         return CallStatus::UnknownOperator;
@@ -30,7 +30,7 @@ CallStatus gate(const std::string &name, const Params &params, const Operator **
     if ((*found_operator)->rules_of_call) {
         if (const std::string why = (*found_operator)->rules_of_call(params); !why.empty()) {
             *reason = why;
-            return CallStatus::FlagScopeRefused;
+            return CallStatus::InvalidParams;
         }
     }
     return CallStatus::Ran;

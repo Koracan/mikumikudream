@@ -6,6 +6,7 @@
 #include "core/model_asset.h"
 #include "core/text_builder.h"
 
+#include "operators/table.h"
 #include "operators/values.h"
 
 #include <cstdio>

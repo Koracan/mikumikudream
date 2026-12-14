@@ -1,8 +1,7 @@
 #include "operators/history_family.h"
-
 #include "operators/answer.h"
 #include "operators/operator.h"
-#include "operators/registry.h"
+#include "operators/table.h"
 #include "operators/values.h"
 #include "session/edit_data.h"
 #include "session/undo.h"
@@ -11,6 +10,7 @@
 #include <cstddef>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace mmdm {
 namespace operators {
@@ -140,7 +140,8 @@ AnswerWith<EditData, session::View, session::EditStack> step_forward(const Param
 
 }
 
-void register_history_family() {
+std::vector<Operator> history_operators() {
+    std::vector<Operator> table;
     Operator checkpoint{HistoryWriterKey{}, kCheckpointOperatorName, checkpoint_of_this_scope};
     checkpoint.summary =
         "append the edit data this session now holds to its history. A value that did not move is not a step: nothing"
@@ -157,7 +158,7 @@ void register_history_family() {
         write_checkpoint_data(data, std::string(), true, 0, 0);
         write_checkpoint_data(data, std::string(), false, 0, 0);
     };
-    add_operator(checkpoint);
+    table.push_back(std::move(checkpoint));
 
     Operator undo{HistoryWriterKey{}, "undo", step_back};
     undo.summary =
@@ -173,7 +174,7 @@ void register_history_family() {
         write_step_data(data, "undo", std::string(), std::string(), 0, 0);
         write_refused_step_data(data, "undo");
     };
-    add_operator(undo);
+    table.push_back(std::move(undo));
 
     Operator redo{HistoryWriterKey{}, "redo", step_forward};
     redo.summary =
@@ -189,7 +190,8 @@ void register_history_family() {
         write_step_data(data, "redo", std::string(), std::string(), 0, 0);
         write_refused_step_data(data, "redo");
     };
-    add_operator(redo);
+    table.push_back(std::move(redo));
+    return table;
 }
 
 }
