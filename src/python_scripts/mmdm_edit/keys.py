@@ -2,7 +2,7 @@ from mmdm_edit import key_board
 from mmdm_edit import key_judges
 from mmdm_edit import key_value
 from mmdm_edit import key_writes
-from mmdm_edit.key_judges import Refused
+from mmdm_edit.key_writes import Refused
 
 
 def copy_keys():
@@ -23,21 +23,13 @@ def cut_keys():
 
 
 def paste_keys():
-    return _pasted(False)
-
-
-def paste_keys_relatively():
-    return _pasted(True)
-
-
-def _pasted(relative):
     sheet = key_board.sheet()
     if sheet is None:
         raise Refused("the key clipboard is empty: copy or cut keys first, and the clipboard this action reads is the"
                       " one this session filled; nothing was written")
     state = key_writes.state()
     current = state['model_identity']
-    movement = state['frame'] - sheet['anchor'] if relative else 0
+    movement = state['frame'] - sheet['anchor']
     landed = [key_value.at(key, key['from_frame'] + movement) for key in sheet['keys']]
     key_judges.the_same_model(landed, state, sheet['source'])
     key_judges.frames_inside(landed)
@@ -45,9 +37,7 @@ def _pasted(relative):
     placed = [key if key['kind'] not in key_value.MODEL_KINDS
               else key_judges.the_row_of_a_key(key, current, held) for key in landed]
     key_judges.ik_locks(placed)
-    reading = key_writes.land(placed)
-    reading['relative'] = relative
-    return reading
+    return key_writes.land(placed)
 
 
 def _rows_of(keys):

@@ -1,5 +1,4 @@
 import mmdm
-from mmdm import window
 from mmdm_edit import key_value
 
 
@@ -73,30 +72,13 @@ def delete_one(key):
     return call('camera_delete_key', frame=key['frame'])
 
 
-def selection():
-    handle = window.window()
-    if isinstance(handle, str):
-        return []
-    #   The row table is the window's last publish, so a script that wrote the selection in this same run sees the
-    #   previous one unless it asks for the publish here.
-    window.refresh_widgets()
-    model = handle.property('rowsModel')
-    named = {bytes(name).decode(): role for role, name in model.roleNames().items()}
-    chosen = []
-    for at in range(model.rowCount()):
-        index = model.index(at, 0)
-        frames = model.data(index, named['selectedKeyFrames'])
-        if not frames:
-            continue
-        identity = str(model.data(index, named['identity']))
-        chosen += [(identity, int(frame)) for frame in frames]
-    held = int(handle.property('curveSection').property('selectedKeys'))
-    if len(chosen) != held:
-        raise Refused("the selection holds %d key(s) and the row table this window publishes carries %d of them (the"
-                      " rest stand on a row or a frame this session no longer has, and a key stays selected after it is"
-                      " deleted), so what this action would write is not the set that was picked; pick the keys again;"
-                      " nothing was written" % (held, len(chosen)))
-    return chosen
+def selection_state():
+    reading = call('_key_selection')
+
+    def cell(key):
+        return key['row'], key['frame']
+
+    return [cell(key) for key in reading['held']], cell(reading['anchor']), cell(reading['main'])
 
 
 def select(keys):
@@ -108,7 +90,8 @@ def select(keys):
 def land(keys):
     written = 0
     unchanged = 0
-    for key in keys:
+    # A controller key can activate IK; write bone keys under the same locks the batch checked.
+    for key in sorted(keys, key=lambda key: key['kind'] == key_value.CONTROLLER):
         data = write_one(key)
         if data.get('no_op'):
             unchanged += 1

@@ -1,4 +1,4 @@
-from keyedit import key_keys
+from mmdm_edit import key_value
 
 CURVE_MAXIMUM = 127
 LEFT = '左'
@@ -12,12 +12,12 @@ def window(keys):
 
 
 def moved(keys, frames):
-    return [key_keys.at(key, key['frame'] + frames) for key in keys]
+    return [key_value.at(key, key['frame'] + frames) for key in keys]
 
 
 def scaled(keys, percent):
     first, _last = window(keys)
-    return [key_keys.at(key, first + _rounded((key['frame'] - first) * percent / 100.0)) for key in keys]
+    return [key_value.at(key, first + _rounded((key['frame'] - first) * percent / 100.0)) for key in keys]
 
 
 def reversed_in_time(keys):
@@ -26,10 +26,10 @@ def reversed_in_time(keys):
     landed = []
     for key in keys:
         frame = first + last - key['frame']
-        one = key_keys.at(key, frame)
+        one = key_value.at(key, frame)
         held = curves.get((key['row'], frame), {})
         if held:
-            one = key_keys.with_curves(one, held)
+            one['value'] = {**one['value'], 'interpolation': held}
         landed.append(one)
     return landed
 
@@ -39,7 +39,7 @@ def on_a_grid(first, last, step):
 
 
 def flipped(curve):
-    return (CURVE_MAXIMUM - curve[2], CURVE_MAXIMUM - curve[3], CURVE_MAXIMUM - curve[0], CURVE_MAXIMUM - curve[1])
+    return [CURVE_MAXIMUM - curve[2], CURVE_MAXIMUM - curve[3], CURVE_MAXIMUM - curve[0], CURVE_MAXIMUM - curve[1]]
 
 
 def counterpart(name):
@@ -61,11 +61,15 @@ def turned(key):
 
 
 def turned_onto(key, row, name):
-    return key_keys.onto(key_keys.with_value(key, turned(key)), row, name)
+    return {**key_value.onto(key, row, name), 'value': turned(key)}
 
 
 def is_bone(key):
-    return key['kind'] == key_keys.BONE
+    return key['kind'] == key_value.BONE
+
+
+def _curves_of(key):
+    return key['value'].get('interpolation', {})
 
 
 def _rounded(number):
@@ -83,8 +87,8 @@ def _curves_of_the_turned_segments(keys):
     curves = {}
     for row, held in by_row.items():
         ordered = sorted(held, key=lambda one: one['frame'])
-        curves[(row, first + last - ordered[-1]['frame'])] = dict(key_keys.curves_of(ordered[0]))
+        curves[(row, first + last - ordered[-1]['frame'])] = dict(_curves_of(ordered[0]))
         for at in range(len(ordered) - 1):
             curves[(row, first + last - ordered[at]['frame'])] = {
-                channel: flipped(curve) for channel, curve in key_keys.curves_of(ordered[at + 1]).items()}
+                channel: flipped(curve) for channel, curve in _curves_of(ordered[at + 1]).items()}
     return curves
