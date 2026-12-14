@@ -106,7 +106,8 @@ out["overlap_chains"] = sorted(chain.get("name") for chain in reading.get("chain
 
 # 四、打包脚本的批量预检：落第一条之前就问同一个算子。
 sys.path.insert(0, __PLUGINS__)
-from keyedit import key_keys
+from keyedit import key_actions
+from mmdm_edit.key_writes import Refused
 
 
 def row_of(bone):
@@ -116,33 +117,27 @@ def row_of(bone):
     return ""
 
 
-def a_landing(frame):
-    row = row_of(__ARM__)
-    read = call("motion_key", name=__ARM__, frame=0)["data"] or {}
-    return key_keys.at(key_keys.a_key("bone", __ARM__, state_identity(), row, 0, read), frame)
-
-
-def state_identity():
-    return (call("state")["data"] or {}).get("model_identity") or ""
-
-
-def prechecked(landing):
+def move_batch():
+    center = "\u30bb\u30f3\u30bf\u30fc"
+    call("motion_set_key", name=center, frame=0, translation=[1.0, 2.0, 3.0])
+    call("_select_key", row=row_of(center), frame=0, mode="replace")
+    call("_select_key", row=row_of(__ARM__), frame=0, mode="add")
     try:
-        key_keys.ik_locks(landing)
+        key_actions.move_keys(__MOVED_TO__)
         return {"refused": False}
-    except key_keys.Refused as refused:
+    except Refused as refused:
         return {"refused": True, "error": str(refused)}
 
 
 opened(ARMS, ARMS_MOTION)
-out["precheck_without_a_goal"] = prechecked([a_landing(__MOVED_TO__)])
-out["landing_without_a_goal"] = key_keys.land([a_landing(__MOVED_TO__)])
+out["precheck_without_a_goal"] = move_batch()
 out["arm_key_after_the_landing"] = bone_key(__ARM__, __MOVED_TO__)
 opened(ARMS, ARMS_MOTION)
 call("motion_set_key", name=__ARM_CHAIN__, frame=0, translation=[2.0, 6.0, 0.0])
-out["precheck_with_a_goal"] = prechecked([a_landing(__MOVED_TO__)])
+out["precheck_with_a_goal"] = move_batch()
 out["arm_key_at_the_old_frame_after_the_refusal"] = bone_key(__ARM__, 0)
 out["arm_key_at_the_new_frame_after_the_refusal"] = bone_key(__ARM__, __MOVED_TO__)
+out["center_after_the_refusal"] = bone_key("\u30bb\u30f3\u30bf\u30fc", __MOVED_TO__)
 
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
@@ -257,6 +252,7 @@ class ADrivenLinkRefusesAKeyTest(unittest.TestCase):
         self.assertIs(refused.get("refused"), True,
                       "链开着的帧上，这一批要在落第一条之前被拒绝: %s" % fold(refused))
         self.assertIn(ARM_CHAIN, refused.get("error") or "", "%s" % fold(refused))
+        self.assertIs(reading["center_after_the_refusal"].get("found"), False)
         self.assertIs(reading["arm_key_at_the_old_frame_after_the_refusal"].get("found"), True,
                       "被拒绝的那一批把键挪走了: %s" % fold(reading["arm_key_at_the_old_frame_after_the_refusal"]))
         self.assertIs(reading["arm_key_at_the_new_frame_after_the_refusal"].get("found"), False,
