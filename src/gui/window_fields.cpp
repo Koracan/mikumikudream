@@ -5,6 +5,7 @@
 #include "gui/reading_text.h"
 
 #include "core/text_builder.h"
+#include "operators/param.h"
 #include "operators/table.h"
 
 #include <algorithm>
@@ -53,15 +54,15 @@ bool MainWindow::land_a_field(const std::string &component, double value, EditPh
     if (component == PropertiesPanel::morph_component()) {
         entry = "_edit_morph";
         morph = properties_ != nullptr ? properties_->selected_morph() : std::string();
-        operators::put_param(params, entry, "morph", morph);
+        operators::put_param(params, entry, operators::kMorph, morph);
         confirmed = std::clamp(value, kTheWeightLow, kTheWeightHigh);
-        operators::put_param(params, entry, "weight", confirmed);
+        operators::put_param(params, entry, operators::kWeight, confirmed);
         show_it = !typing;
     } else if (PropertiesPanel::is_a_camera_component(component)) {
         entry = "_edit_camera";
         show_it = !typing;
-        operators::put_param(params, entry, "component", component);
-        operators::put_param(params, entry, "value", PropertiesPanel::as_stored(component, confirmed));
+        operators::put_param(params, entry, operators::kComponent, component);
+        operators::put_param(params, entry, operators::kValue, PropertiesPanel::as_stored(component, confirmed));
     } else {
         if (properties_ == nullptr) {
             if (problem != nullptr)
@@ -72,7 +73,7 @@ bool MainWindow::land_a_field(const std::string &component, double value, EditPh
         for (std::size_t at = 0; at < cells.size(); at++)
             operators::put_param(params, entry, pose_component_name(static_cast<PoseComponent>(at)), cells[at]);
         const bool confirming = phase == EditPhase::Commit || phase == EditPhase::Blur;
-        operators::put_param(params, entry, "confirming", confirming);
+        operators::put_param(params, entry, operators::kConfirming, confirming);
         a_pose_held = confirming;
     }
     operators::OperatorResult answer;

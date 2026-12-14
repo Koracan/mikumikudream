@@ -34,44 +34,48 @@ ParamValue *slot_of(Params &params, const OperatorParam &spec) {
     return &entry.value;
 }
 
-//   One value stored as the alternative its declaration names, and only when the declaration takes that kind: the one
-//   place a fill decides what a call carries. A name the declaration does not carry is not carried, and neither is a value
-//   whose kind it does not take.
+//   One value stored in place as the alternative its declaration names, after the declaration is known to take that
+//   kind: the one place a fill decides what a call carries. A name the declaration does not carry is not carried, and
+//   neither is a value whose kind or length it does not take.
 template <class Value> void store(Params &params, const Operator &op, std::string_view name, const Value &value) {
     const OperatorParam *spec = declared_param(op, name);
     if (spec == nullptr)
         return;
-    ParamValue stored;
-    if constexpr (std::same_as<Value, std::string_view> || std::same_as<Value, const char *> ||
-                  std::same_as<Value, std::string>) {
-        if (spec->type != ParamType::Text)
-            return;
-        stored = std::string_view(value);
-    } else if constexpr (std::same_as<Value, long long> || std::same_as<Value, int>) {
+    constexpr bool a_text =
+        std::same_as<Value, std::string_view> || std::same_as<Value, const char *> || std::same_as<Value, std::string>;
+    constexpr bool a_whole = std::same_as<Value, long long> || std::same_as<Value, int>;
+    constexpr bool a_real = std::same_as<Value, double> || std::same_as<Value, float>;
+    bool takes = false;
+    if constexpr (a_text)
+        takes = spec->type == ParamType::Text;
+    else if constexpr (a_whole)
+        takes = spec->type == ParamType::Integer || spec->type == ParamType::Number;
+    else if constexpr (a_real)
+        takes = spec->type == ParamType::Number || spec->type == ParamType::Integer;
+    else if constexpr (std::same_as<Value, Numbers>)
+        takes = spec->type == ParamType::Numbers && (spec->count == 0 || spec->count == value.count);
+    else
+        takes = spec->type == ParamTypeOf<Value>::type;
+    if (!takes)
+        return;
+    ParamValue *slot = slot_of(params, *spec);
+    if (slot == nullptr)
+        return;
+    if constexpr (a_text) {
+        *slot = std::string_view(value);
+    } else if constexpr (a_whole) {
         if (spec->type == ParamType::Integer)
-            stored = static_cast<long long>(value);
-        else if (spec->type == ParamType::Number)
-            stored = static_cast<double>(value);
+            *slot = static_cast<long long>(value);
         else
-            return;
-    } else if constexpr (std::same_as<Value, double>) {
+            *slot = static_cast<double>(value);
+    } else if constexpr (a_real) {
         if (spec->type == ParamType::Number)
-            stored = value;
-        else if (spec->type == ParamType::Integer)
-            stored = static_cast<long long>(value);
+            *slot = static_cast<double>(value);
         else
-            return;
-    } else if constexpr (std::same_as<Value, Numbers>) {
-        if (spec->type != ParamType::Numbers || (spec->count != 0 && spec->count != value.count))
-            return;
-        stored = value;
+            *slot = static_cast<long long>(value);
     } else {
-        if (spec->type != ParamTypeOf<Value>::type)
-            return;
-        stored = value;
+        *slot = value;
     }
-    if (ParamValue *slot = slot_of(params, *spec); slot != nullptr)
-        *slot = stored;
 }
 
 }

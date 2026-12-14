@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -26,9 +27,8 @@ template <class Value> const Value *given_as(const Params &params, std::string_v
     return value == nullptr ? nullptr : std::get_if<Value>(value);
 }
 
-//   The type a declaration names for the alternative the call carries, written once for each alternative.
+//   The type a declaration names for the alternative a call carries.
 template <class Stored> struct ParamTypeOf;
-
 template <> struct ParamTypeOf<std::string_view> {
     static constexpr ParamType type = ParamType::Text;
 };
@@ -57,83 +57,78 @@ template <> struct ParamTypeOf<PoseGroups> {
     static constexpr ParamType type = ParamType::PoseGroups;
 };
 
-//   One parameter's type: the alternative a call stores it as, and the one read that turns that alternative into what
-//   an implementation asks for. A name and its type stand together here, so a declaration and every read of it cannot
-//   disagree; a text read is a view into what the caller handed the boundary, so it lives exactly as long as the call.
-template <class Value> struct ParamKind;
+//   A parameter's read: what the call carries, turned into what an implementation asks for. A scalar reads as itself or
+//   as its own zero, a fixed field reads as where it stands in the call (nullptr when the call gave none), and a list
+//   reads as a view into the call's own field, so a text view lives exactly as long as the call does.
+template <class Value> struct ParamKind {
+    using Stored = Value;
 
-template <> struct ParamKind<std::string_view> {
-    using Stored = std::string_view;
-    static std::string_view read(const Params &params, std::string_view name) {
-        const std::string_view *value = given_as<std::string_view>(params, name);
-        return value == nullptr ? std::string_view() : *value;
+    static Value read(const Params &params, std::string_view name) {
+        const Value *value = given_as<Value>(params, name);
+        return value == nullptr ? Value() : *value;
     }
+};
+
+template <class Value> struct ParamKind<const Value *> {
+    using Stored = Value;
+
+    static const Value *read(const Params &params, std::string_view name) { return given_as<Value>(params, name); }
 };
 
 template <> struct ParamKind<TextsView> {
     using Stored = Texts;
+
     static TextsView read(const Params &params, std::string_view name) {
         const Texts *value = given_as<Texts>(params, name);
         return value == nullptr ? TextsView() : TextsView{value->value.data(), value->count};
     }
 };
 
-template <> struct ParamKind<const TextGroups *> {
-    using Stored = TextGroups;
-    static const TextGroups *read(const Params &params, std::string_view name) {
-        return given_as<TextGroups>(params, name);
-    }
-};
-
-template <> struct ParamKind<long long> {
-    using Stored = long long;
-    static long long read(const Params &params, std::string_view name) {
-        const long long *value = given_as<long long>(params, name);
-        return value == nullptr ? 0 : *value;
-    }
-};
-
-template <> struct ParamKind<double> {
-    using Stored = double;
-    static double read(const Params &params, std::string_view name) {
-        const double *value = given_as<double>(params, name);
-        return value == nullptr ? 0.0 : *value;
-    }
-};
-
-template <> struct ParamKind<bool> {
-    using Stored = bool;
-    static bool read(const Params &params, std::string_view name) {
-        const bool *value = given_as<bool>(params, name);
-        return value != nullptr && *value;
-    }
-};
-
 template <> struct ParamKind<NumbersView> {
     using Stored = Numbers;
+
     static NumbersView read(const Params &params, std::string_view name) {
         const Numbers *value = given_as<Numbers>(params, name);
         return value == nullptr ? NumbersView() : NumbersView{value->value.data(), value->count};
     }
 };
 
-template <> struct ParamKind<const ChannelCurves *> {
-    using Stored = ChannelCurves;
-    static const ChannelCurves *read(const Params &params, std::string_view name) {
-        return given_as<ChannelCurves>(params, name);
-    }
-};
-
-template <> struct ParamKind<const PoseGroups *> {
-    using Stored = PoseGroups;
-    static const PoseGroups *read(const Params &params, std::string_view name) {
-        return given_as<PoseGroups>(params, name);
-    }
-};
-
 //   A closed set of texts a declaration names, whether the caller picks one of them or one per channel.
 template <class Value>
 concept carried_as_a_value_list = std::same_as<Value, std::string_view> || std::same_as<Value, const ChannelCurves *>;
+
+//   What a fill may hand a parameter: a text is a view, a literal, or a string the caller owns (a temporary would leave
+//   the call holding a view into something that dies before the operator runs), a whole number fills an integer or a
+//   number, a number fills only a number, and a fixed field fills its own kind.
+template <class Value>
+constexpr bool fills_as_text =
+    std::convertible_to<Value, std::string_view> &&
+    !(std::same_as<std::remove_cvref_t<Value>, std::string> && !std::is_lvalue_reference_v<Value &&>);
+
+template <class Value>
+constexpr bool fills_as_whole =
+    std::same_as<std::remove_cvref_t<Value>, long long> || std::same_as<std::remove_cvref_t<Value>, int>;
+
+//   A number parameter takes every number a call carries: a whole number and a single-precision one widen into the
+//   double the call keeps, and a double fills it as it stands.
+template <class Value>
+constexpr bool fills_as_number = fills_as_whole<Value> || std::same_as<std::remove_cvref_t<Value>, float> ||
+                                 std::same_as<std::remove_cvref_t<Value>, double>;
+
+template <class Stored, class Value> constexpr bool a_fill_of = std::same_as<std::remove_cvref_t<Value>, Stored>;
+template <class Value> constexpr bool a_fill_of<std::string_view, Value> = fills_as_text<Value>;
+template <class Value> constexpr bool a_fill_of<long long, Value> = fills_as_whole<Value>;
+template <class Value> constexpr bool a_fill_of<double, Value> = fills_as_number<Value>;
+
+//   Whether a value may fill a parameter that reads as this type: what the read asks for and what the call carries are
+//   one entry of ParamKind apart.
+template <class Reading, class Value>
+concept a_fill_for = a_fill_of<typename ParamKind<Reading>::Stored, Value>;
+
+static_assert(a_fill_for<std::string_view, const std::string &>, "a string the caller owns fills a text");
+static_assert(!a_fill_for<std::string_view, std::string &&>, "a temporary string has no life to lend the call");
+static_assert(!a_fill_for<long long, double>, "a number does not fill an integer");
+static_assert(a_fill_for<double, float>, "a single-precision number fills a number");
 
 //   One parameter of an operator: the name and the type the call carries it as, written once. The read is operator(),
 //   whether the call carried it is named(), and the declaration it becomes is required() or optional().
@@ -145,57 +140,55 @@ template <class Value> struct Param {
     Value operator()(const Params &params) const { return ParamKind<Value>::read(params, name); }
     bool named(const Params &params) const { return given_param(params, name) != nullptr; }
 
-    OperatorParam required(std::string help) const { return declaration(std::move(help), true); }
-    OperatorParam optional(std::string help) const { return declaration(std::move(help), false); }
+    OperatorParam required(std::string help) const { return declare(true, std::move(help)); }
+    OperatorParam optional(std::string help) const { return declare(false, std::move(help)); }
 
     //   A number list declares how many numbers it carries; a text or a channel map declares the closed set it takes.
     OperatorParam required(std::string help, std::uint8_t count) const
         requires std::same_as<Value, NumbersView>
     {
-        return declaration(std::move(help), true, count);
+        return declare(true, std::move(help), {}, count);
     }
     OperatorParam optional(std::string help, std::uint8_t count) const
         requires std::same_as<Value, NumbersView>
     {
-        return declaration(std::move(help), false, count);
+        return declare(false, std::move(help), {}, count);
     }
     OperatorParam required(std::string help, std::vector<std::string> values) const
         requires carried_as_a_value_list<Value>
     {
-        return declaration(std::move(help), true, std::move(values));
+        return declare(true, std::move(help), std::move(values));
     }
     OperatorParam optional(std::string help, std::vector<std::string> values) const
         requires carried_as_a_value_list<Value>
     {
-        return declaration(std::move(help), false, std::move(values));
+        return declare(false, std::move(help), std::move(values));
     }
-    template <class NotACount>
-        requires std::same_as<NotACount, bool>
-    OperatorParam required(std::string, NotACount) const = delete;
-    template <class NotACount>
-        requires std::same_as<NotACount, bool>
-    OperatorParam optional(std::string, NotACount) const = delete;
+    template <class Count>
+        requires std::same_as<Count, bool>
+    OperatorParam required(std::string, Count) const = delete;
+    template <class Count>
+        requires std::same_as<Count, bool>
+    OperatorParam optional(std::string, Count) const = delete;
 
   private:
-    OperatorParam declaration(std::string help, bool required) const {
-        return OperatorParam(std::string(name), required, std::move(help),
-                             ParamTypeOf<typename ParamKind<Value>::Stored>::type);
-    }
-    OperatorParam declaration(std::string help, bool required, std::uint8_t count) const {
-        return OperatorParam(std::string(name), required, std::move(help),
-                             ParamTypeOf<typename ParamKind<Value>::Stored>::type, count);
-    }
-    OperatorParam declaration(std::string help, bool required, std::vector<std::string> values) const {
-        return OperatorParam(std::string(name), required, std::move(help),
-                             ParamTypeOf<typename ParamKind<Value>::Stored>::type, std::move(values));
+    //   The declaration this parameter becomes: what a closed set or a number list carries arrives beside the help, and
+    //   nothing else tells a required declaration from an optional one.
+    OperatorParam declare(bool required, std::string help, std::vector<std::string> values = {},
+                          std::uint8_t count = 0) const {
+        OperatorParam param(std::string(name), required, std::move(help),
+                            ParamTypeOf<typename ParamKind<Value>::Stored>::type, std::move(values));
+        param.count = count;
+        return param;
     }
 };
 
-//   A fill that stands on the same name and type the declaration does: the operator's own declaration is still what
-//   the name is resolved against, so a parameter that operator does not carry fills nothing.
-template <class Stored, class Value>
-void put_param(Params &params, const Operator &op, const Param<Stored> &param, const Value &value) {
-    put_param(params, op, param.name, value);
+//   A fill that stands on the same name and type the declaration does. A value the parameter does not take, and a text
+//   that dies with the call, are refused here, at the point that wrote them.
+template <class Reading, class Value>
+    requires a_fill_for<Reading, Value>
+void put_param(Params &params, const Operator &op, const Param<Reading> &param, Value &&value) {
+    put_param(params, op, param.name, std::forward<Value>(value));
 }
 
 //   Every fixed parameter of the table: the name in the call and the type it is carried as, each written once.

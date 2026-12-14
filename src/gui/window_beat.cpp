@@ -4,6 +4,7 @@
 
 #include "core/model_asset.h"
 
+#include "operators/param.h"
 #include "operators/table.h"
 #include "operators/viewport_steps.h"
 
@@ -85,9 +86,9 @@ void MainWindow::beat_once() {
     if (widget != nullptr && operators::OperatorTable::instance().find(kThePictureCallName) != nullptr) {
         const QSize canvas = widget->canvas();
         operators::Params params;
-        operators::put_param(params, kThePictureCallName, "width", static_cast<long long>(canvas.width()));
-        operators::put_param(params, kThePictureCallName, "height", static_cast<long long>(canvas.height()));
-        operators::put_param(params, kThePictureCallName, "held", widget->batch_key());
+        operators::put_param(params, kThePictureCallName, operators::kWidth, static_cast<long long>(canvas.width()));
+        operators::put_param(params, kThePictureCallName, operators::kHeight, static_cast<long long>(canvas.height()));
+        operators::put_param(params, kThePictureCallName, operators::kHeldBatch, widget->batch_key());
         operators::OperatorResult answer;
         call(kThePictureCallName, params, answer);
         //   The batch the beat assembled is the store's until this window takes it: a beat that found the picture it

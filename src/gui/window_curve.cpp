@@ -10,6 +10,7 @@
 #include "io/data_sink_text.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
+#include "operators/param.h"
 #include "operators/row_model.h"
 #include "operators/table.h"
 #include "operators/values.h"
@@ -57,7 +58,7 @@ void put_the_curves(operators::Params &params, const char *entry, const CurveRea
                                                      static_cast<double>(curve.x2), static_cast<double>(curve.y2)};
         given.given = static_cast<std::uint8_t>(given.given | (1u << at));
     }
-    operators::put_param(params, entry, "interpolation", given);
+    operators::put_param(params, entry, operators::kInterpolation, given);
 }
 
 void read_the_channels(CurveReading *reading, const Reading &interpolation, bool bone) {
@@ -138,11 +139,11 @@ CurveReading MainWindow::curve_reading_now() {
     operators::Params params;
     const char *entry = four_curves ? "motion_key" : "camera_key";
     if (four_curves) {
-        operators::put_param(params, entry, "name", reading.name);
+        operators::put_param(params, entry, operators::kName, reading.name);
         if (!reading.model_identity.empty())
-            operators::put_param(params, entry, "model", reading.model_identity);
+            operators::put_param(params, entry, operators::kModel, reading.model_identity);
     }
-    operators::put_param(params, entry, "frame", static_cast<long long>(reading.key_frame));
+    operators::put_param(params, entry, operators::kFrame, static_cast<long long>(reading.key_frame));
 
     io::TextSink sink;
     operators::OperatorResult answer;
@@ -191,12 +192,12 @@ bool MainWindow::hold_the_candidate_curve(CurvePhase phase, const std::string &c
     }
     const char *entry = four_curves ? "_hold_bone_curve" : "_hold_camera_curve";
     operators::Params params;
-    operators::put_param(params, entry, "phase", operators::curve_phase_name(phase));
-    operators::put_param(params, entry, "frame", static_cast<long long>(reading.key_frame));
+    operators::put_param(params, entry, operators::kPhase, operators::curve_phase_name(phase));
+    operators::put_param(params, entry, operators::kFrame, static_cast<long long>(reading.key_frame));
     if (four_curves) {
-        operators::put_param(params, entry, "bone", reading.name);
+        operators::put_param(params, entry, operators::kBone, reading.name);
         if (!reading.model_identity.empty())
-            operators::put_param(params, entry, "model", reading.model_identity);
+            operators::put_param(params, entry, operators::kModel, reading.model_identity);
     }
     if (hold)
         put_the_curves(params, entry, reading, channel, numbers, all);
@@ -229,11 +230,11 @@ bool MainWindow::write_the_curve(const std::string &channel, InterpolationCurve 
     }
     const char *entry = four_curves ? "motion_set_key" : "camera_set_key";
     operators::Params params;
-    operators::put_param(params, entry, "frame", static_cast<long long>(reading.key_frame));
+    operators::put_param(params, entry, operators::kFrame, static_cast<long long>(reading.key_frame));
     if (four_curves) {
-        operators::put_param(params, entry, "name", reading.name);
+        operators::put_param(params, entry, operators::kName, reading.name);
         if (!reading.model_identity.empty())
-            operators::put_param(params, entry, "model", reading.model_identity);
+            operators::put_param(params, entry, operators::kModel, reading.model_identity);
     }
     put_the_curves(params, entry, reading, channel, numbers, all);
     operators::OperatorResult answer;

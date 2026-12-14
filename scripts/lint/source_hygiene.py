@@ -17,9 +17,10 @@ text-plus 判两种词法：加号紧挨着字符串或字符字面量（含加�
 右边从字面量起头。它不判紧挨着的两个字面量——那是拼接，不是加号；也不判 operator+ 之类身边没有字面量的加号，
 因为那不加文本；注释与 raw string 里的加号不是代码里的加号。
 
-closed-set-literal 判两种词法：从 param_text(params, 字面量) 取来的局部量又拿去和字面量比较，以及参数声明里
-那一格 values 写成带逗号的字面量。它不拿名字表里的词去比对整棵树：同一个词在不同地方是两件事，"camera" 既是
-行类别、又是算子名、又是相机来源，那种判据分不开事实，会变噪音。所以它只认这两种带上了第二遍拼法的形状。
+closed-set-literal 判两种词法：从 kX(params) 取来的局部量又拿去和字面量比较，以及参数声明（kX.required 或
+kX.optional）的花括号取值清单里直接写字符串字面量。它不拿名字表里的词去比对整棵树：同一个词在不同地方是两件事，
+"camera" 既是行类别、又是算子名、又是相机来源，那种判据分不开事实，会变噪音。所以它只认这两种带上了第二遍拼法的
+形状。
 """
 import argparse
 import os
@@ -71,11 +72,11 @@ BOUNDARY_DIRS = tuple(sorted(set(TEXT_PLUS_DIRS) | set(CLOSED_SET_DIRS)))
 
 MIN_BOUNDARY_FILES_ALL = 20
 
-BOUND_FROM_TEXT = re.compile(
+BOUND_FROM_PARAM = re.compile(
     r"\b(?:const\s+)?(?:auto|std::string|std::string_view)\s+(\w+)\s*[\{=(]\s*"
-    r"(?:[\w:]+::)?param_text\s*\(\s*[\w.>-]+\s*,\s*\"(\s*)\"\s*\)")
+    r"(k[A-Z]\w*)\s*\(\s*[\w.>-]+\s*\)")
 
-DECLARED_PARAM = re.compile(r"\b(?:OperatorParam|a_param)\s*[\{\(]")
+DECLARED_PARAM = re.compile(r"\bk[A-Z]\w*\s*\.\s*(?:required|optional)\s*\(")
 
 #: 仓里 CJK 的唯一定义：哪一个码点算中日韩，只有这一处说。
 CJK = re.compile(
@@ -262,9 +263,8 @@ def _plus_signs(text, view, spans):
 
 def _second_spellings(text, view):
     out = []
-    for found in BOUND_FROM_TEXT.finditer(view):
+    for found in BOUND_FROM_PARAM.finditer(view):
         bound = found.group(1)
-        asked = _compact(text, found.start(2) - 1, found.end(2) + 1)
         stop = view.find("\n}", found.end())
         scope = view[found.end():len(view) if stop < 0 else stop]
         for pattern in (r"\b" + bound + r"\b\s*[!=]=\s*\"\s*\"",
@@ -272,18 +272,12 @@ def _second_spellings(text, view):
             for compare in re.finditer(pattern, scope):
                 at = found.end() + compare.start()
                 out.append((line_of(text, at), "closed-set-literal",
-                            _compact(text, at, found.end() + compare.end()) + " (param_text " + asked + ")"))
+                            _compact(text, at, found.end() + compare.end()) + " (" + found.group(2) + ")"))
     for found in DECLARED_PARAM.finditer(view):
-        cells = _argument_spans(view, found.end() - 1)
-        if len(cells) < 4:
-            continue
-        start, end = cells[3]
-        cell = view[start:end].strip()
-        if not cell.startswith('"') or set(cell) - set('" \t\r\n'):
-            continue
-        if "," not in text[start:end]:
-            continue
-        out.append((line_of(text, start), "closed-set-literal", "values " + _compact(text, start, end)))
+        for start, end in _argument_spans(view, found.end() - 1)[1:]:
+            if not view[start:end].strip().startswith("{") or '"' not in view[start:end]:
+                continue
+            out.append((line_of(text, start), "closed-set-literal", "values " + _compact(text, start, end)))
     return out
 
 

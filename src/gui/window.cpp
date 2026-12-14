@@ -11,6 +11,7 @@
 
 #include "gpu_render/gpu_frame.h"
 #include "operators/values.h"
+#include "operators/param.h"
 #include "operators/table.h"
 
 #include <QtCore/QCoreApplication>
@@ -134,7 +135,7 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
     console_->set_line_entered([this](const std::string &code) { this->run_console_line(code); });
     time_view_->set_frame_move_callback([this](int frame) {
         operators::Params params;
-        operators::put_param(params, "set_frame", "frame", frame);
+        operators::put_param(params, "set_frame", operators::kFrame, frame);
         operators::OperatorResult answer;
         call("set_frame", params, answer);
     });
@@ -147,8 +148,8 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
     structure_->set_row_clicked([this](const values::RowIdentity &row, values::SelectMode mode) {
         operators::Params params;
         const std::string row_text = row.text();
-        operators::put_param(params, "select_row", "row", row_text);
-        operators::put_param(params, "select_row", "mode", select_mode_name(mode));
+        operators::put_param(params, "select_row", operators::kRow, row_text);
+        operators::put_param(params, "select_row", operators::kMode, select_mode_name(mode));
         operators::OperatorResult answer;
         call("select_row", params, answer);
     });
@@ -419,10 +420,10 @@ void MainWindow::pointer_arrived(const PointerEvent &event) {
         widget->note_pointer(event);
         const QSize canvas = widget->canvas();
         operators::Params params;
-        operators::put_param(params, "_move_view", "gesture", "zoom");
-        operators::put_param(params, "_move_view", "steps", static_cast<long long>(event.steps));
-        operators::put_param(params, "_move_view", "width", static_cast<long long>(canvas.width()));
-        operators::put_param(params, "_move_view", "height", static_cast<long long>(canvas.height()));
+        operators::put_param(params, "_move_view", operators::kGesture, "zoom");
+        operators::put_param(params, "_move_view", operators::kSteps, static_cast<long long>(event.steps));
+        operators::put_param(params, "_move_view", operators::kWidth, static_cast<long long>(canvas.width()));
+        operators::put_param(params, "_move_view", operators::kHeight, static_cast<long long>(canvas.height()));
         operators::OperatorResult answer;
         call("_move_view", params, answer);
         return;
@@ -440,21 +441,21 @@ void MainWindow::pointer_arrived(const PointerEvent &event) {
     }
     const QSize canvas = widget->canvas();
     operators::Params params;
-    operators::put_param(params, kThePointerCallName, "phase", view_pointer_phase_name(*event.phase));
-    operators::put_param(params, kThePointerCallName, "x", event.x);
-    operators::put_param(params, kThePointerCallName, "y", event.y);
-    operators::put_param(params, kThePointerCallName, "width", static_cast<long long>(canvas.width()));
-    operators::put_param(params, kThePointerCallName, "height", static_cast<long long>(canvas.height()));
+    operators::put_param(params, kThePointerCallName, operators::kPhase, view_pointer_phase_name(*event.phase));
+    operators::put_param(params, kThePointerCallName, operators::kX, event.x);
+    operators::put_param(params, kThePointerCallName, operators::kY, event.y);
+    operators::put_param(params, kThePointerCallName, operators::kWidth, static_cast<long long>(canvas.width()));
+    operators::put_param(params, kThePointerCallName, operators::kHeight, static_cast<long long>(canvas.height()));
     if (event.button)
-        operators::put_param(params, kThePointerCallName, "button", view_pointer_button_name(*event.button));
+        operators::put_param(params, kThePointerCallName, operators::kButton, view_pointer_button_name(*event.button));
     //   A move says the button stays down whether or not one is named: the drag a g or r key runs is driven by
     //   moves that carry no button at all.
     if (event.phase == ViewPointerPhase::Move)
-        operators::put_param(params, kThePointerCallName, "held", true);
+        operators::put_param(params, kThePointerCallName, operators::kHeld, true);
     if (event.ctrl)
-        operators::put_param(params, kThePointerCallName, "ctrl", true);
+        operators::put_param(params, kThePointerCallName, operators::kCtrl, true);
     if (event.shift)
-        operators::put_param(params, kThePointerCallName, "shift", true);
+        operators::put_param(params, kThePointerCallName, operators::kShift, true);
     operators::OperatorResult answer;
     call(kThePointerCallName, params, answer);
 }

@@ -3,6 +3,7 @@
 #include "gui/language.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
+#include "operators/param.h"
 #include "operators/table.h"
 
 #include <QtCore/QString>
@@ -57,21 +58,21 @@ void MainWindow::redo() {
 //   The frame a key lands on is the one the cursor stands on: the call names it rather than leaving the door to read it.
 void MainWindow::keypose() {
     operators::Params params;
-    operators::put_param(params, "keypose", "frame", static_cast<long long>(host_.session().view().cursor()));
+    operators::put_param(params, "keypose", operators::kFrame, static_cast<long long>(host_.session().view().cursor()));
     land_a_call("keypose", params);
 }
 
 void MainWindow::stepFrame(int frames) {
     operators::Params params;
-    operators::put_param(params, "step_frame", "frames", frames);
+    operators::put_param(params, "step_frame", operators::kFrames, frames);
     land_a_call("step_frame", params);
 }
 
 void MainWindow::setPanel(const QString &name, bool on) {
     operators::Params params;
     const std::string panel = name.toStdString();
-    operators::put_param(params, "switch_panel", "panel", panel);
-    operators::put_param(params, "switch_panel", "on", on);
+    operators::put_param(params, "switch_panel", operators::kPanel, panel);
+    operators::put_param(params, "switch_panel", operators::kOn, on);
     land_a_call("switch_panel", params);
 }
 
@@ -83,26 +84,26 @@ void MainWindow::setDisplay(const QString &name, bool on) {
 
 void MainWindow::setPhysics(bool on) {
     operators::Params params;
-    operators::put_param(params, "_switch_physics", "on", on);
+    operators::put_param(params, "_switch_physics", operators::kOn, on);
     land_a_call("_switch_physics", params);
 }
 
 void MainWindow::setAttached(bool on) {
     operators::Params params;
-    operators::put_param(params, "attach_view", "attached", on);
+    operators::put_param(params, "attach_view", operators::kAttached, on);
     land_a_call("attach_view", params);
 }
 
 void MainWindow::setPreview(const QString &name) {
     operators::Params params;
     const std::string preview = name.toStdString();
-    operators::put_param(params, "set_preview", "name", preview);
+    operators::put_param(params, "set_preview", operators::kName, preview);
     land_a_call("set_preview", params);
 }
 
 void MainWindow::setPlaying(bool on) {
     operators::Params params;
-    operators::put_param(params, "play_pause", "playing", on);
+    operators::put_param(params, "play_pause", operators::kPlaying, on);
     land_a_call("play_pause", params);
 }
 

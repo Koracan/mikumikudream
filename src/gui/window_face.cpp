@@ -10,6 +10,7 @@
 #include "io/data_sink_text.h"
 #include "operators/answer.h"
 #include "operators/operator.h"
+#include "operators/param.h"
 #include "operators/table.h"
 
 #include <QtCore/QStringList>
@@ -127,8 +128,8 @@ QString MainWindow::showHelpPage(const QString &page) {
     (void)show_help(text);
     const std::string panel = "help";
     operators::Params params;
-    operators::put_param(params, "switch_panel", "panel", panel);
-    operators::put_param(params, "switch_panel", "on", true);
+    operators::put_param(params, "switch_panel", operators::kPanel, panel);
+    operators::put_param(params, "switch_panel", operators::kOn, true);
     operators::OperatorResult answer;
     call("switch_panel", params, answer);
     return QString();

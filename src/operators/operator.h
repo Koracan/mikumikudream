@@ -206,12 +206,6 @@ struct OperatorParam {
             values = {"true", "false"};
     }
 
-    OperatorParam(std::string param_name, bool param_required, std::string param_help, ParamType param_type,
-                  std::uint8_t param_count)
-        : OperatorParam(std::move(param_name), param_required, std::move(param_help), param_type) {
-        count = param_count;
-    }
-
     OperatorParam(std::string, bool, std::string, ParamType, std::same_as<bool> auto) = delete;
 
     std::string name;

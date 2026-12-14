@@ -4,6 +4,7 @@
 
 #include "core/text_builder.h"
 #include "operators/operator.h"
+#include "operators/param.h"
 #include "operators/table.h"
 
 #include <QtCore/QKeyCombination>
@@ -290,14 +291,14 @@ void run_key_row(MainWindow &window, const KeyRow &row) {
     //   A key of the viewport stands on what the widget last saw: the drag a g or r key opens begins on the pixel the
     //   pointer was at, and the handles it grabs are laid out for that canvas.
     if (row.landing == KeyLanding::DragKey) {
-        operators::put_param(params, name, "key", row.key);
+        operators::put_param(params, name, operators::kKey, row.key);
         const Viewport *viewport = window.viewport();
         if (viewport != nullptr) {
             const QSize canvas = viewport->canvas();
-            operators::put_param(params, name, "x", viewport->last_pointer().x);
-            operators::put_param(params, name, "y", viewport->last_pointer().y);
-            operators::put_param(params, name, "width", static_cast<long long>(canvas.width()));
-            operators::put_param(params, name, "height", static_cast<long long>(canvas.height()));
+            operators::put_param(params, name, operators::kX, viewport->last_pointer().x);
+            operators::put_param(params, name, operators::kY, viewport->last_pointer().y);
+            operators::put_param(params, name, operators::kWidth, static_cast<long long>(canvas.width()));
+            operators::put_param(params, name, operators::kHeight, static_cast<long long>(canvas.height()));
         }
     }
     operators::OperatorResult answer;
