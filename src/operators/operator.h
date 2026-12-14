@@ -176,23 +176,6 @@ struct TextsView {
     std::string_view operator[](std::size_t at) const { return at < count ? value[at] : std::string_view(); }
 };
 
-std::string_view param_text(const Params &params, std::string_view param_name);
-TextsView param_texts(const Params &params, std::string_view param_name);
-//   The groups a call gave, or nullptr when it named no such parameter: leaving the parameter out and naming an empty
-//   list are one value, so both read as no groups at all.
-const TextGroups *param_text_groups(const Params &params, std::string_view param_name);
-long long param_integer(const Params &params, std::string_view param_name);
-double param_number(const Params &params, std::string_view param_name);
-bool param_switch(const Params &params, std::string_view param_name);
-NumbersView param_numbers(const Params &params, std::string_view param_name);
-//   The channel map a call gave, or nullptr when it named no such parameter. What one slot's channel is lives in the
-//   declaration's values cell, which names the whole closed set in slot order.
-const ChannelCurves *param_curves(const Params &params, std::string_view param_name);
-//   The candidate poses a call gave, or nullptr when it named no such parameter: leaving the parameter out and naming an
-//   empty list are one value, so both read as no candidates at all.
-const PoseGroups *param_pose_groups(const Params &params, std::string_view param_name);
-bool param_named(const Params &params, std::string_view param_name);
-
 //   The one way a front fills a call: the name is resolved against the declaration (so the key is the declaration's own
 //   name and outlives nothing), and the value is stored as the alternative the declaration names. A name the declaration
 //   does not carry is not carried, and neither is a value whose kind it does not take.
@@ -221,12 +204,6 @@ struct OperatorParam {
           values(std::move(param_values)), type(param_type) {
         if (type == ParamType::Switch)
             values = {"true", "false"};
-    }
-
-    OperatorParam(std::string param_name, bool param_required, std::string param_help, ParamType param_type,
-                  std::uint8_t param_count)
-        : OperatorParam(std::move(param_name), param_required, std::move(param_help), param_type) {
-        count = param_count;
     }
 
     OperatorParam(std::string, bool, std::string, ParamType, std::same_as<bool> auto) = delete;

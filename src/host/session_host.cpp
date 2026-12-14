@@ -3,6 +3,7 @@
 #include "operators/door.h"
 #include "operators/history_family.h"
 #include "operators/operator.h"
+#include "operators/param.h"
 #include "operators/scope.h"
 #include "operators/state.h"
 #include "operators/table.h"
@@ -25,7 +26,7 @@ void CheckpointOnClose::push(const std::string &label) {
     //   cell its cursor names and appends nothing when they are one value. Calling it once per scope and letting that
     //   comparison judge keeps the rule in the one place that also holds the cells.
     operators::Params params;
-    operators::put_param(params, operators::kCheckpointOperatorName, "label", label);
+    operators::put_param(params, operators::kCheckpointOperatorName, operators::kLabel, label);
     operators::OperatorResult answer;
     (void)host_.call(operators::kCheckpointOperatorName, params, answer);
 }

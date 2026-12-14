@@ -4,6 +4,7 @@
 #include "operators/derived_store.h"
 #include "operators/frame_cells.h"
 #include "operators/operator.h"
+#include "operators/param.h"
 #include "operators/table_internal.h"
 #include "operators/values.h"
 #include "report/digest.h"
@@ -339,7 +340,7 @@ Answer state_of_session(const Params &, OperatorData data, const EditData &edit,
 Answer phase_ledger(const Params &params, OperatorData data, const EditData &, const session::View &,
                     const session::EditStack &) {
     Answer answer;
-    const long long samples = param_integer(params, "samples");
+    const long long samples = kSamples(params);
     if (samples < 0) {
         answer.refuse(
             TextBuilder().literal("_phases: refusing: 'samples' is how many of each phase's latest durations to answer"
@@ -362,7 +363,7 @@ Answer product_of_one_model(const Params &params, OperatorData data, const EditD
     Answer answer;
     std::size_t model = 0;
     std::string refusal;
-    if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal)) {
+    if (!model_a_call_names(edit, view, kModel.named(params), kModel(params), &model, &refusal)) {
         answer.refuse(TextBuilder().literal("evidence: refusing: ").literal(refusal).literal("; nothing was read"));
         return answer;
     }
@@ -404,10 +405,8 @@ std::vector<Operator> state_operators() {
     phases.summary = "how long each phase of this session's work has taken so far, read off the one ledger every host"
                      " keeps: one object per phase with calls and ms, plus samples_us - the last durations it was asked"
                      " for through (samples), oldest first, which is what a median or a p95 is read from";
-    phases.params = {OperatorParam{"samples", false,
-                                   "how many of each phase's latest durations to answer, oldest first (the"
-                                   " ledger caps them; left out answers none)",
-                                   ParamType::Integer}};
+    phases.params = {kSamples.optional("how many of each phase's latest durations to answer, oldest first (the"
+                                       " ledger caps them; left out answers none)")};
     phases.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_phases_data(data, values::PhaseTotals{}, 0);
@@ -429,11 +428,9 @@ std::vector<Operator> state_operators() {
     evidence.summary = "the product the motion of the model this call names encodes to right now: which model it is,"
                        " its byte count, the sha256 of those bytes, and how many bone / morph / camera keys are in"
                        " them. One version of that motion is encoded once";
-    evidence.params = {OperatorParam{"model", false,
-                                     "which model this call is about, by the identity the readings"
-                                     " report (#3); left out means the model the selection stands"
-                                     " on",
-                                     ParamType::Text}};
+    evidence.params = {kModel.optional("which model this call is about, by the identity the readings"
+                                       " report (#3); left out means the model the selection stands"
+                                       " on")};
     evidence.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_evidence_data(data, EvidenceCells{});

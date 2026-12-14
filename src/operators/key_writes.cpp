@@ -13,6 +13,7 @@
 #include "operators/values.h"
 #include "session/row_model.h"
 #include "session/view_write.h"
+#include "operators/param.h"
 
 #include <cmath>
 #include <cstddef>
@@ -65,8 +66,8 @@ AnswerWith<EditData> named_key_set(const Params &params, OperatorData data, cons
     std::string why;
     if (!model_of_this_call(params, edit, view, &cells, &why))
         return keep_edit_data(AnswerWith<EditData>{}, edit, TextBuilder().literal(model_refused(op, why)));
-    const NumbersView translation_numbers = param_numbers(params, "translation");
-    const NumbersView rotation_numbers = param_numbers(params, "rotation");
+    const NumbersView translation_numbers = kTranslation(params);
+    const NumbersView rotation_numbers = kRotation(params);
     BoneKeyNumbers numbers;
     numbers.has_translation = !translation_numbers.empty();
     numbers.has_rotation = !rotation_numbers.empty();
@@ -74,10 +75,10 @@ AnswerWith<EditData> named_key_set(const Params &params, OperatorData data, cons
                                static_cast<float>(translation_numbers[2])};
     numbers.rotation = Vec4{static_cast<float>(rotation_numbers[0]), static_cast<float>(rotation_numbers[1]),
                             static_cast<float>(rotation_numbers[2]), static_cast<float>(rotation_numbers[3])};
-    if (const ChannelCurves *curves = param_curves(params, "interpolation"); curves != nullptr)
+    if (const ChannelCurves *curves = kInterpolation(params); curves != nullptr)
         numbers.curves = *curves;
-    const long long frame = param_integer(params, "frame");
-    const std::string name{param_text(params, "name")};
+    const long long frame = kFrame(params);
+    const std::string name{kName(params)};
     const BoneKeyOutcome outcome =
         motion_key_written(edit, cells, op, BoneKeyEditKind::Set, name, static_cast<FrameIndex>(frame), numbers);
     if (!outcome.ok)
@@ -94,8 +95,8 @@ AnswerWith<EditData> named_key_deleted(const Params &params, OperatorData data, 
     std::string why;
     if (!model_of_this_call(params, edit, view, &cells, &why))
         return keep_edit_data(AnswerWith<EditData>{}, edit, TextBuilder().literal(model_refused(op, why)));
-    const long long frame = param_integer(params, "frame");
-    const std::string name{param_text(params, "name")};
+    const long long frame = kFrame(params);
+    const std::string name{kName(params)};
     BoneKeyOutcome outcome = motion_key_written(edit, cells, op, BoneKeyEditKind::Delete, name,
                                                 static_cast<FrameIndex>(frame), BoneKeyNumbers{});
     if (!outcome.ok)
@@ -152,12 +153,12 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
             ": refusing: the PLAYBACK is RUNNING - the frame a key would land on is whichever frame the playback has"
             " walked to by then, so it is not the frame you picked (stop the playback first); NOTHING was written and"
             " the undo stack did not move"));
-    const long long frame = param_integer(params, "frame");
+    const long long frame = kFrame(params);
     const FrameIndex at =
         frame < 0 ? static_cast<FrameIndex>(display_frame(edit, view)) : static_cast<FrameIndex>(frame);
     //   Which rows this Return writes: the one bone the call names, or every row the selection stands on. The camera is
     //   one per scene and never stands beside a bone, so it is a row of its own.
-    std::string named{param_text(params, "bone")};
+    std::string named{kBone(params)};
     const session::Selection &selection = view.selection();
     EditData landing = edit;
     std::vector<RowWritten> rows;

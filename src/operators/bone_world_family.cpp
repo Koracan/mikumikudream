@@ -4,6 +4,7 @@
 #include "operators/answer.h"
 #include "operators/gesture_writes.h"
 #include "operators/operator.h"
+#include "operators/param.h"
 #include "operators/pose_table.h"
 #include "operators/table_internal.h"
 #include "operators/values.h"
@@ -90,10 +91,10 @@ Answer bone_worlds_at_one_frame(const Params &params, OperatorData data, const E
         answer.refuse(preview_refusal);
         return answer;
     }
-    const long long asked = param_integer(params, "frame");
+    const long long asked = kFrame(params);
     std::size_t model = 0;
     std::string why;
-    if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &why)) {
+    if (!model_a_call_names(edit, view, kModel.named(params), kModel(params), &model, &why)) {
         answer.refuse(
             TextBuilder().literal(op).literal(": refusing: ").literal(why).literal("; nothing was read").take());
         return answer;
@@ -108,7 +109,7 @@ Answer bone_worlds_at_one_frame(const Params &params, OperatorData data, const E
                           .take());
         return answer;
     }
-    const TextsView named = param_texts(params, "bones");
+    const TextsView named = kBones(params);
     if (named.empty()) {
         answer.refuse(TextBuilder()
                           .literal(op)
@@ -205,15 +206,12 @@ std::vector<Operator> bone_world_operators() {
         " that is not a bone of the model, a frame outside the keys' range, and a session not in the export preview"
         " are refused by name. It writes nothing; the first call per value walks the preview's world once.";
     worlds.params = {
-        OperatorParam{"frame", true, "the frame to answer: any frame the value's keys cover, else refused by name.",
-                      ParamType::Integer},
-        OperatorParam{
-            "bones", true,
+        kFrame.required("the frame to answer: any frame the value's keys cover, else refused by name."),
+        kBones.required(
             "the bones this call reads, by the names the model carries, in the order the answer keeps: at most"
             " 32. A name the model does not carry is refused and named, not answered as zero; a controller this"
-            " model's chains name has a value, not a world matrix",
-            ParamType::Texts},
-        OperatorParam{"model", false, kModelNamedHelp, ParamType::Text},
+            " model's chains name has a value, not a world matrix"),
+        kModel.optional(kModelNamedHelp),
     };
     worlds.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);

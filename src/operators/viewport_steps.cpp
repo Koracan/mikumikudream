@@ -6,6 +6,7 @@
 #include "operators/gizmo_machine.h"
 #include "operators/gizmo_machine_detail.h"
 #include "operators/operator.h"
+#include "operators/param.h"
 #include "operators/picture.h"
 #include "operators/reading_text.h"
 #include "operators/rig_family.h"
@@ -289,7 +290,7 @@ AnswerWith<View> beat_this_call_walks(const Params &params, OperatorData data, c
     }
     const long long world_moves = world_account().moves;
     const std::string batch_key = batch_key_of(edit, stepped, world_moves, site);
-    const std::string held{param_text(params, "held")};
+    const std::string held{kHeldBatch(params)};
     const bool nothing_to_assemble = !held.empty() && held == batch_key;
     if (nothing_to_assemble) {
         values::phase_note_us(values::Phase::ViewportBeatSkipped, 0.0);
@@ -324,7 +325,7 @@ AnswerWith<View> pointer_this_call_steps(const Params &params, OperatorData data
                                          const View &view, const session::EditStack &history) {
     AnswerWith<View> answer;
     answer.view() = view;
-    const std::string_view spelled_phase{param_text(params, "phase")};
+    const std::string_view spelled_phase{kPhase(params)};
     ViewPointerPhase phase = ViewPointerPhase::Press;
     if (!a_phase_this_call_takes(spelled_phase, &phase)) {
         answer.refuse(TextBuilder()
@@ -336,7 +337,7 @@ AnswerWith<View> pointer_this_call_steps(const Params &params, OperatorData data
                           .take());
         return answer;
     }
-    const std::string_view spelled_button{param_text(params, "button")};
+    const std::string_view spelled_button{kButton(params)};
     ViewPointerButton button = ViewPointerButton::Left;
     if (!spelled_button.empty() && !view_pointer_button_from(spelled_button, &button)) {
         answer.refuse(TextBuilder()
@@ -356,10 +357,10 @@ AnswerWith<View> pointer_this_call_steps(const Params &params, OperatorData data
     }
     //   A press or a release names the button it carries; a move carries none unless that button is still down, and a
     //   press that names none is the left one.
-    const bool held = param_switch(params, "held");
-    const double x = param_number(params, "x");
-    const double y = param_number(params, "y");
-    const bool shift = param_switch(params, "shift");
+    const bool held = kHeld(params);
+    const double x = kX(params);
+    const double y = kY(params);
+    const bool shift = kShift(params);
     std::optional<ViewPointerButton> carried;
     if (!spelled_button.empty())
         carried = button;
@@ -398,7 +399,7 @@ AnswerWith<View> pointer_this_call_steps(const Params &params, OperatorData data
     at.px = static_cast<float>(x);
     at.py = static_cast<float>(y);
     at.site = site;
-    at.mode = param_switch(params, "ctrl") ? values::SelectMode::Add : values::SelectMode::Replace;
+    at.mode = kCtrl(params) ? values::SelectMode::Add : values::SelectMode::Replace;
     const GizmoMachine &machine = gizmo_machine();
     GestureStep step;
     if (phase == ViewPointerPhase::Press && view.gesture().modal_dragging) {
@@ -441,7 +442,7 @@ AnswerWith<View> pointer_this_call_steps(const Params &params, OperatorData data
 std::string a_drag_stands_on_a_pixel_of_a_canvas(const Params &params, const std::string &key, ViewportSite *site) {
     std::string no_canvas;
     *site = canvas_a_call_names(params, "_drag_key", &no_canvas);
-    const bool pixel = param_named(params, "x") && param_named(params, "y");
+    const bool pixel = kX.named(params) && kY.named(params);
     if (site->known() && pixel)
         return std::string();
     TextBuilder why;
@@ -466,7 +467,7 @@ AnswerWith<EditData, View> drag_key_this_call_types(const Params &params, Operat
     AnswerWith<EditData, View> answer;
     answer.edit() = edit;
     answer.view() = view;
-    const std::string key{param_text(params, "key")};
+    const std::string key{kKey(params)};
     ViewportKey pressed = ViewportKey::Translate;
     if (!a_viewport_key(key, &pressed)) {
         answer.refuse(TextBuilder()
@@ -505,8 +506,8 @@ AnswerWith<EditData, View> drag_key_this_call_types(const Params &params, Operat
         drag.spec.handle =
             pressed == ViewportKey::Translate ? values::GizmoHandle::TranslateXY : values::GizmoHandle::RotateView;
         drag.site = site;
-        drag.px = static_cast<float>(param_number(params, "x"));
-        drag.py = static_cast<float>(param_number(params, "y"));
+        drag.px = static_cast<float>(kX(params));
+        drag.py = static_cast<float>(kY(params));
         //   A second g or r is the other drag, not a second one on top of the first: the begin takes the running drag
         //   back to the state it started on, so the state the last left press left is kept.
         const GestureStep step = machine.gesture_begins_a_modal_drag(drag, edit, view, history);
@@ -547,8 +548,8 @@ AnswerWith<EditData, View> drag_key_this_call_types(const Params &params, Operat
         drag.spec.constraint = values::GizmoConstraint::Axis;
         drag.spec.handle = handle_along_axis(viewport_key_name(pressed)[0], rotates);
         drag.site = site;
-        drag.px = static_cast<float>(param_number(params, "x"));
-        drag.py = static_cast<float>(param_number(params, "y"));
+        drag.px = static_cast<float>(kX(params));
+        drag.py = static_cast<float>(kY(params));
         const GestureStep step = machine.gesture_begins_a_modal_drag(drag, edit, view, history);
         answer.view() = step.view;
         write_axis_key_data(data, key, true, rotates, step.ok);
@@ -584,13 +585,12 @@ std::vector<Operator> viewport_steps_operators() {
         " moved, the frame this session stands on, the canvas, whether a batch was assembled, and the key that names"
         " that batch";
     beat.params = {
-        OperatorParam{"width", false, width_parameter_summary(), ParamType::Integer},
-        OperatorParam{"height", false, height_parameter_summary(), ParamType::Integer},
-        OperatorParam{"held", false,
-                      "the batch key the caller's own picture holds: the key this call would compute means that"
-                      " picture is already the one this beat stands on, so nothing is assembled and the answer says"
-                      " assembled = false",
-                      ParamType::Text},
+        kWidth.optional(width_parameter_summary()),
+        kHeight.optional(height_parameter_summary()),
+        kHeldBatch.optional(
+            "the batch key the caller's own picture holds: the key this call would compute means that"
+            " picture is already the one this beat stands on, so nothing is assembled and the answer says"
+            " assembled = false"),
     };
     beat.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
@@ -609,20 +609,17 @@ std::vector<Operator> viewport_steps_operators() {
         " reads no widget. Its data is the phase it was, whether it was the camera's step instead of the gizmo's,"
         " and the cells of the step the machine answered";
     pointer.params = {
-        OperatorParam{"phase", true, "which phase of the pointer this is", ParamType::Text, phase_values()},
-        OperatorParam{"x", true,
-                      "the pixel the pointer is at, horizontal, in the canvas's own logical pixels (origin at the"
-                      " top left)",
-                      ParamType::Number},
-        OperatorParam{"y", true, "the pixel the pointer is at, vertical, y downwards", ParamType::Number},
-        OperatorParam{"width", false, width_parameter_summary(), ParamType::Integer},
-        OperatorParam{"height", false, height_parameter_summary(), ParamType::Integer},
-        OperatorParam{"button", false, "which button this event is about (a move with no button held carries none)",
-                      ParamType::Text, button_values()},
-        OperatorParam{"held", false, "true = that button stays down during a move", ParamType::Switch},
-        OperatorParam{"ctrl", false, "true = the control key is held with this event", ParamType::Switch},
-        OperatorParam{"shift", false, "true = the shift key is held with this event", ParamType::Switch},
-        OperatorParam{"alt", false, "true = the alt key is held with this event", ParamType::Switch},
+        kPhase.required("which phase of the pointer this is", phase_values()),
+        kX.required("the pixel the pointer is at, horizontal, in the canvas's own logical pixels (origin at the"
+                    " top left)"),
+        kY.required("the pixel the pointer is at, vertical, y downwards"),
+        kWidth.optional(width_parameter_summary()),
+        kHeight.optional(height_parameter_summary()),
+        kButton.optional("which button this event is about (a move with no button held carries none)", button_values()),
+        kHeld.optional("true = that button stays down during a move"),
+        kCtrl.optional("true = the control key is held with this event"),
+        kShift.optional("true = the shift key is held with this event"),
+        kAlt.optional("true = the alt key is held with this event"),
     };
     pointer.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
@@ -638,16 +635,13 @@ std::vector<Operator> viewport_steps_operators() {
         " to the key pose. The pointer pixel and the canvas arrive as parameters, so this call reads no widget, and the"
         " keys that stand on no pixel name neither: a call that opens or locks a drag without them is refused by name";
     drag.params = {
-        OperatorParam{"key", true, "which key to type (the values cell lists the eight)", ParamType::Text,
-                      viewport_key_values()},
-        OperatorParam{"x", false,
-                      "the pixel the pointer last stood at, horizontal, or left out for a key that stands on none:"
-                      " space, escape and return need no pixel, and g, r, x, y and z are refused by name without"
-                      " one",
-                      ParamType::Number},
-        OperatorParam{"y", false, "the pixel the pointer last stood at, vertical, beside x", ParamType::Number},
-        OperatorParam{"width", false, width_parameter_summary(), ParamType::Integer},
-        OperatorParam{"height", false, height_parameter_summary(), ParamType::Integer},
+        kKey.required("which key to type (the values cell lists the eight)", viewport_key_values()),
+        kX.optional("the pixel the pointer last stood at, horizontal, or left out for a key that stands on none:"
+                    " space, escape and return need no pixel, and g, r, x, y and z are refused by name without"
+                    " one"),
+        kY.optional("the pixel the pointer last stood at, vertical, beside x"),
+        kWidth.optional(width_parameter_summary()),
+        kHeight.optional(height_parameter_summary()),
     };
     drag.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);

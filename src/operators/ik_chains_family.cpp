@@ -8,6 +8,7 @@
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"
+#include "operators/param.h"
 #include "operators/table_internal.h"
 #include "operators/values.h"
 #include "session/view_write.h"
@@ -158,7 +159,7 @@ Answer chains_of_one_model(const Params &params, OperatorData data, const EditDa
     const std::string op = "ik_chains";
     std::size_t model = 0;
     std::string refusal;
-    if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal)) {
+    if (!model_a_call_names(edit, view, kModel.named(params), kModel(params), &model, &refusal)) {
         answer.refuse(TextBuilder()
                           .literal(op)
                           .literal(": refusing: ")
@@ -254,12 +255,10 @@ std::vector<Operator> ik_chains_operators() {
         " short of it, and the reason a solve was refused; plus how many chains each kind has, the sides the arm plan"
         " could not recognize, and whether this call was answered by the store's cell (hit) or planned those chains now"
         " (builds). Nothing is written";
-    chains.params = {
-        OperatorParam{"model", false,
-                      "which model this call is about, by the identity the readings report (#3); left out (or None)"
-                      " means the model this session is on. A position is not an identity, and a name no model of this"
-                      " scene carries is refused by name",
-                      ParamType::Text}};
+    chains.params = {kModel.optional(
+        "which model this call is about, by the identity the readings report (#3); left out (or None)"
+        " means the model this session is on. A position is not an identity, and a name no model of this"
+        " scene carries is refused by name")};
     chains.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         IkChainsReading sample;

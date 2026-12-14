@@ -11,6 +11,7 @@
 #include "operators/external_parents.h"
 #include "operators/gizmo_machine_detail.h"
 #include "operators/operator.h"
+#include "operators/param.h"
 #include "operators/answer.h"
 #include "operators/reading_text.h"
 #include "operators/table_internal.h"
@@ -821,8 +822,7 @@ Answer bones_of_one_frame(const Params &params, OperatorData data, const EditDat
     Answer answer;
     bind_assets(edit);
     const BonesReading reading =
-        bones_of(edit, view, std::string(param_text(params, "output")), std::string(param_text(params, "model")),
-                 std::string(param_text(params, "format")));
+        bones_of(edit, view, std::string(kOutput(params)), std::string(kModel(params)), std::string(kFormat(params)));
     if (!reading.ok) {
         answer.refuse(TextBuilder().literal("dump_bones: ").literal(reading.problem));
         return answer;
@@ -865,8 +865,7 @@ std::vector<Operator> rig_operators() {
         " the camera gizmo drawn over the scene camera, and the camera this viewport lays the frame out by. It reads"
         " the pixel pair the call itself names (the window reads it off its own viewport widget, a script declares its"
         " own), and writes nothing";
-    handles.params = {OperatorParam{"width", false, width_parameter_summary(), ParamType::Integer},
-                      OperatorParam{"height", false, height_parameter_summary(), ParamType::Integer}};
+    handles.params = {kWidth.optional(width_parameter_summary()), kHeight.optional(height_parameter_summary())};
     handles.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_handles_data(data, HandlesReading{});
@@ -890,22 +889,16 @@ std::vector<Operator> rig_operators() {
         "write the bones of the frame this session stands on, computed by this layer's own evaluator: one JSON object"
         " per bone, carrying that bone's world matrix. It writes the product and nothing else";
     dump_bones.params = {
-        OperatorParam{"model", false,
-                      "the model this session stands on, as a pin: it only accepts a value that is that model, and a"
-                      " value that is not is refused by name",
-                      ParamType::Text},
-        OperatorParam{"output", true,
-                      "output file (JSONL): the bones of the frame this session stands on, written by this layer's own"
-                      " evaluator",
-                      ParamType::Text},
-        OperatorParam{"format",
-                      false,
-                      TextBuilder()
-                          .literal(kTheOneShapeTheBoneExitWrites)
-                          .literal(", the one shape this entry writes; any other value is refused by name")
-                          .take(),
-                      ParamType::Text,
-                      {kTheOneShapeTheBoneExitWrites}}};
+        kModel.optional("the model this session stands on, as a pin: it only accepts a value that is that model, and a"
+                        " value that is not is refused by name"),
+        kOutput.required(
+            "output file (JSONL): the bones of the frame this session stands on, written by this layer's own"
+            " evaluator"),
+        kFormat.optional(TextBuilder()
+                             .literal(kTheOneShapeTheBoneExitWrites)
+                             .literal(", the one shape this entry writes; any other value is refused by name")
+                             .take(),
+                         {kTheOneShapeTheBoneExitWrites})};
     dump_bones.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_bones_data(data, BonesReading{});

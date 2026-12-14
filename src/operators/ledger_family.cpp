@@ -2,6 +2,7 @@
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"
+#include "operators/param.h"
 #include "operators/table_internal.h"
 #include "operators/world.h"
 
@@ -146,7 +147,7 @@ Answer account_of_store(const Params &, OperatorData data, const EditData &, con
 Answer cap_of_store(const Params &params, OperatorData data, const EditData &, const session::View &,
                     const session::EditStack &) {
     DerivedStore &store = derived_store();
-    const long long bytes = param_integer(params, "bytes");
+    const long long bytes = kBytes(params);
     if (bytes <= 0) {
         Answer answer;
         answer.refuse(TextBuilder()
@@ -198,10 +199,9 @@ std::vector<Operator> ledger_operators() {
         " are refused by name). A cap over the store drops whole cells the cheapest to rebuild first - the resolved"
         " profile, where the keys of one leaf reach, the frame notebook, then a model's product evidence - and the store"
         " settles when the call's scope closes. It writes none of the three values; written says the cap moved";
-    derived_store_budget.params = {OperatorParam{"bytes", true,
-                                                 "the cap in bytes, a positive whole number; 0 and negative are refused"
-                                                 " by name",
-                                                 ParamType::Integer}};
+    derived_store_budget.params = {
+        kBytes.required("the cap in bytes, a positive whole number; 0 and negative are refused"
+                        " by name")};
     derived_store_budget.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_ledger_data(data, derived_store(), true);

@@ -3,6 +3,7 @@
 #include "operators/answer.h"
 #include "operators/edit_writes_internal.h"
 #include "operators/operator.h"
+#include "operators/param.h"
 #include "operators/table_internal.h"
 
 #include <array>
@@ -82,7 +83,7 @@ CurvePlotCells curve_plot_cells_of(const InterpolationCurve &curve, int width, i
 //   The four numbers a call gives, read in full before anything is answered: the refusal names the parameter it refused.
 bool curve_plot_numbers(const std::string &op, const Params &params, InterpolationCurve *curve, std::string *why) {
     std::array<double, kCurveNumbers> numbers{};
-    const NumbersView given = param_numbers(params, "curve");
+    const NumbersView given = kCurve(params);
     for (std::size_t at = 0; at < numbers.size(); at++)
         numbers[at] = given[at];
     const std::string problem = curve_problem("the curve", numbers);
@@ -108,8 +109,8 @@ Answer curve_plot_read(const Params &params, OperatorData data, const EditData &
         return answer;
     }
     long long handle = 0;
-    if (param_named(params, "handle")) {
-        handle = param_integer(params, "handle");
+    if (kHandle.named(params)) {
+        handle = kHandle(params);
         if (handle != 1 && handle != 2) {
             answer.refuse(TextBuilder()
                               .literal(op)
@@ -120,9 +121,9 @@ Answer curve_plot_read(const Params &params, OperatorData data, const EditData &
             return answer;
         }
     }
-    const NumbersView extent = param_numbers(params, "extent");
-    const bool a_pointer = param_named(params, "point");
-    const NumbersView pointer = param_numbers(params, "point");
+    const NumbersView extent = kExtent(params);
+    const bool a_pointer = kPoint.named(params);
+    const NumbersView pointer = kPoint(params);
     write_curve_plot_data(data,
                           curve_plot_cells_of(curve, a_pixel(extent[0]), a_pixel(extent[1]),
                                               CurvePoint{pointer[0], pointer[1]}, a_pointer, static_cast<int>(handle)));
@@ -142,24 +143,20 @@ std::vector<Operator> curve_plot_operators() {
         " drafts. The key editor draws and presses with this same geometry, so what that plot draws and what this answer"
         " says are one reading; it reads no cell of the three values and writes none";
     plot.params = {
-        OperatorParam{"curve", true,
-                      TextBuilder()
-                          .literal("the four numbers of the curve, in the VMD order x1,y1,x2,y2, each in ")
-                          .literal(curve_range_text())
-                          .take(),
-                      ParamType::Numbers, static_cast<std::uint8_t>(kCurveNumbers)},
-        OperatorParam{
-            "extent", true,
+        kCurve.required(TextBuilder()
+                            .literal("the four numbers of the curve, in the VMD order x1,y1,x2,y2, each in ")
+                            .literal(curve_range_text())
+                            .take(),
+                        static_cast<std::uint8_t>(kCurveNumbers)),
+        kExtent.required(
             "the width and height the plot is drawn in, in its own pixels: the square it uses is the smaller of"
             " the two, at most 240",
-            ParamType::Numbers, 2},
-        OperatorParam{"point", false,
-                      "x, y: where the pointer is, in the plot's own pixels; left out means nobody is pointing at it"
-                      " and no handle is being dragged",
-                      ParamType::Numbers, 2},
-        OperatorParam{"handle", false,
-                      "which handle the pointer holds while it is dragged, 1 or 2; left out means no drag is in flight",
-                      ParamType::Integer},
+            2),
+        kPoint.optional("x, y: where the pointer is, in the plot's own pixels; left out means nobody is pointing at it"
+                        " and no handle is being dragged",
+                        2),
+        kHandle.optional(
+            "which handle the pointer holds while it is dragged, 1 or 2; left out means no drag is in flight"),
     };
     plot.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);

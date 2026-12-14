@@ -9,6 +9,7 @@
 #include "operators/edit_writes_internal.h"
 #include "operators/gizmo_machine_detail.h"
 #include "operators/operator.h"
+#include "operators/param.h"
 #include "operators/picture.h"
 #include "operators/row_model.h"
 #include "operators/table_internal.h"
@@ -282,7 +283,7 @@ AnswerWith<View> view_attachment_this_call_names(const Params &params, OperatorD
                                                  const View &view, const session::EditStack &) {
     AnswerWith<View> answer;
     const bool was = view.attached();
-    const bool now = param_switch(params, "attached");
+    const bool now = kAttached(params);
     if (now == was) {
         write_attachment_data(data, now, display_frame(edit, view), std::string(), false);
         return view_this_call_wrote(std::move(answer), view);
@@ -319,7 +320,7 @@ AnswerWith<View> camera_this_call_moves(const Params &params, OperatorData data,
                                         const session::EditStack &) {
     AnswerWith<View> answer;
     EditorCameraGesture gesture = EditorCameraGesture::Orbit;
-    const std::string asked{param_text(params, "gesture")};
+    const std::string asked{kGesture(params)};
     if (!mmdm::editor_camera_gesture_from(asked, &gesture))
         return keep_view(std::move(answer), view,
                          TextBuilder()
@@ -330,9 +331,9 @@ AnswerWith<View> camera_this_call_moves(const Params &params, OperatorData data,
                              .literal("; nothing was done"));
     const std::string which = mmdm::editor_camera_gesture_name(gesture);
     const EditorCameraGestureNumbers wanted = mmdm::editor_camera_gesture_numbers(gesture);
-    const bool has_dx = param_named(params, "dx");
-    const bool has_dy = param_named(params, "dy");
-    const bool has_steps = param_named(params, "steps");
+    const bool has_dx = kDx.named(params);
+    const bool has_dy = kDy.named(params);
+    const bool has_steps = kSteps.named(params);
     if (!wanted.dx && has_dx)
         return keep_view(std::move(answer), view,
                          TextBuilder()
@@ -366,9 +367,9 @@ AnswerWith<View> camera_this_call_moves(const Params &params, OperatorData data,
     if (!no_canvas.empty())
         return keep_view(std::move(answer), view, TextBuilder().literal(no_canvas));
     const int height = canvas.height;
-    const float dx = static_cast<float>(param_number(params, "dx"));
-    const float dy = static_cast<float>(param_number(params, "dy"));
-    const long long steps = param_integer(params, "steps");
+    const float dx = static_cast<float>(kDx(params));
+    const float dy = static_cast<float>(kDy(params));
+    const long long steps = kSteps(params);
     if (wanted.steps && steps == 0)
         return keep_view(
             std::move(answer), view,
@@ -455,7 +456,7 @@ AnswerWith<View> view_framing_this_call_sets(const Params &params, OperatorData 
 AnswerWith<View> playback_this_call_turns(const Params &params, OperatorData data, const EditData &edit,
                                           const View &view, const session::EditStack &) {
     AnswerWith<View> answer;
-    const bool wanted = param_switch(params, "playing");
+    const bool wanted = kPlaying(params);
     const bool was = view.playing();
     if (wanted == was) {
         write_playback_data(data, was, display_frame(edit, view), false);
@@ -480,7 +481,7 @@ AnswerWith<View> playback_this_call_turns(const Params &params, OperatorData dat
 AnswerWith<View> bone_this_call_names(const Params &params, OperatorData data, const EditData &edit, const View &view,
                                       const session::EditStack &) {
     AnswerWith<View> answer;
-    const long long index = param_integer(params, "index");
+    const long long index = kIndex(params);
     if (index < 0)
         return keep_view(std::move(answer), view,
                          TextBuilder()
@@ -496,7 +497,7 @@ AnswerWith<View> bone_this_call_names(const Params &params, OperatorData data, c
                                       " there is nothing here to select a bone of - add a model first"));
     std::size_t model = 0;
     std::string refusal;
-    if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal))
+    if (!model_a_call_names(edit, view, kModel.named(params), kModel(params), &model, &refusal))
         return keep_view(
             std::move(answer), view,
             TextBuilder().literal("_select_bone: refusing: ").literal(refusal).literal("; nothing was done"));
@@ -535,7 +536,7 @@ AnswerWith<View> bone_this_call_names(const Params &params, OperatorData data, c
 //   this session's row model does not carry, and an aggregate row, whose diamond stands for every key beneath it.
 const values::Row *a_row_a_key_call_names(const char *name, const Params &params, const EditData &edit,
                                           values::RowIdentity *identity, TextBuilder *why) {
-    const std::string text{param_text(params, "row")};
+    const std::string text{kRow(params)};
     if (!values::parse_row_identity(text, identity)) {
         why->literal(name)
             .literal(": refusing: '")
@@ -576,7 +577,7 @@ AnswerWith<View> key_this_call_names(const Params &params, OperatorData data, co
     const values::Row *found = a_row_a_key_call_names("_select_key", params, edit, &identity, &why);
     if (found == nullptr)
         return keep_view(std::move(answer), view, why);
-    const long long frame = param_integer(params, "frame");
+    const long long frame = kFrame(params);
     const std::string asked = identity.text();
     if (!values::row_holds_a_key(*found, frame))
         return keep_view(std::move(answer), view,
@@ -589,7 +590,7 @@ AnswerWith<View> key_this_call_names(const Params &params, OperatorData data, co
                              .integer(static_cast<long long>(found->key_frames.size()))
                              .literal(" frame(s)); nothing was done"));
     values::SelectMode mode = values::SelectMode::Replace;
-    const std::string mode_text{param_text(params, "mode")};
+    const std::string mode_text{kMode(params)};
     if (!mode_text.empty() && !values::parse_select_mode(mode_text, &mode))
         return keep_view(std::move(answer), view,
                          TextBuilder()
@@ -618,9 +619,9 @@ AnswerWith<View> key_block_this_call_names(const Params &params, OperatorData da
     const values::Row *found = a_row_a_key_call_names("_select_keys", params, edit, &identity, &why);
     if (found == nullptr)
         return keep_view(std::move(answer), view, why);
-    const long long first = param_integer(params, "first_frame");
-    const bool bounded = param_named(params, "last_frame");
-    const long long last = bounded ? param_integer(params, "last_frame") : 0;
+    const long long first = kFirstFrame(params);
+    const bool bounded = kLastFrame.named(params);
+    const long long last = bounded ? kLastFrame(params) : 0;
     if (bounded && last < first)
         return keep_view(std::move(answer), view,
                          TextBuilder()
@@ -630,7 +631,7 @@ AnswerWith<View> key_block_this_call_names(const Params &params, OperatorData da
                              .integer(first)
                              .literal("); nothing was done"));
     values::SelectMode mode = values::SelectMode::Replace;
-    const std::string mode_text{param_text(params, "mode")};
+    const std::string mode_text{kMode(params)};
     if (!mode_text.empty() && !values::parse_select_mode(mode_text, &mode))
         return keep_view(std::move(answer), view,
                          TextBuilder()
@@ -696,7 +697,7 @@ AnswerWith<View> row_this_call_names(const Params &params, OperatorData data, co
                                      const session::EditStack &) {
     AnswerWith<View> answer;
     values::RowIdentity identity;
-    const std::string text{param_text(params, "row")};
+    const std::string text{kRow(params)};
     if (!values::parse_row_identity(text, &identity)) {
         //   A model's identity names a model and not a row: the row that stands on the model it names is the way out,
         //   and it is read off this scene rather than guessed.
@@ -728,7 +729,7 @@ AnswerWith<View> row_this_call_names(const Params &params, OperatorData data, co
                              .literal("); nothing was done"));
     }
     SelectMode mode = SelectMode::Replace;
-    const std::string mode_text{param_text(params, "mode")};
+    const std::string mode_text{kMode(params)};
     if (!mode_text.empty() && !values::parse_select_mode(mode_text, &mode))
         return keep_view(std::move(answer), view,
                          TextBuilder()
@@ -839,7 +840,7 @@ AnswerWith<View> row_this_call_names(const Params &params, OperatorData data, co
 AnswerWith<View> preview_this_call_names(const Params &params, OperatorData data, const EditData &, const View &view,
                                          const session::EditStack &) {
     AnswerWith<View> answer;
-    const std::string name{param_text(params, "name")};
+    const std::string name{kName(params)};
     if (name != session::kPreviewExport && name != session::kPreviewRealTime)
         return keep_view(std::move(answer), view,
                          TextBuilder()
@@ -864,7 +865,7 @@ AnswerWith<View> preview_this_call_names(const Params &params, OperatorData data
 AnswerWith<View> render_device_this_call_names(const Params &params, OperatorData data, const EditData &,
                                                const View &view, const session::EditStack &) {
     AnswerWith<View> answer;
-    const std::string device{param_text(params, "device")};
+    const std::string device{kDevice(params)};
     const std::string why = cpu_render::RendererRegistry::instance().why_not_available(device);
     if (!why.empty())
         return keep_view(std::move(answer), view,
@@ -888,7 +889,7 @@ AnswerWith<View> panel_this_call_puts_in_place(const Params &params, OperatorDat
                                                const View &view, const session::EditStack &) {
     AnswerWith<View> answer;
     AppPanel panel = AppPanel::Viewport;
-    const std::string which{param_text(params, "panel")};
+    const std::string which{kPanel(params)};
     if (!session::app_panel_from_name(which, &panel))
         return keep_view(std::move(answer), view,
                          TextBuilder()
@@ -897,7 +898,7 @@ AnswerWith<View> panel_this_call_puts_in_place(const Params &params, OperatorDat
                              .literal("' is not one of ")
                              .literal(joined(session::app_panel_names(), " / "))
                              .literal("; nothing was done"));
-    const bool value = param_switch(params, "on");
+    const bool value = kOn(params);
     AppViewFlags panels = view.panels();
     bool *flag = session::panel_cell(&panels, panel);
     if (flag == nullptr)
@@ -921,16 +922,15 @@ AnswerWith<View> display_this_call_shows(const Params &params, OperatorData data
     AnswerWith<View> answer;
     cpu_render::DisplayOptions wanted = view.display();
     bool overlay = view.overlay();
-    if (param_named(params, "gizmo"))
-        wanted.gizmo = param_switch(params, "gizmo");
-    if (param_named(params, "grid"))
-        wanted.grid = param_switch(params, "grid");
-    if (param_named(params, "axes"))
-        wanted.axes = param_switch(params, "axes");
-    if (param_named(params, "overlay"))
-        overlay = param_switch(params, "overlay");
-    const bool named = param_named(params, "gizmo") || param_named(params, "grid") || param_named(params, "axes") ||
-                       param_named(params, "overlay");
+    if (kGizmo.named(params))
+        wanted.gizmo = kGizmo(params);
+    if (kGrid.named(params))
+        wanted.grid = kGrid(params);
+    if (kAxes.named(params))
+        wanted.axes = kAxes(params);
+    if (kOverlay.named(params))
+        overlay = kOverlay(params);
+    const bool named = kGizmo.named(params) || kGrid.named(params) || kAxes.named(params) || kOverlay.named(params);
     if (!named)
         return keep_view(std::move(answer), view,
                          TextBuilder().literal("render_display: refusing: it has to name at least one of gizmo / grid /"
@@ -952,13 +952,10 @@ std::vector<Operator> view_writes_operators() {
         " one cell of the view and not an edit: no dirty flag, and the cell does not travel with a"
         " project file; the world's start point is derived from this cell by the layer that walks a world. Its data is"
         " preview and whether this call moved the cell at all (written / no_op)";
-    preview.params = {OperatorParam{"name",
-                                    true,
-                                    "which preview this session is in: export (bit-for-bit reproducible, what delivery"
-                                    " and criteria read) or real-time (the one you look at, it keeps going and is not"
-                                    " reproducible); a name outside the two is refused by name instead of guessed",
-                                    ParamType::Text,
-                                    {session::kPreviewExport, session::kPreviewRealTime}}};
+    preview.params = {kName.required("which preview this session is in: export (bit-for-bit reproducible, what delivery"
+                                     " and criteria read) or real-time (the one you look at, it keeps going and is not"
+                                     " reproducible); a name outside the two is refused by name instead of guessed",
+                                     {session::kPreviewExport, session::kPreviewRealTime})};
     preview.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_preview_data(data, std::string(), true);
@@ -973,15 +970,14 @@ std::vector<Operator> view_writes_operators() {
         " a front end with a real window draws with the gpu renderer, one with no window with the cpu raster - and what"
         " it decides is which renderer render_frame draws with when that call names none. Its data is the device the"
         " cell holds now and whether this call moved it (written / no_op)";
-    device.params = {OperatorParam{
-        "device", true,
+    device.params = {kDevice.required(
         TextBuilder()
             .literal("the renderer this run draws its frames with, one of ")
             .literal(joined(session::render_device_names(), ", "))
             .literal("; a name this build of the program does not carry, or cannot bring up right now, is refused by"
                      " name")
             .take(),
-        ParamType::Text, session::render_device_names()}};
+        session::render_device_names())};
     device.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         data.key("device").text(std::string());
@@ -999,11 +995,10 @@ std::vector<Operator> view_writes_operators() {
         " camera those gestures write. Its data is attached, the frame and the scene"
         " camera's source when it moved, and no_op when the view already stood where the call asks it to; written says"
         " the attachment turned";
-    attach.params = {OperatorParam{"attached", true,
-                                   "true = the viewport looks through the scene camera's framing of this frame and the"
-                                   " mouse gestures write it, false = it goes back to the editor camera seated on that"
-                                   " same framing; it is the state the call asks for, never a turn",
-                                   ParamType::Switch}};
+    attach.params = {
+        kAttached.required("true = the viewport looks through the scene camera's framing of this frame and the"
+                           " mouse gestures write it, false = it goes back to the editor camera seated on that"
+                           " same framing; it is the state the call asks for, never a turn")};
     attach.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_attachment_data(data, false, 0, std::string(), true);
@@ -1049,25 +1044,18 @@ std::vector<Operator> view_writes_operators() {
         " bound; a dolly passes through the look-at. Its data is the gesture, whether the view is attached, the dx /"
         " dy / steps it was given and whether the view moved, written when it did";
     move.params = {
-        OperatorParam{"width", false, width_parameter_summary(), ParamType::Integer},
-        OperatorParam{"height", false, height_parameter_summary(), ParamType::Integer},
-        OperatorParam{"gesture", true,
-                      "which navigation this is (the values cell lists the three); the pixel delta belongs to orbit and"
-                      " to pan and the wheel notches belong to zoom",
-                      ParamType::Text, mmdm::editor_camera_gesture_names()},
-        OperatorParam{"dx", false,
-                      "the horizontal pixel delta of an orbit or a pan (those two gestures only: it is refused by name"
-                      " for zoom)",
-                      ParamType::Number},
-        OperatorParam{
-            "dy", false,
-            "the vertical pixel delta of an orbit or a pan (those two gestures only: it is refused by name for"
-            " zoom)",
-            ParamType::Number},
-        OperatorParam{"steps", false,
-                      "the wheel notch count of a zoom (that gesture only, and it may be negative: down scrolled ="
-                      " further away; it is refused by name for orbit and pan)",
-                      ParamType::Integer},
+        kWidth.optional(width_parameter_summary()),
+        kHeight.optional(height_parameter_summary()),
+        kGesture.required(
+            "which navigation this is (the values cell lists the three); the pixel delta belongs to orbit and"
+            " to pan and the wheel notches belong to zoom",
+            mmdm::editor_camera_gesture_names()),
+        kDx.optional("the horizontal pixel delta of an orbit or a pan (those two gestures only: it is refused by name"
+                     " for zoom)"),
+        kDy.optional("the vertical pixel delta of an orbit or a pan (those two gestures only: it is refused by name for"
+                     " zoom)"),
+        kSteps.optional("the wheel notch count of a zoom (that gesture only, and it may be negative: down scrolled ="
+                        " further away; it is refused by name for orbit and pan)"),
     };
     move.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
@@ -1084,10 +1072,9 @@ std::vector<Operator> view_writes_operators() {
         " is the window's own fact and is not this call. Starting is refused by name"
         " while a gesture is still held: a beat would walk the cursor off the frame the gesture was started on and take"
         " the drag away under the pointer. Its data is playing, and the frame the cursor stood on when the cell moved";
-    playback.params = {OperatorParam{"playing", true,
-                                     "true = the playback runs, false = it stands still; it is the state the call asks"
-                                     " for, never a turn",
-                                     ParamType::Switch}};
+    playback.params = {
+        kPlaying.required("true = the playback runs, false = it stands still; it is the state the call asks"
+                          " for, never a turn")};
     playback.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_playback_data(data, false, 0, false);
@@ -1104,13 +1091,11 @@ std::vector<Operator> view_writes_operators() {
         " the selection it left behind (model, bones, main_bone, morphs, controller, camera, keys) and whether the view"
         " moved, written when the selection it leaves is not the one it came in with";
     bone.params = {
-        OperatorParam{"index", true, "the bone index to select, as a whole number (0 is the first bone in the model)",
-                      ParamType::Integer},
-        OperatorParam{"model", false,
-                      "which model the bone belongs to, by the identity the readings report (#3); left out means the"
-                      " model the selection stands on. A position is not an identity, so a number without the #, or one"
-                      " no model of this scene carries, is refused by name",
-                      ParamType::Text}};
+        kIndex.required("the bone index to select, as a whole number (0 is the first bone in the model)"),
+        kModel.optional(
+            "which model the bone belongs to, by the identity the readings report (#3); left out means the"
+            " model the selection stands on. A position is not an identity, so a number without the #, or one"
+            " no model of this scene carries, is refused by name")};
     bone.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_row_selected_data(data, std::string(), values::RowKind::Bone, SelectMode::Replace, std::string(), -1,
@@ -1139,16 +1124,14 @@ std::vector<Operator> view_writes_operators() {
                      " frame has keys' and is refused here")
             .take();
     key.params = {
-        OperatorParam{"row", true, key_row_help, ParamType::Text},
-        OperatorParam{"frame", true,
-                      "the frame the key stands on, as a whole number; the row has to have a key on exactly that frame."
-                      " The number says which key this is, not where the cursor goes",
-                      ParamType::Integer},
-        OperatorParam{"mode", false,
-                      "how this one key changes the key set: replace clears the set and selects this key, add puts it"
-                      " into the set (an existing copy moves to the main place and is not doubled), remove takes it"
-                      " out. The default is replace",
-                      ParamType::Text, values::select_mode_names()}};
+        kRow.required(key_row_help),
+        kFrame.required(
+            "the frame the key stands on, as a whole number; the row has to have a key on exactly that frame."
+            " The number says which key this is, not where the cursor goes"),
+        kMode.optional("how this one key changes the key set: replace clears the set and selects this key, add puts it"
+                       " into the set (an existing copy moves to the main place and is not doubled), remove takes it"
+                       " out. The default is replace",
+                       values::select_mode_names())};
     key.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_key_selected_data(data, std::string(), 0, SelectMode::Replace, View{}, true);
@@ -1167,22 +1150,18 @@ std::vector<Operator> view_writes_operators() {
         " selection holds afterwards, and whether the view moved, written when the block left a set that is not the one"
         " it came in with";
     block.params = {
-        OperatorParam{"row", true, key_row_help, ParamType::Text},
-        OperatorParam{"first_frame", true,
-                      "the frame the window begins at, as a whole number: a key of the row on exactly that frame is in"
-                      " the block",
-                      ParamType::Integer},
-        OperatorParam{
-            "last_frame", false,
+        kRow.required(key_row_help),
+        kFirstFrame.required(
+            "the frame the window begins at, as a whole number: a key of the row on exactly that frame is in"
+            " the block"),
+        kLastFrame.optional(
             "the frame the window ends at, inclusive, and never earlier than first_frame; left out means every"
             " frame from first_frame on, so a window that runs to the row's last key names this and nothing"
-            " else",
-            ParamType::Integer},
-        OperatorParam{"mode", false,
-                      "how this block changes the key set: replace clears the set and selects the block, add puts it"
-                      " into the set (keys already held move to the main place and are not doubled), remove takes them"
-                      " out. The default is replace",
-                      ParamType::Text, values::select_mode_names()}};
+            " else"),
+        kMode.optional("how this block changes the key set: replace clears the set and selects the block, add puts it"
+                       " into the set (keys already held move to the main place and are not doubled), remove takes them"
+                       " out. The default is replace",
+                       values::select_mode_names())};
     block.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_key_block_selected_data(data, std::string(), SelectMode::Replace, 0, 0, true);
@@ -1236,13 +1215,12 @@ std::vector<Operator> view_writes_operators() {
             .literal(". A group row stands for no selection in this session and is refused by name")
             .take();
     row.params = {
-        OperatorParam{"row", true, row_help, ParamType::Text},
-        OperatorParam{
-            "mode", false,
+        kRow.required(row_help),
+        kMode.optional(
             "how this click changes the selection: replace clears the set and selects this one, add puts it"
             " into the set (the last one clicked becomes the main selection), remove takes it out. The default"
             " is replace",
-            ParamType::Text, values::select_mode_names()}};
+            values::select_mode_names())};
     row.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_row_selected_data(data, std::string(), values::RowKind::Bone, SelectMode::Replace, std::string(), -1,
@@ -1261,12 +1239,10 @@ std::vector<Operator> view_writes_operators() {
         " is the panel, the six panel cells as they now stand, and no_op when the panel already stood there; written"
         " is this call turning it";
     panel.params = {
-        OperatorParam{"panel", true, "which panel this is about (the values cell lists the cells a panel can be)",
-                      ParamType::Text, session::app_panel_names()},
-        OperatorParam{"on", true,
-                      "true = show that panel, false = hide it - the target, not a change: asking for the state it"
-                      " already has is not an error",
-                      ParamType::Switch}};
+        kPanel.required("which panel this is about (the values cell lists the cells a panel can be)",
+                        session::app_panel_names()),
+        kOn.required("true = show that panel, false = hide it - the target, not a change: asking for the state it"
+                     " already has is not an error")};
     panel.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_panel_data(data, AppPanel::Viewport, AppViewFlags{}, true);
@@ -1283,25 +1259,18 @@ std::vector<Operator> view_writes_operators() {
         " is the four switches as they now stand and whether the view moved; no_op"
         " when every switch the call names already stood where it puts them, written when at least one of them turned";
     display.params = {
-        OperatorParam{"gizmo", false,
-                      "true = draw the handles over the selected bone, false = leave them out, and not naming it leaves"
-                      " the switch as it is; name at least one of the four",
-                      ParamType::Switch},
-        OperatorParam{"grid", false,
-                      "true = draw the world grid, false = leave it out, and not naming it leaves the switch as it is;"
-                      " name at least one of the four",
-                      ParamType::Switch},
-        OperatorParam{
-            "axes", false,
+        kGizmo.optional(
+            "true = draw the handles over the selected bone, false = leave them out, and not naming it leaves"
+            " the switch as it is; name at least one of the four"),
+        kGrid.optional("true = draw the world grid, false = leave it out, and not naming it leaves the switch as it is;"
+                       " name at least one of the four"),
+        kAxes.optional(
             "true = draw the three world axes (red x, green y, blue z), false = leave them out, and not naming"
-            " it leaves the switch as it is; name at least one of the four",
-            ParamType::Switch},
-        OperatorParam{
-            "overlay", false,
+            " it leaves the switch as it is; name at least one of the four"),
+        kOverlay.optional(
             "true = draw the overlay layer: a marker per bone of the selected model and the scene camera's gizmo;"
             " false = leave it out (it is false unless named), and not naming it leaves the switch as it is; the gpu"
-            " renderer draws it, the cpu renderer refuses it by name",
-            ParamType::Switch}};
+            " renderer draws it, the cpu renderer refuses it by name")};
     display.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_display_data(data, false, false, false, false, true);

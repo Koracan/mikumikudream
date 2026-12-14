@@ -5,6 +5,7 @@
 #include "operators/text_lists.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"
+#include "operators/param.h"
 #include "operators/values.h"
 
 #include <cstddef>
@@ -94,8 +95,8 @@ bool scope_this_call_names(const std::string &name, ScopeReport *scope) {
 
 //   A text parameter this call pinned: one that is there and says something. An empty value and the reserved word for
 //   "nothing" both mean the call left the pin out, and then the session's own cell is what the answer is about.
-bool a_pinned_text(const Params &params, const char *name, std::string *out) {
-    const std::string_view text = param_text(params, name);
+bool a_pinned_text(const Params &params, Param<std::string_view> pinned, std::string *out) {
+    const std::string_view text = pinned(params);
     if (text.empty() || text == reserved_none_text())
         return false;
     *out = text;
@@ -103,10 +104,10 @@ bool a_pinned_text(const Params &params, const char *name, std::string *out) {
 }
 
 //   A number this call pinned: naming it at all is the pin, because a number has no word for "nothing".
-bool a_pinned_number(const Params &params, const char *name, long long *out) {
-    if (!param_named(params, name))
+bool a_pinned_number(const Params &params, Param<long long> pinned, long long *out) {
+    if (!pinned.named(params))
         return false;
-    *out = param_integer(params, name);
+    *out = pinned(params);
     return true;
 }
 
@@ -198,7 +199,7 @@ DigestOfACall digest_of_a_call(const Params &params, const EditData &edit, const
     DigestOfACall out;
     const std::string op = "digest";
     std::string named;
-    if (!a_pinned_text(params, "scope", &named)) {
+    if (!a_pinned_text(params, kScope, &named)) {
         out.ok = false;
         out.refusal = TextBuilder()
                           .literal(op)
@@ -223,7 +224,7 @@ DigestOfACall digest_of_a_call(const Params &params, const EditData &edit, const
     }
     const int standing = display_frame(edit, view);
     long long pin = 0;
-    if (a_pinned_number(params, "frame", &pin) && pin != standing) {
+    if (a_pinned_number(params, kFrame, &pin) && pin != standing) {
         TextBuilder why;
         why.literal(op).literal(": refusing: frame says ").integer(pin).literal(" but this session says ");
         if (standing < 0)
@@ -234,7 +235,7 @@ DigestOfACall digest_of_a_call(const Params &params, const EditData &edit, const
         out.refusal = pin_refused(why).take();
         return out;
     }
-    if (a_pinned_number(params, "start_frame", &pin) && pin != static_cast<long long>(edit.start_frame())) {
+    if (a_pinned_number(params, kStartFrame, &pin) && pin != static_cast<long long>(edit.start_frame())) {
         TextBuilder why;
         why.literal(op)
             .literal(": refusing: start_frame says ")
@@ -245,7 +246,7 @@ DigestOfACall digest_of_a_call(const Params &params, const EditData &edit, const
         out.refusal = pin_refused(why).take();
         return out;
     }
-    const std::string_view pinned_preview = param_text(params, "preview");
+    const std::string_view pinned_preview = kPreview(params);
     if (!a_pinned_preview_is_this_sessions(view, pinned_preview)) {
         TextBuilder why;
         why.literal(op)
@@ -330,24 +331,22 @@ Answer timeline(const Params &, OperatorData data, const EditData &edit, const s
 //   The digest declares four parameters: the scope, and the three cells a request may pin the answer to.
 std::vector<OperatorParam> params_of_a_digest() {
     std::vector<OperatorParam> params;
-    params.push_back(OperatorParam{"scope", true, help_of_scopes(), ParamType::Text, names_of_scopes()});
-    params.push_back(OperatorParam{"frame", false,
-                                   "the frame this digest is about, as a whole number, or left out for the frame this"
-                                   " session stands on. It is a pin: a frame this session does not stand on is"
-                                   " refused by name (a digest is always the digest of the bytes this session is on)",
-                                   ParamType::Integer});
-    params.push_back(OperatorParam{"start_frame", false,
-                                   "the start frame this digest is about, as a whole number, or left out for this"
-                                   " session's own start frame. It is a pin: a different one is refused by name (a"
-                                   " frame's world is replayed from the start frame, so the two are not the same"
-                                   " bytes)",
-                                   ParamType::Integer});
-    params.push_back(OperatorParam{"preview", false,
-                                   "the preview this digest is about, spelled the way this session spells it, or left"
-                                   " out for the preview this session is in. It is a pin: the other one is refused by"
-                                   " name (the two advance the world differently, so the bytes behind the digest"
-                                   " differ)",
-                                   ParamType::Text, param_values(kPreviewPinNames)});
+    params.push_back(kScope.required(help_of_scopes(), names_of_scopes()));
+    params.push_back(
+        kFrame.optional("the frame this digest is about, as a whole number, or left out for the frame this"
+                        " session stands on. It is a pin: a frame this session does not stand on is"
+                        " refused by name (a digest is always the digest of the bytes this session is on)"));
+    params.push_back(
+        kStartFrame.optional("the start frame this digest is about, as a whole number, or left out for this"
+                             " session's own start frame. It is a pin: a different one is refused by name (a"
+                             " frame's world is replayed from the start frame, so the two are not the same"
+                             " bytes)"));
+    params.push_back(
+        kPreview.optional("the preview this digest is about, spelled the way this session spells it, or left"
+                          " out for the preview this session is in. It is a pin: the other one is refused by"
+                          " name (the two advance the world differently, so the bytes behind the digest"
+                          " differ)",
+                          param_values(kPreviewPinNames)));
     return params;
 }
 

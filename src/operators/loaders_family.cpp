@@ -9,6 +9,7 @@
 #include "operators/model_files.h"
 #include "operators/motion_files.h"
 #include "operators/operator.h"
+#include "operators/param.h"
 #include "operators/state.h"
 #include "operators/table_internal.h"
 #include "operators/values.h"
@@ -174,10 +175,10 @@ void write_opened_project_data(OperatorData data, const std::string &path, const
 AnswerWith<EditData, session::View> new_project(const Params &params, OperatorData data, const EditData &edit,
                                                 const session::View &view, const session::EditStack &, State &state) {
     AnswerWith<EditData, session::View> answer;
-    const bool aspect_named = param_named(params, "camera_aspect");
+    const bool aspect_named = kCameraAspect.named(params);
     float aspect = edit.project().viewport().camera_aspect;
     if (aspect_named) {
-        const double asked = param_number(params, "camera_aspect");
+        const double asked = kCameraAspect(params);
         if (!(asked > 0.0))
             return keep_both(std::move(answer), edit, view,
                              TextBuilder()
@@ -200,7 +201,7 @@ AnswerWith<EditData, session::View> project_this_call_names(const Params &params
                                                             const EditData &edit, const session::View &view,
                                                             const session::EditStack &, State &state) {
     AnswerWith<EditData, session::View> answer;
-    const std::string path{param_text(params, "path")};
+    const std::string path{kPath(params)};
     if (path.empty())
         return keep_both(std::move(answer), edit, view,
                          TextBuilder().literal("open_project: refusing: this call names no path, and a"
@@ -271,7 +272,7 @@ void write_loaded_camera_data(OperatorData data, const std::string &path, std::s
 AnswerWith<EditData> motion_this_call_names(const Params &params, OperatorData data, const EditData &edit,
                                             const session::View &view, const session::EditStack &) {
     AnswerWith<EditData> answer;
-    const std::string path{param_text(params, "path")};
+    const std::string path{kPath(params)};
     if (path.empty())
         return keep_edit_data(std::move(answer), edit,
                               TextBuilder().literal("open_motion: refusing: this call names no path, and a motion"
@@ -347,7 +348,7 @@ AnswerWith<EditData> motion_this_call_names(const Params &params, OperatorData d
 AnswerWith<EditData> camera_track_this_call_names(const Params &params, OperatorData data, const EditData &edit,
                                                   const session::View &view, const session::EditStack &) {
     AnswerWith<EditData> answer;
-    const std::string path{param_text(params, "path")};
+    const std::string path{kPath(params)};
     if (path.empty())
         return keep_edit_data(std::move(answer), edit,
                               TextBuilder().literal("open_camera: refusing: it has to name the .vmd whose camera"
@@ -397,10 +398,8 @@ std::vector<Operator> loaders_operators() {
         " Its data is the edit data it stands on: instances, camera_keys, start_frame, max_key_frame, profile"
         " and physics, and camera_aspect when the call named one";
     fresh.params = {
-        OperatorParam{"camera_aspect", false,
-                      "the width over height the scene camera of the new edit data is laid out by; it has to"
-                      " be greater than 0",
-                      ParamType::Number}};
+        kCameraAspect.optional("the width over height the scene camera of the new edit data is laid out by; it has to"
+                               " be greater than 0")};
     fresh.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_new_project_data(data, EditData{}, false);
@@ -417,7 +416,7 @@ std::vector<Operator> loaders_operators() {
         " stands on a model and every reading of the model is answerable; the cursor, the preview and the"
         " panels are the ones this session already had. Its data is the edit data it stands on: path,"
         " instances, camera_keys, start_frame and max_key_frame";
-    project.params = {OperatorParam{"path", true, "the project file to open as the session", ParamType::Text}};
+    project.params = {kPath.required("the project file to open as the session")};
     project.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_opened_project_data(data, std::string(), EditData{});
@@ -439,10 +438,8 @@ std::vector<Operator> loaders_operators() {
                      " instances, skipped_camera_keys for the keys of the file this door does not load, and warnings -"
                      " the lines the reader said about the file (an empty list when it said none), such as a header"
                      " name that does not match this model or tracks this model has no bone or morph for";
-    motion.params = {OperatorParam{"path", true,
-                                   "the VMD whose bone, morph and IK keys land on the model this scene is on; the"
-                                   " camera keys it carries are left out, and the answer names how many",
-                                   ParamType::Text}};
+    motion.params = {kPath.required("the VMD whose bone, morph and IK keys land on the model this scene is on; the"
+                                    " camera keys it carries are left out, and the answer names how many")};
     motion.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_loaded_motion_data(data, std::string(), 0, std::string(), 0, 0, 0, 0, 0, EditData{},
@@ -462,10 +459,8 @@ std::vector<Operator> loaders_operators() {
                      " brought, shift_frames for how far every one of them moved, start_frame, max_key_frame,"
                      " instances, and skipped_bone_keys / skipped_morph_keys for the keys of the file this door does"
                      " not load";
-    camera.params = {OperatorParam{"path", true,
-                                   "the VMD whose camera track this scene takes; the file's bone and morph keys are"
-                                   " left out, and the answer names how many of each",
-                                   ParamType::Text}};
+    camera.params = {kPath.required("the VMD whose camera track this scene takes; the file's bone and morph keys are"
+                                    " left out, and the answer names how many of each")};
     camera.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_loaded_camera_data(data, std::string(), 0, 0, EditData{}, 0, 0);

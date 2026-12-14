@@ -3,6 +3,7 @@
 #include "operators/answer.h"
 #include "operators/model_files.h"
 #include "operators/operator.h"
+#include "operators/param.h"
 #include "operators/table_internal.h"
 #include "operators/values.h"
 #include "operators/write_gates.h"
@@ -66,7 +67,7 @@ void write_model_moved_data(OperatorData data, const std::string &identity, std:
 AnswerWith<EditData, session::View> model_file_added(const Params &params, OperatorData data, const EditData &edit,
                                                      const session::View &view, const session::EditStack &) {
     AnswerWith<EditData, session::View> answer;
-    const std::string path{param_text(params, "path")};
+    const std::string path{kPath(params)};
     if (path.empty())
         return keep_both(std::move(answer), edit, view,
                          "add_model: refusing: this call names no path, and a model is read from a file - name one"
@@ -129,7 +130,7 @@ AnswerWith<EditData, session::View> model_taken_out(const Params &params, Operat
                          " is a legal scene, not a missing model); nothing was done");
     std::size_t model = 0;
     std::string refusal;
-    if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &refusal))
+    if (!model_a_call_names(edit, view, kModel.named(params), kModel(params), &model, &refusal))
         return keep_both(
             std::move(answer), edit, view,
             TextBuilder().literal("delete_model: refusing: ").literal(refusal).literal("; nothing was done"));
@@ -162,19 +163,19 @@ AnswerWith<EditData, session::View> model_taken_out(const Params &params, Operat
 AnswerWith<EditData> model_moved(const Params &params, OperatorData data, const EditData &edit,
                                  const session::View &view, const session::EditStack &) {
     AnswerWith<EditData> answer;
-    if (!param_named(params, "identity"))
+    if (!kIdentity.named(params))
         return keep_edit_data(std::move(answer), edit,
                               "move_model: refusing: nobody named the model to move - a move names the model the way"
                               " the readings write it down (#3), and a position is not an identity; nothing was"
                               " done");
     std::size_t from = 0;
     std::string refusal;
-    if (!model_a_call_names(edit, view, true, param_text(params, "identity"), &from, &refusal))
+    if (!model_a_call_names(edit, view, true, kIdentity(params), &from, &refusal))
         return keep_edit_data(
             std::move(answer), edit,
             TextBuilder().literal("move_model: refusing: ").literal(refusal).literal("; nothing was done"));
     const std::string identity = model_identity_cell(edit, from);
-    const long long to = param_integer(params, "to");
+    const long long to = kTo(params);
     if (to < 0)
         return keep_edit_data(std::move(answer), edit,
                               TextBuilder()
@@ -223,10 +224,8 @@ std::vector<Operator> scene_operators() {
                   " session is about the model that was just imported. Its data says what landed:"
                   " model is the position it took, identity the number the pool gave it, bones how many it carries,"
                   " instances and order the scene it joined";
-    add.params = {OperatorParam{"path", true,
-                                "the model file this call appends (a .pmx); a file that cannot be read is refused by"
-                                " name and the scene is left as it was",
-                                ParamType::Text}};
+    add.params = {kPath.required("the model file this call appends (a .pmx); a file that cannot be read is refused by"
+                                 " name and the scene is left as it was")};
     add.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_model_added_data(data, 0, std::string(), 0, EditData{});
@@ -242,11 +241,10 @@ std::vector<Operator> scene_operators() {
                      " Its data says"
                      " what went: model, identity, bone_keys and morph_keys of the motion that went with it, and the"
                      " instances and order the scene holds afterwards";
-    remove.params = {OperatorParam{"model", false,
-                                   "which model this call takes out, by the identity the readings report (#3); left"
-                                   " out means the model the selection stands on. A position is not an identity, so a"
-                                   " number without the #, or one no model of this scene carries, is refused by name",
-                                   ParamType::Text}};
+    remove.params = {
+        kModel.optional("which model this call takes out, by the identity the readings report (#3); left"
+                        " out means the model the selection stands on. A position is not an identity, so a"
+                        " number without the #, or one no model of this scene carries, is refused by name")};
     remove.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_model_removed_data(data, 0, std::string(), 0, 0, EditData{});
@@ -260,15 +258,12 @@ std::vector<Operator> scene_operators() {
                    " stands on moves nothing and is refused by name. Its data says what"
                    " moved: identity, from, to, instances and the order the scene stands in afterwards";
     move.params = {
-        OperatorParam{"identity", true,
-                      "the model to move, by the identity the readings report (#3): a position is not an identity, so"
-                      " a number without the #, or one no model of this scene carries, is refused by name",
-                      ParamType::Text},
-        OperatorParam{"to", true,
-                      "the position in the scene's order that model moves to, as a whole number (0 is the first); a"
-                      " position this scene does not have, and the one the model already stands on, are refused by"
-                      " name",
-                      ParamType::Integer}};
+        kIdentity.required(
+            "the model to move, by the identity the readings report (#3): a position is not an identity, so"
+            " a number without the #, or one no model of this scene carries, is refused by name"),
+        kTo.required("the position in the scene's order that model moves to, as a whole number (0 is the first); a"
+                     " position this scene does not have, and the one the model already stands on, are refused by"
+                     " name")};
     move.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_model_moved_data(data, std::string(), 0, 0, EditData{});

@@ -9,6 +9,7 @@
 #include "operators/values.h"
 #include "physics/physics_profile_load.h"
 #include "io/text_spelling.h"
+#include "operators/param.h"
 
 #include <array>
 #include <cmath>
@@ -67,7 +68,7 @@ void write_preroll_data(OperatorData &data, const ResolvedPreroll &preroll, bool
 AnswerWith<EditData> profile_put(const Params &params, OperatorData data, const EditData &edit, const session::View &,
                                  const session::EditStack &) {
     const std::string op = "set_profile";
-    const std::string named{param_text(params, "profile")};
+    const std::string named{kProfile(params)};
     const bool physics = named != kTheNoPhysicsSpelling;
     const std::string profile = (named.empty() || !physics) ? std::string(kTheDefaultProfileName) : named;
     ProjectValue project = edit.project();
@@ -99,7 +100,7 @@ AnswerWith<EditData> profile_put(const Params &params, OperatorData data, const 
 AnswerWith<EditData> physics_switched(const Params &params, OperatorData data, const EditData &edit,
                                       const session::View &, const session::EditStack &) {
     const std::string op = "_switch_physics";
-    const bool on = param_switch(params, "on");
+    const bool on = kOn(params);
     const ProjectSessionOptions &options = edit.project().session();
     if (options.physics == on) {
         write_physics_data(data, on, options.profile, options.substeps, false);
@@ -138,7 +139,7 @@ namespace {
 //   a whole number of physics steps and cannot be negative, and the curve is the four whole numbers of a key's curve.
 //   The refusal names the parameter it refused, and a call refused here wrote nothing at all.
 bool preroll_a_call_names(const std::string &op, const Params &params, PhysicsPrerollSettings *out, std::string *why) {
-    const std::string named{param_text(params, "seed")};
+    const std::string named{kSeed(params)};
     PrerollSeed seed = PrerollSeed::RestPose;
     if (!preroll_seed_named(named, &seed)) {
         *why = TextBuilder()
@@ -152,15 +153,15 @@ bool preroll_a_call_names(const std::string &op, const Params &params, PhysicsPr
         return false;
     }
     const long long most = static_cast<long long>(std::numeric_limits<int>::max());
-    const char *lengths[2] = {"blend_steps", "hold_steps"};
+    const Param<long long> lengths[2] = {kBlendSteps, kHoldSteps};
     int steps[2] = {0, 0};
     for (int at = 0; at < 2; at++) {
-        const long long asked = param_integer(params, lengths[at]);
+        const long long asked = lengths[at](params);
         if (asked < 0 || asked > most) {
             *why = TextBuilder()
                        .literal(op)
                        .literal(": refusing: ")
-                       .literal(lengths[at])
+                       .literal(lengths[at].name)
                        .literal("=")
                        .integer(asked)
                        .literal(" is not a number of physics steps this pre-roll can run (a length is 0..")
@@ -173,7 +174,7 @@ bool preroll_a_call_names(const std::string &op, const Params &params, PhysicsPr
         steps[at] = static_cast<int>(asked);
     }
     std::array<double, kCurveNumbers> numbers{};
-    const NumbersView given = param_numbers(params, "curve");
+    const NumbersView given = kCurve(params);
     for (std::size_t at = 0; at < numbers.size(); at++)
         numbers[at] = given[at];
     const std::string curve = curve_problem("the pre-roll curve", numbers);

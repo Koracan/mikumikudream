@@ -15,6 +15,7 @@
 #include "operators/edit_writes_internal.h"
 #include "operators/gesture_writes.h"
 #include "operators/operator.h"
+#include "operators/param.h"
 #include "operators/table_internal.h"
 #include "operators/values.h"
 #include "session/view_write.h"
@@ -441,8 +442,8 @@ IkValuePlace the_goals_place(const IkChain &chain) {
 //   The two doors onto the same cell, refused when a call takes both or neither: the world point a caller computed and
 //   the value the goal's own cell would carry are one question asked two ways.
 std::string the_call_this_names(const Params &params) {
-    const bool names_world = param_named(params, "goal_world");
-    const bool names_cell = param_named(params, "translation");
+    const bool names_world = kGoalWorld.named(params);
+    const bool names_cell = kTranslation.named(params);
     if (names_world && names_cell)
         return TextBuilder()
             .literal("ik_solve: refusing: goal_world and translation are the same point said two ways, so a call"
@@ -463,7 +464,7 @@ Answer solve_one_chain_towards_a_point(const Params &params, OperatorData data, 
     Answer answer;
     std::size_t model = 0;
     std::string why;
-    if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &model, &why)) {
+    if (!model_a_call_names(edit, view, kModel.named(params), kModel(params), &model, &why)) {
         answer.refuse(TextBuilder().literal(op).literal(": refusing: ").literal(why).literal("; nothing was read"));
         return answer;
     }
@@ -476,13 +477,13 @@ Answer solve_one_chain_towards_a_point(const Params &params, OperatorData data, 
             " nothing was read"));
         return answer;
     }
-    const long long frame_number = param_integer(params, "frame");
+    const long long frame_number = kFrame(params);
     if (const std::string outside = frame_refused(op, frame_number); !outside.empty()) {
         answer.refuse(outside);
         return answer;
     }
     const FrameIndex frame = static_cast<FrameIndex>(frame_number);
-    const std::string token{param_text(params, "chain")};
+    const std::string token{kChain(params)};
     if (token.empty()) {
         answer.refuse(TextBuilder().literal(op).literal(
             ": refusing: no chain was named: chain wants the name a reading lists, or that chain's constraint when"
@@ -533,8 +534,8 @@ Answer solve_one_chain_towards_a_point(const Params &params, OperatorData data, 
     const IkValuePlace place = the_goals_place(chain);
     Vec3 goal_world;
     Vec3 goal_cell;
-    if (param_named(params, "goal_world")) {
-        goal_world = a_point_of(param_numbers(params, "goal_world"));
+    if (kGoalWorld.named(params)) {
+        goal_world = a_point_of(kGoalWorld(params));
         std::string problem;
         if (!ik_value_landing_at(*asset, before[model], place, goal_world, &goal_cell, problem, binding)) {
             answer.refuse(
@@ -542,7 +543,7 @@ Answer solve_one_chain_towards_a_point(const Params &params, OperatorData data, 
             return answer;
         }
     } else {
-        goal_cell = a_point_of(param_numbers(params, "translation"));
+        goal_cell = a_point_of(kTranslation(params));
         std::string problem;
         if (!ik_value_world_of(*asset, before[model], place, goal_cell, &goal_world, problem, binding)) {
             answer.refuse(
@@ -718,23 +719,19 @@ std::vector<Operator> ik_solve_operators() {
         " that cannot reach. pose_farthest_cm, pose_mean_travel_cm and pose_farthest_bone say what the trial moved, over"
         " the bones the chain moves. No physics runs and no key is written";
     solve.params = {
-        OperatorParam{"chain", true,
-                      "which chain this call is about: the name a reading lists, or that chain's constraint when two"
-                      " chains share one name",
-                      ParamType::Text},
-        OperatorParam{"frame", true,
-                      "the frame to solve on: the answer depends on every cell this frame reads, and an edit makes it"
-                      " answer another pose",
-                      ParamType::Integer},
-        OperatorParam{"goal_world", false,
-                      "the world point the chain should reach, x,y,z in MMD units; a call names this or translation and"
-                      " not both",
-                      ParamType::Numbers, 3},
-        OperatorParam{"translation", false,
-                      "the value the chain's goal cell would carry, x,y,z in MMD units, written the way motion_set_key"
-                      " takes it; a call names this or goal_world and not both",
-                      ParamType::Numbers, 3},
-        OperatorParam{"model", false, kModelNamedHelp, ParamType::Text}};
+        kChain.required("which chain this call is about: the name a reading lists, or that chain's constraint when two"
+                        " chains share one name"),
+        kFrame.required("the frame to solve on: the answer depends on every cell this frame reads, and an edit makes it"
+                        " answer another pose"),
+        kGoalWorld.optional(
+            "the world point the chain should reach, x,y,z in MMD units; a call names this or translation and"
+            " not both",
+            3),
+        kTranslation.optional(
+            "the value the chain's goal cell would carry, x,y,z in MMD units, written the way motion_set_key"
+            " takes it; a call names this or goal_world and not both",
+            3),
+        kModel.optional(kModelNamedHelp)};
     solve.rules_of_call = the_call_this_names;
     solve.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);

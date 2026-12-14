@@ -32,9 +32,10 @@ HARMLESS = ('// "a" + "b" in a comment is a comment\n'
             'const char *kRaw = R"( "x" + "y" )";\n'
             'int operator+(int a, int b) { return a + b; }\n'
             'const char *kOne = "ab" "cd";\n')
-CLOSED_SET = ('const std::string mode = param_text(params, "mode");\n'
+CLOSED_SET = ('const std::string mode = kMode(params);\n'
               'if (mode == "a") { }\n')
-DECLARATION = ('void declare() { add(OperatorParam{"mode", true, "how", "a,b,c", ParamType::Text}); }\n')
+DECLARATION = 'void declare() { add(kMode.required("how", {"a", "b", "c"})); }\n'
+NAMED_SET = 'void declare() { add(kMode.required("how", param_values(kModeNames))); }\n'
 
 
 def a_repo(name):
@@ -96,15 +97,15 @@ class ThePlusRuleNamesWhatItCatchesTest(unittest.TestCase):
 
 class TheClosedSetRuleNamesWhatItCatchesTest(unittest.TestCase):
 
-    def test_a_value_taken_from_the_params_and_compared_to_a_literal_is_named(self):
+    def test_a_value_taken_from_a_parameter_and_compared_to_a_literal_is_named(self):
         repo = a_repo("closed-set")
         write(repo, JUDGED, CLOSED_SET)
         rc, out, err = scan(repo, JUDGED)
-        self.assertEqual(1, rc, "a param_text value compared to a literal was not named at all:\n%s" % (out + err))
+        self.assertEqual(1, rc, "a kMode value compared to a literal was not named at all:\n%s" % (out + err))
         self.assertIn("%s:2: closed-set-literal:" % JUDGED, out,
                       "the hit does not name the file, the line and the rule:\n%s" % out)
 
-    def test_a_declaration_that_spells_its_values_as_a_comma_run_is_named(self):
+    def test_a_declaration_that_spells_its_own_value_list_is_named(self):
         repo = a_repo("declaration")
         write(repo, JUDGED, DECLARATION)
         rc, out, err = scan(repo, JUDGED)
@@ -112,9 +113,15 @@ class TheClosedSetRuleNamesWhatItCatchesTest(unittest.TestCase):
         self.assertIn("%s:1: closed-set-literal:" % JUDGED, out,
                       "the hit does not name the file, the line and the rule:\n%s" % out)
 
+    def test_a_declaration_that_names_its_value_list_is_left_alone(self):
+        repo = a_repo("named-set")
+        write(repo, JUDGED, NAMED_SET)
+        rc, out, err = scan(repo, JUDGED)
+        self.assertEqual(0, rc, "a values list taken from a name table was named anyway:\n%s" % (out + err))
+
     def test_the_same_text_outside_the_rules_table_is_left_alone(self):
         repo = a_repo("closed-set-outside")
-        write(repo, UNJUDGED, CLOSED_SET + DECLARATION)
+        write(repo, UNJUDGED, CLOSED_SET + DECLARATION + NAMED_SET)
         rc, out, err = scan(repo, UNJUDGED)
         self.assertEqual(0, rc, "a directory outside the closed set's table was judged anyway:\n%s" % (out + err))
 

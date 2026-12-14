@@ -7,6 +7,7 @@
 #include "operators/edit_writes_internal.h"
 #include "operators/gizmo_machine_detail.h"
 #include "operators/operator.h"
+#include "operators/param.h"
 #include "operators/table_internal.h"
 #include "operators/values.h"
 #include "session/selection.h"
@@ -118,16 +119,14 @@ AnswerWith<session::View> pose_held(const Params &params, OperatorData data, con
                                       .take());
     PoseHeld pose;
     pose.frame = frame_this_session_stands_on(edit, view);
-    const Quat rotation_cells{
-        static_cast<float>(param_number(params, "rx")), static_cast<float>(param_number(params, "ry")),
-        static_cast<float>(param_number(params, "rz")), static_cast<float>(param_number(params, "rw"))};
-    const Vec3 position_cells{static_cast<float>(param_number(params, "px")),
-                              static_cast<float>(param_number(params, "py")),
-                              static_cast<float>(param_number(params, "pz"))};
+    const Quat rotation_cells{static_cast<float>(kRx(params)), static_cast<float>(kRy(params)),
+                              static_cast<float>(kRz(params)), static_cast<float>(kRw(params))};
+    const Vec3 position_cells{static_cast<float>(kPx(params)), static_cast<float>(kPy(params)),
+                              static_cast<float>(kPz(params))};
     const Bone *subject = a_bone_stands ? &asset->skeleton.bones[static_cast<std::size_t>(bone)] : nullptr;
     Quat rotation_held = rotation_cells;
     const std::string problem =
-        rotation_of_the_cells(subject, rotation_cells, param_switch(params, "confirming"), &pose, &rotation_held);
+        rotation_of_the_cells(subject, rotation_cells, kConfirming(params), &pose, &rotation_held);
     if (!problem.empty())
         return pose_refused(
             view,
@@ -173,24 +172,16 @@ std::vector<Operator> pose_cells_operators() {
         " axis on every hold, which the answer names; confirming closes the four rotation cells into the one unit"
         " rotation they mean, and a hold that is still typing keeps them as they stand";
     pose.params = {
-        OperatorParam{"px", true, "the translation x the cells stand on, in the space a key carries it",
-                      ParamType::Number},
-        OperatorParam{"py", true, "the translation y the cells stand on, in the space a key carries it",
-                      ParamType::Number},
-        OperatorParam{"pz", true, "the translation z the cells stand on, in the space a key carries it",
-                      ParamType::Number},
-        OperatorParam{"rx", true, "the rotation x the four rotation cells stand on, as a quaternion component",
-                      ParamType::Number},
-        OperatorParam{"ry", true, "the rotation y the four rotation cells stand on, as a quaternion component",
-                      ParamType::Number},
-        OperatorParam{"rz", true, "the rotation z the four rotation cells stand on, as a quaternion component",
-                      ParamType::Number},
-        OperatorParam{"rw", true, "the rotation w the four rotation cells stand on, as a quaternion component",
-                      ParamType::Number},
-        OperatorParam{"confirming", true,
-                      "true = this hold closes the four rotation cells as one rotation, which makes them unit; false ="
-                      " the number is still being typed and is held as it stands",
-                      ParamType::Switch},
+        kPx.required("the translation x the cells stand on, in the space a key carries it"),
+        kPy.required("the translation y the cells stand on, in the space a key carries it"),
+        kPz.required("the translation z the cells stand on, in the space a key carries it"),
+        kRx.required("the rotation x the four rotation cells stand on, as a quaternion component"),
+        kRy.required("the rotation y the four rotation cells stand on, as a quaternion component"),
+        kRz.required("the rotation z the four rotation cells stand on, as a quaternion component"),
+        kRw.required("the rotation w the four rotation cells stand on, as a quaternion component"),
+        kConfirming.required(
+            "true = this hold closes the four rotation cells as one rotation, which makes them unit; false ="
+            " the number is still being typed and is held as it stands"),
     };
     pose.declares_data = [](io::DataSink &sink) {
         const OperatorData data(sink);

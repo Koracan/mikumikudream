@@ -9,6 +9,7 @@
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"
+#include "operators/param.h"
 #include "operators/table_internal.h"
 #include "operators/values.h"
 #include "core/text_builder.h"
@@ -217,7 +218,7 @@ bool model_of_this_call(const Params &params, const EditData &edit, const sessio
                         std::string *refusal) {
     std::size_t index = 0;
     std::string why;
-    if (!model_a_call_names(edit, view, param_named(params, "model"), param_text(params, "model"), &index, &why)) {
+    if (!model_a_call_names(edit, view, kModel.named(params), kModel(params), &index, &why)) {
         *refusal = why;
         return false;
     }
@@ -843,12 +844,12 @@ std::size_t camera_keys_at(const EditData &edit, FrameIndex frame) { return edit
 namespace {
 
 std::string flag_scope_refusal(const std::string &op, const Params &params, const char *what) {
-    for (const char *key : {"model", "motion", "output"}) {
-        if (!param_text(params, key).empty())
+    for (const Param<std::string_view> named : {kModel, kMotion, kOutput}) {
+        if (!named(params).empty())
             return TextBuilder()
                 .literal(op)
                 .literal(": ")
-                .literal(key)
+                .literal(named.name)
                 .literal(" is not accepted by the interactive entry: the scene comes from the session and the product"
                          " is the host's to save, so the file you named would be silently ignored -- refusing instead")
                 .take();
@@ -875,30 +876,24 @@ std::vector<Operator> edit_writes_operators() {
         " data is the key as it now reads, plus action (inserted or replaced); no_op means the key already read exactly"
         " these numbers and curves, so nothing was written";
     set_key.params = {
-        OperatorParam(
-            "name", true,
+        kName.required(
             "the bone's name, or the name of a controller this model's chain plan names, matched the way MMD matches"
-            " a bone's name",
-            ParamType::Text),
-        OperatorParam(
-            "frame", true,
+            " a bone's name"),
+        kFrame.required(
             "the frame to key: any non-negative frame below the absurd bound. A frame past the motion's last key"
-            " extends the motion there",
-            ParamType::Integer),
-        OperatorParam("translation", false, "x,y,z in MMD units, written exactly as given", ParamType::Numbers, 3),
-        OperatorParam("rotation", false, "x,y,z,w quaternion in VMD order, written exactly as given",
-                      ParamType::Numbers, 4),
-        OperatorParam{"interpolation", false,
-                      TextBuilder()
-                          .literal("the curves this call writes, as a dict of channel name to its four numbers,"
-                                   " each in ")
-                          .literal(curve_range_text())
-                          .literal(" in the VMD order x1,y1,x2,y2: {'rotation': [x1, y1, x2, y2]} writes that one"
-                                   " channel. A channel it does not name keeps the key's own curve")
-                          .take(),
-                      ParamType::ChannelCurves, bone_curve_channel_names()},
-        OperatorParam("model", false, "which model this call writes into, by the identity the readings report (#3)",
-                      ParamType::Text)};
+            " extends the motion there"),
+        kTranslation.optional("x,y,z in MMD units, written exactly as given", 3),
+        kRotation.optional("x,y,z,w quaternion in VMD order, written exactly as given", 4),
+        kInterpolation.optional(
+            TextBuilder()
+                .literal("the curves this call writes, as a dict of channel name to its four numbers,"
+                         " each in ")
+                .literal(curve_range_text())
+                .literal(" in the VMD order x1,y1,x2,y2: {'rotation': [x1, y1, x2, y2]} writes that one"
+                         " channel. A channel it does not name keeps the key's own curve")
+                .take(),
+            bone_curve_channel_names()),
+        kModel.optional("which model this call writes into, by the identity the readings report (#3)")};
     set_key.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         BoneKeyOutcome written;
@@ -914,12 +909,10 @@ std::vector<Operator> edit_writes_operators() {
                              " bone of the model deletes that bone's key, a name the model's chain plan names deletes"
                              " that controller's own key, and deleting the last key of a track takes the track with it";
     delete_key_row.params = {
-        OperatorParam(
-            "name", true,
+        kName.required(
             "the bone's name, or the name of a controller this model's chain plan names, matched the way MMD matches"
-            " a bone's name",
-            ParamType::Text),
-        OperatorParam("frame", true, "the frame whose key is deleted", ParamType::Integer)};
+            " a bone's name"),
+        kFrame.required("the frame whose key is deleted")};
     delete_key_row.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_deleted_key_data(data, std::string(), 0, 0);
@@ -933,15 +926,12 @@ std::vector<Operator> edit_writes_operators() {
                    " the three subjects, and the candidate the keys now carry is dropped; no_op means every row"
                    " already carried exactly the numbers that Return would write, so nothing was written";
     pose.params = {
-        OperatorParam("bone", false,
-                      "the bone name to write the key on, or None for every row the selection stands on (its bones, its"
-                      " morphs, or the scene camera)",
-                      ParamType::Text),
-        OperatorParam(
-            "frame", true,
+        kBone.optional(
+            "the bone name to write the key on, or None for every row the selection stands on (its bones, its"
+            " morphs, or the scene camera)"),
+        kFrame.required(
             "the frame to write the key at as a whole number; a negative frame means the frame the cursor stands"
-            " on",
-            ParamType::Integer)};
+            " on")};
     pose.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_pinned_rows_data(data,
@@ -956,9 +946,8 @@ std::vector<Operator> edit_writes_operators() {
     Operator morph_delete{"motion_delete_morph_key", morph_key_deleted};
     morph_delete.summary = "delete one morph key at (morph, frame), leaving every other key untouched: deleting the"
                            " last key of a track takes the track with it";
-    morph_delete.params = {
-        OperatorParam("morph", true, "the morph name, matched the way MMD matches it", ParamType::Text),
-        OperatorParam("frame", true, "the frame whose key is deleted", ParamType::Integer)};
+    morph_delete.params = {kMorph.required("the morph name, matched the way MMD matches it"),
+                           kFrame.required("the frame whose key is deleted")};
     morph_delete.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_deleted_morph_key_data(data, std::string(), 0, 0);
@@ -984,14 +973,12 @@ std::vector<Operator> edit_writes_operators() {
                     " says what happened: no_op means the key already carried exactly this weight, so nothing was"
                     " written; written means the key was written, and action says whether it"
                     " was inserted or replaced";
-    morph.params = {
-        OperatorParam("morph", true, "the morph name, matched the way MMD matches it", ParamType::Text),
-        OperatorParam("frame", true, "the frame to key", ParamType::Integer),
-        OperatorParam("weight", true, "the weight, written exactly as given", ParamType::Number),
-        OperatorParam("model", false, "which model this call writes into", ParamType::Text),
-        OperatorParam("motion", false, "not accepted by the window: the motion comes from the session",
-                      ParamType::Text),
-        OperatorParam("output", false, "not accepted by the window: it leaves saving to the host", ParamType::Text)};
+    morph.params = {kMorph.required("the morph name, matched the way MMD matches it"),
+                    kFrame.required("the frame to key"),
+                    kWeight.required("the weight, written exactly as given"),
+                    kModel.optional("which model this call writes into"),
+                    kMotion.optional("not accepted by the window: the motion comes from the session"),
+                    kOutput.optional("not accepted by the window: it leaves saving to the host")};
     morph.rules_of_call = motion_set_morph_key_rules;
     morph.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
@@ -1021,7 +1008,7 @@ std::vector<Operator> edit_writes_operators() {
     Operator camera_delete{"camera_delete_key", camera_key_deleted};
     camera_delete.summary = "delete one camera key of this scene's track at (frame), leaving every other camera key"
                             " untouched: a frame with two records is ambiguous and refused";
-    camera_delete.params = {OperatorParam("frame", true, "the frame whose camera key is deleted", ParamType::Integer)};
+    camera_delete.params = {kFrame.required("the frame whose camera key is deleted")};
     camera_delete.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_deleted_camera_key_data(data, 0, 0);
@@ -1034,10 +1021,8 @@ std::vector<Operator> edit_writes_operators() {
                       " that cannot be resolved is refused by name; no_op when the edit data already stood on that"
                       " profile with that substep count, written when it moved";
     profile.params = {
-        OperatorParam("profile", false,
-                      "the profile this run names: a profile name, a .json path, or 'none' (plain FK/IK); an"
-                      " empty name is the default profile",
-                      ParamType::Text)};
+        kProfile.optional("the profile this run names: a profile name, a .json path, or 'none' (plain FK/IK); an"
+                          " empty name is the default profile")};
     profile.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_profile_data(data, std::string(), true, 0, true);
@@ -1051,8 +1036,7 @@ std::vector<Operator> edit_writes_operators() {
         " the state it already has changes nothing and is not an error, and the profile's name is always"
         " the real name; no_op when the edit data's physics cell already stood where the call puts it, written when it"
         " turned";
-    physics.params = {OperatorParam{"on", true, "true = the named physics profile, false = no physics (pure FK/IK)",
-                                    ParamType::Switch}};
+    physics.params = {kOn.required("true = the named physics profile, false = no physics (pure FK/IK)")};
     physics.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);
         write_physics_data(data, true, std::string(), 0, true);
@@ -1074,25 +1058,19 @@ std::vector<Operator> edit_writes_operators() {
         " the edit data (written, or no_op when the edit data already declared exactly these cells)";
     const auto seeds = preroll_seed_names();
     preroll.params = {
-        OperatorParam{"seed", true,
-                      TextBuilder()
-                          .literal("the start the pre-roll begins from, one of ")
-                          .literal(preroll_seed_names_text())
-                          .take(),
-                      ParamType::Text, std::vector<std::string>(seeds.names, seeds.names + seeds.count)},
-        OperatorParam(
-            "blend_steps", true,
+        kSeed.required(TextBuilder()
+                           .literal("the start the pre-roll begins from, one of ")
+                           .literal(preroll_seed_names_text())
+                           .take(),
+                       std::vector<std::string>(seeds.names, seeds.names + seeds.count)),
+        kBlendSteps.required(
             "how many physics steps the blend segment runs, from the start to this frame's animated pose (a whole"
-            " number from 0; it is read as 0 when the start is start_frame_pose, because nothing is swept there)",
-            ParamType::Integer),
-        OperatorParam("hold_steps", true,
-                      "how many physics steps the hold segment runs after the blend (a whole number from 0)",
-                      ParamType::Integer),
-        OperatorParam(
-            "curve", true,
+            " number from 0; it is read as 0 when the start is start_frame_pose, because nothing is swept there)"),
+        kHoldSteps.required("how many physics steps the hold segment runs after the blend (a whole number from 0)"),
+        kCurve.required(
             "the curve the blend segment's progress walks, as the same four whole numbers a key's curve is: x1, y1,"
             " x2, y2, each in 0..127",
-            ParamType::Numbers, kCurveNumbers),
+            kCurveNumbers),
     };
     preroll.declares_data = [](io::DataSink &sink) {
         OperatorData data(sink);

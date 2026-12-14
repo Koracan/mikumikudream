@@ -4,6 +4,7 @@
 #include "operators/answer.h"
 #include "operators/edit_writes_internal.h"
 #include "operators/operator.h"
+#include "operators/param.h"
 #include "operators/table_internal.h"
 
 #include <cstddef>
@@ -140,7 +141,7 @@ bool name_of_this_call(const std::string &op, const Params &params, const EditDa
                        .take();
         return false;
     }
-    *name = std::string(param_text(params, "name"));
+    *name = std::string(kName(params));
     return true;
 }
 
@@ -157,7 +158,7 @@ bool morph_of_this_call(const std::string &op, const Params &params, const EditD
                        .take();
         return false;
     }
-    *morph = std::string(param_text(params, "morph"));
+    *morph = std::string(kMorph(params));
     if (model_carries_morph(*cells->asset, *morph))
         return true;
     *refusal = morph_refused(op, *cells->asset, *morph);
@@ -182,7 +183,7 @@ Answer a_key_read(const Params &params, OperatorData data, const EditData &edit,
         answer.refuse(refusal);
         return answer;
     }
-    const long long frame = param_integer(params, "frame");
+    const long long frame = kFrame(params);
     if (const std::string outside = frame_refused(op, "frame", frame); !outside.empty()) {
         answer.refuse(outside);
         return answer;
@@ -204,7 +205,7 @@ Answer a_morph_key_read(const Params &params, OperatorData data, const EditData 
         answer.refuse(refusal);
         return answer;
     }
-    const long long frame = param_integer(params, "frame");
+    const long long frame = kFrame(params);
     if (const std::string outside = frame_refused(op, "frame", frame); !outside.empty()) {
         answer.refuse(outside);
         return answer;
@@ -220,7 +221,7 @@ Answer a_camera_key_read(const Params &params, OperatorData data, const EditData
                          const session::EditStack &) {
     const std::string op = "camera_key";
     Answer answer;
-    const long long frame = param_integer(params, "frame");
+    const long long frame = kFrame(params);
     if (const std::string outside = frame_refused(op, "frame", frame); !outside.empty()) {
         answer.refuse(outside);
         return answer;
@@ -233,13 +234,13 @@ Answer a_camera_key_read(const Params &params, OperatorData data, const EditData
 
 namespace {
 
-OperatorParam name_param() { return OperatorParam{"name", true, kTheNameThisCallReads, ParamType::Text}; }
+OperatorParam name_param() { return kName.required(kTheNameThisCallReads); }
 
-OperatorParam morph_param() { return OperatorParam{"morph", true, kTheMorphThisCallNames, ParamType::Text}; }
+OperatorParam morph_param() { return kMorph.required(kTheMorphThisCallNames); }
 
-OperatorParam frame_param() { return OperatorParam{"frame", true, kTheFrameThisCallReads, ParamType::Integer}; }
+OperatorParam frame_param() { return kFrame.required(kTheFrameThisCallReads); }
 
-OperatorParam model_param() { return OperatorParam{"model", false, kTheModelThisCallReads, ParamType::Text}; }
+OperatorParam model_param() { return kModel.optional(kTheModelThisCallReads); }
 
 }
 
