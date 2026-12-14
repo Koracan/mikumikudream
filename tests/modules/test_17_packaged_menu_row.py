@@ -14,12 +14,12 @@ for _path in (TESTS, ROOT):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from tools.portable import check_portable                # noqa: E402
-from tools.portable import check_portable_window         # noqa: E402
 from tools.common import hashing                       # noqa: E402
 import menu_row_support              # noqa: E402
 from tools.portable import portable_common as common     # noqa: E402
+import portable_host_support as host_support            # noqa: E402
 import portable_support as support   # noqa: E402
+import portable_window_support as window_support       # noqa: E402
 
 MODEL = "single-joint-pendulum.pmx"
 SAVE_ROW = "mmdm_action_save_project"
@@ -62,7 +62,7 @@ def the_probe(model, saved):
 
 
 def run_the_row(source, copy, work):
-    rc, blob = check_portable_window.run_window_script(
+    rc, blob = window_support.run_window_script(
         copy, source.splitlines(), cwd=work,
         env=common.purified_env({"MMDM_DATA_DIR": os.path.abspath(copy)}))
     return {"rc": rc, "blob": blob, "reading": menu_row_support._reading_of(blob)}
@@ -72,12 +72,12 @@ class ThePackagedMenuRowTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        _zip, stage, _blob = support.package_once(cls)
-        cls.work, tried = common.work_dir_outside(common.REPO_ROOT, os.path.abspath(stage))
+        _zip, package, _blob = support.package_once(cls)
+        cls.work, tried = common.work_dir_outside(common.REPO_ROOT, os.path.abspath(package))
         if cls.work is None:
             raise AssertionError("a criterion that runs the package cannot have its working directory outside it: %s"
                                  % "; ".join(tried))
-        cls.copy = check_portable.copy_package_outside(stage, cls.work)
+        cls.copy = host_support.copy_package_outside(package, cls.work)
         cls.model = os.path.join(cls.work, MODEL)
         shutil.copyfile(os.path.join(ROOT, "assets", "fixtures", MODEL), cls.model)
         cls.saved = os.path.join(cls.work, "the-packaged-row.project.json")

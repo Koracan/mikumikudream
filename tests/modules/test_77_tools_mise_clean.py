@@ -47,7 +47,7 @@ KEEP_FILES = (
     "build/test-results/20261008T000000Z-fast-j8.txt",
     "build/bench-results/20261011T035633Z-one_call_cost.txt",
     "build/dist/pkg.zip",
-    "build/dist/stage/pkg/mmdm.exe",
+    "build/dist/MikuMikuDream-0.1.0-win64-portable/mmdm.exe",
     "build/mmdm.exe",
     "build/mmdm_gui.exe",
     "build/mmdm_launcher.exe",

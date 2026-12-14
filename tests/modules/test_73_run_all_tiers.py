@@ -144,7 +144,7 @@ class RegistryMustBeRealTest(unittest.TestCase):
     def test_the_real_registry_names_real_modules_with_non_empty_reasons(self):
         self.assertTrue(run_all.FULL_TIER_ONLY, "the fast-tier registry is empty: the heavy modules have to be named as moved out")
         self.assertEqual(run_all.registry_problems(run_all.FULL_TIER_ONLY), [])
-        self.assertEqual(run_all.registry_problems(run_all.PACKAGE_STAGE_CONSUMERS), [])
+        self.assertEqual(run_all.registry_problems(run_all.PACKAGE_CONSUMERS), [])
 
 
 class ListMatchesTheCollectedSetTest(unittest.TestCase):

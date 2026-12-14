@@ -34,14 +34,11 @@ WINDOW_COLD_START_BUDGETS = {
         " history, and a second launch would stand on another session. 4 launches in one run of this module (measured"
         " 2026-11-28); the number is the bound"),
     "test_11_portable_package": (37, "the whole-package acceptance drives the packaged window program"
-        " (MikuMikuDream.exe, the package's name for the same program) through five blocks, and every arm starts its"
-        " own process: its own data root, its own stdout and its own control port are the evidence, so one process"
-        " cannot stand in for another. On top of that every whole-package judgement asks that program's own Python"
-        " entry to import PySide6 and report qVersion and QLibraryInfo (check_the_bindings): the bindings are only"
-        " proven by the process that ships with them, and the three judgements in this module (the real stage and the"
-        " two copies of the counter-evidence arm) pay one launch each. 37 launches in one run of this module (measured"
-        " 2026-11-21); the number is the bound, so an arm that starts another window has to be argued for here instead"
-        " of added silently"),
+        " (MikuMikuDream.exe, the package's name for the same program), and every arm starts its own process: its own"
+        " data root, its own stdout and its own control port are the evidence, so one process cannot stand in for"
+        " another. The bindings, the stub interpreter, the control port, the window path and the real-window picture"
+        " each pay one launch. 37 launches in one run of this module (measured 2026-11-21); the number is the bound,"
+        " so an arm that starts another window has to be argued for here instead of added silently"),
     "test_16_packaged_acceptance_extended": (6, "the extended package acceptance starts its own copy of the packaged"
         " window program per arm (the class-level session that the picture and the operator answers come from, the"
         " sanitized control-port arm and the window-path arm), because the sanitized environment's data root sits next"

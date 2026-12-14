@@ -51,13 +51,13 @@ sys.exit(7)
 
 
 def consumer_modules():
-    return {name + ".py": MARKING_MODULE for name in run_all.PACKAGE_STAGE_CONSUMERS}
+    return {name + ".py": MARKING_MODULE for name in run_all.PACKAGE_CONSUMERS}
 
 
 def consumer_repo(name):
     return harness.make_repo(name, consumer_modules(),
-                             registries={"PACKAGE_STAGE_CONSUMERS":
-                                         run_all.PACKAGE_STAGE_CONSUMERS})
+                             registries={"PACKAGE_CONSUMERS":
+                                         run_all.PACKAGE_CONSUMERS})
 
 
 def write_script(repo, name, text):
@@ -86,13 +86,13 @@ class PackagingHappensOnceTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertEqual(len(invocations(repo)), 1,
                          "packaging may happen exactly once in one whole run: %s" % invocations(repo))
-        self.assertEqual(len(ran_modules(repo)), len(run_all.PACKAGE_STAGE_CONSUMERS),
+        self.assertEqual(len(ran_modules(repo)), len(run_all.PACKAGE_CONSUMERS),
                          "the consuming modules still have to run themselves: %s" % ran_modules(repo))
         body = harness.result_body(proc)
         self.assertEqual(body.count("[STAGE] packaging happens exactly once"), 1, body[:2000])
         self.assertIn("[FAKE-PACK] staged", body)
         self.assertEqual(harness.header_cell(proc, "prestage"), "ran once: %s" % pack)
-        self.assertEqual(harness.run_record(proc).get("passed"), len(run_all.PACKAGE_STAGE_CONSUMERS))
+        self.assertEqual(harness.run_record(proc).get("passed"), len(run_all.PACKAGE_CONSUMERS))
 
     def test_a_failing_prestage_short_circuits_the_whole_run_and_names_itself(self):
         repo = consumer_repo("pack-fail")
@@ -133,10 +133,10 @@ class ConsumerListIsRealTest(unittest.TestCase):
             with open(path, "r", encoding="utf-8") as handle:
                 if re.search(r"support\.package(_once)?\(", handle.read()):
                     found.add(os.path.splitext(os.path.basename(path))[0])
-        self.assertEqual(found, set(run_all.PACKAGE_STAGE_CONSUMERS),
+        self.assertEqual(found, set(run_all.PACKAGE_CONSUMERS),
                          "the registry does not line up with the real call sites: extra %s, missing %s"
-                         % (sorted(found - set(run_all.PACKAGE_STAGE_CONSUMERS)),
-                            sorted(set(run_all.PACKAGE_STAGE_CONSUMERS) - found)))
+                         % (sorted(found - set(run_all.PACKAGE_CONSUMERS)),
+                            sorted(set(run_all.PACKAGE_CONSUMERS) - found)))
 
 
 if __name__ == "__main__":

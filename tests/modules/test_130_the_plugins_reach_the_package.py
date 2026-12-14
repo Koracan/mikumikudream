@@ -15,11 +15,11 @@ for _path in (TESTS, ROOT):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from tools.portable import check_portable                # noqa: E402
-from tools.portable import check_portable_window         # noqa: E402
 from tools.portable import portable_common as common     # noqa: E402
+import portable_host_support as host_support            # noqa: E402
 import portable_support as support   # noqa: E402
 import tmp_root                      # noqa: E402
+import portable_window_support as window_support       # noqa: E402
 
 PLUGIN = "mmd_pmm"
 ENTRY = "plugin.py"
@@ -56,12 +56,12 @@ class ThePackagedPluginsTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.zip, cls.stage, _blob = support.package_once(cls)
-        cls.work, tried = common.work_dir_outside(common.REPO_ROOT, os.path.abspath(cls.stage))
+        cls.zip, cls.package, _blob = support.package_once(cls)
+        cls.work, tried = common.work_dir_outside(common.REPO_ROOT, os.path.abspath(cls.package))
         if cls.work is None:
             raise AssertionError("a criterion that runs the package cannot have its working directory outside it: %s"
                                  % "; ".join(tried))
-        cls.copy = check_portable.copy_package_outside(cls.stage, cls.work)
+        cls.copy = host_support.copy_package_outside(cls.package, cls.work)
         cls.label = common.catalog_text(LABEL_KEY, "en",
                                         os.path.join(cls.copy, common.APP_PLUGIN_DIR.replace("/", os.sep), PLUGIN,
                                                      "catalog.tsv"))
@@ -73,8 +73,8 @@ class ThePackagedPluginsTest(unittest.TestCase):
     def the_window(self, name, extra_env):
         if name not in _ARMS:
             env = common.purified_env(dict({"MMDM_UI_LANG": "en"}, **extra_env))
-            rc, blob = check_portable_window.run_window_script(self.copy, ROW_PROBE.splitlines(),
-                                                               cwd=self.work, env=env)
+            rc, blob = window_support.run_window_script(self.copy, ROW_PROBE.splitlines(),
+                                                        cwd=self.work, env=env)
             _ARMS[name] = {"rc": rc, "blob": blob, "reading": the_reading(blob)}
         return _ARMS[name]
 
@@ -90,25 +90,12 @@ class ThePackagedPluginsTest(unittest.TestCase):
         for name in common.shipped_plugin_files(ROOT):
             source[name] = os.path.join(base, name.replace("/", os.sep))
         self.assertTrue(source, "the repository ships no plugin at all (%s)" % base)
-        packaged = os.path.join(self.stage, common.APP_PLUGIN_DIR)
+        packaged = os.path.join(self.package, common.APP_PLUGIN_DIR)
         for rel, full in sorted(source.items()):
             target = os.path.join(packaged, rel.replace("/", os.sep))
             self.assertTrue(os.path.isfile(target), "the package does not carry %s/%s" % (common.APP_PLUGIN_DIR, rel))
             self.assertEqual(common.sha256_file(target), common.sha256_file(full),
                              "%s/%s in the package is not the repository's bytes" % (common.APP_PLUGIN_DIR, rel))
-        manifest = common.read_json(os.path.join(self.stage, common.MANIFEST_NAME))
-        files = {entry["path"]: entry for entry in manifest["files"]}
-        texts = {entry["path"]: entry for entry in manifest.get("text_files") or []}
-        for rel in sorted(source):
-            path = "%s/%s" % (common.APP_PLUGIN_DIR, rel)
-            self.assertIn(path, files, "the package carries %s and the manifest does not list it" % path)
-            self.assertEqual(files[path].get("component"), "app",
-                             "%s in the manifest belongs to %r, not to the application"
-                             % (path, files[path].get("component")))
-            self.assertIn(path, texts, "%s is in the package and the manifest's text_files does not give it a reason"
-                          % path)
-            self.assertTrue(str(texts[path].get("why") or "").strip(),
-                            "the manifest lists %s with no reason: every shipped plugin file says what it is for" % path)
         self.assertTrue(os.path.isfile(os.path.join(packaged, PLUGIN, ENTRY)),
                         "the package's plugins/ has no %s/%s: the window would load no plugin at all"
                         % (PLUGIN, ENTRY))
@@ -126,10 +113,10 @@ class ThePackagedPluginsTest(unittest.TestCase):
         env = common.purified_env({"MMDM_DATA_MODE": "user", "LOCALAPPDATA": user_base,
                                    "XDG_DATA_HOME": user_base})
         cli = os.path.join(self.copy, common.CLI_PACKAGE_NAME)
-        rc, out, err = check_portable.run_the_packaged_cli(cli, ["--data-dir"], self.work, env=env)
+        rc, out, err = host_support.run_the_packaged_cli(cli, ["--data-dir"], self.work, env=env)
         self.assertEqual(rc, 0, "the packaged command line program did not run in user mode: %s"
                          % (out + err)[-600:])
-        root = check_portable.reported_data_root(out + err)
+        root = host_support.reported_data_root(out + err)
         self.assertIsNotNone(root, "--data-dir did not say where the data root is: %s" % (out + err)[-600:])
         self.assertTrue(os.path.normcase(os.path.abspath(root)).startswith(
             os.path.normcase(os.path.abspath(user_base))),

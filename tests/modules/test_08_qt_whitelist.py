@@ -12,12 +12,10 @@ for _path in (TESTS, ROOT):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from tools.portable import check_portable          # noqa: E402
 from tools.runtime import deploy_pyside6          # noqa: E402
 from tools.runtime import deploy_qt               # noqa: E402
 from tools.portable import portable_common as common   # noqa: E402
 import portable_support as support  # noqa: E402
-from tools.runtime import verify_qt               # noqa: E402
 
 
 HEADLESS_PLUGIN = (common.QT_LIBRARY_DIR + "/platforms/") + ("qoffscreen.dll" if common.IS_WINDOWS
@@ -74,33 +72,29 @@ class TheWhitelistIsCrossCheckedTest(unittest.TestCase):
 class ThePackageHasExactlyTheWhitelistTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.zip, cls.stage, _blob = support.package(cls)
+        cls.zip, cls.package, _blob = support.package(cls)
 
     def test_no_sqldrivers_no_translations_no_shader_compiler(self):
-        for rel in common.walk_files(self.stage):
+        for rel in common.walk_files(self.package):
             first = rel.split("/")[0].lower()
             self.assertNotIn(first, common.QT_FORBIDDEN_DIRS, rel)
             self.assertNotIn(rel.split("/")[-1].lower(), common.QT_FORBIDDEN_NAMES, rel)
-        rc, lines = check_portable.check_forbidden(self.stage)
+        rc, lines = support.check_forbidden(self.package)
         self.assertEqual(rc, 0, "\n".join(lines))
 
     def test_the_import_closure_covers_every_qt_dll(self):
         tool, tried = common.find_dependency_tool()
         if tool is None:
             self.fail("dumpbin was not found (the import table closure needs it): %s" % "; ".join(tried))
-        rc, lines = deploy_qt.dependency_closure(self.stage, tool)
+        rc, lines = deploy_qt.dependency_closure(self.package, tool)
         self.assertEqual(rc, 0, "\n".join(lines))
 
-    def test_the_manifest_records_the_qt_version_and_the_whitelist(self):
+    def test_the_package_carries_exactly_the_qt_whitelist_and_its_generated_files(self):
         qt_root = support.require_qt(self)
-        manifest = common.read_json(os.path.join(self.stage, common.MANIFEST_NAME))
-        self.assertEqual(manifest["qt"]["version"], verify_qt.QT_VERSION)
-        self.assertEqual(sorted(manifest["qt"]["whitelist"]),
-                         sorted(deploy_qt.whitelist_paths(qt_root)))
-        packaged = {entry["path"] for entry in manifest["qt"]["files"]}
-        # 包内那份 Qt 就是白名单加上打包自己生成的那几个（本平台是 qt.conf：它把 lib/ 与 qml/ 指给 Qt）。
-        self.assertEqual(packaged,
-                         set(deploy_qt.whitelist_paths(qt_root)) | set(deploy_qt.generated_paths()))
+        expected = set(deploy_qt.whitelist_paths(qt_root)) | set(deploy_qt.generated_paths())
+        packaged = {rel for rel in common.walk_files(self.package)
+                    if rel == common.QT_CONF_NAME or rel.startswith("lib/") or rel.startswith("qml/")}
+        self.assertEqual(packaged, expected)
 
 
 if __name__ == "__main__":

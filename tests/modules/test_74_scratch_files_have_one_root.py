@@ -27,7 +27,7 @@ IMPLEMENTATION = os.path.join("tests", "tmp_root.py")
 
 CLEAN_TABLES = os.path.join("mise-tasks", "clean.py")
 
-BUILD_TREE_PROBES = {"link-probe": "tests/modules/test_36_deterministic_relink.py"}
+BUILD_TREE_PROBES = {}
 
 EXEMPTIONS = {
     "tests/modules/test_62_run_all_lock.py":
@@ -186,7 +186,6 @@ COPY_FILES = (
     VICTIM_MODULE,
     "tests/modules/test_62_run_all_lock.py",
     "tests/modules/test_77_tools_mise_clean.py",
-    "tests/modules/test_36_deterministic_relink.py",
 )
 
 

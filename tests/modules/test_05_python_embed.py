@@ -16,6 +16,7 @@ for _path in (TESTS, ROOT):
         sys.path.insert(0, _path)
 
 import portable_support as support   # noqa: E402
+from tools.portable import portable_common as common    # noqa: E402
 from tools.runtime import python_embed                  # noqa: E402
 from tools.runtime import verify_python_pin as pin      # noqa: E402
 
@@ -91,10 +92,11 @@ class TheLayoutRuleTest(unittest.TestCase):
         stage = os.path.join(self.tmp, "stage")
         shutil.rmtree(stage, ignore_errors=True)
         os.makedirs(stage)
-        in_python = python_embed.stage_runtime(stage, self.archive)
+        self.assertIsNone(python_embed.stage_runtime(stage, self.archive))
         if not python_embed.IS_WINDOWS:
-            self.assertIn("%s/lib/%s" % (python_embed.PYTHON_DIR_NAME, python_embed.shared_library_name()),
-                          in_python, "the shared library the exe imports is missing from python/lib")
+            self.assertTrue(os.path.isfile(os.path.join(
+                stage, python_embed.PYTHON_DIR_NAME, "lib", python_embed.shared_library_name())),
+                "the shared library the exe imports is missing from python/lib")
             for name in ("%s/lib/python%s/os.py" % (python_embed.PYTHON_DIR_NAME, pin.PIN_SERIES),
                          "%s/LICENSE.txt" % python_embed.PYTHON_DIR_NAME):
                 self.assertTrue(os.path.isfile(os.path.join(stage, name.replace("/", os.sep))),
@@ -102,11 +104,19 @@ class TheLayoutRuleTest(unittest.TestCase):
             rc, lines = python_embed.check_package_runtime(stage)
             self.assertEqual(rc, 0, "\n".join(lines))
             return
+        python_dir = os.path.join(stage, python_embed.PYTHON_DIR_NAME)
         for name in python_embed.runtime_dll_names():
-            self.assertIn("%s/%s" % (python_embed.PYTHON_DIR_NAME, name), in_python,
-                          "%s is an import of the programs, and the manifest lets the loader resolve it out of"
-                          " python/" % name)
-        self.assertEqual([rel for rel in in_python if "/" not in rel], [],
+            self.assertTrue(os.path.isfile(os.path.join(python_dir, name)),
+                            "%s is an import of the programs, and the manifest lets the loader resolve it out of"
+                            " python/" % name)
+        manifest = os.path.join(stage, common.assembly_manifest_rel(common.PYTHON_DIR).replace("/", os.sep))
+        self.assertTrue(os.path.isfile(manifest),
+                        "python/ lacks its private assembly manifest: %s" % manifest)
+        with open(manifest, encoding="utf-8") as handle:
+            manifest_text = handle.read()
+        for name in python_embed.runtime_dll_names():
+            self.assertIn(name, manifest_text, "%s is missing from python/python.manifest" % name)
+        self.assertEqual([rel for rel in common.walk_files(stage) if "/" not in rel], [],
                          "nothing of the runtime lands beside the exe: its manifest declares the dependency on"
                          " the python assembly")
         for name in (python_embed.pth_name(), python_embed.zip_name(), "LICENSE.txt"):

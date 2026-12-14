@@ -11,14 +11,18 @@ python_scripts/ 给。._pth 的路径里没有 plugins：这个 stub 不装载�
 判据自己造一个用户站（临时的 APPDATA 里放一个标记模块），所以机器上有没有用户站都不影响
 读数：包说它自带一切，那这个标记就必须 import 不到，sys.path 也必须整个落在包内。
 """
+import io
 import os
 import sys
 import shutil
 import subprocess
 import tempfile
 
-if __package__ in (None, ""):
-    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+TESTS = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(TESTS)
+for _path in (TESTS, ROOT):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
 
 from tools.portable import portable_common as common
 from tools.runtime import python_embed
@@ -172,3 +176,66 @@ def check_the_stub_interpreter(package_root, timeout=STUB_TIMEOUT):
                  % (facts["python"], facts["qversion"], facts["shiboken6"], STUB_MARKER_NAME, facts["window"],
                     facts["path"]))
     return 0, lines
+
+
+def packaged_python_stub(root, timeout=300):
+    exe = os.path.join(os.path.abspath(root), common.CLI_PACKAGE_NAME)
+    work, tried = common.work_dir_outside(common.REPO_ROOT, root)
+    if work is None:
+        return None, ["[FAIL] cannot create a working directory outside the package and outside the repository: %s" % "; ".join(tried)]
+    try:
+        try:
+            proc = subprocess.run([exe, "--python-stub"], cwd=work, env=common.purified_env(),
+                                  capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                  timeout=timeout)
+        except (OSError, subprocess.SubprocessError) as exc:
+            return None, ["[FAIL] cannot run %s --python-stub: %s" % (common.CLI_PACKAGE_NAME, exc)]
+        if proc.returncode != 0:
+            blob = (proc.stdout or "") + (proc.stderr or "")
+            return None, ["[FAIL] %s --python-stub will not run (rc=%d): %s"
+                          % (common.CLI_PACKAGE_NAME, proc.returncode, blob.strip().replace("\n", " | ")[:400])]
+        return proc.stdout or "", []
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def check_ops_stub(root):
+    lines = []
+    path = os.path.join(os.path.abspath(root), common.OPS_STUB_PATH.replace("/", os.sep))
+    if not os.path.isfile(path):
+        return 2, ["[FAIL] the package has no %s -- the program prints it in the same packaging pass as"
+                   " the documented operator surface" % common.OPS_STUB_PATH]
+    expected, more = packaged_python_stub(root)
+    lines += more
+    if expected is None:
+        return 2, lines
+    with io.open(path, encoding="utf-8", newline="") as handle:
+        text = handle.read()
+    if text != expected:
+        differs = [number for number, (left, right) in enumerate(zip(text.splitlines(),
+                                                                   expected.splitlines()), 1)
+                   if left != right][:5]
+        lines.append("[FAIL] %s and the stub that exit prints are not the same bytes: they differ from line %s on"
+                     % (common.OPS_STUB_PATH, differs or ["the end"]))
+        return 2, lines
+    with open(path, "rb") as handle:
+        raw = handle.read()
+    if b"\r" in raw:
+        lines.append("[FAIL] %s holds a CR: the line endings have to stay LF" % common.OPS_STUB_PATH)
+        return 2, lines
+    lines.append("[OK] %s == that exit (byte for byte: %d annotated definition(s), %d private answer type(s))"
+                 % (common.OPS_STUB_PATH, common.stub_definitions(text), text.count("_typing.TypedDict(")))
+    return 0, lines
+
+
+def check_py_typed(root):
+    path = os.path.join(os.path.abspath(root), common.PY_TYPED_PATH.replace("/", os.sep))
+    if not os.path.isfile(path):
+        return 2, ["[FAIL] the package has no %s -- without this marker a type checker ignores %s"
+                   % (common.PY_TYPED_PATH, common.OPS_STUB_PATH)]
+    with open(path, "rb") as handle:
+        raw = handle.read()
+    if raw:
+        return 2, ["[FAIL] %s is not empty (%d bytes)" % (common.PY_TYPED_PATH, len(raw))]
+    return 0, ["[OK] %s is there and is an empty file (0 bytes): the marker that makes a type checker read %s"
+               % (common.PY_TYPED_PATH, common.OPS_STUB_PATH)]

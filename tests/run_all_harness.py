@@ -144,7 +144,7 @@ def uncopied_imports(repo, dirs=("tests", "tests/modules", "tools")):
     return problems
 
 
-REGISTRY_TABLES = ("FULL_TIER_ONLY", "SELF_TEST_ONLY", "PACKAGE_STAGE_CONSUMERS", "WINDOW_COLD_START_BUDGETS",
+REGISTRY_TABLES = ("FULL_TIER_ONLY", "SELF_TEST_ONLY", "PACKAGE_CONSUMERS", "WINDOW_COLD_START_BUDGETS",
                    "WINDOWLESS_HOST_MODULES", "WINDOW_HOST_REASONS", "WINDOW_HOST_CLASSES")
 
 
@@ -305,8 +305,8 @@ import types
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 PORTABLE_EXE_DIR = os.path.join(REPO, "build", "portable-build")
-PACKAGE_ZIP_ENV = "MMDM_TEST_PACK_ZIP"
-PACKAGE_STAGE_ENV = "MMDM_TEST_PACK_STAGE"
+PACKAGE_ARCHIVE_ENV = "MMDM_TEST_PACKAGE_ARCHIVE"
+PACKAGE_ROOT_ENV = "MMDM_TEST_PACKAGE_ROOT"
 common = types.SimpleNamespace(CLI_BUILD_NAME="mmdm.exe")
 '''
 

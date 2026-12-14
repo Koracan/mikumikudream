@@ -13,13 +13,10 @@ if ROOT not in sys.path:
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-from tools.portable import check_portable          # noqa: E402
+from tools.portable import portable_common as common   # noqa: E402
 from tools.runtime import deploy_crt              # noqa: E402
 from tools.runtime import deploy_qt               # noqa: E402
-from tools.portable import pack_portable           # noqa: E402
-from tools.portable import portable_common as common   # noqa: E402
 from tools.runtime import python_embed            # noqa: E402
-from tools.runtime import verify_qt               # noqa: E402
 
 from gui_shell_support import DISPLAY_PLATFORM  # noqa: E402
 
@@ -27,32 +24,27 @@ import tmp_root
 
 PYTHON = sys.executable
 MISE = "mise"
+EXE_DIR_ENV = "MMDM_PACK_EXE_DIR"
 TMP = tmp_root.tmp_dir("portable")
-STAGE_ROOT = os.path.join(TMP, "stage")
 DIST = os.path.join(TMP, "dist")
-CLEAN_ROOT = tmp_root.outside_tmp_dir("mmdm-portable-accept")
 PORTABLE_EXE_DIR = os.path.abspath(os.path.join(
-    ROOT, os.environ.get(pack_portable.EXE_DIR_ENV) or os.path.join("build", "portable-build")))
+    ROOT, os.environ.get(EXE_DIR_ENV) or os.path.join("build", "portable-build")))
 
 PACK_TIMEOUT = 1800
 BUILD_TIMEOUT = 3600
 
-#: 整个 run 预打包出来的那份归档怎么交给子模块；归档的格式跟平台走，所以名字里不写格式。
 PACKAGE_ARCHIVE_ENV = "MMDM_TEST_PACKAGE_ARCHIVE"
+PACKAGE_ROOT_ENV = "MMDM_TEST_PACKAGE_ROOT"
 
-#: QT_QPA_PLATFORM 收的是插件的键而不是它的文件名；这一格只在一处定义（gui_shell_support）。
 QPA_PLATFORM = DISPLAY_PLATFORM
-#: 包里必需的那一份平台插件（相对包根），与白名单的第一组同步：删掉它，判定必须点名这一条。
 PLATFORM_PLUGIN_DIR, _PLATFORM_PLUGIN_NAMES = common.QT_PLUGIN_WHITELIST[0]
 PLATFORM_PLUGIN_REL = PLATFORM_PLUGIN_DIR + "/" + _PLATFORM_PLUGIN_NAMES[0]
 
-#: 真窗口那一跑要这台机器的显示会话：它不是构建树的一部分，净化环境时按名字放行。
 DISPLAY_ENV = ("DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "XDG_SESSION_TYPE")
 
 
 def display_env():
     return {name: os.environ[name] for name in DISPLAY_ENV if os.environ.get(name)}
-PACKAGE_STAGE_ENV = "MMDM_TEST_PACKAGE_STAGE"
 
 
 def _skip(reason):
@@ -72,7 +64,7 @@ def portable_build_reason(missing):
             "  (it sets MMDM_BUILD_DIR=%s and MMDM_PORTABLE_BUILD=ON, then calls mise run build;\n"
             "   without MMDM_QT_ROOT the GUI target takes no part in the build => mmdm_gui.exe will be missing)"
             % (PORTABLE_EXE_DIR, ", ".join(missing), PORTABLE_EXE_DIR,
-               pack_portable.EXE_DIR_ENV, PORTABLE_EXE_DIR))
+               EXE_DIR_ENV, PORTABLE_EXE_DIR))
 
 
 def package_prerequisites():
@@ -110,7 +102,6 @@ def require_python_embed(_testcase=None):
 
 
 def require_crt(_testcase=None):
-    """-> (目录, 说法, 工具集)；本平台没有 app-local 的 C/C++ 运行库（docs/build/portable.md 说了为什么）。"""
     if not common.IS_WINDOWS:
         return "", ("this platform has no app-local C/C++ runtime: glibc and libstdc++ come from the "
                      "distribution and the package carries no second copy"), ""
@@ -128,48 +119,56 @@ def require_portable_build(_testcase=None):
     return PORTABLE_EXE_DIR
 
 
-def package_paths(exe_dir=None, stage_root=None, dist=None):
+def package_name(version):
+    from tools.portable import pack_portable
+    return pack_portable.package_name(version)
+
+
+def package_paths(exe_dir=None, dist=None):
     version = common.project_version() or "0.0.0"
-    name = pack_portable.package_name(version)
-    return (os.path.join(dist or DIST, name + common.ARCHIVE_SUFFIX),
-            os.path.join(stage_root or STAGE_ROOT, name))
+    name = package_name(version)
+    dist = dist or DIST
+    return (os.path.join(dist, name + common.ARCHIVE_SUFFIX),
+            os.path.join(dist, name))
 
 
-def pack_argv(exe_dir=None, stage_root=None, dist=None, extra=()):
+def pack_argv(exe_dir=None, dist=None, extra=()):
     return [PYTHON, os.path.join(TOOLS, "portable", "pack_portable.py"),
             "--exe-dir", exe_dir or PORTABLE_EXE_DIR,
-            "--stage-root", stage_root or STAGE_ROOT,
             "--dist", dist or DIST] + list(extra)
 
 
 def package_handoff():
-    zip_path = os.environ.get(PACKAGE_ARCHIVE_ENV)
-    stage = os.environ.get(PACKAGE_STAGE_ENV)
-    if not zip_path or not stage:
+    archive = os.environ.get(PACKAGE_ARCHIVE_ENV)
+    root = os.environ.get(PACKAGE_ROOT_ENV)
+    if not archive or not root:
         return None
-    if not os.path.isfile(zip_path) or not os.path.isfile(os.path.join(stage, common.MANIFEST_NAME)):
+    if not os.path.isfile(archive) or not os.path.isdir(root):
         return None
-    return zip_path, stage
+    return archive, root
 
 
-def run_pack(exe_dir=None, stage_root=None, dist=None, extra=()):
-    argv = pack_argv(exe_dir, stage_root, dist, extra)
-    dist = dist or DIST
-    version = common.project_version() or "0.0.0"
-    name = pack_portable.package_name(version)
+def prepare_handoff(exe_dir=None, dist=None):
+    archive, _install = package_paths(exe_dir, dist)
+    root = unpack_to(archive, tmp_root.outside_tmp_dir("mmdm-pack-unpack"))
+    return {PACKAGE_ARCHIVE_ENV: archive, PACKAGE_ROOT_ENV: root}, [archive, root]
+
+
+def run_pack(exe_dir=None, dist=None, extra=()):
+    argv = pack_argv(exe_dir, dist, extra)
     try:
         proc = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
                               errors="replace")
     except (OSError, subprocess.SubprocessError) as exc:
         return 1, "cannot run the packaging script: %s" % exc, None
-    return (proc.returncode, (proc.stdout or "") + (proc.stderr or ""),
-            os.path.join(dist, name + common.ARCHIVE_SUFFIX))
+    archive, _install = package_paths(exe_dir, dist)
+    return proc.returncode, (proc.stdout or "") + (proc.stderr or ""), archive
 
 
 def package(_testcase=None, extra=()):
     handoff = package_handoff() if not extra else None
     if handoff is not None:
-        return handoff[0], handoff[1], "[STAGE] using the one the whole run prestage packaged: %s" % handoff[0]
+        return handoff[0], handoff[1], "[STAGE] using the one the whole run packed: %s" % handoff[0]
     require_qt()
     require_python_embed()
     require_crt()
@@ -178,13 +177,14 @@ def package(_testcase=None, extra=()):
         _skip("the portable build does not contain %s (did the GUI target take no part in the build?): %s\n"
               "  fetch back with: mise run portable-build (MMDM_QT_ROOT=... has to be given first)"
               % (common.GUI_BUILD_NAME, exe_dir))
-    zip_path, stage = package_paths()
-    rc, blob, _zip = run_pack(exe_dir, extra=extra)
+    archive, _install = package_paths()
+    rc, blob, _archive = run_pack(exe_dir, extra=extra)
     if rc == 4:
         _skip("the packaging script says something is missing (rc=4):\n" + blob)
     if rc != 0:
         raise AssertionError("packaging failed (rc=%d):\n%s" % (rc, blob))
-    return zip_path, stage, blob
+    root = unpack_to(archive, tmp_root.outside_tmp_dir("mmdm-portable-package"))
+    return archive, root, blob
 
 
 _PACKAGE_CACHE = {}
@@ -204,6 +204,8 @@ def unpack_to(archive, dest):
     if len(tops) != 1:
         raise AssertionError("the archive does not have a single top-level directory: %r" % sorted(tops))
     return os.path.join(dest, tops.pop())
+
+
 KEEP_ENV = common.KEEP_ENV
 purified_env = common.purified_env
 
@@ -214,3 +216,73 @@ def run_in(testcase, argv, cwd, env=None):
                               capture_output=True, text=True, encoding="utf-8", errors="replace")
     except (OSError, subprocess.SubprocessError) as exc:
         testcase.fail("cannot run %r: %s" % (argv, exc))
+
+
+def is_qt_debug_binary(rel, base, whitelisted):
+    if not common.IS_WINDOWS:
+        if not base.startswith("lib") or ".so" not in base:
+            return False
+        suffix_at = base.index(".so")
+        stem = base[len("lib"):suffix_at]
+        if not stem.endswith("d"):
+            return False
+        return ("lib" + stem[:-1] + base[suffix_at:]) in whitelisted
+    if not base.endswith("d.dll"):
+        return False
+    release = base[:-5] + ".dll"
+    if release in whitelisted:
+        return True
+    if base.startswith("qt6"):
+        return True
+    return False
+
+
+def check_forbidden(root):
+    hits = []
+    whitelisted = {os.path.basename(name).lower() for name in common.QT_LIBRARY_WHITELIST}
+    for _directory, names in common.QT_PLUGIN_WHITELIST:
+        for name in names:
+            whitelisted.add(name.lower())
+    for rel in common.walk_files(root):
+        parts = rel.split("/")
+        base = parts[-1].lower()
+        forbidden = next((part.lower() for part in parts[:-1] if part.lower() in common.QT_FORBIDDEN_DIRS), None)
+        if forbidden is not None:
+            hits.append("%s (%s must not go into the package)" % (rel, forbidden))
+            continue
+        if base in [name.lower() for name in common.QT_FORBIDDEN_NAMES]:
+            hits.append("%s (%s must not go into the package)" % (rel, base))
+            continue
+        if is_qt_debug_binary(rel, base, whitelisted):
+            hits.append("%s (a Qt debug DLL: %s must not go into the package)" % (rel, base))
+    lines = ["[FAIL] things that must not be in the package: %s" % item for item in hits]
+    if hits:
+        return 2, lines
+    return 0, ["[OK] everything outside the whitelist is absent (sqldrivers / translations / the forbidden names / debug builds)"]
+
+
+def check_licenses(root):
+    notices = os.path.join(root, "licenses", "THIRD_PARTY_NOTICES")
+    if not os.path.isfile(notices):
+        return 2, ["[FAIL] the package has no licenses/THIRD_PARTY_NOTICES"]
+    with open(notices, encoding="utf-8", errors="replace") as handle:
+        blob = handle.read()
+    lines = []
+    for component, _needles in common.THIRD_PARTY_COMPONENTS:
+        if component not in blob:
+            lines.append("[FAIL] THIRD_PARTY_NOTICES has no entry for %s (the package has it, so it has to be declared)"
+                         % component)
+    offer = os.path.join(root, "licenses", "Qt-SOURCE-OFFER.txt")
+    if not os.path.isfile(offer):
+        lines.append("[FAIL] the package has no licenses/Qt-SOURCE-OFFER.txt (the LGPLv3 source offer)")
+    else:
+        with open(offer, encoding="utf-8", errors="replace") as handle:
+            offer_text = handle.read()
+        for needle in ("qtbase", "qt.io", "sha256", "pyside"):
+            if needle not in offer_text:
+                lines.append("[FAIL] Qt-SOURCE-OFFER.txt is missing %r (the source offer / the qtbase-only statement)"
+                             % needle)
+    if lines:
+        return 2, lines
+    return 0, ["[OK] the licenses are complete: %d licenses/statements, %d third-party components all have an entry in THIRD_PARTY_NOTICES"
+               % (len(common.LICENSE_ENTRIES), len(common.THIRD_PARTY_COMPONENTS))]

@@ -14,14 +14,17 @@ import subprocess
 import threading
 import time
 
-if __package__ in (None, ""):
-    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+TESTS = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(TESTS)
+for _path in (TESTS, ROOT):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
 
 from tools.common import process_identity
 from tools.portable import portable_common as common
 
 from tools.session.door import door, door_code, door_lines
-from tools.portable.check_portable_window import (
+from portable_window_support import (
     WINDOW_PATH_MODEL, WINDOW_PATH_MOTION, fixture_facts, model_facts,
 )
 
