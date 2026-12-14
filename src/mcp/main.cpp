@@ -212,8 +212,6 @@ bool truthy_value(const Value &value) {
 std::string usage_text() {
     return std::string("mmdm-mcp: drive the session that is open right now.\n"
                        "\n"
-                       "It is a client of the control port; it is not an MCP client and not an MCP server.\n"
-                       "\n"
                        "usage:\n"
                        "  mmdm-mcp run <script.py|-> [-- args...] [--json]\n"
                        "                             run one script on the live session: a file, or '-' for the\n"
@@ -231,13 +229,12 @@ std::string usage_text() {
                        "With --json the whole answer is written to stdout instead (status, result, stdout, stderr,\n"
                        "message), so a caller can read status itself instead of the exit code.\n"
                        "\n"
-                       "Nothing has to be configured: this program finds the package it lives in and resolves the\n"
+                       "This program finds the package it lives in and resolves the\n"
                        "same data root the program beside it uses ($MMDM_DATA_DIR is honoured).\n"
                        "\n"
                        "Exit codes: 0 the answer was ok / 1 the answer was an error, or the shot did not land /\n"
                        "2 this program refused to send anything (no port file, an argument it cannot take, an\n"
-                       "answer it cannot read, a verb it does not have).\n"
-                       "The verbs are: kill, run, shot.\n");
+                       "answer it cannot read, a verb it does not have).\n");
 }
 
 int print_usage() {
