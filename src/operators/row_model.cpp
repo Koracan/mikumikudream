@@ -328,7 +328,7 @@ void write_rows_data(OperatorData &data, const values::RowModel &rows) {
         data.text(root.text());
     data.end_array();
     data.key("rows").begin_array();
-    for (const values::Row &row : rows.rows) {
+    for (const values::Row &row : data.each(rows.rows)) {
         data.begin_object();
         data.key("identity").text(row.identity.text());
         data.key("kind").text(values::row_kind_name(row.identity.kind));
@@ -337,17 +337,9 @@ void write_rows_data(OperatorData &data, const values::RowModel &rows) {
         data.key("parent").text(row.parent ? row.parent->text() : std::string());
         data.key("special").truth(row.special);
         data.key("changes_the_picture");
-        switch (row.picture) {
-        case values::MorphPicture::Changes:
-            data.truth(true);
-            break;
-        case values::MorphPicture::DoesNotChange:
-            data.truth(false);
-            break;
-        case values::MorphPicture::NotAMorph:
-            data.null();
-            break;
-        }
+        data.when(row.picture == values::MorphPicture::Changes).truth(true);
+        data.when(row.picture == values::MorphPicture::DoesNotChange).truth(false);
+        data.when(row.picture == values::MorphPicture::NotAMorph).null();
         data.key("key_frames").begin_array();
         for (const FrameIndex frame : row.key_frames)
             data.integer(static_cast<long long>(frame));
@@ -366,28 +358,9 @@ void write_rows_data(OperatorData &data, const values::RowModel &rows) {
     data.key("morph_items_under_display_frames").integer(static_cast<long long>(rows.morph_items_under_display_frames));
 }
 
-//   The rows the declaration is written from: one morph row and one bone row, so the cell a morph row alone says is
-//   declared beside the null every other row writes there.
-values::RowModel a_declared_row_model() {
-    values::RowModel rows;
-    rows.has_model = true;
-    values::Row morph;
-    morph.identity = values::RowIdentity{values::RowKind::Morph, 0, values::RowGroup::None, 0};
-    morph.name = "morph";
-    morph.level = 2;
-    morph.parent = values::RowIdentity{values::RowKind::Model, 0, values::RowGroup::None, 0};
-    morph.picture = values::MorphPicture::Changes;
-    morph.key_frames.push_back(0);
-    values::Row bone;
-    bone.identity = values::RowIdentity{values::RowKind::Bone, 0, values::RowGroup::None, 0};
-    bone.name = "bone";
-    bone.level = 2;
-    bone.key_frames.push_back(0);
-    rows.roots.push_back(morph.identity);
-    rows.rows.push_back(std::move(morph));
-    rows.rows.push_back(std::move(bone));
-    values::index_rows(rows);
-    return rows;
+void declare_rows_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_rows_data(data, values::RowModel{});
 }
 
 Answer rows_this_value_shows(const Params &, OperatorData data, const EditData &edit, const session::View &,
@@ -416,10 +389,7 @@ std::vector<Operator> row_model_operators() {
         " names it. Rows"
         " are addressed by identity, not by visible position, and each morph row answers, for its own kind, whether a"
         " weight on it changes the picture";
-    rows.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_rows_data(data, a_declared_row_model());
-    };
+    rows.declares_data = declare_rows_data;
     table.push_back(std::move(rows));
     return table;
 }

@@ -76,7 +76,7 @@ void cell_value(const SessionCellDecl &decl, const SessionState &state, io::Data
         return;
     case SessionCell::Models:
         out.begin_array();
-        for (const ModelRow &model : cells.models) {
+        for (const ModelRow &model : io::elements(cells.models, out.declaring())) {
             out.begin_object();
             out.key("position");
             out.integer(model.position);
@@ -245,7 +245,7 @@ std::vector<std::string> render_device_names() { return {cpu_render::kCpuRendere
 
 void session_state_cells_into(const SessionState &state, io::DataSink &out) {
     for (const SessionCellDecl &decl : session_state_cells()) {
-        if (!cell_is_there(decl, state))
+        if (!out.declaring() && !cell_is_there(decl, state))
             continue;
         out.key(decl.name);
         cell_value(decl, state, out);

@@ -188,6 +188,11 @@ void write_state_data(OperatorData &data, const StateCells &state) {
     data.key("save_point").text(state.save_point.hex());
 }
 
+void declare_state_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_state_data(data, StateCells{});
+}
+
 //   One phase's cell: how many times it ran and how long it took in milliseconds.
 void write_phases_data(OperatorData &data, const values::PhaseTotals &totals, int samples) {
     for (int phase = 0; phase < values::kPhaseCount; phase++) {
@@ -195,14 +200,18 @@ void write_phases_data(OperatorData &data, const values::PhaseTotals &totals, in
         data.begin_object();
         data.key("calls").integer(totals.phase[phase].calls);
         data.key("ms").number(totals.phase[phase].ms);
-        if (samples > 0) {
-            data.key("samples_us").begin_array();
-            for (const double us : values::phase_recent_us(static_cast<values::Phase>(phase), samples))
-                data.number(us);
-            data.end_array();
-        }
+        const OperatorData recent = data.when(samples > 0);
+        recent.key("samples_us").begin_array();
+        for (const double us : values::phase_recent_us(static_cast<values::Phase>(phase), samples))
+            recent.number(us);
+        recent.end_array();
         data.end_object();
     }
+}
+
+void declare_phases_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_phases_data(data, values::PhaseTotals{}, 0);
 }
 
 //   The version this session's picture is at, computed here and not read off any batch: the value, the view's picture
@@ -222,6 +231,11 @@ void write_appearance_data(OperatorData &data, const AppearanceCells &cells) {
     data.key("view_key").text(cells.view_key);
     data.key("pose_sha256").text(cells.pose_sha256);
     data.key("physics_advanced").truth(cells.physics_advanced);
+}
+
+void declare_appearance_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_appearance_data(data, AppearanceCells{});
 }
 
 AppearanceCells appearance_version(const EditData &edit, const session::View &view) {
@@ -264,6 +278,11 @@ void write_evidence_data(OperatorData &data, const EvidenceCells &cells) {
     data.key("morph_keys").integer(static_cast<long long>(cells.morph_keys));
     data.key("camera_keys").integer(static_cast<long long>(cells.camera_keys));
     data.key("problem").text(cells.problem);
+}
+
+void declare_evidence_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_evidence_data(data, EvidenceCells{});
 }
 
 EvidenceCells evidence_of(const EditData &edit, std::size_t model) {
@@ -391,14 +410,7 @@ std::vector<Operator> state_operators() {
     state.summary = "the live state of this session, read now: not a cached copy of a previous call. Its data carries"
                     " the cells this session's three values decide, one key per cell, plus the save point this layer's"
                     " own state holds beside them";
-    state.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        StateCells named;
-        named.value.current_model.present = true;
-        named.value.models.push_back(session::ModelRow{});
-        write_state_data(data, named);
-        write_state_data(data, StateCells{});
-    };
+    state.declares_data = declare_state_data;
     table.push_back(std::move(state));
 
     Operator phases{"_phases", phase_ledger};
@@ -407,21 +419,14 @@ std::vector<Operator> state_operators() {
                      " for through (samples), oldest first, which is what a median or a p95 is read from";
     phases.params = {kSamples.optional("how many of each phase's latest durations to answer, oldest first (the"
                                        " ledger caps them; left out answers none)")};
-    phases.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_phases_data(data, values::PhaseTotals{}, 0);
-        write_phases_data(data, values::PhaseTotals{}, 1);
-    };
+    phases.declares_data = declare_phases_data;
     table.push_back(std::move(phases));
 
     Operator appearance{"_appearance", picture};
     appearance.summary = "the picture in hand: the batch of bytes the last assembly handed over, with the frame it was"
                          " assembled for and whether it is the version this session is at. This reading assembles"
                          " nothing";
-    appearance.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_appearance_data(data, AppearanceCells{});
-    };
+    appearance.declares_data = declare_appearance_data;
     table.push_back(std::move(appearance));
 
     Operator evidence{"evidence", product_of_one_model};
@@ -431,10 +436,7 @@ std::vector<Operator> state_operators() {
     evidence.params = {kModel.optional("which model this call is about, by the identity the readings"
                                        " report (#3); left out means the model the selection stands"
                                        " on")};
-    evidence.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_evidence_data(data, EvidenceCells{});
-    };
+    evidence.declares_data = declare_evidence_data;
     table.push_back(std::move(evidence));
     return table;
 }

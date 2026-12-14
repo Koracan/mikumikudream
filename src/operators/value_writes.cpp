@@ -29,20 +29,26 @@ void write_profile_data(OperatorData &data, const std::string &profile, bool ste
     data.key("profile").text(profile);
     data.key("stepper").truth(stepper);
     data.key("substeps").integer(static_cast<long long>(substeps));
-    if (changed)
-        data.key("written").truth(true);
-    else
-        data.key("no_op").truth(true);
+    data.when(changed).key("written").truth(true);
+    data.when(!changed).key("no_op").truth(true);
+}
+
+void declare_profile_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_profile_data(data, {}, false, 0, false);
 }
 
 void write_physics_data(OperatorData &data, bool on, const std::string &profile, int substeps, bool changed) {
     data.key("on").truth(on);
     data.key("profile").text(profile);
     data.key("substeps").integer(static_cast<long long>(substeps));
-    if (changed)
-        data.key("written").truth(true);
-    else
-        data.key("no_op").truth(true);
+    data.when(changed).key("written").truth(true);
+    data.when(!changed).key("no_op").truth(true);
+}
+
+void declare_physics_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_physics_data(data, false, {}, 0, false);
 }
 
 //   The four cells in effect and where they come from: what the reading of the edit data's own pre-roll answers, whether
@@ -58,10 +64,13 @@ void write_preroll_data(OperatorData &data, const ResolvedPreroll &preroll, bool
     data.integer(static_cast<long long>(preroll.settings.curve.y2));
     data.end_array();
     data.key("source").text(preroll_source_name(preroll.source));
-    if (changed)
-        data.key("written").truth(true);
-    else
-        data.key("no_op").truth(true);
+    data.when(changed).key("written").truth(true);
+    data.when(!changed).key("no_op").truth(true);
+}
+
+void declare_preroll_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_preroll_data(data, ResolvedPreroll{}, false);
 }
 
 //   ---- the edit data's own two physics cells: the profile name and whether the stepper runs ---------------------

@@ -177,6 +177,8 @@ void write_beat_data(OperatorData data, const BeatFacts &facts) {
     data.key("batch_key").text(facts.batch_key);
 }
 
+void declare_beat_data(io::DataSink &sink) { write_beat_data(OperatorData(sink), BeatFacts{}); }
+
 //   What one pointer step left: the phase it was, whether it navigated the camera instead of stepping the gizmo, and
 //   the cells of the step the machine answered.
 void write_pointer_step_data(OperatorData data, const std::string &phase, bool camera, const GestureStep &step) {
@@ -191,35 +193,42 @@ void write_pointer_step_data(OperatorData data, const std::string &phase, bool c
     data.key("moved_camera").truth(camera || step.moved_camera);
 }
 
-//   A g or r press: the drag it opened and whether the machine took it.
-void write_drag_key_data(OperatorData data, const std::string &key, const std::string &gesture, bool ok) {
-    data.key("key").text(key);
-    data.key("gesture").text(gesture);
-    data.key("ok").truth(ok);
+void declare_pointer_step_data(io::DataSink &sink) {
+    write_pointer_step_data(OperatorData(sink), {}, true, GestureStep{});
 }
 
-//   The escape key: the candidate the drag held is dropped.
-void write_cancel_key_data(OperatorData data) {
-    data.key("key").text("escape");
-    data.key("cancelled").truth(true);
-    data.key("candidate").truth(false);
+//   What one typed key left: the key it was, the drag g or r opened and whether the machine took it, the axis a letter
+//   locked (or that it had no drag to lock), the candidate escape dropped, and the playback space turned over.
+struct DragKeyCells {
+    std::string key;
+    bool drag = false;
+    bool axis_letter = false;
+    bool locked = false;
+    bool cancelled = false;
+    bool playing = false;
+    bool playing_now = false;
+    bool ok = false;
+    std::string gesture;
+    std::string axis;
+};
+
+void write_drag_key_data(OperatorData data, const DragKeyCells &cells) {
+    data.key("key").text(cells.key);
+    const OperatorData drag = data.when(cells.drag || cells.locked);
+    drag.key("gesture").text(cells.gesture);
+    drag.key("ok").truth(cells.ok);
+    data.when(cells.cancelled).key("cancelled").truth(true);
+    data.when(cells.cancelled).key("candidate").truth(false);
+    data.when(cells.playing).key("playing").truth(cells.playing_now);
+    data.when(cells.axis_letter).key("locked").truth(cells.locked);
+    data.when(cells.locked).key("axis").text(cells.axis);
 }
 
-//   The space key: the playback is the other way round from what it was.
-void write_play_key_data(OperatorData data, bool playing) {
-    data.key("key").text("space");
-    data.key("playing").truth(playing);
-}
-
-//   A letter that locks the axis of the drag that runs, or one that had no drag to lock.
-void write_axis_key_data(OperatorData data, const std::string &key, bool locked, bool rotates, bool ok) {
-    data.key("key").text(key);
-    data.key("locked").truth(locked);
-    if (!locked)
-        return;
-    data.key("gesture").text(rotates ? "rotate" : "translate");
-    data.key("axis").text(key);
-    data.key("ok").truth(ok);
+void declare_drag_key_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    DragKeyCells locked;
+    locked.locked = true;
+    write_drag_key_data(data, locked);
 }
 
 //   The key every input of one beat's assembly is spelled into: the edit data the picture stands on, the view's own
@@ -512,18 +521,30 @@ AnswerWith<EditData, View> drag_key_this_call_types(const Params &params, Operat
         //   back to the state it started on, so the state the last left press left is kept.
         const GestureStep step = machine.gesture_begins_a_modal_drag(drag, edit, view, history);
         answer.view() = step.view;
-        write_drag_key_data(data, key, pressed == ViewportKey::Translate ? "translate" : "rotate", step.ok);
+        DragKeyCells cells;
+        cells.key = key;
+        cells.drag = true;
+        cells.gesture = pressed == ViewportKey::Translate ? "translate" : "rotate";
+        cells.ok = step.ok;
+        write_drag_key_data(data, cells);
         return answer;
     }
     if (pressed == ViewportKey::Cancel) {
         const GestureStep step = machine.gesture_is_cancelled(edit, view, history);
         answer.view() = step.view;
-        write_cancel_key_data(data);
+        DragKeyCells cells;
+        cells.key = "escape";
+        cells.cancelled = true;
+        write_drag_key_data(data, cells);
         return answer;
     }
     if (pressed == ViewportKey::Play) {
         answer.view() = session::write_playback(view, !view.playing());
-        write_play_key_data(data, !view.playing());
+        DragKeyCells cells;
+        cells.key = "space";
+        cells.playing = true;
+        cells.playing_now = !view.playing();
+        write_drag_key_data(data, cells);
         return answer;
     }
     if (pressed == ViewportKey::AxisX || pressed == ViewportKey::AxisY || pressed == ViewportKey::AxisZ) {
@@ -534,7 +555,10 @@ AnswerWith<EditData, View> drag_key_this_call_types(const Params &params, Operat
         const session::GizmoGesture &gesture = view.gesture();
         const bool rotates = values::gizmo_handle_is_rotate(gesture.drag_spec.handle);
         if (!gesture.modal_dragging || (rotates && selection_turns_around_a_fixed_axis(edit, view))) {
-            write_axis_key_data(data, key, false, rotates, true);
+            DragKeyCells cells;
+            cells.key = key;
+            cells.axis_letter = true;
+            write_drag_key_data(data, cells);
             return answer;
         }
         ViewportSite site;
@@ -552,7 +576,14 @@ AnswerWith<EditData, View> drag_key_this_call_types(const Params &params, Operat
         drag.py = static_cast<float>(kY(params));
         const GestureStep step = machine.gesture_begins_a_modal_drag(drag, edit, view, history);
         answer.view() = step.view;
-        write_axis_key_data(data, key, true, rotates, step.ok);
+        DragKeyCells cells;
+        cells.key = key;
+        cells.axis_letter = true;
+        cells.locked = true;
+        cells.gesture = rotates ? "rotate" : "translate";
+        cells.axis = key;
+        cells.ok = step.ok;
+        write_drag_key_data(data, cells);
         return answer;
     }
     if (pressed == ViewportKey::HandOver) {
@@ -592,13 +623,7 @@ std::vector<Operator> viewport_steps_operators() {
             " picture is already the one this beat stands on, so nothing is assembled and the answer says"
             " assembled = false"),
     };
-    beat.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        BeatFacts assembled;
-        assembled.assembled = true;
-        write_beat_data(data, assembled);
-        write_beat_data(data, BeatFacts{});
-    };
+    beat.declares_data = declare_beat_data;
     table.push_back(std::move(beat));
 
     Operator pointer{"_pointer_step", pointer_this_call_steps};
@@ -621,11 +646,7 @@ std::vector<Operator> viewport_steps_operators() {
         kShift.optional("true = the shift key is held with this event"),
         kAlt.optional("true = the alt key is held with this event"),
     };
-    pointer.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_pointer_step_data(data, std::string(), true, GestureStep{});
-        write_pointer_step_data(data, std::string(), false, GestureStep{});
-    };
+    pointer.declares_data = declare_pointer_step_data;
     table.push_back(std::move(pointer));
 
     Operator drag{"_drag_key", drag_key_this_call_types};
@@ -643,14 +664,7 @@ std::vector<Operator> viewport_steps_operators() {
         kWidth.optional(width_parameter_summary()),
         kHeight.optional(height_parameter_summary()),
     };
-    drag.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_drag_key_data(data, std::string(), std::string(), false);
-        write_cancel_key_data(data);
-        write_play_key_data(data, false);
-        write_axis_key_data(data, std::string(), false, false, false);
-        write_axis_key_data(data, std::string(), true, false, false);
-    };
+    drag.declares_data = declare_drag_key_data;
     table.push_back(std::move(drag));
     return table;
 }

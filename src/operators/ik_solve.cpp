@@ -136,7 +136,7 @@ void write_ik_solve_data(OperatorData data, const IkSolveReading &reading) {
     write_a_quaternion(data, reading.end_world_rot);
     data.end_object();
     data.key("bones").begin_array();
-    for (const IkSolveBone &bone : reading.bones) {
+    for (const IkSolveBone &bone : data.each(reading.bones)) {
         data.begin_object();
         data.key("bone").text(bone.bone);
         data.key("world_pos");
@@ -154,6 +154,11 @@ void write_ik_solve_data(OperatorData data, const IkSolveReading &reading) {
     data.key("pose_farthest_cm").number(reading.pose_farthest_cm);
     data.key("pose_mean_travel_cm").number(reading.pose_mean_travel_cm);
     data.key("pose_farthest_bone").text(reading.pose_farthest_bone);
+}
+
+void declare_ik_solve_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_ik_solve_data(data, IkSolveReading{});
 }
 
 //   What one trial came to, in the shape both halves answer with.
@@ -733,12 +738,7 @@ std::vector<Operator> ik_solve_operators() {
             3),
         kModel.optional(kModelNamedHelp)};
     solve.rules_of_call = the_call_this_names;
-    solve.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        IkSolveReading reading;
-        reading.bones.push_back(IkSolveBone{});
-        write_ik_solve_data(data, reading);
-    };
+    solve.declares_data = declare_ik_solve_data;
     table.push_back(std::move(solve));
     return table;
 }

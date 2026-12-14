@@ -62,6 +62,8 @@ void write_bone_world_data(OperatorData data, const BoneWorldReading &reading) {
     data.end_array();
 }
 
+void declare_bone_world_data(io::DataSink &sink) { write_bone_world_data(OperatorData(sink), BoneWorldReading{}); }
+
 //   The names this call could not resolve, all of them at once: a typo is refused before the world is walked, and the
 //   refusal says which names were wrong instead of answering zero for them.
 std::string names_refused(const char *op, const ModelAsset &asset, const std::vector<std::string> &missing) {
@@ -213,13 +215,7 @@ std::vector<Operator> bone_world_operators() {
             " model's chains name has a value, not a world matrix"),
         kModel.optional(kModelNamedHelp),
     };
-    worlds.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        BoneWorldReading shape;
-        shape.preview = session::kPreviewExport;
-        shape.rows.push_back(BoneWorldRow{});
-        write_bone_world_data(data, shape);
-    };
+    worlds.declares_data = declare_bone_world_data;
     table.push_back(std::move(worlds));
     return table;
 }

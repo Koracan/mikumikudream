@@ -641,6 +641,8 @@ void write_handle_family_data(OperatorData data, const values::GizmoHandleGeomet
     data.end_array();
 }
 
+void declare_properties_data(io::DataSink &sink) { write_properties_data(OperatorData(sink), PropertiesReading{}); }
+
 //   The handles over the selection, the camera the viewport lays the frame out by, and the scene camera's own gizmo: the
 //   three digests are the assembly's, the picking's and the scene camera's, and cameras_matched says whether the first
 //   two are one camera.
@@ -684,6 +686,8 @@ void write_handles_data(OperatorData data, const HandlesReading &handles) {
     data.key("edit_digest").text(handles.edit_digest);
 }
 
+void declare_handles_data(io::DataSink &sink) { write_handles_data(OperatorData(sink), HandlesReading{}); }
+
 //   What rebuilding each model cost: the rows the evaluator wrote (its own product, kept as the text it is), the column
 //   line of those rows, and the batch sums. The lines that come with the rows are the evaluator's words, so they land in
 //   notes.
@@ -701,6 +705,10 @@ void write_model_usage_data(OperatorData data, const ModelUsageReading &usage, c
     data.end_array();
 }
 
+void declare_model_usage_data(io::DataSink &sink) {
+    write_model_usage_data(OperatorData(sink), ModelUsageReading{}, {});
+}
+
 //   The bones one frame wrote: the product on disk and the frame it holds.
 void write_bones_data(OperatorData data, const BonesReading &bones) {
     data.key("outputs").begin_array().begin_object();
@@ -713,6 +721,8 @@ void write_bones_data(OperatorData data, const BonesReading &bones) {
     data.key("bones").integer(static_cast<long long>(bones.bones));
     data.key("path").text(bones.path);
 }
+
+void declare_bones_data(io::DataSink &sink) { write_bones_data(OperatorData(sink), BonesReading{}); }
 
 }
 
@@ -852,10 +862,7 @@ std::vector<Operator> rig_operators() {
         " that node hangs on at this frame, whether that target still stands, the frames its own track carries records"
         " on, and the other models of this scene it could hang on). Reading them assembles nothing: a frame that has not"
         " been computed says so instead";
-    properties.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_properties_data(data, PropertiesReading{});
-    };
+    properties.declares_data = declare_properties_data;
     table.push_back(std::move(properties));
 
     Operator handles{"_handles", handles_over_selection};
@@ -866,10 +873,7 @@ std::vector<Operator> rig_operators() {
         " the pixel pair the call itself names (the window reads it off its own viewport widget, a script declares its"
         " own), and writes nothing";
     handles.params = {kWidth.optional(width_parameter_summary()), kHeight.optional(height_parameter_summary())};
-    handles.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_handles_data(data, HandlesReading{});
-    };
+    handles.declares_data = declare_handles_data;
     table.push_back(std::move(handles));
 
     Operator model_usage{"_model_usage", cost_of_each_model};
@@ -877,11 +881,7 @@ std::vector<Operator> rig_operators() {
         "what rebuilding each model of this scene cost so far, read now: the state it was built with and the sampler"
         " bound to its motion, one row per model in scene order, with the two batch sums of those rows. The rows are"
         " the evaluator's own account, and the skin path's count is not one of them";
-    model_usage.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_model_usage_data(data, ModelUsageReading{}, std::vector<std::string>{});
-        write_model_usage_data(data, ModelUsageReading{}, std::vector<std::string>{std::string()});
-    };
+    model_usage.declares_data = declare_model_usage_data;
     table.push_back(std::move(model_usage));
 
     Operator dump_bones{"dump_bones", bones_of_one_frame};
@@ -899,10 +899,7 @@ std::vector<Operator> rig_operators() {
                              .literal(", the one shape this entry writes; any other value is refused by name")
                              .take(),
                          {kTheOneShapeTheBoneExitWrites})};
-    dump_bones.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_bones_data(data, BonesReading{});
-    };
+    dump_bones.declares_data = declare_bones_data;
     table.push_back(std::move(dump_bones));
     return table;
 }

@@ -94,11 +94,8 @@ void write_pick_data(OperatorData data, const PickReading &reading) {
     data.key("bone").integer(reading.bone);
     data.key("bone_name").text(reading.bone_name);
     data.key("controller").text(reading.controller);
-    data.key("t");
-    if (reading.t >= 0.0)
-        data.number(reading.t);
-    else
-        data.null();
+    data.when(reading.t < 0.0).key("t").null();
+    data.when(reading.t >= 0.0).key("t").number(reading.t);
     data.key("depth").number(reading.depth);
     data.key("pixel_distance").number(reading.pixel_distance);
     data.key("marker_reach").number(reading.marker_reach);
@@ -107,6 +104,8 @@ void write_pick_data(OperatorData data, const PickReading &reading) {
     data.key("camera_source").text(reading.camera_source);
     data.key("problem").text(reading.problem);
 }
+
+void declare_pick_data(io::DataSink &sink) { write_pick_data(OperatorData(sink), PickReading{}); }
 
 //   The pixel one bone stands on: which bone of which model, the frame, the pair of pixels it was laid out on and the
 //   world position it was drawn at.
@@ -123,6 +122,11 @@ void write_pixel_of_data(OperatorData &data, const BonePixel &where) {
     data.number(where.world.y);
     data.number(where.world.z);
     data.end_array();
+}
+
+void declare_pixel_of_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_pixel_of_data(data, BonePixel{});
 }
 
 //   The candidate the decision came out of: the same bone (or the same controller) and a marker the pixel is inside,
@@ -304,6 +308,13 @@ void write_rendered_frame_data(OperatorData data, const session::ViewportScene &
     for (const std::string &note : image.log)
         data.text(note);
     data.end_array();
+}
+
+void declare_rendered_frame_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    const std::vector<PartColourRow> colours(1);
+    write_rendered_frame_data(data, session::ViewportScene{}, cpu_render::RenderRequest{}, cpu_render::RenderImage{},
+                              cpu_render::Renderer{}, {}, 0, {}, &colours);
 }
 
 Answer pick_under_a_pixel(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
@@ -596,10 +607,7 @@ std::vector<Operator> picture_operators() {
             "which model this call is about, by the identity the readings report (#3); left out (or None)"
             " means the model the selection stands on. A position is not an identity, and a name no model of"
             " this scene carries is refused by name")};
-    pick.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_pick_data(data, PickReading{});
-    };
+    pick.declares_data = declare_pick_data;
     table.push_back(std::move(pick));
 
     Operator frame{"render_frame", frame_drawn_to_a_file};
@@ -627,24 +635,14 @@ std::vector<Operator> picture_operators() {
             " table of group, material name and colour the picture was drawn in; only the gpu renderer draws"
             " it, the cpu raster draws one neutral grey and refuses this cell by name")};
     frame.rules_of_call = frame_call_names;
-    //   声明要说出那一栏的键，所以它带着一行：一次没有表的调用写不出这一栏，而没有表正是"关着"。
-    frame.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        const std::vector<PartColourRow> colours(1);
-        write_rendered_frame_data(data, session::ViewportScene{}, cpu_render::RenderRequest{},
-                                  cpu_render::RenderImage{}, cpu_render::Renderer{}, std::string(), 0, std::string(),
-                                  &colours);
-    };
+    frame.declares_data = declare_rendered_frame_data;
     table.push_back(std::move(frame));
 
     Operator pixel{"_pixel_of", pixel_one_bone_stands_on};
     pixel.summary = "the pixel one bone stands on in this viewport at the frame the session stands on";
     pixel.params = {kWidth.optional(width_parameter_summary()), kHeight.optional(height_parameter_summary()),
                     kBoneIndex.required("which bone, by the index the session's own bone list gives it")};
-    pixel.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_pixel_of_data(data, BonePixel{});
-    };
+    pixel.declares_data = declare_pixel_of_data;
     table.push_back(std::move(pixel));
     return table;
 }

@@ -68,11 +68,7 @@ std::vector<Operator> camera_operators() {
                      " channel. A channel it does not name keeps the key's own curve")
             .take(),
         camera_curve_channel_names()));
-    camera_set_key.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_camera_key_set_data(data, CameraKeyframe{}, true, true);
-        write_camera_key_set_data(data, CameraKeyframe{}, false, false);
-    };
+    camera_set_key.declares_data = declare_camera_key_set_data;
     table.push_back(std::move(camera_set_key));
     return table;
 }

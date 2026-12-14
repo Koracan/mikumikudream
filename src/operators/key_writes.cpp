@@ -33,11 +33,16 @@ void write_deleted_key_data(OperatorData &data, const std::string &name, FrameIn
     data.key("keys_left").integer(static_cast<long long>(keys_left));
 }
 
+void declare_deleted_key_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_deleted_key_data(data, {}, 0, 0);
+}
+
 //   The rows one Return wrote, one small object each: which subject the row is, its name, the frame and whether the
 //   numbers written were the ones the gesture held.
 void write_pinned_rows_data(OperatorData &data, const std::vector<RowWritten> &rows, bool changed) {
     data.key("rows").begin_array();
-    for (const RowWritten &row : rows) {
+    for (const RowWritten &row : data.each(rows)) {
         data.begin_object();
         data.key("kind").text(row.kind);
         data.key("name").text(row.name);
@@ -46,16 +51,24 @@ void write_pinned_rows_data(OperatorData &data, const std::vector<RowWritten> &r
         data.end_object();
     }
     data.end_array();
-    if (changed)
-        data.key("written").truth(true);
-    else
-        data.key("no_op").truth(true);
+    data.when(changed).key("written").truth(true);
+    data.when(!changed).key("no_op").truth(true);
+}
+
+void declare_pinned_rows_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_pinned_rows_data(data, {}, false);
 }
 
 //   The one number a set-wide delete answers with: how many keys the call took away. A set of a hundred thousand keys is
 //   a count and not a list - a list of them is bytes no caller reads, and writing it costs more than the deletion.
 void write_deleted_keys_data(OperatorData &data, std::size_t keys) {
     data.key("keys").integer(static_cast<long long>(keys));
+}
+
+void declare_deleted_keys_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_deleted_keys_data(data, 0);
 }
 
 //   ---- one key of one name: set, delete and the pose the motion's own sampling says ----------------------------

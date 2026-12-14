@@ -313,7 +313,7 @@ void write_a_reading(OperatorData data, const CrossingsReading &now, const Cross
 void write_rows(OperatorData data, const char *name, const char *first, const char *second,
                 const std::vector<NamedCrossings> &rows) {
     data.key(name).begin_array();
-    for (const NamedCrossings &row : rows) {
+    for (const NamedCrossings &row : data.each(rows)) {
         data.begin_object();
         data.key(first).text(row.a);
         data.key(second).text(row.b);
@@ -328,7 +328,7 @@ void write_rows(OperatorData data, const char *name, const char *first, const ch
 //   same two positions can carry two rows, one for each way.
 void write_group_rows(OperatorData data, const std::vector<GroupCrossings> &rows) {
     data.key("groups").begin_array();
-    for (const GroupCrossings &row : rows) {
+    for (const GroupCrossings &row : data.each(rows)) {
         data.begin_object();
         data.key("point").integer(static_cast<long long>(row.point));
         data.key("surface").integer(static_cast<long long>(row.surface));
@@ -345,19 +345,18 @@ void write_crossings_data(OperatorData data, const CrossingAnswer &reading) {
     data.key("reach_cm").number(reading.reach_cm);
     data.key("min_depth_cm").number(reading.min_depth_cm);
     data.key("k").integer(reading.pairs_at_most);
-    if (!reading.groups.empty()) {
-        data.key("groups").begin_array();
-        for (const GroupSummary &group : reading.groups) {
-            data.begin_object();
-            data.key("bones").integer(static_cast<long long>(group.bones));
-            data.key("points").integer(static_cast<long long>(group.points));
-            data.key("triangles").integer(static_cast<long long>(group.triangles));
-            data.end_object();
-        }
-        data.end_array();
+    const OperatorData grouped = data.when(!reading.groups.empty());
+    grouped.key("groups").begin_array();
+    for (const GroupSummary &group : grouped.each(reading.groups)) {
+        grouped.begin_object();
+        grouped.key("bones").integer(static_cast<long long>(group.bones));
+        grouped.key("points").integer(static_cast<long long>(group.points));
+        grouped.key("triangles").integer(static_cast<long long>(group.triangles));
+        grouped.end_object();
     }
+    grouped.end_array();
     data.key("candidates").begin_array();
-    for (const CandidateCrossings &candidate : reading.candidates) {
+    for (const CandidateCrossings &candidate : data.each(reading.candidates)) {
         data.begin_object();
         data.key("index").integer(static_cast<long long>(candidate.index));
         data.key("pairs_touched").integer(static_cast<long long>(candidate.pairs_touched));
@@ -373,10 +372,9 @@ void write_crossings_data(OperatorData data, const CrossingAnswer &reading) {
         data.key("pose_mean_travel_cm").number(centimetres_of(candidate.pose.mean_travel));
         data.key("pose_travelled_bones").integer(static_cast<long long>(candidate.pose.travelled_bones));
         data.key("pose_farthest_bone").text(candidate.pose_farthest_bone);
-        if (!candidate.groups.empty())
-            write_group_rows(data, candidate.groups);
+        write_group_rows(data.when(!candidate.groups.empty()), candidate.groups);
         data.key("overwritten").begin_array();
-        for (const OverwrittenTurn &turn : candidate.overwritten) {
+        for (const OverwrittenTurn &turn : data.each(candidate.overwritten)) {
             data.begin_object();
             data.key("bone").text(turn.bone);
             data.key("why").text(turn.why);
@@ -384,14 +382,15 @@ void write_crossings_data(OperatorData data, const CrossingAnswer &reading) {
         }
         data.end_array();
         write_rows(data, "pairs", "a", "b", candidate.pairs);
-        if (candidate.answers_the_frame) {
-            data.key("frame_hits").integer(static_cast<long long>(candidate.frame_hits));
-            data.key("frame_deepest_cm").number(centimetres_of(candidate.frame_deepest));
-        }
+        const OperatorData answering = data.when(candidate.answers_the_frame);
+        answering.key("frame_hits").integer(static_cast<long long>(candidate.frame_hits));
+        answering.key("frame_deepest_cm").number(centimetres_of(candidate.frame_deepest));
         data.end_object();
     }
     data.end_array();
 }
+
+void declare_crossings_data(io::DataSink &sink) { write_crossings_data(OperatorData(sink), CrossingAnswer{}); }
 
 //   The reach a call reads at: the one it names, else the default.
 double reach_of(const Params &params) { return kReachCm.named(params) ? kReachCm(params) : kDefaultReachCm; }
@@ -677,21 +676,7 @@ std::vector<Operator> crossings_operators() {
                     "than given a shorter answer"),
     };
     crossings.rules_of_call = the_call_this_names;
-    crossings.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        CrossingAnswer shape;
-        shape.groups.push_back(GroupSummary{});
-        CandidateCrossings turning;
-        turning.groups.push_back(GroupCrossings{});
-        turning.overwritten.push_back(OverwrittenTurn{});
-        turning.pairs.push_back(NamedCrossings{});
-        shape.candidates.push_back(std::move(turning));
-        CandidateCrossings asking;
-        asking.groups.push_back(GroupCrossings{});
-        asking.answers_the_frame = true;
-        shape.candidates.push_back(std::move(asking));
-        write_crossings_data(data, shape);
-    };
+    crossings.declares_data = declare_crossings_data;
     table.push_back(std::move(crossings));
     return table;
 }

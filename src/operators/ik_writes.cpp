@@ -42,12 +42,14 @@ void write_ik_key_data(OperatorData &data, const IkKeyReading &reading) {
     data.key("frame").integer(static_cast<long long>(reading.frame));
     data.key("driven").truth(reading.driven);
     data.key("switch_bone").text(reading.switch_bone);
-    if (reading.written)
-        data.key("written").truth(true);
-    else
-        data.key("no_op").truth(true);
-    if (reading.cleared)
-        data.key("cleared").truth(true);
+    data.when(reading.written).key("written").truth(true);
+    data.when(!reading.written).key("no_op").truth(true);
+    data.when(reading.cleared).key("cleared").truth(true);
+}
+
+void declare_ik_key_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_ik_key_data(data, IkKeyReading{});
 }
 
 } // namespace
@@ -188,17 +190,7 @@ std::vector<Operator> ik_writes_operators() {
             "true = this frame is driven by that chain's IK, false = it is not; left out means this call takes"
             " this frame's switch record out instead"),
         kModel.optional(kModelNamedHelp)};
-    key.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        IkKeyReading written;
-        written.written = true;
-        write_ik_key_data(data, written);
-        IkKeyReading left_alone;
-        write_ik_key_data(data, left_alone);
-        IkKeyReading cleared;
-        cleared.cleared = true;
-        write_ik_key_data(data, cleared);
-    };
+    key.declares_data = declare_ik_key_data;
     table.push_back(std::move(key));
     return table;
 }

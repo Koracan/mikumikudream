@@ -79,20 +79,21 @@ void write_ik_snapshot_data(OperatorData &data, const IkSnapshotReading &reading
     data.number(reading.goal_value.y);
     data.number(reading.goal_value.z);
     data.end_array();
-    if (reading.has_rotation) {
-        data.key("rotation").begin_array();
-        data.number(reading.rotation.x);
-        data.number(reading.rotation.y);
-        data.number(reading.rotation.z);
-        data.number(reading.rotation.w);
-        data.end_array();
-    }
-    if (reading.kept_rotation)
-        data.key("kept_rotation").truth(true);
-    if (reading.written)
-        data.key("written").truth(true);
-    else
-        data.key("no_op").truth(true);
+    const OperatorData turned = data.when(reading.has_rotation);
+    turned.key("rotation").begin_array();
+    turned.number(reading.rotation.x);
+    turned.number(reading.rotation.y);
+    turned.number(reading.rotation.z);
+    turned.number(reading.rotation.w);
+    turned.end_array();
+    data.when(reading.written).key("written").truth(true);
+    data.when(reading.kept_rotation).key("kept_rotation").truth(true);
+    data.when(!reading.written).key("no_op").truth(true);
+}
+
+void declare_ik_snapshot_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_ik_snapshot_data(data, IkSnapshotReading{});
 }
 
 //   The pose this frame's picture shows, made the goal of one chain: the end bone's world position lands in the goal
@@ -276,16 +277,7 @@ std::vector<Operator> ik_snapshot_operators() {
             "the frame whose pose becomes the goal; left out means the frame the session stands on, which is"
             " the pose the picture shows"),
         kModel.optional(kModelNamedHelp)};
-    snapshot.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        IkSnapshotReading written;
-        written.written = true;
-        written.has_rotation = true;
-        write_ik_snapshot_data(data, written);
-        IkSnapshotReading kept;
-        kept.kept_rotation = true;
-        write_ik_snapshot_data(data, kept);
-    };
+    snapshot.declares_data = declare_ik_snapshot_data;
     table.push_back(std::move(snapshot));
     return table;
 }

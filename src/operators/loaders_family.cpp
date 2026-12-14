@@ -160,14 +160,17 @@ void write_new_project_data(OperatorData data, const EditData &fresh, bool aspec
     write_edit_data(data, fresh);
     data.key("profile").text(fresh.project().session().profile);
     data.key("physics").truth(fresh.project().session().physics);
-    if (aspect_named)
-        data.key("camera_aspect").number(fresh.project().viewport().camera_aspect);
+    data.when(aspect_named).key("camera_aspect").number(fresh.project().viewport().camera_aspect);
 }
+
+void declare_new_project_data(io::DataSink &sink) { write_new_project_data(OperatorData(sink), EditData{}, false); }
 
 void write_opened_project_data(OperatorData data, const std::string &path, const EditData &opened) {
     data.key("path").text(path);
     write_edit_data(data, opened);
 }
+
+void declare_opened_project_data(io::DataSink &sink) { write_opened_project_data(OperatorData(sink), {}, EditData{}); }
 
 //   The edit data a new project stands on, and the view born with it: a session that takes new edit data stands where
 //   that edit data begins, and the preview is the one this run's shape draws, exactly as the session was born the first
@@ -245,7 +248,7 @@ void write_loaded_motion_data(OperatorData data, const std::string &path, std::s
     data.key("shift_frames").integer(static_cast<long long>(shift));
     data.key("skipped_camera_keys").integer(static_cast<long long>(skipped_camera_keys));
     data.key("warnings").begin_array();
-    for (const LoadWarning &warning : warnings) {
+    for (const LoadWarning &warning : data.each(warnings)) {
         data.begin_object();
         data.key("code").text(warning.code);
         data.key("message").text(warning.message);
@@ -255,6 +258,10 @@ void write_loaded_motion_data(OperatorData data, const std::string &path, std::s
     data.key("start_frame").integer(static_cast<long long>(landing.start_frame()));
     data.key("max_key_frame").integer(static_cast<long long>(max_key_frame(landing)));
     data.key("instances").integer(static_cast<long long>(landing.models()));
+}
+
+void declare_loaded_motion_data(io::DataSink &sink) {
+    write_loaded_motion_data(OperatorData(sink), {}, 0, {}, 0, 0, 0, 0, 0, EditData{}, {});
 }
 
 void write_loaded_camera_data(OperatorData data, const std::string &path, std::size_t camera_keys, FrameIndex shift,
@@ -267,6 +274,10 @@ void write_loaded_camera_data(OperatorData data, const std::string &path, std::s
     data.key("skipped_bone_keys").integer(static_cast<long long>(skipped_bone_keys));
     data.key("skipped_morph_keys").integer(static_cast<long long>(skipped_morph_keys));
     data.key("instances").integer(static_cast<long long>(landing.models()));
+}
+
+void declare_loaded_camera_data(io::DataSink &sink) {
+    write_loaded_camera_data(OperatorData(sink), {}, 0, 0, EditData{}, 0, 0);
 }
 
 AnswerWith<EditData> motion_this_call_names(const Params &params, OperatorData data, const EditData &edit,
@@ -400,11 +411,7 @@ std::vector<Operator> loaders_operators() {
     fresh.params = {
         kCameraAspect.optional("the width over height the scene camera of the new edit data is laid out by; it has to"
                                " be greater than 0")};
-    fresh.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_new_project_data(data, EditData{}, false);
-        write_new_project_data(data, EditData{}, true);
-    };
+    fresh.declares_data = declare_new_project_data;
     table.push_back(std::move(fresh));
 
     Operator project{"open_project", project_this_call_names};
@@ -417,10 +424,7 @@ std::vector<Operator> loaders_operators() {
         " panels are the ones this session already had. Its data is the edit data it stands on: path,"
         " instances, camera_keys, start_frame and max_key_frame";
     project.params = {kPath.required("the project file to open as the session")};
-    project.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_opened_project_data(data, std::string(), EditData{});
-    };
+    project.declares_data = declare_opened_project_data;
     table.push_back(std::move(project));
 
     Operator motion{"open_motion", motion_this_call_names};
@@ -440,11 +444,7 @@ std::vector<Operator> loaders_operators() {
                      " name that does not match this model or tracks this model has no bone or morph for";
     motion.params = {kPath.required("the VMD whose bone, morph and IK keys land on the model this scene is on; the"
                                     " camera keys it carries are left out, and the answer names how many")};
-    motion.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_loaded_motion_data(data, std::string(), 0, std::string(), 0, 0, 0, 0, 0, EditData{},
-                                 std::vector<LoadWarning>(1));
-    };
+    motion.declares_data = declare_loaded_motion_data;
     table.push_back(std::move(motion));
 
     Operator camera{"open_camera", camera_track_this_call_names};
@@ -461,10 +461,7 @@ std::vector<Operator> loaders_operators() {
                      " not load";
     camera.params = {kPath.required("the VMD whose camera track this scene takes; the file's bone and morph keys are"
                                     " left out, and the answer names how many of each")};
-    camera.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_loaded_camera_data(data, std::string(), 0, 0, EditData{}, 0, 0);
-    };
+    camera.declares_data = declare_loaded_camera_data;
     table.push_back(std::move(camera));
     return table;
 }

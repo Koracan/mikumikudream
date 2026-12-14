@@ -42,6 +42,11 @@ void write_model_added_data(OperatorData data, std::size_t at, const std::string
     write_order_data(data, landing);
 }
 
+void declare_model_added_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_model_added_data(data, 0, {}, 0, EditData{});
+}
+
 //   What a removal took out: the model, its identity, the keys of the motion that went with it, plus the scene it left
 //   behind.
 void write_model_removed_data(OperatorData data, std::size_t model, const std::string &identity, std::size_t bone_keys,
@@ -54,6 +59,11 @@ void write_model_removed_data(OperatorData data, std::size_t model, const std::s
     write_order_data(data, landing);
 }
 
+void declare_model_removed_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_model_removed_data(data, 0, {}, 0, 0, EditData{});
+}
+
 //   What a move wrote: which model moved, from where to where, and the order the scene stands in afterwards.
 void write_model_moved_data(OperatorData data, const std::string &identity, std::size_t from, std::size_t to,
                             const EditData &landing) {
@@ -62,6 +72,11 @@ void write_model_moved_data(OperatorData data, const std::string &identity, std:
     data.key("to").integer(static_cast<long long>(to));
     data.key("instances").integer(static_cast<long long>(landing.models()));
     write_order_data(data, landing);
+}
+
+void declare_model_moved_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_model_moved_data(data, {}, 0, 0, EditData{});
 }
 
 AnswerWith<EditData, session::View> model_file_added(const Params &params, OperatorData data, const EditData &edit,
@@ -226,10 +241,7 @@ std::vector<Operator> scene_operators() {
                   " instances and order the scene it joined";
     add.params = {kPath.required("the model file this call appends (a .pmx); a file that cannot be read is refused by"
                                  " name and the scene is left as it was")};
-    add.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_model_added_data(data, 0, std::string(), 0, EditData{});
-    };
+    add.declares_data = declare_model_added_data;
     table.push_back(std::move(add));
 
     Operator remove{"delete_model", model_taken_out};
@@ -245,10 +257,7 @@ std::vector<Operator> scene_operators() {
         kModel.optional("which model this call takes out, by the identity the readings report (#3); left"
                         " out means the model the selection stands on. A position is not an identity, so a"
                         " number without the #, or one no model of this scene carries, is refused by name")};
-    remove.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_model_removed_data(data, 0, std::string(), 0, 0, EditData{});
-    };
+    remove.declares_data = declare_model_removed_data;
     table.push_back(std::move(remove));
 
     Operator move{"move_model", model_moved};
@@ -264,10 +273,7 @@ std::vector<Operator> scene_operators() {
         kTo.required("the position in the scene's order that model moves to, as a whole number (0 is the first); a"
                      " position this scene does not have, and the one the model already stands on, are refused by"
                      " name")};
-    move.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_model_moved_data(data, std::string(), 0, 0, EditData{});
-    };
+    move.declares_data = declare_model_moved_data;
     table.push_back(std::move(move));
     return table;
 }

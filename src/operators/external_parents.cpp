@@ -118,11 +118,11 @@ void write_binding_data(OperatorData data, const ExternalParentBinding &binding)
     data.key("target_model").text(binding.target_model);
     data.key("target_bone").text(binding.target_bone);
     data.key("deleted").truth(binding.deleted);
-    if (binding.written)
-        data.key("written").truth(true);
-    else
-        data.key("no_op").truth(true);
+    data.when(binding.written).key("written").truth(true);
+    data.when(!binding.written).key("no_op").truth(true);
 }
+
+void declare_binding_data(io::DataSink &sink) { write_binding_data(OperatorData(sink), ExternalParentBinding{}); }
 
 //   What the binding call answers: where the node hangs on after the call, read off the value the write landed. A record
 //   that names no target is the answer an unbind writes, and a delete hands the frame back to the record before it, so
@@ -173,7 +173,7 @@ void write_external_parents_data(OperatorData data, const ExternalParentsReading
     data.key("model_name").text(reading.model_name);
     data.key("frame").integer(static_cast<long long>(reading.frame));
     data.key("nodes").begin_array();
-    for (const ExternalParentRow &row : reading.rows) {
+    for (const ExternalParentRow &row : data.each(reading.rows)) {
         data.begin_object();
         data.key("node").text(row.node);
         data.key("bound").truth(row.bound);
@@ -187,6 +187,10 @@ void write_external_parents_data(OperatorData data, const ExternalParentsReading
         data.end_object();
     }
     data.end_array();
+}
+
+void declare_external_parents_data(io::DataSink &sink) {
+    write_external_parents_data(OperatorData(sink), ExternalParentsReading{});
 }
 
 //   One node, one frame: a call that names a target writes this frame's record, and one that names none writes the record
@@ -326,6 +330,10 @@ void write_external_parent_targets_data(OperatorData data, const ExternalParentT
     for (const std::string &bone : reading.bones)
         data.text(bone);
     data.end_array();
+}
+
+void declare_external_parent_targets_data(io::DataSink &sink) {
+    write_external_parent_targets_data(OperatorData(sink), ExternalParentTargetsReading{});
 }
 
 //   The bones one model offers as a parent, in skeleton order: the write refuses a target only when that model or that
@@ -483,23 +491,7 @@ std::vector<Operator> external_parents_operators() {
         kDelete.optional("true = take this frame's record of that node out whole instead of writing one, so the record"
                          " before it holds again; it names no target, and a frame that carries no record is refused"),
         kModel.optional(kModelNamedHelp)};
-    write.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        ExternalParentBinding bound;
-        bound.bound = true;
-        bound.written = true;
-        write_binding_data(data, bound);
-        ExternalParentBinding left_alone;
-        left_alone.bound = true;
-        write_binding_data(data, left_alone);
-        ExternalParentBinding unbound;
-        unbound.written = true;
-        write_binding_data(data, unbound);
-        ExternalParentBinding taken_away;
-        taken_away.written = true;
-        taken_away.deleted = true;
-        write_binding_data(data, taken_away);
-    };
+    write.declares_data = declare_binding_data;
     table.push_back(std::move(write));
 
     Operator read{"external_parents", external_parents_of_one_model};
@@ -511,16 +503,7 @@ std::vector<Operator> external_parents_operators() {
     read.params = {
         kModel.optional(kModelNamedHelp),
         kFrame.optional("the frame the bindings are read at; left out means the frame this session stands on")};
-    read.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        ExternalParentsReading reading;
-        ExternalParentRow row;
-        row.bound = true;
-        row.alive = true;
-        row.records.push_back(0);
-        reading.rows.push_back(std::move(row));
-        write_external_parents_data(data, reading);
-    };
+    read.declares_data = declare_external_parents_data;
     table.push_back(std::move(read));
 
     Operator targets{"_external_parent_targets", external_parent_targets_of_one_model};
@@ -529,12 +512,7 @@ std::vector<Operator> external_parents_operators() {
         " names, in skeleton order; a model whose file this session could not parse is refused by name. The target side"
         " of the fifth track refuses only a model or a bone nothing answers, so nothing of that skeleton is left out";
     targets.params = {kModel.optional(kModelNamedHelp)};
-    targets.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        ExternalParentTargetsReading reading;
-        reading.bones.push_back(std::string());
-        write_external_parent_targets_data(data, reading);
-    };
+    targets.declares_data = declare_external_parent_targets_data;
     table.push_back(std::move(targets));
     return table;
 }

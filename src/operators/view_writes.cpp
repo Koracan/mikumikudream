@@ -107,7 +107,10 @@ Selection selection_on_row_model(const EditData &edit, const Selection &old, int
 
 //   Whether this call moved the view it was handed: a call that lands the value it came in with wrote nothing, and the
 //   view's own identity is what says so.
-void write_view_change(OperatorData data, bool changed) { data.key(changed ? "written" : "no_op").truth(true); }
+void write_view_change(OperatorData data, bool changed) {
+    data.when(changed).key("written").truth(true);
+    data.when(!changed).key("no_op").truth(true);
+}
 
 //   The selection's own cells: the model it stands on, the bones and the morphs it holds (by their names, with the
 //   counts beside them), the controller, the scene camera and the keys a pick put in. The names are the asset's, so a
@@ -134,18 +137,27 @@ void write_selection_data(OperatorData data, const View &written, const ModelAss
     data.key("keys").integer(static_cast<long long>(selection.keys.keys.size()));
 }
 
+void declare_selection_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_selection_data(data, View{}, nullptr);
+    write_view_change(data, false);
+}
+
 //   The attachment cell: which camera the viewport looks through, and the framing it was handed when it let go of the
 //   scene camera. A view that already stood where the call asks it to stand writes no_op and no frame.
 void write_attachment_data(OperatorData data, bool attached, FrameIndex frame, const std::string &source,
                            bool changed) {
     data.key("attached").truth(attached);
-    if (!changed) {
-        data.key("no_op").truth(true);
-        return;
-    }
-    data.key("written").truth(true);
-    data.key("frame").integer(static_cast<long long>(frame));
-    data.key("source").text(source);
+    const OperatorData moved = data.when(changed);
+    moved.key("written").truth(true);
+    moved.key("frame").integer(static_cast<long long>(frame));
+    moved.key("source").text(source);
+    data.when(!changed).key("no_op").truth(true);
+}
+
+void declare_attachment_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_attachment_data(data, false, 0, {}, false);
 }
 
 //   What a discard threw away: the bones, the morph weights and the scene camera's candidate framing it held. A view
@@ -155,6 +167,11 @@ void write_candidate_discarded_data(OperatorData data, std::size_t bones, std::s
     data.key("morphs").integer(static_cast<long long>(morphs));
     data.key("camera").truth(camera);
     write_view_change(data, bones + morphs != 0 || camera);
+}
+
+void declare_candidate_discarded_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_candidate_discarded_data(data, 0, 0, false);
 }
 
 //   One navigation of the view's camera: which gesture it was, whether it went to the scene camera (held as a candidate)
@@ -169,43 +186,53 @@ void write_view_movement_data(OperatorData data, const std::string &gesture, boo
     write_view_change(data, changed);
 }
 
+void declare_view_movement_data(io::DataSink &sink) {
+    const OperatorData data = OperatorData::written_answer(sink);
+    write_view_movement_data(data, {}, false, 0.0, 0.0, 0, true);
+}
+
 //   The framing the camera this call wrote now reads: which camera took it and the five numbers as they now stand. A view
 //   that already stood there writes no_op and names no number.
 void write_view_framing_data(OperatorData data, bool attached, const CameraParameters &framing, bool changed) {
     data.key("attached").truth(attached);
-    if (!changed) {
-        data.key("no_op").truth(true);
-        return;
-    }
-    data.key("written").truth(true);
-    data.key("look_at")
+    const OperatorData moved = data.when(changed);
+    moved.key("written").truth(true);
+    moved.key("look_at")
         .begin_array()
         .number(framing.look_at.x)
         .number(framing.look_at.y)
         .number(framing.look_at.z)
         .end_array();
-    data.key("rotation")
+    moved.key("rotation")
         .begin_array()
         .number(framing.rotation.x)
         .number(framing.rotation.y)
         .number(framing.rotation.z)
         .number(framing.rotation.w)
         .end_array();
-    data.key("distance").number(framing.distance);
-    data.key("fov").number(framing.fov_degrees);
-    data.key("perspective").truth(framing.perspective);
+    moved.key("distance").number(framing.distance);
+    moved.key("fov").number(framing.fov_degrees);
+    moved.key("perspective").truth(framing.perspective);
+    data.when(!changed).key("no_op").truth(true);
+}
+
+void declare_view_framing_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_view_framing_data(data, false, CameraParameters{}, false);
 }
 
 //   The playback cell as the call leaves it, and the frame the cursor stood on: asking for the state it already stands
 //   in writes nothing, and the answer says so.
 void write_playback_data(OperatorData data, bool playing, FrameIndex frame, bool changed) {
     data.key("playing").truth(playing);
-    if (!changed) {
-        data.key("no_op").truth(true);
-        return;
-    }
-    data.key("frame").integer(static_cast<long long>(frame));
-    data.key("written").truth(true);
+    data.when(!changed).key("no_op").truth(true);
+    data.when(changed).key("frame").integer(static_cast<long long>(frame));
+    data.when(changed).key("written").truth(true);
+}
+
+void declare_playback_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_playback_data(data, false, 0, false);
 }
 
 //   What one click on a row selected: the row's identity and kind, the mode it landed with, the bone it stands for (its
@@ -224,6 +251,16 @@ void write_row_selected_data(OperatorData data, const std::string &row, values::
     write_view_change(data, changed);
 }
 
+void declare_row_selected_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_row_selected_data(data, {}, values::RowKind::Bone, SelectMode::Replace, {}, -1, {}, View{}, nullptr, false);
+}
+
+void declare_bone_selected_data(io::DataSink &sink) {
+    const OperatorData data = OperatorData::written_answer(sink);
+    write_row_selected_data(data, {}, values::RowKind::Bone, SelectMode::Replace, {}, -1, {}, View{}, nullptr, true);
+}
+
 //   One key of one row: the row's identity, the frame it stands on, the mode the pick landed with and how many keys the
 //   key selection holds afterwards.
 void write_key_selected_data(OperatorData data, const std::string &row, FrameIndex frame, SelectMode mode,
@@ -235,10 +272,20 @@ void write_key_selected_data(OperatorData data, const std::string &row, FrameInd
     write_view_change(data, changed);
 }
 
+void declare_key_selected_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_key_selected_data(data, {}, 0, SelectMode::Replace, View{}, false);
+}
+
 void write_key_selection_emptied_data(OperatorData data, std::size_t held, const View &written) {
     data.key("keys").integer(static_cast<long long>(written.selection().keys.keys.size()));
     data.key("keys_cleared").integer(static_cast<long long>(held));
     write_view_change(data, held != 0);
+}
+
+void declare_key_selection_emptied_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_key_selection_emptied_data(data, 0, View{});
 }
 
 //   A block of one row's keys: the row, the mode, how many keys the frame window held and how many the key selection
@@ -252,9 +299,19 @@ void write_key_block_selected_data(OperatorData data, const std::string &row, Se
     write_view_change(data, changed);
 }
 
+void declare_key_block_selected_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_key_block_selected_data(data, {}, SelectMode::Replace, 0, 0, false);
+}
+
 void write_preview_data(OperatorData data, const std::string &preview, bool changed) {
     data.key("preview").text(preview);
     write_view_change(data, changed);
+}
+
+void declare_preview_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_preview_data(data, {}, false);
 }
 
 //   The six panel cells as they stand after the call, and which one this call turned.
@@ -269,12 +326,33 @@ void write_panel_data(OperatorData data, AppPanel panel, const AppViewFlags &pan
     write_view_change(data, changed);
 }
 
+void declare_panel_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_panel_data(data, AppPanel::Viewport, AppViewFlags{}, false);
+}
+
 void write_display_data(OperatorData data, bool gizmo, bool grid, bool axes, bool overlay, bool changed) {
     data.key("gizmo").truth(gizmo);
     data.key("grid").truth(grid);
     data.key("axes").truth(axes);
     data.key("overlay").truth(overlay);
     write_view_change(data, changed);
+}
+
+void declare_display_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_display_data(data, false, false, false, false, false);
+}
+
+//   The renderer this run draws its frames with, and whether this call moved the cell.
+void write_device_data(OperatorData data, const std::string &device, bool changed) {
+    data.key("device").text(device);
+    write_view_change(data, changed);
+}
+
+void declare_device_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_device_data(data, {}, false);
 }
 
 //   The attachment cell: attached, the viewport looks through the scene camera and the gestures write it; detached,
@@ -878,8 +956,7 @@ AnswerWith<View> render_device_this_call_names(const Params &params, OperatorDat
                              .literal(view.render_device())
                              .literal("'"));
     const View written = session::write_render_device(view, device);
-    data.key("device").text(written.render_device());
-    write_view_change(data, written.identity() != view.identity());
+    write_device_data(data, written.render_device(), written.identity() != view.identity());
     return view_this_call_wrote(std::move(answer), written);
 }
 
@@ -956,11 +1033,7 @@ std::vector<Operator> view_writes_operators() {
                                      " and criteria read) or real-time (the one you look at, it keeps going and is not"
                                      " reproducible); a name outside the two is refused by name instead of guessed",
                                      {session::kPreviewExport, session::kPreviewRealTime})};
-    preview.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_preview_data(data, std::string(), true);
-        write_preview_data(data, std::string(), false);
-    };
+    preview.declares_data = declare_preview_data;
     table.push_back(std::move(preview));
 
     Operator device{"set_render_device", render_device_this_call_names};
@@ -978,12 +1051,7 @@ std::vector<Operator> view_writes_operators() {
                      " name")
             .take(),
         session::render_device_names())};
-    device.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        data.key("device").text(std::string());
-        write_view_change(data, true);
-        write_view_change(data, false);
-    };
+    device.declares_data = declare_device_data;
     table.push_back(std::move(device));
 
     Operator attach{"attach_view", view_attachment_this_call_names};
@@ -999,11 +1067,7 @@ std::vector<Operator> view_writes_operators() {
         kAttached.required("true = the viewport looks through the scene camera's framing of this frame and the"
                            " mouse gestures write it, false = it goes back to the editor camera seated on that"
                            " same framing; it is the state the call asks for, never a turn")};
-    attach.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_attachment_data(data, false, 0, std::string(), true);
-        write_attachment_data(data, false, 0, std::string(), false);
-    };
+    attach.declares_data = declare_attachment_data;
     table.push_back(std::move(attach));
 
     Operator discard{"discard_candidate_pose", candidate_pose_thrown_away};
@@ -1011,11 +1075,7 @@ std::vector<Operator> view_writes_operators() {
         "throw away the candidate pose a drag or a numeric field is holding: no key is written and the frame goes back"
         " to the pose the keys put there. With no candidate pose held it changes nothing"
         " and says no_op; its data counts the bones, the morph weights and the camera framing that went";
-    discard.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_candidate_discarded_data(data, 1, 1, true);
-        write_candidate_discarded_data(data, 0, 0, false);
-    };
+    discard.declares_data = declare_candidate_discarded_data;
     table.push_back(std::move(discard));
 
     Operator set_view{"set_view", view_framing_this_call_sets};
@@ -1027,11 +1087,7 @@ std::vector<Operator> view_writes_operators() {
         " is a way of looking, the same as a gesture. Its data is attached (which camera took it) and the five numbers as"
         " they now read, written when the view moved and no_op when it already stood there";
     set_view.params = camera_framing_params();
-    set_view.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_view_framing_data(data, true, CameraParameters{}, true);
-        write_view_framing_data(data, false, CameraParameters{}, false);
-    };
+    set_view.declares_data = declare_view_framing_data;
     table.push_back(std::move(set_view));
 
     Operator move{"_move_view", camera_this_call_moves};
@@ -1057,10 +1113,7 @@ std::vector<Operator> view_writes_operators() {
         kSteps.optional("the wheel notch count of a zoom (that gesture only, and it may be negative: down scrolled ="
                         " further away; it is refused by name for orbit and pan)"),
     };
-    move.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_view_movement_data(data, std::string(), true, 0.0, 0.0, 0, true);
-    };
+    move.declares_data = declare_view_movement_data;
     table.push_back(std::move(move));
 
     Operator playback{"play_pause", playback_this_call_turns};
@@ -1075,11 +1128,7 @@ std::vector<Operator> view_writes_operators() {
     playback.params = {
         kPlaying.required("true = the playback runs, false = it stands still; it is the state the call asks"
                           " for, never a turn")};
-    playback.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_playback_data(data, false, 0, false);
-        write_playback_data(data, true, 0, true);
-    };
+    playback.declares_data = declare_playback_data;
     table.push_back(std::move(playback));
 
     Operator bone{"_select_bone", bone_this_call_names};
@@ -1096,11 +1145,7 @@ std::vector<Operator> view_writes_operators() {
             "which model the bone belongs to, by the identity the readings report (#3); left out means the"
             " model the selection stands on. A position is not an identity, so a number without the #, or one"
             " no model of this scene carries, is refused by name")};
-    bone.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_row_selected_data(data, std::string(), values::RowKind::Bone, SelectMode::Replace, std::string(), -1,
-                                std::string(), View{}, nullptr, true);
-    };
+    bone.declares_data = declare_bone_selected_data;
     table.push_back(std::move(bone));
 
     Operator key{"_select_key", key_this_call_names};
@@ -1132,11 +1177,7 @@ std::vector<Operator> view_writes_operators() {
                        " into the set (an existing copy moves to the main place and is not doubled), remove takes it"
                        " out. The default is replace",
                        values::select_mode_names())};
-    key.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_key_selected_data(data, std::string(), 0, SelectMode::Replace, View{}, true);
-        write_key_selected_data(data, std::string(), 0, SelectMode::Add, View{}, false);
-    };
+    key.declares_data = declare_key_selected_data;
     table.push_back(std::move(key));
 
     Operator block{"_select_keys", key_block_this_call_names};
@@ -1162,11 +1203,7 @@ std::vector<Operator> view_writes_operators() {
                        " into the set (keys already held move to the main place and are not doubled), remove takes them"
                        " out. The default is replace",
                        values::select_mode_names())};
-    block.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_key_block_selected_data(data, std::string(), SelectMode::Replace, 0, 0, true);
-        write_key_block_selected_data(data, std::string(), SelectMode::Add, 1, 1, false);
-    };
+    block.declares_data = declare_key_block_selected_data;
     table.push_back(std::move(block));
 
     Operator clear{"clear_key_selection", key_set_this_call_empties};
@@ -1177,11 +1214,7 @@ std::vector<Operator> view_writes_operators() {
         " the cursor; a selection is not an edit and writes not one byte of a project file. Its"
         " data is how many keys the set holds now and how many it held; no_op when the set already held nothing, so"
         " there was nothing to empty";
-    clear.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_key_selection_emptied_data(data, 1, View{});
-        write_key_selection_emptied_data(data, 0, View{});
-    };
+    clear.declares_data = declare_key_selection_emptied_data;
     table.push_back(std::move(clear));
 
     Operator model{"_select_model", model_selection_stands_on};
@@ -1191,12 +1224,7 @@ std::vector<Operator> view_writes_operators() {
         " project file. Its data is every cell of the selection it left behind (model, bones, main_bone,"
         " morphs, controller, camera, keys) and whether the view moved, written when the selection it leaves is not"
         " the one it came in with, no_op when it already stood on the model and nothing else";
-    model.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_selection_data(data, View{}, nullptr);
-        write_view_change(data, true);
-        write_view_change(data, false);
-    };
+    model.declares_data = declare_selection_data;
     table.push_back(std::move(model));
 
     Operator row{"select_row", row_this_call_names};
@@ -1221,13 +1249,7 @@ std::vector<Operator> view_writes_operators() {
             " into the set (the last one clicked becomes the main selection), remove takes it out. The default"
             " is replace",
             values::select_mode_names())};
-    row.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_row_selected_data(data, std::string(), values::RowKind::Bone, SelectMode::Replace, std::string(), -1,
-                                std::string(), View{}, nullptr, true);
-        write_row_selected_data(data, std::string(), values::RowKind::Morph, SelectMode::Replace, std::string(), -1,
-                                std::string(), View{}, nullptr, false);
-    };
+    row.declares_data = declare_row_selected_data;
     table.push_back(std::move(row));
 
     Operator panel{"switch_panel", panel_this_call_puts_in_place};
@@ -1243,11 +1265,7 @@ std::vector<Operator> view_writes_operators() {
                         session::app_panel_names()),
         kOn.required("true = show that panel, false = hide it - the target, not a change: asking for the state it"
                      " already has is not an error")};
-    panel.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_panel_data(data, AppPanel::Viewport, AppViewFlags{}, true);
-        write_panel_data(data, AppPanel::Viewport, AppViewFlags{}, false);
-    };
+    panel.declares_data = declare_panel_data;
     table.push_back(std::move(panel));
 
     Operator display{"render_display", display_this_call_shows};
@@ -1271,11 +1289,7 @@ std::vector<Operator> view_writes_operators() {
             "true = draw the overlay layer: a marker per bone of the selected model and the scene camera's gizmo;"
             " false = leave it out (it is false unless named), and not naming it leaves the switch as it is; the gpu"
             " renderer draws it, the cpu renderer refuses it by name")};
-    display.declares_data = [](io::DataSink &sink) {
-        OperatorData data(sink);
-        write_display_data(data, false, false, false, false, true);
-        write_display_data(data, false, false, false, false, false);
-    };
+    display.declares_data = declare_display_data;
     table.push_back(std::move(display));
     return table;
 }
