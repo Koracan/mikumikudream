@@ -13,7 +13,6 @@ import sys
 import tarfile
 import zipfile
 
-_HERE = os.path.dirname(os.path.abspath(__file__))
 if __package__ in (None, ""):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from tools.common import local_root
@@ -48,8 +47,6 @@ QT_LIBRARY_DIR = "lib"
 #: 包内 plugins/：只有应用自己的插件，一个插件一个目录，目录名就是窗口启动时导入的包名。
 APP_PLUGIN_DIR = "plugins"
 README_NAME = "README.txt"
-#: 解压副本里会有这些目录，它们是程序运行时自己建的，不算多出来的文件。
-RUNTIME_DIRS = ("config", "projects", "cache")
 
 MCP_DIR = package_names.MCP_DIR
 MCP_FILES = (os.path.basename(MCP_PACKAGE_NAME),)
@@ -127,7 +124,6 @@ QT_SO_WHITELIST = (
 QT_LIBRARY_WHITELIST = (tuple("%s/%s" % (QT_LIBRARY_DIR, name) for name in QT_DLL_WHITELIST)
                         if IS_WINDOWS else QT_SO_WHITELIST)
 
-QML_PLUGIN_PREFIX = "" if IS_WINDOWS else "lib"
 QML_PLUGIN_SUFFIX = ".dll" if IS_WINDOWS else ".so"
 
 #: 那几条路径前缀相对配置文件所在目录解析，也就是 exe 所在目录。
@@ -272,7 +268,6 @@ def read_json(path):
         return json.load(handle)
 
 
-I18N_LANGUAGE_ENV = "MMDM_UI_LANG"
 I18N_CATALOG_REL = "i18n/catalog.tsv"
 
 
@@ -333,20 +328,6 @@ def readme_name(language, languages=None):
     return "README.%s.txt" % language
 
 
-def readme_versions(languages=None):
-    languages = tuple(languages or package_languages())
-    return tuple(readme_name(language, languages) for language in languages)
-
-
-def render_env(language, extra=None):
-    """必须显式点名语言，否则渲染结果会跟着构建机的区域走。"""
-    if not str(language or "").strip():
-        raise ValueError("render_env() has to name the language: one render produces one language, and without naming it it follows the build machine region")
-    values = {I18N_LANGUAGE_ENV: str(language)}
-    values.update(extra or {})
-    return purified_env(values)
-
-
 SCRIPT_DIR = "src/python_scripts"
 
 
@@ -395,13 +376,6 @@ def assembly_manifest_text(directory, members):
     rows.extend('  <file name="%s"/>' % name for name in members)
     rows.append('</assembly>')
     return "\n".join(rows) + "\n"
-
-
-def assembly_manifest_paths():
-    """包里那两份私有程序集清单（Windows 才有这份东西）。"""
-    if not IS_WINDOWS:
-        return ()
-    return (assembly_manifest_rel(QT_LIBRARY_DIR), assembly_manifest_rel(PYTHON_DIR))
 
 
 #  The stub of mmdm.ops that ships beside the scripts: printed by the program itself (--python-stub), so the file an
@@ -461,78 +435,6 @@ def project_version(root=REPO_ROOT):
     with io.open(os.path.join(root, "CMakeLists.txt"), encoding="utf-8", errors="replace") as handle:
         found = PROJECT_VERSION_RE.search(handle.read())
     return found.group(1) if found else None
-
-
-EXE_VERSION_RE = re.compile(r"MikuMikuDream\s+([0-9]+\.[0-9]+\.[0-9]+)\s+\(tool version\)")
-
-
-def exe_version_line(exe, timeout=120, env=None):
-    """跑一次 --version，返回 (版本或 None, 原始输出)。"""
-    try:
-        proc = subprocess.run([exe, "--version"], capture_output=True, text=True, env=env,
-                              encoding="utf-8", errors="replace", timeout=timeout)
-    except (OSError, subprocess.SubprocessError) as exc:
-        return None, "cannot run %s: %s" % (exe, exc)
-    blob = (proc.stdout or "") + (proc.stderr or "")
-    found = EXE_VERSION_RE.search(blob)
-    return (found.group(1) if found else None), blob
-
-
-def machine_path_needles(root=REPO_ROOT, extra=()):
-    needles = set()
-
-    def add(value):
-        if not value:
-            return
-        value = os.path.normpath(value)
-        if len(value) < 6:          # 太短的前缀会到处命中
-            return
-        needles.add(value)
-        needles.add(value.replace("\\", "/"))
-
-    add(root)
-    add(os.path.dirname(root))
-    add(os.path.dirname(os.path.dirname(root)))
-    add(os.environ.get("MMDM_PYTHON_ROOT"))
-    add(os.environ.get("MMDM_QT_ROOT"))
-    add(os.environ.get("VCToolsRedistDir"))
-    add(os.environ.get("LOCALAPPDATA"))
-    add(os.environ.get("HOME"))
-    # 只到本机用户目录这一级：再上一级会连官方二进制自带的构建路径一起命中。
-    add(os.environ.get("USERPROFILE"))
-    for value in extra:
-        add(value)
-    return sorted(needles)
-
-
-def scan_for_machine_paths(tree, needles, skip_dirs=()):
-    """-> [{path, needle, offset, context}]。
-
-    按字节读文件：那个绝对路径可能烘在 exe / DLL 里，不一定在文本文件中。
-    skip_dirs 里的目录名整段跳过（解释器自己写出来的东西，见 SKIPPED 的计数）。
-    """
-    hits = []
-    encoded = [(needle, needle.encode("utf-8")) for needle in needles]
-    for rel in walk_files(tree):
-        if any(part in skip_dirs for part in rel.split("/")):
-            continue
-        full = os.path.join(tree, rel.replace("/", os.sep))
-        try:
-            with open(full, "rb") as handle:
-                data = handle.read()
-        except OSError as exc:
-            hits.append({"path": rel, "needle": "(unreadable: %s)" % exc, "offset": -1, "context": ""})
-            continue
-        for needle, pattern in encoded:
-            offset = data.find(pattern)
-            if offset < 0:
-                continue
-            start = max(0, offset - 40)
-            context = data[start:offset + len(pattern) + 40]
-            hits.append({"path": rel, "needle": needle, "offset": offset,
-                         "context": context.decode("utf-8", "replace")})
-            break
-    return hits
 
 
 DUMPBIN_ENV = "MMDM_DUMPBIN"

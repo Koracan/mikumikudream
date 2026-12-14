@@ -647,20 +647,16 @@ def write_sitecustomize(package_root):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(SITECUSTOMIZE_TEXT)
-    return os.path.relpath(path, package_root).replace(os.sep, "/")
 
 
 def write_pth_files(package_root):
     """两份 ._pth 都从同一串搜索路径写出来（不手抄第二份），并把 site-packages 目录建出来。"""
-    written = []
     for base in PTH_BASES:
         path = pth_path(package_root, base)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8", newline="\n") as handle:
             handle.write("\n".join(pth_lines(package_root, base)) + "\n")
-        written.append(os.path.relpath(path, package_root).replace(os.sep, "/"))
     os.makedirs(os.path.join(package_root, PYTHON_DIR_NAME, *SITE_PACKAGES_REL.split("/")), exist_ok=True)
-    return written
 
 
 def license_member(source):

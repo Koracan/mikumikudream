@@ -4,8 +4,7 @@
 
 wheel 自带的 Qt 是另一份 Qt 构建：容器的 Qt 由 tools/runtime/verify_qt.py 钉住，进程起来时那几个 DLL 名字
 已经在内存里，wheel 的那一份只会占磁盘，所以剪掉；剪哪一份、为什么，写在 PYSIDE6_DROPPED。
-剪掉这一版与退回整份 wheel 的差别，只有真从包里跑一遍才看得见，所以判据里有一条是跑它
-（check_portable_window.check_the_bindings）。
+剪掉这一版与退回整份 wheel 的差别，只有真从包里跑一遍才看得见，所以验收里有一条是跑它。
 
 用法：
     <python> tools/runtime/deploy_pyside6.py --print-info
