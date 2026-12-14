@@ -158,7 +158,7 @@ def write_one(key):
     if key['kind'] in MOTION_KINDS:
         return call('motion_set_key', name=key['name'], model=key['model'], **params)
     if key['kind'] == MORPH:
-        return call('motion_set_morph_key', morph=key['name'], **params)
+        return call('motion_set_morph_key', morph=key['name'], model=key['model'], **params)
     return call('camera_set_key', **params)
 
 

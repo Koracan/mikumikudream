@@ -245,7 +245,6 @@ inline constexpr Param<std::string_view> kMode{"mode"};
 inline constexpr Param<std::string_view> kModel{"model"};
 inline constexpr Param<TextsView> kModels{"models"};
 inline constexpr Param<std::string_view> kMorph{"morph"};
-inline constexpr Param<std::string_view> kMotion{"motion"};
 inline constexpr Param<std::string_view> kName{"name"};
 inline constexpr Param<std::string_view> kNode{"node"};
 inline constexpr Param<bool> kOn{"on"};
