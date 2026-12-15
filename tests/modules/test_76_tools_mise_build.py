@@ -151,7 +151,6 @@ def break_pin_check(repo, series="3.13"):
 
 def build_env(repo, extra_env=None):
     env = dict(os.environ)
-    # MMDM_QT_AUTO 不要动：它正是被测的那条路。
     env.pop("MMDM_QT_ROOT", None)
     env.pop("MMDM_GUI_OFF", None)
     # 假工具排在 PATH 前面：mise 把自己的工具追加在后面，先 PATH 找到的是假的那份。
@@ -361,10 +360,10 @@ def write_stub_resolver(repo, text):
 
 class BuildEntryPointAutoQtTest(unittest.TestCase):
 
-    def test_the_knob_takes_the_qt_the_addressing_finds(self):
+    def test_the_default_build_takes_the_qt_the_shared_asset_holds(self):
         repo = make_fake_repo("auto-found")
         want = make_qt_root(repo)
-        rc, out = run_build(repo, extra_env={"MMDM_QT_AUTO": "1"})
+        rc, out = run_build(repo)
         self.assertEqual(rc, 0, out)
         self.assertIn(qt_root_define(want), out,
                       "the root that was found has to really reach the configure arguments handed to cmake")
@@ -372,22 +371,22 @@ class BuildEntryPointAutoQtTest(unittest.TestCase):
     def test_without_a_candidate_the_build_stays_green_without_a_gui(self):
         base = os.path.join(TMP, "auto")
         repo = make_fake_repo("nowhere", base=base)
-        rc, out = run_build(repo, extra_env={"MMDM_QT_AUTO": "1"})
+        rc, out = run_build(repo)
         self.assertEqual(rc, 0, out)
         self.assertIn("[fake cmake] configure", out, "without Qt only the GUI has to be absent, configure must not be blocked")
 
-    def test_an_explicit_root_wins_over_the_knob(self):
+    def test_an_explicit_root_wins_over_the_automatic_location(self):
         repo = make_fake_repo("auto-explicit")
         make_qt_root(repo)
-        rc, out = run_build(repo, extra_env={"MMDM_QT_AUTO": "1", "MMDM_QT_ROOT": QT_IN_CACHE})
+        rc, out = run_build(repo, extra_env={"MMDM_QT_ROOT": QT_IN_CACHE})
         self.assertEqual(rc, 0, out)
         self.assertIn(qt_root_define(QT_IN_CACHE), out,
                       "an explicitly given root is authoritative")
 
-    def test_declaring_no_gui_wins_over_the_knob(self):
+    def test_declaring_no_gui_wins_over_the_automatic_location(self):
         repo = make_fake_repo("auto-gui-off")
         found = make_qt_root(repo)
-        rc, out = run_build(repo, extra_env={"MMDM_QT_AUTO": "1", "MMDM_GUI_OFF": "1"})
+        rc, out = run_build(repo, extra_env={"MMDM_GUI_OFF": "1"})
         self.assertEqual(rc, 0, out)
         self.assertIn("[fake cmake] args=", out)
         #   POSIX cmake_driver.define does not wrap the value in quotes, so the expected argument is
@@ -399,7 +398,7 @@ class BuildEntryPointAutoQtTest(unittest.TestCase):
     def test_a_resolver_that_fails_is_refused_by_name(self):
         repo = make_fake_repo("auto-resolver-rc2")
         write_stub_resolver(repo, "import sys\nsys.stderr.write('old tools tree\\n')\nsys.exit(2)\n")
-        rc, out = run_build(repo, extra_env={"MMDM_QT_AUTO": "1"})
+        rc, out = run_build(repo)
         self.assertEqual(rc, 9, "if the resolver itself is broken it has to refuse rather than quietly produce an exe without a GUI:\n" + out)
         self.assertIn("rc=2", out, "the resolver exit code has to be carried out")
         self.assertIn(os.path.join("tools", "runtime", "verify_qt.py"), out)
@@ -584,17 +583,17 @@ def block_partition():
               .test_a_failed_build_names_the_process_that_is_running_out_of_the_build_dir),
 
         block("auto-qt",
-              "the candidate resolution behind MMDM_QT_AUTO=1: find the .local install by itself and print"
+              "the automatic Qt location used by default: find the .local install by itself and print"
               " which one it found, let an explicitly given root and MMDM_GUI_OFF=1 win over it, treat no"
               " candidate at all as a legitimate build without a GUI (green), and refuse (rc=9) when the"
               " resolver itself is broken. Each of the five makes its own fake repo (auto-found / nowhere"
               " under TMP/auto / auto-explicit / auto-gui-off / auto-resolver-rc2), and the broken-resolver"
               " case replaces its own verify_qt.py"
               " only. These cases' product paths do not intersect and they share no mutable state.",
-              BuildEntryPointAutoQtTest.test_the_knob_takes_the_qt_the_addressing_finds,
+              BuildEntryPointAutoQtTest.test_the_default_build_takes_the_qt_the_shared_asset_holds,
               BuildEntryPointAutoQtTest.test_without_a_candidate_the_build_stays_green_without_a_gui,
-              BuildEntryPointAutoQtTest.test_an_explicit_root_wins_over_the_knob,
-              BuildEntryPointAutoQtTest.test_declaring_no_gui_wins_over_the_knob,
+              BuildEntryPointAutoQtTest.test_an_explicit_root_wins_over_the_automatic_location,
+              BuildEntryPointAutoQtTest.test_declaring_no_gui_wins_over_the_automatic_location,
               BuildEntryPointAutoQtTest.test_a_resolver_that_fails_is_refused_by_name),
 
         block("compiler-cache",

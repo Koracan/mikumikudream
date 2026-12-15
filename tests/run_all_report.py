@@ -422,7 +422,7 @@ def block_lines(entry):
     lines = ["----- %s / %s -----" % (entry["module"], entry["block"])]
     if entry["status"] == "foreign":
         lines.append("[NOT-RUN] not run: it executed %s, and that is not a target of this configuration => this block's verdict is void"
-                     "(rebuild: mise run build, the GUI needs MMDM_QT_ROOT)"
+                     "(rebuild: mise run build after mise run fetch_qt)"
                      % ", ".join(entry["hits"]))
     elif entry["status"] == "drift":
         note = "; ".join(entry["drift"])

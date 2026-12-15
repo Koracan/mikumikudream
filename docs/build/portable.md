@@ -2,7 +2,6 @@
 
 ## 打包
 
-    set MMDM_QT_ROOT=<Qt 安装根>      # Linux 上 mise run fetch_qt 之后就找得到，不用设
     mise run pack
 
 `mise run pack` 依次做便携构建、普通 Python 安装与归档；只构建不归档用 `mise run portable-build`。产物落在

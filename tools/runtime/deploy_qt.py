@@ -603,7 +603,7 @@ def self_test(exe, explicit=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="the Qt deployment whitelist (ticket 03)")
-    parser.add_argument("--qt-root", default=None, help="the Qt install root (default $MMDM_QT_ROOT, then the automatic candidates)")
+    parser.add_argument("--qt-root", default=None, help="the Qt install root (default $MMDM_QT_ROOT, otherwise the automatic location)")
     parser.add_argument("--exe", default=None, help="which exe to ask windeployqt about (the GUI that was just built)")
     parser.add_argument("--print-info", action="store_true", help="the candidate table and the verdict (never goes red)")
     parser.add_argument("--list-candidates", action="store_true", help="print the windeployqt candidates")

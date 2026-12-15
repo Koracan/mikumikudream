@@ -4,7 +4,7 @@
 
 退出码：0 绿 / 1 工具链不在 / 2 configure 失败 / 3 build 失败 / 4 产物不在 /
         5 前置工具不在 / 6 pin 不符 / 7 构建目录里 GUI 开着但这次没有 Qt /
-        8 守卫自己失败 / 9 MMDM_QT_AUTO 解析器坏了 / 10 点了编译缓存却用不上。
+        8 守卫自己失败 / 9 自动 Qt 定位器坏了 / 10 点了编译缓存却用不上。
 """
 import glob
 import os
@@ -31,7 +31,6 @@ ENV_BUILD_DIR = "MMDM_BUILD_DIR"
 ENV_PORTABLE = "MMDM_PORTABLE_BUILD"
 ENV_GUI_OFF = "MMDM_GUI_OFF"
 ENV_QT_ROOT = "MMDM_QT_ROOT"
-ENV_QT_AUTO = "MMDM_QT_AUTO"
 ENV_CACHE = compiler_cache.MODE_ENV
 ENV_CACHE_DIR = compiler_cache.DIR_ENV
 ENV_CACHE_TOOL = compiler_cache.TOOL_ENV
@@ -206,9 +205,9 @@ def configure_reasons(build_dir, argv, extra):
 
 
 def resolve_auto_qt_root(python):
-    """-> (根 or None, 退出码)。解析器 rc=3 = 没有候选（GUI 合法缺席）；其余异常一律拒绝，不许猜。"""
+    """-> (根 or None, 退出码)。解析器 rc=3 = 自动位置没有 Qt（GUI 合法缺席）；其余异常一律拒绝，不许猜。"""
     if not os.path.isfile(QT_RESOLVER):
-        fail('MMDM_QT_AUTO=1 but the automatic Qt resolver is missing: "%s"' % QT_RESOLVER)
+        fail('the automatic Qt resolver is missing: "%s"' % QT_RESOLVER)
         return None, EXIT_QT_REFUSED
     try:
         proc = subprocess.run([python, QT_RESOLVER, "--print-auto-root"], capture_output=True,
@@ -219,19 +218,18 @@ def resolve_auto_qt_root(python):
     if proc.stderr:
         sys.stderr.write(proc.stderr)
     if proc.returncode == 3:
-        print("[INFO] MMDM_QT_AUTO=1: no automatic candidate holds a Qt install "
-              "(the resolver listed them above), so this build has no GUI")
+        print("[INFO] no Qt install at the automatic location, so this build has no GUI")
         return None, EXIT_OK
     if proc.returncode != 0:
-        fail('MMDM_QT_AUTO=1 but the automatic Qt resolver failed (rc=%d): "%s"'
+        fail('the automatic Qt resolver failed (rc=%d): "%s"'
              % (proc.returncode, QT_RESOLVER))
         return None, EXIT_QT_REFUSED
     root = proc.stdout.strip()
     if not root:
-        fail('MMDM_QT_AUTO=1 but the automatic Qt resolver exited 0 and printed no path: "%s"'
+        fail('the automatic Qt resolver exited 0 and printed no path: "%s"'
              % QT_RESOLVER)
         return None, EXIT_QT_REFUSED
-    print("[INFO] MMDM_QT_AUTO=1: Qt found automatically = %s" % root)
+    print("[INFO] Qt found automatically = %s" % root)
     return root, EXIT_OK
 
 
@@ -408,7 +406,7 @@ def main(argv):
     print("[INFO] compiler cache: %s" % cache.describe())
 
     qt_root = env(ENV_QT_ROOT, "")
-    if not qt_root and gui_off != "1" and env(ENV_QT_AUTO) == "1":
+    if not qt_root and gui_off != "1":
         found, rc = resolve_auto_qt_root(python)
         if rc != EXIT_OK:
             fail("refusing to guess: give MMDM_QT_ROOT (the Qt install root), or declare a GUI-less "

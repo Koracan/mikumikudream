@@ -10,7 +10,6 @@ ROOT = os.path.dirname(HERE)
 TOOLS = os.path.join(ROOT, "tools")
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
-from tools.common import local_root  # noqa: E402
 from tools.package_docs import package_names  # noqa: E402
 from tools.runtime import verify_qt  # noqa: E402
 
@@ -29,15 +28,9 @@ def machine_has_a_display():
     return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
 
 
-ENV_PREFIX = ("set MMDM_QT_ROOT=<Qt install root> && " if os.name == "nt"
-              else "MMDM_QT_ROOT=<Qt install root> ")
-FETCH_QT = 'mise run fetch_qt'
-BUILD_QT = ENV_PREFIX + 'mise run build'
-TEST_QT = ENV_PREFIX + 'mise run test'
-
-
-def qt_sub():
-    return verify_qt.QT_SUB
+FETCH_QT = "mise run fetch_qt"
+BUILD_QT = "mise run build"
+TEST_QT = "mise run test"
 
 
 def exe_candidates():
@@ -56,8 +49,8 @@ def exe_candidates():
 def qt_candidates():
     explicit = os.environ.get(QT_ENV)
     candidates = []
-    for label, path in local_root.candidates(qt_sub(), repo=ROOT):
-        is_explicit = bool(explicit) and os.path.abspath(explicit) == path
+    for label, path in verify_qt.qt_candidates(anchor=ROOT):
+        is_explicit = bool(explicit) and os.path.abspath(explicit) == os.path.abspath(path)
         candidates.append((path, label, is_explicit))
     return candidates
 
@@ -76,8 +69,9 @@ def _render_candidates(label, candidates, ok):
 def skip_reason(exes, qts):
     qt_bin_ok = lambda path: os.path.isdir(os.path.join(path, "bin"))  # noqa: E731
     return (
-        "%s is missing (or the <Qt>/bin it needs to run): the GUI target only exists once MMDM_QT_ROOT has\n"
-        "passed the pinned verification of tools/runtime/verify_qt.py and has been built -- on a clean clone / a\n"
+        "%s is missing (or the <Qt>/bin it needs to run): the GUI target only exists once the pinned Qt\n"
+        "has been installed (or MMDM_QT_ROOT points at an existing install), passed the verification of\n"
+        "tools/runtime/verify_qt.py and has been built -- on a clean clone / a\n"
         "machine without Qt it is not supposed to be there.\n"
         "%s\n"
         "%s\n"

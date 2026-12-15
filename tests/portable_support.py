@@ -62,7 +62,8 @@ def portable_build_reason(missing):
             "  paths searched: %s ($%s can override it)\n"
             "  fetch back with: mise run portable-build\n"
             "  (it sets MMDM_BUILD_DIR=%s and MMDM_PORTABLE_BUILD=ON, then calls mise run build;\n"
-            "   without MMDM_QT_ROOT the GUI target takes no part in the build => mmdm_gui.exe will be missing)"
+            "   without an installed Qt (mise run fetch_qt, or MMDM_QT_ROOT) the GUI target takes no part"
+            " in the build => mmdm_gui.exe will be missing)"
             % (PORTABLE_EXE_DIR, ", ".join(missing), PORTABLE_EXE_DIR,
                EXE_DIR_ENV, PORTABLE_EXE_DIR))
 
@@ -175,7 +176,7 @@ def package(_testcase=None, extra=()):
     exe_dir = require_portable_build()
     if not os.path.isfile(os.path.join(exe_dir, common.GUI_BUILD_NAME)):
         _skip("the portable build does not contain %s (did the GUI target take no part in the build?): %s\n"
-              "  fetch back with: mise run portable-build (MMDM_QT_ROOT=... has to be given first)"
+              "  install Qt first (mise run fetch_qt) and fetch back with: mise run portable-build"
               % (common.GUI_BUILD_NAME, exe_dir))
     archive, _install = package_paths()
     rc, blob, _archive = run_pack(exe_dir, extra=extra)
