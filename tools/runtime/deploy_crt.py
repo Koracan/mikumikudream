@@ -199,7 +199,41 @@ def check_version_rule(versions, toolset, source=CACHE):
     return 0, lines
 
 
-def collect(package_root, root=common.REPO_ROOT, build_dir=None):
+def _crt_closure(package_root, crt_dir, entrypoints, root=common.REPO_ROOT):
+    dumpbin, tried = common.find_dumpbin(root)
+    if dumpbin is None:
+        return None, ["[FAIL] no dumpbin can read the runtime closure of the package: %s" % "; ".join(tried)]
+    candidates = {name.lower(): name for name in common.CRT_FILES}
+    paths = []
+    for entry in entrypoints:
+        path = entry if os.path.isabs(entry) else os.path.join(package_root, entry.replace("/", os.sep))
+        if not os.path.isfile(path):
+            return None, ["[FAIL] the entry point to read the runtime closure from is not there: %s" % path]
+        paths.append(path)
+    needed, seen, queue = set(), set(), list(paths)
+    lines = ["[INFO] the runtime closure is read with dumpbin (%s)" % dumpbin]
+    while queue:
+        path = queue.pop()
+        key = os.path.normcase(os.path.abspath(path))
+        if key in seen:
+            continue
+        seen.add(key)
+        modules, blob = common.dumpbin_dependents(dumpbin, path)
+        if not modules:
+            return None, lines + ["[FAIL] dumpbin cannot read the import table of %s: %s"
+                                  % (path, blob.strip().splitlines()[-1] if blob.strip() else "(no output)")]
+        for module in modules:
+            name = candidates.get(module.lower())
+            if name is None or name in needed:
+                continue
+            needed.add(name)
+            queue.append(os.path.join(crt_dir, name))
+    lines.append("[INFO] the import closure of %d entry point(s) needs %d runtime file(s): %s"
+                 % (len(paths), len(needed), ", ".join(sorted(needed)) or "(none)"))
+    return sorted(needed), lines
+
+
+def collect(package_root, root=common.REPO_ROOT, build_dir=None, entrypoints=None):
     """把 CRT 收进包根；-> (rc, 行)。"""
     if not common.IS_WINDOWS:
         return 0, ["[INFO] there is no app-local C/C++ runtime to collect on this platform: glibc and libstdc++ are the "
@@ -215,7 +249,13 @@ def collect(package_root, root=common.REPO_ROOT, build_dir=None):
     lines.append("[INFO]   candidates: %s" % render_candidates(cands))
     if rc != 0:
         return rc, lines
-    for name in common.CRT_FILES:
+    names = common.CRT_FILES
+    if entrypoints is not None:
+        names, more = _crt_closure(package_root, crt_dir, entrypoints, root)
+        lines += more
+        if names is None:
+            return 2, lines
+    for name in names:
         source = os.path.join(crt_dir, name)
         target = os.path.join(package_root, name)
         shutil.copyfile(source, target)
