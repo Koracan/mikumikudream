@@ -30,8 +30,6 @@ mise trust
 mise run setup
 ```
 
-mise auto-installs the tools `mise.toml` pins before the task starts, then `mise run setup` fetches the embeddable CPython, the PySide6 wheels and Qt in that order; `mise run --dry-run setup` prints the steps without running them.
-
-The commit hook is not wired automatically: to enable the repository's own `scripts/githooks/pre-commit`, run `git config core.hooksPath scripts/githooks` yourself.
+mise auto-installs the tools `mise.toml` pins before the task starts; `mise run setup` keeps an existing `core.hooksPath` and otherwise sets it to the repository's own `scripts/githooks` (outside a git repository it skips this without blocking), then fetches the embeddable CPython, the PySide6 wheels and Qt in that order. `mise run --dry-run setup` prints the steps without running them.
 
 Two external assets (`tda/miku.pmx` and `lamb/lamb-long.vmd`) cannot be fetched automatically: `mise run fetch_tda_lamb` prints the pages to visit (the lamb download password is in a video description); put the two .zip files in `.local/` as it asks, and it unpacks and renames them.
