@@ -65,9 +65,7 @@ jobs:
       - name: make the ccache directory
         shell: pwsh
         run: New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\mikumikudream\ccache" | Out-Null
-      - run: mise run fetch_qt
-      - run: mise run fetch_pyside6
-      - run: mise run fetch_python_embed
+      - run: mise run setup
       - run: mise run build
       - run: mise run test --tier fast --no-build
         if: always()

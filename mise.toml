@@ -12,9 +12,6 @@ ninja = "1.13.2"
 python = "3.14"
 
 [env]
-# 没人给 MMDM_QT_ROOT 时按 .local 候选自找并打印找到哪一份，免得每个工作树各 export 一遍。
-MMDM_QT_AUTO = "1"
-
 # 工具链：cmake 与 ninja 从 [tools] 来，这两个只是显式覆盖。
 MMDM_CMAKE = "${MMDM_CMAKE:-}"
 MMDM_NINJA = "${MMDM_NINJA:-}"
@@ -44,12 +41,7 @@ MMDM_PACK_EXE_DIR = "${MMDM_PACK_EXE_DIR:-build/portable-build}"
 # 留空 = 消费者按平台取产物名（build/mmdm_gui，Windows 带 .exe）；给了就必须是真文件。
 MMDM_GUI_EXE = "${MMDM_GUI_EXE:-}"
 MMDM_SCREENSHOT_OUT = "${MMDM_SCREENSHOT_OUT:-build/screenshots/mmdm_gui.png}"
-# 留空 = 仓库根目录的 .local/qt；解析只有 tools/common/local_root.py 一份，工作树不会各存一份。
-MMDM_QT_OUT = "${MMDM_QT_OUT:-}"
-MMDM_QT_FORCE = "${MMDM_QT_FORCE:-}"
 MMDM_PYTHON_EMBED_ZIP = "${MMDM_PYTHON_EMBED_ZIP:-}"
-# 留空 = 仓库根目录的 .local/embed。
-MMDM_EMBED_DIR = "${MMDM_EMBED_DIR:-}"
 # 钉死的 PySide6 wheel 落在哪（离线机器把 wheel 放这里，取回任务只校验与解包）；留空 = .local/pyside6。
 MMDM_PYSIDE6_WHEEL_DIR = "${MMDM_PYSIDE6_WHEEL_DIR:-}"
 
@@ -70,3 +62,11 @@ run = "python tools/portable/pack_portable.py"
 [tasks.readings]
 description = "Read test results"
 run = "python tools/readings/test_readings.py"
+
+[tasks.setup]
+description = "Install the pinned tools and prefetch the offline assets: embeddable CPython, PySide6 wheels, Qt"
+run = [
+  { task = "fetch_python_embed" },
+  { task = "fetch_pyside6" },
+  { task = "fetch_qt" },
+]
