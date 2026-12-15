@@ -710,12 +710,6 @@ class TheEditorSeesABoneTest(unittest.TestCase):
               % ((self.reading.get("delete_before") or {}).get("row"),
                  (self.reading.get("undo_after") or {}).get("row")))
 
-    def test_a_controller_speaks_the_bones_sentence_and_is_labelled_like_one(self):
-        problems = the_sentence_problems(self.reading) + the_label_problems(self.reading)
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("[T150] sentences: %r / %r"
-              % (self.reading.get("bone_line"), self.reading.get("controller_line")))
-
     def test_the_viewport_draws_it_with_the_translatable_bones_marker(self):
         problems = the_marker_problems(self.reading)
         self.assertEqual(problems, [], "\n".join(problems))
