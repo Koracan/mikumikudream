@@ -17,7 +17,6 @@ import argparse
 import fnmatch
 import os
 import shutil
-import struct
 import sys
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -28,14 +27,6 @@ from tools.runtime import python_embed
 
 REDIST_ENV = "VCToolsRedistDir"
 CACHE = "build/CMakeCache.txt"
-PE_SUFFIXES = (".exe", ".dll", ".pyd", ".drv", ".ocx")
-PE_MAGIC = b"MZ"
-PE_SIGNATURE = b"PE\0\0"
-PE32_MAGIC = 0x10B
-PE32_PLUS_MAGIC = 0x20B
-IMPORT_DIRECTORY_INDEX = 1
-IMPORT_DESCRIPTOR_SIZE = 20
-SECTION_HEADER_SIZE = 40
 
 
 class CrtUnavailable(Exception):
@@ -74,127 +65,6 @@ def cache_entry(name, build_dir=None, root=common.REPO_ROOT):
             if line.startswith(prefix):
                 return line.split("=", 1)[1].strip()
     return None
-
-
-def _unpack(fmt, data, offset):
-    return struct.unpack_from(fmt, data, offset)[0]
-
-
-def pe_imports(path):
-    with open(path, "rb") as handle:
-        dos = handle.read(64)
-        if len(dos) < 64 or dos[:2] != PE_MAGIC:
-            raise ValueError("%s is not a PE image (no MZ header)" % path)
-        pe_offset = _unpack("<I", dos, 0x3C)
-        handle.seek(pe_offset)
-        header = handle.read(24)
-        if len(header) < 24 or header[:4] != PE_SIGNATURE:
-            raise ValueError("%s has no PE signature at offset %d" % (path, pe_offset))
-        section_count = _unpack("<H", header, 6)
-        optional_size = _unpack("<H", header, 20)
-        optional_offset = pe_offset + 24
-        handle.seek(optional_offset)
-        optional = handle.read(optional_size)
-        if len(optional) < 2:
-            raise ValueError("%s has a truncated optional header" % path)
-        magic = _unpack("<H", optional, 0)
-        if magic == PE32_MAGIC:
-            data_dir_offset, count_offset = 96, 92
-        elif magic == PE32_PLUS_MAGIC:
-            data_dir_offset, count_offset = 112, 108
-        else:
-            raise ValueError("%s has an unknown optional header magic 0x%x" % (path, magic))
-        if len(optional) < data_dir_offset + 8:
-            return []
-        count = _unpack("<I", optional, count_offset) if len(optional) >= count_offset + 4 else 0
-        if count <= IMPORT_DIRECTORY_INDEX:
-            return []
-        import_rva = _unpack("<I", optional, data_dir_offset + IMPORT_DIRECTORY_INDEX * 8)
-        if import_rva == 0:
-            return []
-        handle.seek(optional_offset + optional_size)
-        raw_sections = handle.read(section_count * SECTION_HEADER_SIZE)
-        if len(raw_sections) < section_count * SECTION_HEADER_SIZE:
-            raise ValueError("%s has a truncated section table" % path)
-        sections = []
-        for index in range(section_count):
-            section = raw_sections[index * SECTION_HEADER_SIZE:(index + 1) * SECTION_HEADER_SIZE]
-            virtual_size = _unpack("<I", section, 8)
-            virtual_address = _unpack("<I", section, 12)
-            raw_size = _unpack("<I", section, 16)
-            raw_pointer = _unpack("<I", section, 20)
-            sections.append((virtual_address, max(virtual_size, raw_size), raw_pointer))
-
-        def rva_to_offset(rva):
-            for virtual_address, span, raw_pointer in sections:
-                if virtual_address <= rva < virtual_address + span:
-                    return raw_pointer + (rva - virtual_address)
-            return None
-
-        import_offset = rva_to_offset(import_rva)
-        if import_offset is None:
-            raise ValueError("%s: import directory RVA 0x%x is outside every section" % (path, import_rva))
-        names = []
-        while True:
-            handle.seek(import_offset)
-            descriptor = handle.read(IMPORT_DESCRIPTOR_SIZE)
-            if len(descriptor) < IMPORT_DESCRIPTOR_SIZE or descriptor == b"\0" * IMPORT_DESCRIPTOR_SIZE:
-                break
-            name_rva = _unpack("<I", descriptor, 12)
-            if name_rva == 0:
-                break
-            name_offset = rva_to_offset(name_rva)
-            if name_offset is None:
-                raise ValueError("%s: import name RVA 0x%x is outside every section" % (path, name_rva))
-            handle.seek(name_offset)
-            raw = bytearray()
-            while True:
-                chunk = handle.read(64)
-                if not chunk:
-                    raise ValueError("%s: import name at RVA 0x%x is not NUL-terminated" % (path, name_rva))
-                end = chunk.find(b"\0")
-                if end >= 0:
-                    raw += chunk[:end]
-                    break
-                raw += chunk
-            names.append(raw.decode("ascii", "replace"))
-            import_offset += IMPORT_DESCRIPTOR_SIZE
-        return names
-
-
-def crt_candidates(crt_dir):
-    found = {}
-    for name in os.listdir(crt_dir):
-        path = os.path.join(crt_dir, name)
-        if name.lower().endswith(".dll") and os.path.isfile(path):
-            found[name.lower()] = name
-    return found
-
-
-def package_crt_closure(package_root, crt_dir):
-    candidates = crt_candidates(crt_dir)
-    needed = {}
-    seen = set()
-    queue = []
-    for rel in common.walk_files(package_root):
-        if rel.lower().endswith(PE_SUFFIXES):
-            queue.append(os.path.join(package_root, rel.replace("/", os.sep)))
-    scanned = 0
-    while queue:
-        path = queue.pop()
-        key = os.path.normcase(os.path.abspath(path))
-        if key in seen:
-            continue
-        seen.add(key)
-        scanned += 1
-        for module in pe_imports(path):
-            low = module.lower()
-            candidate = candidates.get(low)
-            if candidate is None or low in needed:
-                continue
-            needed[low] = candidate
-            queue.append(os.path.join(crt_dir, candidate))
-    return [needed[low] for low in sorted(needed)], scanned
 
 
 def toolset_version(build_dir=None, root=common.REPO_ROOT):
@@ -284,11 +154,10 @@ def require_crt_dir(build_dir=None, root=common.REPO_ROOT):
            REDIST_ENV, common.REDIST_DOC_URL))
 
 
-def file_versions(crt_dir, names=None):
+def file_versions(crt_dir):
     """-> {文件名: FileVersion 或 None}，读数来自 DLL 自己的 VERSIONINFO。"""
-    names = common.CRT_FILES if names is None else names
     return {name: python_embed.dll_file_version(os.path.join(crt_dir, name))
-            for name in names}
+            for name in common.CRT_FILES}
 
 
 def parse_version(text):
@@ -305,16 +174,15 @@ def parse_version(text):
     return tuple(fields[:4])
 
 
-def check_version_rule(versions, toolset, source=CACHE, names=None):
+def check_version_rule(versions, toolset, source=CACHE):
     """运行库不得旧于工具集（主版本相同、次版本不低于）。-> (rc, 行)。"""
-    names = tuple(common.CRT_FILES if names is None else names)
     parsed_toolset = parse_version(toolset)
     if not toolset or parsed_toolset is None:
         return 2, ["[FAIL] cannot read the toolset version (from the CMAKE_CXX_COMPILER of %s): %r -- "
                    "without it there is no way to judge that the runtime is not older than the toolset" % (source, toolset)]
     lines = ["[INFO] toolset = %s (from %s)" % (toolset, source)]
     bad = []
-    for name in names:
+    for name in common.CRT_FILES:
         found = parse_version(versions.get(name))
         if found is None:
             bad.append("%s: cannot read the VERSIONINFO FileVersion (what was got is %r)" % (name, versions.get(name)))
@@ -327,11 +195,45 @@ def check_version_rule(versions, toolset, source=CACHE, names=None):
     if bad:
         return 2, lines + ["[FAIL] " + item for item in bad]
     lines.append("[OK] the runtime version rule holds: %d files are all not older than the toolset %s"
-                 % (len(names), toolset))
+                 % (len(common.CRT_FILES), toolset))
     return 0, lines
 
 
-def collect(package_root, root=common.REPO_ROOT, build_dir=None):
+def _crt_closure(package_root, crt_dir, entrypoints, root=common.REPO_ROOT):
+    dumpbin, tried = common.find_dumpbin(root)
+    if dumpbin is None:
+        return None, ["[FAIL] no dumpbin can read the runtime closure of the package: %s" % "; ".join(tried)]
+    candidates = {name.lower(): name for name in common.CRT_FILES}
+    paths = []
+    for entry in entrypoints:
+        path = entry if os.path.isabs(entry) else os.path.join(package_root, entry.replace("/", os.sep))
+        if not os.path.isfile(path):
+            return None, ["[FAIL] the entry point to read the runtime closure from is not there: %s" % path]
+        paths.append(path)
+    needed, seen, queue = set(), set(), list(paths)
+    lines = ["[INFO] the runtime closure is read with dumpbin (%s)" % dumpbin]
+    while queue:
+        path = queue.pop()
+        key = os.path.normcase(os.path.abspath(path))
+        if key in seen:
+            continue
+        seen.add(key)
+        modules, blob = common.dumpbin_dependents(dumpbin, path)
+        if not modules:
+            return None, lines + ["[FAIL] dumpbin cannot read the import table of %s: %s"
+                                  % (path, blob.strip().splitlines()[-1] if blob.strip() else "(no output)")]
+        for module in modules:
+            name = candidates.get(module.lower())
+            if name is None or name in needed:
+                continue
+            needed.add(name)
+            queue.append(os.path.join(crt_dir, name))
+    lines.append("[INFO] the import closure of %d entry point(s) needs %d runtime file(s): %s"
+                 % (len(paths), len(needed), ", ".join(sorted(needed)) or "(none)"))
+    return sorted(needed), lines
+
+
+def collect(package_root, root=common.REPO_ROOT, build_dir=None, entrypoints=None):
     """把 CRT 收进包根；-> (rc, 行)。"""
     if not common.IS_WINDOWS:
         return 0, ["[INFO] there is no app-local C/C++ runtime to collect on this platform: glibc and libstdc++ are the "
@@ -341,26 +243,19 @@ def collect(package_root, root=common.REPO_ROOT, build_dir=None):
         crt_dir, label, cands, toolset = require_crt_dir(build_dir, root)
     except CrtUnavailable as exc:
         return 4, [str(exc)]
-    lines = []
-    try:
-        needed_names, scanned = package_crt_closure(package_root, crt_dir)
-    except (OSError, ValueError) as exc:
-        return 2, lines + ["[FAIL] cannot read the package's import tables: %s" % exc]
-    if scanned == 0:
-        return 2, lines + ["[FAIL] the package holds no Windows image (%s): there is nothing to read the runtime"
-                           " dependency closure from" % "/".join(PE_SUFFIXES)]
+    versions = file_versions(crt_dir)
+    rc, lines = check_version_rule(versions, toolset, cache_label(build_dir, root))
     lines.append("[INFO] the CRT source: %s (crt_dir=%s)" % (label, crt_dir))
     lines.append("[INFO]   candidates: %s" % render_candidates(cands))
-    lines.append("[INFO] the import closure of %d Windows image(s) needs %d runtime file(s): %s"
-                 % (scanned, len(needed_names), ", ".join(needed_names) or "(none)"))
-    if not needed_names:
-        return 0, lines
-    versions = file_versions(crt_dir, needed_names)
-    rc, more = check_version_rule(versions, toolset, cache_label(build_dir, root), names=needed_names)
-    lines += more
     if rc != 0:
         return rc, lines
-    for name in needed_names:
+    names = common.CRT_FILES
+    if entrypoints is not None:
+        names, more = _crt_closure(package_root, crt_dir, entrypoints, root)
+        lines += more
+        if names is None:
+            return 2, lines
+    for name in names:
         source = os.path.join(crt_dir, name)
         target = os.path.join(package_root, name)
         shutil.copyfile(source, target)
@@ -439,39 +334,6 @@ def dedupe_vcruntime(package_root, prefer_dirs=()):
     return check_single_vcruntime(package_root)
 
 
-def _pe_image(imports):
-    raw_pointer = 0x200
-    import_rva = 0x1000
-    descriptors_size = (len(imports) + 1) * IMPORT_DESCRIPTOR_SIZE
-    names = bytearray()
-    descriptors = bytearray()
-    for name in imports:
-        encoded = name.encode("ascii") + b"\0"
-        name_rva = import_rva + descriptors_size + len(names)
-        descriptors += struct.pack("<IIIII", 0, 0, 0, name_rva, 0)
-        names += encoded
-    descriptors += b"\0" * IMPORT_DESCRIPTOR_SIZE
-    raw = bytes(descriptors + names)
-    raw_size = (len(raw) + 0x1FF) // 0x200 * 0x200
-    dos = bytearray(64)
-    dos[:2] = b"MZ"
-    struct.pack_into("<I", dos, 0x3C, 64)
-    coff = struct.pack("<HHIIIHH", 0x8664, 1, 0, 0, 0, 240, 0x2022)
-    optional = bytearray(240)
-    struct.pack_into("<H", optional, 0, 0x20B)
-    struct.pack_into("<I", optional, 108, 16)
-    struct.pack_into("<II", optional, 112 + IMPORT_DIRECTORY_INDEX * 8, import_rva, descriptors_size)
-    section = bytearray(40)
-    section[:8] = b".rdata\0\0"
-    struct.pack_into("<I", section, 8, len(raw))
-    struct.pack_into("<I", section, 12, import_rva)
-    struct.pack_into("<I", section, 16, raw_size)
-    struct.pack_into("<I", section, 20, raw_pointer)
-    struct.pack_into("<I", section, 36, 0x40000040)
-    header = bytes(dos) + PE_SIGNATURE + coff + bytes(optional) + bytes(section)
-    return header + b"\0" * (raw_pointer - len(header)) + raw + b"\0" * (raw_size - len(raw))
-
-
 def self_test(root=common.REPO_ROOT, build_dir=None):
     import tempfile
     failures = []
@@ -501,15 +363,9 @@ def self_test(root=common.REPO_ROOT, build_dir=None):
     rc, lines = check_version_rule(versions, None)
     note(rc == 2, "counter-evidence 3: the toolset version is unreadable => red (rc=%d)" % rc)
     with tempfile.TemporaryDirectory(prefix="mmdm-crt-selftest-") as tmp:
-        with open(os.path.join(tmp, "needs-msvcp.exe"), "wb") as handle:
-            handle.write(_pe_image(("MSVCP140.dll",)))
         rc, lines = collect(tmp, root, build_dir)
-        expected = ("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")
-        written = sorted(os.path.basename(rel).lower() for rel in common.walk_files(tmp)
-                         if rel.lower().endswith(".dll"))
-        note(rc == 0 and written == sorted(expected),
-             "positive control: collect wrote only the import closure %s" % ", ".join(expected),
-             " | ".join(lines[-3:]))
+        note(rc == 0 and all(os.path.isfile(os.path.join(tmp, name)) for name in common.CRT_FILES),
+             "positive control: collect wrote %d files" % len(common.CRT_FILES))
         os.makedirs(os.path.join(tmp, "python"), exist_ok=True)
         shutil.copyfile(os.path.join(crt_dir, "vcruntime140.dll"),
                         os.path.join(tmp, "python", "vcruntime140.dll"))
@@ -544,7 +400,7 @@ def main(argv=None):
         return self_test(build_dir=args.build_dir)
     if args.print_info:
         print("[INFO] the redistribution conditions and the app-local walkthrough: %s" % common.REDIST_DOC_URL)
-        print("[INFO] the redistributable candidate set: %s" % ", ".join(common.CRT_FILES))
+        print("[INFO] the file set: %s" % ", ".join(common.CRT_FILES))
         print("[INFO] the toolset version (from %s): %s"
               % (cache_label(args.build_dir), toolset_version(args.build_dir) or "(unreadable)"))
         for label, path in crt_dirs(args.build_dir):
