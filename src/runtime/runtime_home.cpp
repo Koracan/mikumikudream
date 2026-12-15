@@ -23,6 +23,7 @@ namespace mmdm {
 namespace {
 
 const char kVersionPrefix[] = "python3";
+const char kPortableSource[] = "portable";
 
 std::string lower(const std::string &text) {
     std::string out = text;
@@ -417,7 +418,7 @@ PythonRuntime resolve_python_runtime() {
     }
     if (portable_usable.usable) {
         runtime.home = portable;
-        runtime.source = "portable";
+        runtime.source = kPortableSource;
         runtime.version = portable_usable.version;
         return runtime;
     }
@@ -507,6 +508,8 @@ PythonRuntime resolve_python_runtime() {
             .take();
     return runtime;
 }
+
+bool PythonRuntime::is_portable() const { return source == kPortableSource; }
 
 bool register_python_runtime_dll_dir(const PythonRuntime &runtime) {
     if (runtime.home.empty())

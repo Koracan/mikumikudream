@@ -45,13 +45,14 @@ void print_usage(std::ostream &os) {
     struct Row {
         const char *spelling;
         const char *what;
+        bool portable_only = false;
     };
     const Row rows[] = {
         {"--version", "print the tool version"},
         {"--help", "this page: this command line's own gestures"},
         {"python <script.py|-> [-- args...]", "run a script on a session of its own (a lone '-' reads the script"
                                               " from stdin); its rc is this one"},
-        {"pip [args...]", "run the bundled pip in the current data root (wheels only by default)"},
+        {"pip [args...]", "run the bundled pip in the current data root (wheels only by default)", true},
         {"--python-info", "which CPython runtime this exe will use, and why"},
         {"--api-json", "the table as machine-readable JSON (reads it, runs nothing)"},
         {"--python-stub", "the stub of mmdm.ops as Python source (reads it, runs nothing)"},
@@ -61,8 +62,11 @@ void print_usage(std::ostream &os) {
         {"--session stop", "end the background host this data root published, and its file"},
     };
     os << "MikuMikuDream CLI\n\nusage:\n";
-    for (const Row &row : rows)
-        os << "  mmdm " << row.spelling << "  " << row.what << "\n";
+    const bool portable = mmdm::resolve_python_runtime().is_portable();
+    for (const Row &row : rows) {
+        if (!row.portable_only || portable)
+            os << "  mmdm " << row.spelling << "  " << row.what << "\n";
+    }
     os << "\noperators are not commands: a script is the way to one, and it calls them as mmdm.ops.<name>(**params)\n"
           "(a number in a string takes getattr(mmdm.ops, name)).\n\n";
     print_exit_codes(os);
@@ -145,8 +149,11 @@ int run_command_line(const std::vector<std::string> &args) {
     }
     if (first == "python")
         return mmdm::cli::run_a_script(std::vector<std::string>(args.begin() + 1, args.end()));
-    if (first == "pip")
-        return mmdm::run_pip(args);
+    if (first == "pip") {
+        const mmdm::PythonRuntime runtime = mmdm::resolve_python_runtime();
+        if (runtime.is_portable())
+            return mmdm::run_pip(args, runtime);
+    }
     if (first == "--api-json") {
         if (!one_flag)
             return a_flag_that_takes_nothing_else(first, args[1]);
