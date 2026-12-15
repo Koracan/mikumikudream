@@ -9,19 +9,18 @@
 """
 import argparse
 import io
-import json
 import os
 import shutil
 import subprocess
 import sys
-import tarfile
-import tempfile
-import zipfile
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if __package__ in (None, ""):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from tools.package_docs import control_port_doc
+from tools.packaging.archive import archive, clean_output
+from tools.packaging.cli_exit import PYTHON_MODULE_KEY, api_exit, python_stub_exit
+from tools.packaging.pack_common import with_library_env
 from tools.runtime import deploy_crt
 from tools.runtime import deploy_pyside6
 from tools.runtime import deploy_qt
@@ -36,9 +35,6 @@ from tools.runtime import verify_qt
 DEFAULT_EXE_DIR = os.path.join("build", "portable-build")
 DEFAULT_DIST = os.path.join("build", "dist")
 EXE_DIR_ENV = "MMDM_PACK_EXE_DIR"
-
-#  随包文档读的那个出口里，模块那一块的名字：它只有一份，报数时点名。
-PYTHON_MODULE_KEY = "python_module"
 
 
 class PackUnavailable(Exception):
@@ -75,17 +71,6 @@ def run_library_dirs(qt_root=None, python_prefix=None):
     prefix = python_prefix or python_embed.require()
     dirs.append(os.path.join(prefix, "lib"))
     return dirs
-
-
-def with_library_env(env, dirs):
-    if not dirs:
-        return env
-    joined = os.pathsep.join(os.path.abspath(directory) for directory in dirs)
-    if common.IS_WINDOWS:
-        env["PATH"] = joined + os.pathsep + env.get("PATH", "")
-    else:
-        env["LD_LIBRARY_PATH"] = joined
-    return env
 
 
 def check_portable_build(exe_dir, cli_path, library_dirs=()):
@@ -283,60 +268,6 @@ def copy_licenses(package_dir, archive, prefix=None):
 
 def qt_bin(qt_root):
     return run_library_dirs(qt_root)
-
-
-def api_exit(exe, library_dirs=None, timeout=300):
-    """从刚构建出来的窗口程序读 --api-json；随包那几份文档都出自这同一次出口。
-
-    返回 (payload 或 None, [行])。
-    """
-    work, tried = common.work_dir_outside(common.REPO_ROOT)
-    if work is None:
-        return None, ["[FAIL] cannot create a working directory outside the repository (reading the exit means running that exe there): %s"
-                     % "; ".join(tried)]
-    env = with_library_env(common.purified_env(), library_dirs or ())
-    try:
-        try:
-            proc = subprocess.run([exe, "--api-json"], cwd=work, env=env,
-                                  capture_output=True, text=True, encoding="utf-8",
-                                  errors="replace", timeout=timeout)
-        except (OSError, subprocess.SubprocessError) as exc:
-            return None, ["[FAIL] cannot run %s --api-json: %s" % (exe, exc)]
-        blob = (proc.stdout or "") + (proc.stderr or "")
-        if proc.returncode != 0:
-            return None, ["[FAIL] %s --api-json will not run (rc=%d): %s"
-                         % (os.path.basename(exe), proc.returncode, blob.strip().replace("\n", " | ")[:400])]
-        try:
-            payload = json.loads(proc.stdout)
-        except ValueError as exc:
-            return None, ["[FAIL] the output of %s --api-json is not JSON: %s" % (os.path.basename(exe), exc)]
-        return payload, ["[OK] the machine-readable exit of the window program: %s --api-json (schema %s, %d operators,"
-                         " %d module block(s), which can only be the %r block)"
-                         % (os.path.basename(exe), payload.get("schema"), len(payload.get("operators") or []),
-                            len([key for key in (PYTHON_MODULE_KEY,) if key in payload]), PYTHON_MODULE_KEY)]
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
-def python_stub_exit(exe, library_dirs=None, timeout=300):
-    """从刚构建出来的窗口程序读 stub 形态的 mmdm.ops：包里那份就是这个程序打印的这些字节。-> (text 或 None, [行])"""
-    work, tried = common.work_dir_outside(common.REPO_ROOT)
-    if work is None:
-        return None, ["[FAIL] cannot create a working directory outside the repository (reading the stub means running that exe there): %s" % "; ".join(tried)]
-    env = with_library_env(common.purified_env(), library_dirs or ())
-    try:
-        try:
-            proc = subprocess.run([exe, "--python-stub"], cwd=work, env=env, capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace", timeout=timeout)
-        except (OSError, subprocess.SubprocessError) as exc:
-            return None, ["[FAIL] cannot run %s --python-stub: %s" % (exe, exc)]
-        if proc.returncode != 0:
-            blob = (proc.stdout or "") + (proc.stderr or "")
-            return None, ["[FAIL] %s --python-stub will not run (rc=%d): %s"
-                          % (os.path.basename(exe), proc.returncode, blob.strip().replace("\n", " | ")[:400])]
-        text = proc.stdout or ""
-        return text, ["[OK] the stub of mmdm.ops out of the window program: %s --python-stub (%d definition(s))"
-                      % (os.path.basename(exe), common.stub_definitions(text))]
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
 
 
 def copy_shipped_text_files(package_dir, lines):
@@ -541,41 +472,6 @@ def install(package_dir, exe_dir, qt_root=None, library_dirs=()):
     if rc != 0:
         return rc, lines
     return 0, lines
-
-
-def archive(package_dir, archive_path):
-    parent = os.path.dirname(os.path.abspath(archive_path))
-    os.makedirs(parent, exist_ok=True)
-    root = os.path.basename(os.path.abspath(package_dir))
-    names = common.walk_files(package_dir)
-    handle_fd, temp_path = tempfile.mkstemp(prefix=os.path.basename(archive_path) + ".",
-                                             suffix=".tmp", dir=parent)
-    os.close(handle_fd)
-    try:
-        if common.IS_WINDOWS:
-            with zipfile.ZipFile(temp_path, "w", zipfile.ZIP_DEFLATED) as handle:
-                for rel in names:
-                    handle.write(os.path.join(package_dir, rel.replace("/", os.sep)), root + "/" + rel)
-        else:
-            with tarfile.open(temp_path, "w:gz") as handle:
-                for rel in names:
-                    handle.add(os.path.join(package_dir, rel.replace("/", os.sep)),
-                               arcname=root + "/" + rel, recursive=False)
-        os.replace(temp_path, archive_path)
-    except BaseException:
-        try:
-            os.remove(temp_path)
-        except OSError:
-            pass
-        raise
-    return archive_path
-
-
-def clean_output(package_dir, archive_path):
-    if os.path.exists(package_dir):
-        shutil.rmtree(package_dir)
-    if os.path.exists(archive_path):
-        os.remove(archive_path)
 
 
 def pack(exe_dir, dist, qt_root=None):
