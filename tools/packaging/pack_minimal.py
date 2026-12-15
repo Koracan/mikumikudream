@@ -107,7 +107,9 @@ def install(package_dir, build_dir):
         os.makedirs(os.path.dirname(target), exist_ok=True)
         shutil.copy2(source, target)
         lines.append("[INFO] %s <- %s" % (rel, source))
-    rc, more = deploy_crt.collect(package_dir, build_dir=build_dir)
+    rc, more = deploy_crt.collect(
+        package_dir, build_dir=build_dir,
+        entrypoints=(package_names.CLI_PACKAGE_NAME, package_names.MCP_PACKAGE_NAME))
     lines += more
     if rc == 4:
         raise PackUnavailable("[SKIP] a minimal package on Windows needs the app-local VC++ runtime.\n  %s"
