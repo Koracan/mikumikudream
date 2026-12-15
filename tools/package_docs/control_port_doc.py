@@ -25,6 +25,9 @@ CONTROL_PORT_DOC_PATH = "%s/%s" % (CONTROL_PORT_DOC_DIR, CONTROL_PORT_DOC_NAME)
 
 GENERATED_CONTROL_PORT_DOC = "control-port"
 
+VARIANT_PORTABLE = "portable"
+VARIANT_MINIMAL = "minimal"
+
 PROSE_NAME = "control_port_prose.md"
 PROSE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), PROSE_NAME)
 
@@ -181,8 +184,9 @@ def _marker_lines(payload, name):
                      % (MARKER_PREFIX, name, MARKER_SUFFIX, ", ".join(MARKERS)))
 
 
-def doc_lines(payload, prose=None):
+def doc_lines(payload, prose=None, variant=VARIANT_PORTABLE):
     lines = prose_lines() if prose is None else [str(line) for line in prose]
+    lines = prose_forms.select_variant(lines, variant)
     out = []
     for line in lines:
         if is_marker(line):
@@ -194,8 +198,8 @@ def doc_lines(payload, prose=None):
     return out
 
 
-def control_port_doc_text(payload, prose=None):
-    return chr(10).join(doc_lines(payload, prose)) + chr(10)
+def control_port_doc_text(payload, prose=None, variant=VARIANT_PORTABLE):
+    return chr(10).join(doc_lines(payload, prose, variant)) + chr(10)
 
 
 if __name__ == "__main__":
