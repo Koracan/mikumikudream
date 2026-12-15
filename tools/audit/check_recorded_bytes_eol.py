@@ -19,10 +19,6 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 
-#: 被逐字节比对的配方文件；散文不按字节钉住。
-SABA_RECIPE = ("saba_dump.cpp", "saba_physics_stub.cpp", "CMakeLists.txt",
-               "compare_bone_dumps.py", "selftest.py", "fidelity.py")
-
 #: 被记账的路径清单。pattern 用 fnmatch 语法（以 /** 结尾表示这一棵子树）。
 #: expect: lf / crlf / bytes；散文不进这张表。
 RECORDED = [
@@ -34,12 +30,6 @@ RECORDED = [
     dict(pattern="scripts/mmd_oracle_collect.py", expect="crlf",
          why="the bytes are the collector **version identity** (the collector_sha256 in the stored provenance records the copy it ran from; "
              "the recorded value is historical and is not updated in step)"),
-] + [
-    dict(pattern="tools/vendor/saba_harness/" + name, expect="crlf",
-         why="the recipe files have to be byte-for-byte equal to the deployed copies (tools/vendor/verify_saba_harness.py recipe_drift); "
-             "README.md is prose and is deployed by nobody")
-    for name in SABA_RECIPE
-] + [
     dict(pattern="assets/fixtures/**", expect=None,
          why="the stored sample models: *.pmx / *.vmd are binary (binary), disciplines.md is prose with an eol rule of its own"),
     dict(pattern="third_party/**", expect="bytes",
@@ -54,8 +44,7 @@ RECORDED = [
              "verdict that depends on core.autocrlf is a verdict about the machine, not about the code"),
     dict(pattern="tools/**", expect="lf",
          why="the tool scripts are read and diffed verbatim by the criteria that drive them, so this tree is a "
-             "recorded side too. The saba recipe files keep their own crlf rule (listed above); "
-             "tools/vendor/saba_harness/README.md is prose and lands here"),
+             "recorded side too"),
     dict(pattern="scripts/**", expect="lf",
          why="scripts/h2_compare.py compares the ground-truth byte stream verbatim and "
              "scripts/mmd_oracle_collect.py sits next to it; without a rule of their own these were the only "
