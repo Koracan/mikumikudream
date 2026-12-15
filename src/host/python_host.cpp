@@ -176,12 +176,20 @@ if prefix and (for_pip or os.path.isdir(prefix)):
         # Pip uses the active prefix for installs and leaves distributions outside it alone on uninstall.
         sys.prefix = sys.exec_prefix = prefix
         os.environ.setdefault("PIP_ONLY_BINARY", ":all:")
+        # Pip reads the environment value directly into warn_script_location.
+        os.environ.setdefault("PIP_NO_WARN_SCRIPT_LOCATION", "0")
     import sysconfig
     paths = sysconfig.get_paths("venv", vars={"base": prefix, "platbase": prefix})
     if for_pip:
         defaults = sysconfig.get_paths()
         if any(defaults[key] != paths[key] for key in ("purelib", "platlib", "scripts", "data")):
             raise RuntimeError("The default Python installation scheme is not rooted in the private packages directory")
+        os.makedirs(prefix, exist_ok=True)
+        try:
+            with open(os.path.join(prefix, "pyvenv.cfg"), "x", encoding="utf-8") as cfg:
+                print("include-system-site-packages = false", file=cfg)
+        except FileExistsError:
+            pass
     for path in dict.fromkeys((paths["purelib"], paths["platlib"])):
         if for_pip:
             sys.path.append(path)
@@ -492,6 +500,7 @@ std::string prepare_python_config(PyConfig *config, const PythonRuntime &runtime
     config->use_environment = 0;
     config->user_site_directory = 0;
     config->safe_path = 1;
+    config->write_bytecode = 0;
 
     if (PyStatus status = PyConfig_SetBytesString(config, &config->home, runtime.home.c_str());
         PyStatus_Exception(status)) {
@@ -565,7 +574,6 @@ int run_pip(const std::vector<std::string> &args) {
     PyConfig config;
     PyConfig_InitPythonConfig(&config);
     config.parse_argv = 0;
-    config.write_bytecode = 0;
     if (const std::string problem = prepare_python_config(&config, runtime); !problem.empty()) {
         PyConfig_Clear(&config);
         return refuse(problem);
