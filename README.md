@@ -12,6 +12,7 @@ MikuMikuDream 是 MikuMikuDance 资产的编辑、预览与烘焙管线。
 mise run build     # build/mmdm.exe 与 build/mmdm_gui.exe
 mise run test      # 构建 + 快档
 mise run pack      # 便携包（Windows: .zip / Linux: .tar.gz）
+mise run minimal-pack  # 最小包（CLI + MCP，不含 GUI 与 Python 运行时）
 ```
 
 ## 插件
