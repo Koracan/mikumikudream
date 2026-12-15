@@ -181,4 +181,3 @@ def prefix_only_env(prefix, extra=None):
     else:
         env["LD_LIBRARY_PATH"] = os.path.join(prefix, "lib") + os.pathsep + env.get("LD_LIBRARY_PATH", "")
     return env
-
