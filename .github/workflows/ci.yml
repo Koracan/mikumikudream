@@ -46,7 +46,8 @@ jobs:
             Copy-Item (Join-Path $env:RUNNER_TEMP 'mise-zip\mise\bin\mise-shim.exe') $dir
           }
           mise reshim
-          Get-ChildItem "$env:LOCALAPPDATA\mise\shims" -Filter 'clang-cl*' | Select-Object Name, Length | Format-Table -AutoSize | Out-String | Write-Host
+          $shims = if ($env:MISE_DATA_DIR) { Join-Path $env:MISE_DATA_DIR 'shims' } else { Join-Path $env:LOCALAPPDATA 'mise\shims' }
+          Get-ChildItem $shims -Filter 'clang-cl*' | Select-Object Name, Length | Format-Table -AutoSize | Out-String | Write-Host
       - name: put the Windows SDK tools on PATH
         shell: pwsh
         run: |
