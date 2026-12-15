@@ -56,6 +56,7 @@ MikuMikuDream %version 便携版（%platform）
   %launcher / %gui / %cli   用户双击的那个、窗口本体与 CLI。launcher 起好窗口就返回，stdout 与退出码属于另外两个程序（Linux 上前两个是同一个文件）；CLI 不链 Qt。
   Qt %qt                     运行库与插件都在 lib/ 里（它的插件目录：platforms styles imageformats generic tls networkinformation）
   CPython %cpython                官方 embeddable 运行时，整个都在 python/ 里：python3XX.dll、python.exe、标准库与 ._pth
+  python_vendor/                  随包的 pip（wheel 与元数据），%cli pip 只跑这一份
   python_scripts/                 mmdm 库和接在 Qt 操作上的内置 Python 函数
   plugins/                        随包的插件：一个插件一个目录，目录名就是窗口启动时导入的那个包名（见下面那一节）
   C/C++ 运行库                   系统里没有的那一部分随包（app-local）；Linux 上它属于发行版（glibc / libstdc++）—— 两个平台都不需要另装
@@ -93,6 +94,7 @@ MikuMikuDream %version 最小版（%platform）
   %cli 命令行与无窗口宿主（不链 Qt）
   %mcp 会话控制端口的 MCP 客户端（把它的目录放进 PATH，见下文）
   python_scripts/mmdm/     __init__.py、_callback.py、ops.pyi、py.typed
+  python_vendor/           随包的 pip（wheel 与元数据），%cli pip 只跑这一份
   docs/                    SKILL.md 与 CONTROL-PORT.md
   licenses/                许可与第三方声明
   README.txt、README.zh.txt 英文与中文说明
@@ -109,16 +111,16 @@ MikuMikuDream %version 最小版（%platform）
   解到不可写的地方（例如 Program Files）⇒ 自动落到每个用户各自的目录（Windows 是 %LOCALAPPDATA%\MikuMikuDream，Linux 是 $XDG_DATA_HOME 或 ~/.local/share/MikuMikuDream）
   两种情况下 %cli --data-dir 都会告诉你现在生效的是哪一个。
 
-自己装的包（数据根下的 packages/ 那一格）
+自己装的包（数据根下的 packages/ 目录）
 {{variant:portable}}
-  解释器 import 得到的是标准库、随包的那份 Qt 绑定，以及 packages/ 那一格里的东西 —— numpy、Pillow 这类一样都不在包里。
+  解释器 import 得到的是标准库、python_vendor/ 里的 pip、随包的那份 Qt 绑定，以及装在 packages/ 目录里的东西 —— numpy、Pillow 这类一样都不在包里。
 {{variant:minimal}}
-  解释器 import 得到的是 CPython 安装的标准库，以及 packages/ 那一格里的东西 —— numpy、Pillow 这类一样都不在包里。
+  解释器 import 得到的是 CPython 安装的标准库、python_vendor/ 里的 pip，以及装在 packages/ 目录里的东西 —— numpy、Pillow 这类一样都不在包里。
 {{end}}
-  %cli packages install numpy      用你自己的 pip 取回来，装进那一格（%cli packages list 报那一格现在有什么）
-  %cli packages remove numpy       再拿掉
-  取回这件事交给你自己的 pip（'<python> -m pip'；$MMDM_PIP_PYTHON 点名要问哪个解释器，pip 要 23 或更新），轮子按这个解释器自己的版本与平台挑，不按那个 pip 的。-- 之后的词原样交给 pip：换索引写 --index-url，没有网络写 --no-index --find-links <目录>。
-  那一格每次装与卸都整棵重算：需求记在它里面的 requirements.txt，并且只有里面每个模块都真的 import 成功才换上去 —— import 不了的那棵树会被拒，原来那棵原样还在。
+  %cli pip install numpy      用随包的 pip 装进 packages/ 目录（%cli pip list 报那里现在有什么）
+  %cli pip uninstall numpy    再拿掉
+  %cli pip 用包内自己的解释器跑 python_vendor/ 里钉住的那份 pip；pip 的参数、输出流与退出码原样透传，不找 PATH 上的 Python，默认只装 wheel（源码构建不在本包范围内）。命令包括 install、uninstall、list、show、check、freeze、--upgrade 与 -r/--requirement；换索引写 --index-url，没有网络写 --no-index --find-links <目录>。
+  python_vendor/ 里的 pip 与包自带的 Python、Qt 都不会被改动：安装只落在 packages/ 目录下；换 MMDM_DATA_DIR 就得到一套独立的环境。
 {{variant:portable}}
 
 插件（exe 旁的 plugins/）

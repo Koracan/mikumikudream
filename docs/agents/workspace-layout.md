@@ -13,8 +13,8 @@
 
 ## 第三方资源
 
-放在主检出的 `.local/` 下：`tda/`、`lamb/`、`qt/`、`embed/`（只放 embeddable CPython 的 .zip）、`pyside6/`（wheel）。位置由 `tools/common/local_root.py` 的 `local_dir()` 经 git 的主检出解析，工作树共享同一份。
+放在主检出的 `.local/` 下：`tda/`、`lamb/`、`qt/`、`embed/`（只放 embeddable CPython 的 .zip）、`pip/`（wheel）、`pyside6/`（wheel）。位置由 `tools/common/local_root.py` 的 `local_dir()` 经 git 的主检出解析，工作树共享同一份。
 
 覆盖：`tda/` 与 `lamb/` 只覆盖文件（`$MMDM_TDA_MIKU`、`$MMDM_LAMB_FILE`），`embed/` 只覆盖 ZIP（`$MMDM_PYTHON_EMBED_ZIP`），`pyside6/` 与 `qt/` 覆盖目录（`$MMDM_PYSIDE6_WHEEL_DIR`、`$MMDM_QT_ROOT`）。显式覆盖指定了就不回落；覆盖指到不存在的路径是红。
 
-取回命令：`mise run fetch_qt`、`fetch_python_embed`、`fetch_pyside6`。`tda/` 与 `lamb/` 要人先去网站取回两个 .zip：`mise run fetch_tda_lamb`。
+取回命令：`mise run fetch_qt`、`fetch_python_embed`、`fetch_pip`、`fetch_pyside6`。`tda/` 与 `lamb/` 要人先去网站取回两个 .zip：`mise run fetch_tda_lamb`。

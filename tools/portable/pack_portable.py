@@ -26,6 +26,7 @@ from tools.runtime import deploy_pyside6
 from tools.runtime import deploy_qt
 from tools.portable import portable_common as common
 from tools.runtime import pyside6_wheels
+from tools.runtime import pip_wheels
 from tools.runtime import python_embed
 from tools.package_docs import readme_doc
 from tools.package_docs import skill_doc
@@ -246,6 +247,15 @@ def copy_licenses(package_dir, archive, prefix=None):
                                    % python_license]
             shutil.copyfile(python_license, target)
             lines.append("[INFO]   %s <- python/%s (copied as it is, not copied a second time)" % (rel, python_member))
+        elif source.startswith("vendor:"):
+            rel_source = source.split(":", 1)[1]
+            path = os.path.join(package_dir, pip_wheels.VENDOR_DIR_NAME, rel_source.replace("/", os.sep))
+            if not os.path.isfile(path):
+                return 2, lines + ["[FAIL] the packaged pip tree has no %s (a released package has to ship the license "
+                                   "texts of what it carries): stage pip with mise run fetch_pip and pack again"
+                                   % rel_source]
+            shutil.copyfile(path, target)
+            lines.append("[INFO]   %s <- %s/%s" % (rel, pip_wheels.VENDOR_DIR_NAME, rel_source))
         elif source.startswith("generated:"):
             key = source.split(":", 1)[1]
             if key == "qt-source-offer":
@@ -382,6 +392,10 @@ def install(package_dir, exe_dir, qt_root=None, library_dirs=()):
     python_embed.stage_runtime(package_dir, runtime_archive)
     lines.append("[INFO] the runtime goes into %s/ as it is (the product looks for <exe dir>/%s at run time)"
                  % (common.PYTHON_DIR, common.PYTHON_DIR))
+    rc, more = pip_wheels.stage(package_dir)
+    lines += more
+    if rc != 0:
+        return rc, lines
     rc, more = deploy_pyside6.collect(package_dir, pyside6_prefix)
     lines += more
     if rc != 0:
@@ -504,6 +518,9 @@ def main(argv=None):
               "runtime source %s" % (python_embed.SHIPPED_VERSION, python_embed.SERIES, python_embed.RUNTIME_SOURCE))
         print("[INFO] bindings: PySide6-Essentials and shiboken6 %s / %s (the Qt pin; tools/runtime/verify_pyside6.py), "
               "shipped as %s" % (verify_pyside6.PIN, verify_pyside6.ABI, deploy_pyside6.SITE_IN_PACKAGE))
+        print("[INFO] pip: %s (%s, %d bytes, sha256=%s; tools/runtime/pip_wheels.py), staged as %s/"
+              % (pip_wheels.PIN, pip_wheels.WHEEL["filename"], pip_wheels.WHEEL["size"],
+                 pip_wheels.WHEEL["sha256"], pip_wheels.VENDOR_DIR_NAME))
         print("[INFO] fetch back with: mise run pack")
         return 0
     try:

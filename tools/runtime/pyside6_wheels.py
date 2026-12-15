@@ -16,26 +16,22 @@ wheel 里的 Qt 副本一件都不落进前缀之外——剪它的是打包那�
         8 = 下载失败 / 9 = 字节不符 / 10 = 建不了目录 / 11 = 解不开 / 12 = 装完没过校验。
 """
 import argparse
-import json
 import os
 import pathlib
 import platform
 import re
-import shutil
 import sys
-import urllib.request
 import zipfile
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if __package__ in (None, ""):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from tools.common import local_root
-from tools.common import hashing
 from tools.runtime import verify_pyside6
+from tools.runtime import wheel_cache
 
 PIN = verify_pyside6.PIN
 WHEEL_DIR_ENV = "MMDM_PYSIDE6_WHEEL_DIR"
-PYPI_JSON = "https://pypi.org/pypi/%s/%s/json"
 
 #: 记录的是字节：文件名带版本（与 pin 对账），sha256 与大小是这份 wheel 的身份。
 #: 键是 wheel 的平台段：一台机器只取自己那一个，别的平台的记录与它无关。
@@ -75,13 +71,13 @@ def platform_tag():
 
 PLATFORM = platform_tag()
 
-EXIT_OK = 0
+EXIT_OK = wheel_cache.EXIT_OK
 EXIT_NO_PLATFORM = 2
 EXIT_NO_PREFIX = 3
 EXIT_PIN = 4
-EXIT_DOWNLOAD = 8
-EXIT_HASH = 9
-EXIT_MKDIR = 10
+EXIT_DOWNLOAD = wheel_cache.EXIT_DOWNLOAD
+EXIT_HASH = wheel_cache.EXIT_HASH
+EXIT_MKDIR = wheel_cache.EXIT_MKDIR
 EXIT_UNPACK = 11
 EXIT_VERIFY = 12
 
@@ -114,8 +110,7 @@ def records():
 
 def wheel_version(filename):
     """wheel 文件名里的版本段（名字-版本-pytag-abitag-plattag.whl）。"""
-    parts = os.path.basename(filename).split("-")
-    return parts[1] if len(parts) >= 5 else None
+    return wheel_cache.wheel_version(filename)
 
 
 def pin_problems(pin=PIN):
@@ -134,58 +129,17 @@ def pin_problems(pin=PIN):
 
 
 def index_url(project, version):
-    return PYPI_JSON % (project, version)
+    return wheel_cache.index_url(project, version)
 
 
 def resolve_url(record, timeout=120):
     """问 PyPI 这份 wheel 在哪个地址；下载后由 sha256 判它是不是同一份字节。"""
-    try:
-        with urllib.request.urlopen(index_url(record["project"], wheel_version(record["filename"])),
-                                    timeout=timeout) as response:
-            payload = json.load(response)
-    except Exception as exc:  # noqa: BLE001
-        return None, "the PyPI index for %s could not be read (%s): %s" % (
-            record["project"], index_url(record["project"], wheel_version(record["filename"])), exc)
-    for entry in payload.get("urls") or ():
-        if entry.get("filename") == record["filename"]:
-            return entry.get("url"), None
-    names = ", ".join(entry.get("filename", "?") for entry in (payload.get("urls") or ()))
-    return None, ("PyPI does not publish %s for that version (it publishes: %s)"
-                  % (record["filename"], names))
+    return wheel_cache.resolve_url(record, timeout=timeout)
 
 
 def download(record, directory, timeout=600):
     """取回一份 wheel 并校验大小与 sha256；-> (rc, 行, 路径或 None)。"""
-    target = os.path.join(directory, record["filename"])
-    if os.path.isfile(target):
-        size, digest = os.path.getsize(target), hashing.sha256_file(target)
-        if size == record["size"] and digest == record["sha256"]:
-            return EXIT_OK, ["[INFO] %s is already here and its bytes match: %s" % (record["filename"], target)], target
-        os.remove(target)
-    url, why = resolve_url(record)
-    if url is None:
-        return EXIT_DOWNLOAD, ["[FAIL] " + why], None
-    partial = target + ".part"
-    try:
-        os.makedirs(directory, exist_ok=True)
-    except OSError:
-        return EXIT_MKDIR, ["[FAIL] cannot create %s" % directory], None
-    try:
-        with urllib.request.urlopen(url, timeout=timeout) as response, open(partial, "wb") as handle:
-            shutil.copyfileobj(response, handle)
-    except Exception as exc:  # noqa: BLE001
-        if os.path.exists(partial):
-            os.remove(partial)
-        return EXIT_DOWNLOAD, ["[FAIL] the download failed: %s (%s)" % (url, exc)], None
-    size, digest = os.path.getsize(partial), hashing.sha256_file(partial)
-    if size != record["size"] or digest != record["sha256"]:
-        os.remove(partial)
-        return EXIT_HASH, ["[FAIL] what was downloaded is not the recorded wheel: %s" % record["filename"],
-                           "[FAIL]   found: %d bytes sha256=%s" % (size, digest),
-                           "[FAIL]   recorded: %d bytes sha256=%s (change the record only after checking why the "
-                           "upstream bytes moved)" % (record["size"], record["sha256"])], None
-    os.replace(partial, target)
-    return EXIT_OK, ["[OK] %s: %d bytes sha256=%s (from %s)" % (record["filename"], size, digest, url)], target
+    return wheel_cache.download(record, directory, timeout=timeout)
 
 
 def remove_previous(site, record):

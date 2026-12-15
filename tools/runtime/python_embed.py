@@ -240,7 +240,6 @@ STDLIB_DROPPED = (
     "venv",
     "test",
     "config-*",
-    "_sysconfigdata*",
 )
 
 

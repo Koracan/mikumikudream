@@ -8,6 +8,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.common import local_root
+from tools.runtime import pip_wheels
 
 REPO_ROOT = local_root.REPO_ROOT
 NOTICES_REL = "THIRD_PARTY_NOTICES"
@@ -57,3 +58,10 @@ def copy_licenses(package_dir):
     shutil.copyfile(project_license, os.path.join(licenses_dir, "LICENSE"))
     with open(os.path.join(licenses_dir, NOTICES_REL), "w", encoding="utf-8", newline="\n") as handle:
         handle.write(_minimal_notices_text())
+    vendor = os.path.join(package_dir, pip_wheels.VENDOR_DIR_NAME)
+    for name, rel in (("Pip-LICENSE.txt", pip_wheels.DIST_INFO_NAME + "/licenses/LICENSE.txt"),
+                      ("Pip-AUTHORS.txt", pip_wheels.DIST_INFO_NAME + "/licenses/AUTHORS.txt")):
+        source = os.path.join(vendor, rel.replace("/", os.sep))
+        if not os.path.isfile(source):
+            raise FileNotFoundError("the staged pip tree has no %s" % rel)
+        shutil.copyfile(source, os.path.join(licenses_dir, name))
