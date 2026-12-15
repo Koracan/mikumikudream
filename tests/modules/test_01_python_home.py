@@ -333,12 +333,21 @@ class PythonHomeIsRelativeToTheExeTest(unittest.TestCase):
         root = self.stage("abi")
         runtime = os.path.join(root, "python")
         mismatched = []
-        for item in os.listdir(runtime):
-            if item.lower().startswith("python314"):
-                other = item.replace("python314", "python313")
-                os.rename(os.path.join(runtime, item), os.path.join(runtime, other))
-                mismatched.append((item, other))
-        self.assertTrue(mismatched, "there is no python314* to modify: %s" % os.listdir(runtime))
+        if IS_WINDOWS:
+            for item in os.listdir(runtime):
+                if item.lower().startswith("python314"):
+                    other = item.replace("python314", "python313")
+                    os.rename(os.path.join(runtime, item), os.path.join(runtime, other))
+                    mismatched.append((item, other))
+        else:
+            lib = os.path.join(runtime, "lib")
+            for item in os.listdir(lib):
+                low = item.lower()
+                if low.startswith("python3.14") or low.startswith("libpython3.14"):
+                    other = item.replace("3.14", "3.13")
+                    os.rename(os.path.join(lib, item), os.path.join(lib, other))
+                    mismatched.append((item, other))
+        self.assertTrue(mismatched, "there is no python314*/python3.14* to modify: %s" % os.listdir(runtime))
         proc = run([os.path.join(root, EXE_NAME), "--python-info"], cwd=root, env=unset_mmdm_env())
         blob = proc.stdout + proc.stderr
         self.assertNotEqual(proc.returncode, 0, "the ABI does not match yet it is still green:\n" + blob)
