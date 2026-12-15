@@ -4,9 +4,15 @@ Rendered by the packager from this package's machine-readable export; do not edi
 
 ## What this is
 
+{{variant:portable}}
 A host is one program holding one session, in one of two shapes: %gui, with a window in front of the
 session, or %cli, with no window at all. Either opens one control port on the loopback address when it
 starts, which is how other programs on this machine drive the session; nothing authenticates.
+{{variant:minimal}}
+A host is one program holding one session: in this package that is %cli, with no window at all. It
+opens one control port on the loopback address when it starts, which is how other programs on this
+machine drive the session; nothing authenticates.
+{{end}}
 
 ## Finding the port
 

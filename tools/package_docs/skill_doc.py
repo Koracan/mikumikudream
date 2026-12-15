@@ -22,6 +22,9 @@ SKILL_DOC_PATH = "%s/%s" % (SKILL_DOC_DIR, SKILL_DOC_NAME)
 
 GENERATED_SKILL_DOC = "skill"
 
+VARIANT_PORTABLE = "portable"
+VARIANT_MINIMAL = "minimal"
+
 PROSE_NAME = "skill_prose.md"
 PROSE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), PROSE_NAME)
 
@@ -77,9 +80,10 @@ def entry_line(entry):
     return (ENTRY_PREFIX + str(entry.get("name", "")) + ENTRY_SEPARATOR + cut_at_a_word(sentence))
 
 
-def skill_doc_lines(payload, prose=None):
+def skill_doc_lines(payload, prose=None, variant=VARIANT_PORTABLE):
+    lines = prose_lines() if prose is None else [str(line) for line in prose]
     out = [package_names.fill_names(prose_forms.expand_inline(payload, line))
-           for line in (prose_lines() if prose is None else prose)]
+           for line in prose_forms.select_variant(lines, variant)]
     while out and not out[-1].strip():
         out.pop()
     out.append("")
@@ -87,8 +91,8 @@ def skill_doc_lines(payload, prose=None):
     return out
 
 
-def skill_doc_text(payload, prose=None):
-    return chr(10).join(skill_doc_lines(payload, prose)) + chr(10)
+def skill_doc_text(payload, prose=None, variant=VARIANT_PORTABLE):
+    return chr(10).join(skill_doc_lines(payload, prose, variant)) + chr(10)
 
 
 if __name__ == "__main__":

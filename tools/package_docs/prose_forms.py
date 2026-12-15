@@ -158,6 +158,34 @@ INLINE_LOOKUPS = (
     (INLINE_KIND_FIELD, _inline_field, False),
 )
 
+VARIANT_MARKERS = {"portable", "minimal"}
+VARIANT_PREFIX = MARKER_PREFIX + "variant:"
+VARIANT_END = MARKER_PREFIX + "end" + MARKER_SUFFIX
+
+
+def select_variant(lines, variant):
+    if variant not in VARIANT_MARKERS:
+        raise ValueError("unknown prose variant %r (it knows: %s)"
+                         % (variant, ", ".join(sorted(VARIANT_MARKERS))))
+    out = []
+    current = None
+    for line in lines:
+        stripped = str(line).strip()
+        if stripped == VARIANT_END:
+            current = None
+            continue
+        if stripped.startswith(VARIANT_PREFIX) and stripped.endswith(MARKER_SUFFIX):
+            name = stripped[len(VARIANT_PREFIX):-len(MARKER_SUFFIX)].strip()
+            if name not in VARIANT_MARKERS:
+                raise ValueError("the prose variant marker %s names %r, which this renderer does not know"
+                                 " (it knows: %s)" % (stripped, name,
+                                                       ", ".join(sorted(VARIANT_MARKERS))))
+            current = name
+            continue
+        if current is None or current == variant:
+            out.append(line)
+    return out
+
 
 def inline_lookup(payload, kind, key):
     found = inline_lookup_or_none(payload, kind, key)
