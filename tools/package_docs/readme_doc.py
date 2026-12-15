@@ -50,11 +50,11 @@ def readme_fills(variant=prose_forms.VARIANT_PORTABLE):
     platform = "Windows x64" if common.IS_WINDOWS else "Linux x64"
     version = common.project_version() or ""
     if variant == prose_forms.VARIANT_MINIMAL:
-        series = python_embed.SERIES
-        library = python_embed.dll_name() if common.IS_WINDOWS else "libpython%s.so" % series
         return {"version": version, "platform": platform,
                 "cli": common.CLI_PACKAGE_NAME, "mcp": common.MCP_PACKAGE_NAME,
-                "series": series, "python_library": library}
+                "series": python_embed.SERIES,
+                "python_dll": python_embed.dll_name(),
+                "python_so": python_embed.shared_library_name()}
     if variant != prose_forms.VARIANT_PORTABLE:
         raise ValueError("unknown README variant %r" % (variant,))
     return {"version": version, "qt": verify_qt.QT_VERSION,
