@@ -8,9 +8,43 @@ if __package__ in (None, ""):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.common import local_root
-from tools.runtime import license_components
 
 REPO_ROOT = local_root.REPO_ROOT
+NOTICES_REL = "THIRD_PARTY_NOTICES"
+COMMON_SECTION = "Common components"
+FULL_SECTION = "Full distribution"
+WINDOWS_SECTION = "Windows runtime"
+SECTION_TITLES = (COMMON_SECTION, FULL_SECTION, WINDOWS_SECTION)
+
+
+def _notices_sections(path):
+    if not os.path.isfile(path):
+        raise FileNotFoundError("the repository has no %s" % path)
+    with open(path, encoding="utf-8", newline="") as handle:
+        lines = handle.read().replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    starts = []
+    for title in SECTION_TITLES:
+        found = [index for index, line in enumerate(lines) if line == title]
+        if len(found) != 1:
+            raise ValueError("%s has %d %r section(s), expected one" % (path, len(found), title))
+        starts.append((found[0], title))
+    starts.sort()
+    sections = {}
+    for number, (start, title) in enumerate(starts):
+        end = starts[number + 1][0] if number + 1 < len(starts) else len(lines)
+        sections[title] = "\n".join(lines[start + 1:end]).strip("\n")
+    intro = "\n".join(lines[:starts[0][0]]).strip("\n")
+    return intro, sections
+
+
+def _minimal_notices_text(is_windows=None):
+    if is_windows is None:
+        is_windows = os.name == "nt"
+    intro, sections = _notices_sections(os.path.join(REPO_ROOT, NOTICES_REL))
+    parts = [intro, COMMON_SECTION, sections[COMMON_SECTION]]
+    if is_windows:
+        parts.extend((WINDOWS_SECTION, sections[WINDOWS_SECTION]))
+    return "\n\n".join(parts) + "\n"
 
 
 def copy_licenses(package_dir):
@@ -21,14 +55,5 @@ def copy_licenses(package_dir):
     if not os.path.isfile(project_license):
         raise FileNotFoundError("the repository has no %s" % project_license)
     shutil.copyfile(project_license, os.path.join(licenses_dir, "LICENSE"))
-    notices = license_components.minimal_notices_text()
-    with open(os.path.join(licenses_dir, "THIRD_PARTY_NOTICES"), "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(notices)
-    for key in license_components.minimal_component_keys():
-        for package_rel, source_rel in license_components.PACKAGE_LICENSE_FILES.get(key, ()):
-            source = os.path.join(REPO_ROOT, source_rel.replace("/", os.sep))
-            if not os.path.isfile(source):
-                raise FileNotFoundError("the repository has no %s (required for %s)" % (source, key))
-            target = os.path.join(package_dir, package_rel.replace("/", os.sep))
-            os.makedirs(os.path.dirname(target), exist_ok=True)
-            shutil.copyfile(source, target)
+    with open(os.path.join(licenses_dir, NOTICES_REL), "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(_minimal_notices_text())
