@@ -113,13 +113,13 @@ def main():
                                     exit_pin=EXIT_PYTHON)
     if rc != EXIT_OK:
         return rc
-    explicit = os.environ.get(verify_qt.ENV_QT_ROOT, "")
-    if explicit:
-        return verify_explicit(python, explicit)
+    declared = os.environ.get(verify_qt.ENV_QT_ROOT, "")
+    if declared:
+        return verify_explicit(python, verify_qt.qt_root(declared))
 
+    qt_root = verify_qt.qt_root()
+    qt_out = qt_root.parent.parent
     tree_tmp = pathlib.Path(local_root.REPO_ROOT) / ".tmp" / "qt"
-    qt_out = local_root.local_dir(anchor=ROOT) / "qt"
-    qt_root = qt_out / verify_qt.QT_VERSION / verify_qt.QT_DIR_NAME
     venv = tree_tmp / "venv"
     downloads = tree_tmp / "downloads"
     tarball = downloads / ("aqtinstall-%s.tar.gz" % verify_qt.AQTINSTALL_COMMIT)

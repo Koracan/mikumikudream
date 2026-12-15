@@ -20,6 +20,7 @@ r"""校验钉死的 Qt 安装：版本、archives 与文件必须与 pin 一致�
 import argparse
 import json
 import os
+import pathlib
 import re
 import shutil
 import sys
@@ -201,45 +202,30 @@ MAX_SHA_ECHO = 12
 _PACKAGE_VERSION_RE = re.compile(r'set\(\s*PACKAGE_VERSION\s+"([^"]+)"\s*\)')
 
 
-QT_SUB = ("qt", QT_VERSION, QT_DIR_NAME)
 ENV_QT_ROOT = "MMDM_QT_ROOT"
 REPO_ROOT = os.path.dirname(os.path.dirname(_HERE))
-AUTO_LABEL = "<repo>/.local/%s" % "/".join(QT_SUB)
 
 
-def auto_root(anchor=None):
-    """自动位置：主检出 .local/qt/<钉死的版本>/<落盘目录名>。"""
-    return str(local_root.local_dir(anchor or REPO_ROOT) / "qt" / QT_VERSION / QT_DIR_NAME)
+def qt_root(explicit=None, anchor=None) -> pathlib.Path:
+    """唯一有效路径：显式给了就是权威，否则主检出 .local/qt/<钉死的版本>/<落盘目录名>。"""
+    declared = os.environ.get(ENV_QT_ROOT, "") if explicit is None else explicit
+    if declared:
+        return pathlib.Path(os.path.abspath(declared))
+    return local_root.local_dir(anchor or REPO_ROOT) / "qt" / QT_VERSION / QT_DIR_NAME
 
 
 def has_probe(path):
     return os.path.isfile(os.path.join(path, QT_PROBE_FILE.replace("/", os.sep)))
 
 
-def qt_candidates(anchor=None):
-    """按查找顺序：显式 MMDM_QT_ROOT（给了就是权威），然后自动位置。"""
-    found = []
-    explicit = os.environ.get(ENV_QT_ROOT, "")
-    if explicit:
-        found.append(("$%s (given explicitly)" % ENV_QT_ROOT, os.path.abspath(explicit)))
-    found.append((AUTO_LABEL, auto_root(anchor)))
-    return found
-
-
-def qt_root_auto(anchor=None):
-    """只查自动位置，不读 $MMDM_QT_ROOT；-> (根 或 None, 标签)。"""
-    path = auto_root(anchor)
-    return (path, AUTO_LABEL) if has_probe(path) else (None, "")
-
-
 def print_auto_root(anchor=None):
     """stdout 只打一行路径，诊断一律走 stderr。"""
-    auto, _label = qt_root_auto(anchor)
-    if auto:
-        print(_norm(auto))
+    path = qt_root("", anchor)
+    if has_probe(path):
+        print(_norm(path))
         return 0
     # rc=3 只表示没找到，由调用方决定是红还是跳过。
-    print("[INFO] no Qt install root at the automatic location: %s" % _norm(auto_root(anchor)),
+    print("[INFO] no Qt install root at the automatic location: %s" % _norm(path),
           file=sys.stderr)
     print("[INFO] how to install it: mise run fetch_qt; once installed this command finds it on its own.",
           file=sys.stderr)
@@ -247,7 +233,7 @@ def print_auto_root(anchor=None):
 
 
 def _norm(path):
-    return path.replace("\\", "/")
+    return str(path).replace("\\", "/")
 
 
 sha256_file = hashing.sha256_file
@@ -575,7 +561,7 @@ def test_tmp_root():
 
 def main(argv):
     parser = argparse.ArgumentParser(description="the pinned Qt install check (ticket 12)")
-    parser.add_argument("--root", default=os.environ.get("MMDM_QT_ROOT", ""),
+    parser.add_argument("--root", default=None,
                         help="the Qt install root (default: the MMDM_QT_ROOT environment variable, otherwise the automatic location)")
     parser.add_argument("--repo-root", default=None, help="the repository root (default: derived from the location of this script)")
     parser.add_argument("--write-stamp", action="store_true",
@@ -601,16 +587,15 @@ def main(argv):
     if args.print_auto_root:
         return print_auto_root()
 
-    root = args.root
-    if not root:
-        root = auto_root()
-        if not has_probe(root):
-            print("[FAIL] no Qt install root given: --root and $%s are both empty and the automatic location has no %s"
-                  % (ENV_QT_ROOT, QT_PROBE_FILE), file=sys.stderr)
-            print("[FAIL] automatic location: %s" % _norm(root), file=sys.stderr)
-            print("[INFO] how to install it: mise run fetch_qt, then mise run build finds it on its own.",
-                  file=sys.stderr)
-            return 3
+    explicit = args.root or os.environ.get(ENV_QT_ROOT, "")
+    root = qt_root(args.root)
+    if not explicit and not has_probe(root):
+        print("[FAIL] no Qt install root given: --root and $%s are both empty and the automatic location has no %s"
+              % (ENV_QT_ROOT, QT_PROBE_FILE), file=sys.stderr)
+        print("[FAIL] automatic location: %s" % _norm(root), file=sys.stderr)
+        print("[INFO] how to install it: mise run fetch_qt, then mise run build finds it on its own.",
+              file=sys.stderr)
+        return 3
 
     if args.write_stamp:
         archives = [a for a in (args.archives or "").split(",") if a]
