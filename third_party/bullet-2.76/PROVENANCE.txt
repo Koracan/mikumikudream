@@ -27,8 +27,4 @@ vendored Bullet 2.76 溯源
     加 btHashedOverlappingPairCache::rebuildHashTable()：调用方重排 pair 数组后重建哈希索引，其余函数不动。
   登记表之外的 vendored 源码与 tarball 逐字节一致。按 zlib 条款 2，改动在源文件头标了 Altered。
 
-逐字节校验
-  <python> tools/verify_bullet_vendor.py
-  取回参考 tarball：<python> tools/verify_bullet_vendor.py --fetch
-  参考 tarball 不进 git，落在 <vendor 根>/bullet/bullet-2.76.tgz。
   本目录 .gitattributes 是 * -text，避免换行归一化改写 vendored 字节。

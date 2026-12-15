@@ -18,10 +18,6 @@ registry/、tests/、CMakeLists.txt、BUILD.gn、BUILD.md、Makefile.release、R
 SECURITY.md、CODE_OF_CONDUCT.adoc、.github/。本仓只用 C 头：Qt 的 RHI 声明 Vulkan 参数时只认
 <vulkan/vulkan.h>，一个 Vulkan 函数都不调用，也不链接 loader。
 
-逐字节校验：取回 tarball 核 sha256，再把下表与解包树的字节逐个比对，两个方向都不许多不许少
-  python tools/verify_vulkan_headers_vendor.py --fetch
-  python tools/verify_vulkan_headers_vendor.py
-
 文件清单与 sha256（相对 third_party/vulkan-headers/；上游 37 个文件）
   95ad366d23fadf701d355bc45fb8b82ae2d700239471d35d41286ac3b08ff903       495  LICENSE.md
   cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30     11358  LICENSES/Apache-2.0.txt
