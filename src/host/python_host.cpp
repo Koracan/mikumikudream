@@ -204,18 +204,19 @@ if prefix and (for_pip or os.path.isdir(prefix)):
     return true;
 }
 
-std::string load_python_package() {
-    if (import_python_package()) {
-        const DataDirs dirs = resolve_data_dirs();
-        if (configure_packages(dirs.error.empty() ? packages_dir(dirs) : std::string(), bundled_pip_directory(), false))
-            return {};
+std::string load_python_package(const PythonRuntime &runtime) {
+    if (!import_python_package()) {
+        PyErr_Print();
+        Py_FinalizeEx();
+        return "cannot import the mmdm package from python_scripts";
+    }
+    if (runtime.is_portable() &&
+        !configure_packages(packages_dir(resolve_data_dirs()), bundled_pip_directory(), false)) {
         PyErr_Print();
         Py_FinalizeEx();
         return "cannot configure the Python package paths";
     }
-    PyErr_Print();
-    Py_FinalizeEx();
-    return "cannot import the mmdm package from python_scripts";
+    return {};
 }
 
 bool leave_the_interpreter() {
@@ -356,7 +357,7 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
         // a script's stdout belongs to the script (an agent front end speaks JSON on it).
         std::fprintf(stderr, "[INFO] embedded CPython %s (home=%s)\n", Py_GetVersion(), runtime.home.c_str());
         std::fflush(stderr);
-        if (const std::string problem = load_python_package(); !problem.empty()) {
+        if (const std::string problem = load_python_package(runtime); !problem.empty()) {
             std::fprintf(stderr, "[FAIL] %s\n", problem.c_str());
             refuse_the_run(report, problem);
             if (fp != nullptr)
@@ -460,7 +461,7 @@ PythonHost::PythonHost() {
     }
     std::fprintf(stderr, "[INFO] embedded CPython %s (home=%s)\n", Py_GetVersion(), runtime.home.c_str());
     std::fflush(stderr);
-    problem_ = load_python_package();
+    problem_ = load_python_package(runtime);
     if (!problem_.empty())
         return;
     join_the_interpreter();
@@ -497,8 +498,9 @@ std::string prepare_python_config(PyConfig *config, const PythonRuntime &runtime
     if (runtime.home.empty())
         return "prepare_python_config: no runtime home was selected";
 
+    // The site module reads PYTHONUSERBASE from os.environ independently of CPython startup overrides.
     config->use_environment = 0;
-    config->user_site_directory = 0;
+    config->user_site_directory = !runtime.is_portable();
     config->safe_path = 1;
     config->write_bytecode = 0;
 
@@ -551,7 +553,7 @@ std::string prepare_python_config(PyConfig *config, const PythonRuntime &runtime
     return std::string();
 }
 
-int run_pip(const std::vector<std::string> &args) {
+int run_pip(const std::vector<std::string> &args, const PythonRuntime &runtime) {
     const auto refuse = [](const std::string &reason) {
         std::fprintf(stderr, "%s\n", reason.c_str());
         return operators::kRefused;
@@ -566,9 +568,6 @@ int run_pip(const std::vector<std::string> &args) {
     if (prefix.empty())
         return refuse("No packages directory could be resolved.");
 
-    const PythonRuntime runtime = resolve_python_runtime();
-    if (!runtime.error.empty())
-        return refuse(runtime.error);
     register_python_runtime_dll_dir(runtime);
 
     PyConfig config;
@@ -603,10 +602,10 @@ int print_python_info(std::ostream &out, std::ostream &err) {
     const PythonRuntime runtime = resolve_python_runtime();
     for (const std::string &line : render_python_runtime(runtime))
         out << line << "\n";
-    //  The one root the interpreter takes user-installed distributions from: a report that left it out would name
-    //  every search path but the one a person changed.
-    const std::string packages = packages_dir(resolve_data_dirs());
-    out << "[INFO] packages root: " << (packages.empty() ? "(no data root)" : packages) << "\n";
+    if (runtime.is_portable()) {
+        const std::string packages = packages_dir(resolve_data_dirs());
+        out << "[INFO] packages root: " << (packages.empty() ? "(no data root)" : packages) << "\n";
+    }
     if (!runtime.error.empty()) {
         err << runtime.error << "\n";
         return operators::kRefused;

@@ -35,7 +35,7 @@ ScriptArguments script_this_line_names(const std::vector<std::string> &args);
 
 std::string prepare_python_config(PyConfig *config, const PythonRuntime &runtime);
 
-int run_pip(const std::vector<std::string> &args);
+int run_pip(const std::vector<std::string> &args, const PythonRuntime &runtime);
 int print_python_info(std::ostream &out, std::ostream &err);
 
 class PythonHost {

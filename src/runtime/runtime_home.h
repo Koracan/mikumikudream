@@ -20,6 +20,8 @@ struct PythonRuntime {
     std::string fallback_note;
     std::string error;
     std::vector<PythonCandidate> candidates;
+
+    bool is_portable() const;
 };
 
 PythonRuntime resolve_python_runtime();

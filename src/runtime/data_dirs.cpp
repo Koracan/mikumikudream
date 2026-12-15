@@ -50,7 +50,7 @@ std::string env_value(const char *name) {
     return (value != nullptr && *value != 0) ? std::string(value) : std::string();
 }
 
-const char kPackagesSubdirName[] = "packages";
+const char *const kDataSubdirs[] = {"config", "projects", "cache"};
 
 std::string join_path(const std::string &dir, const std::string &name) {
     if (dir.empty())
@@ -144,7 +144,6 @@ const char *const kDataModeEnv = "MMDM_DATA_MODE";
 const char *const kPortableDataMode = "portable";
 const char *const kUserDataMode = "user";
 const char *const kExplicitDataMode = "explicit";
-const char *const kDataSubdirs[4] = {"config", "projects", "cache", kPackagesSubdirName};
 
 namespace {
 
@@ -305,11 +304,7 @@ DataDirs resolve_data_dirs_beside(const std::string &exe_dir) {
 }
 
 std::string packages_dir(const DataDirs &dirs) {
-    for (const DataSubdir &entry : dirs.subdirs) {
-        if (std::string(entry.name) == kPackagesSubdirName)
-            return entry.path;
-    }
-    return std::string();
+    return dirs.error.empty() ? join_path(dirs.root, "packages") : std::string();
 }
 
 bool ensure_data_dirs(const DataDirs &dirs, std::string *error) {
