@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-# SELF-TEST-MODULE: mise run setup -- the plan prints the PySide6 step before Qt (Qt last) and the fetch entry skips loudly with no wheel record
+# SELF-TEST-MODULE: mise run setup -- the dry-run names the embeddable CPython, the PySide6 wheels and Qt in that order and no vendor or Saba, and the fetch entry skips loudly with no wheel record
 import contextlib
 import importlib.util
 import io
 import os
 import re
+import shutil
 import subprocess
 import sys
 import unittest
@@ -19,10 +20,10 @@ for _path in (ROOT, TESTS):
 
 from tools.runtime import pyside6_wheels  # noqa: E402
 
-SETUP = os.path.join(MISE_TASKS, "setup.py")
+MISE = shutil.which("mise")
 FETCH = os.path.join(MISE_TASKS, "fetch_pyside6.py")
-STEP_LINE = re.compile(r"^\[INFO\] \(([1-9]\d*)/(\d+)\) (.*)$")
-COMMAND_LINE = re.compile(r"^\[INFO\]        (.*)$")
+STEP_LINE = re.compile(r"^\[([^\]]+)\] \$ (.*)$")
+SETUP_STEPS = ("fetch_python_embed", "fetch_pyside6", "fetch_qt")
 
 
 def load_fetch_entry():
@@ -32,44 +33,29 @@ def load_fetch_entry():
     return module
 
 
-def plan_steps():
-    proc = subprocess.run([sys.executable, SETUP, "--plan"], cwd=ROOT,
+def dry_run_steps():
+    if MISE is None:
+        raise unittest.SkipTest("mise is not on PATH; this repository is driven through it")
+    proc = subprocess.run([MISE, "run", "--dry-run", "setup"], cwd=ROOT,
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     out = proc.stdout.decode("utf-8", "replace")
     steps = []
     for line in out.splitlines():
         found = STEP_LINE.match(line)
         if found:
-            steps.append({"index": int(found.group(1)), "count": int(found.group(2)),
-                          "label": found.group(3), "command": None})
-            continue
-        command = COMMAND_LINE.match(line)
-        if command and steps:
-            steps[-1]["command"] = command.group(1)
+            steps.append((found.group(1), found.group(2)))
     return proc.returncode, steps, out
 
 
-class ThePlanSetsTheBindingsBeforeQtTest(unittest.TestCase):
-    def test_the_pyside6_step_sits_before_qt_and_qt_stays_last(self):
-        rc, steps, out = plan_steps()
+class TheSetupTaskPrefetchesTheOfflineAssetsTest(unittest.TestCase):
+    def test_the_three_fetches_run_in_order_and_no_vendor_or_saba_is_named(self):
+        rc, steps, out = dry_run_steps()
         self.assertEqual(rc, 0, out)
-        self.assertTrue(steps, "the plan printed no numbered step:\n" + out)
-        self.assertEqual([step["index"] for step in steps], list(range(1, len(steps) + 1)), out)
-        for step in steps:
-            self.assertEqual(step["count"], len(steps),
-                             "the plan counts %d steps but prints %d:\n%s" % (step["count"], len(steps), out))
-
-        def position_of(script):
-            hits = [position for position, step in enumerate(steps)
-                    if step["command"] and script in step["command"]]
-            self.assertEqual(len(hits), 1,
-                             "the plan names %d %s steps, not one:\n%s" % (len(hits), script, out))
-            return hits[0]
-
-        pyside6 = position_of("fetch_pyside6.py")
-        qt = position_of("fetch_qt.py")
-        self.assertLess(pyside6, qt, "the PySide6 step has to run before Qt:\n" + out)
-        self.assertEqual(qt, len(steps) - 1, "Qt has to stay the last step:\n" + out)
+        self.assertEqual([label for label, _ in steps], list(SETUP_STEPS), out)
+        self.assertTrue(all(command for _, command in steps), out)
+        lowered = out.lower()
+        self.assertNotIn("vendor", lowered, out)
+        self.assertNotIn("saba", lowered, out)
 
 
 class NoWheelRecordIsALoudSkipTest(unittest.TestCase):

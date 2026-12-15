@@ -95,10 +95,7 @@ jobs:
       - name: make the ccache directory
         shell: bash
         run: mkdir -p ${{ matrix.ccache }}
-      - run: mise run fetch_qt
-      - run: mise run fetch_pyside6
-      - run: mise run fetch_python_embed
-        if: runner.os == 'Windows'
+      - run: mise run setup
       - run: mise run pack
       - run: mise run test --tier full
       - run: mise run test --tier self-test
