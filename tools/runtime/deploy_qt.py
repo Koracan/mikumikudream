@@ -32,53 +32,42 @@ class QtUnavailable(Exception):
     """Qt 找不到 / 不完整是响亮跳过，不是静默略过。"""
 
 
-def qt_root_candidates(anchor=common.REPO_ROOT):
-    return verify_qt.qt_candidates(anchor=anchor)
-
-
 def resolve_qt_root(explicit=None, anchor=common.REPO_ROOT):
-    """(Qt 根 或 None, 为什么, 候选表)；显式给的根是权威。"""
+    """(Qt 根 或 None, 为什么)；显式给的根是权威，只有这一条有效路径。"""
     declared = explicit or os.environ.get(QT_ROOT_ENV)
-    cands = qt_root_candidates(anchor)
+    path = verify_qt.qt_root(declared, anchor=anchor)
     if declared:
-        path = os.path.abspath(declared)
-        if os.path.isdir(path):
-            return path, None, cands
-        return None, ("$%s points at a directory that does not exist: %s (an explicit value is authoritative and never falls back to an automatic candidate)"
-                      % (QT_ROOT_ENV, path)), cands
-    auto, why = verify_qt.qt_root_auto(anchor=anchor)
-    if auto:
-        return auto, None, cands
-    return None, why or "no installed Qt among the automatic candidates", cands
+        if not os.path.isdir(path):
+            return None, ("$%s points at a directory that does not exist: %s (an explicit value is authoritative and never falls back to an automatic candidate)"
+                          % (QT_ROOT_ENV, path))
+        return str(path), None
+    if not verify_qt.has_probe(path):
+        return None, "no installed Qt at the automatic location: %s" % path
+    return str(path), None
 
 
-def render_candidates(cands):
-    return "; ".join("%s -> %s%s" % (label, path, "(exists)" if os.path.isdir(path) else "(missing)")
-                     for label, path in cands)
-
-
-def skip_message(why, cands, extra=""):
+def skip_message(why, extra=""):
     return ("[SKIP] the Qt toolchain is not on this machine (packaging needs it to collect the Qt runtime and plugins) -- it is a (b)-class toolchain item, "
-            "a clean clone is supposed to be green.\n  reason: %s\n  candidates searched (in lookup order): %s\n  fetch back with: %s\n"
+            "a clean clone is supposed to be green.\n  reason: %s\n  fetch back with: %s\n"
             "  the Qt pin and install-record criteria: tools/runtime/verify_qt.py (version %s) %s"
-            % (why, render_candidates(cands), FETCH_COMMAND, verify_qt.QT_VERSION, extra))
+            % (why, FETCH_COMMAND, verify_qt.QT_VERSION, extra))
 
 
 def require_qt(explicit=None, anchor=common.REPO_ROOT):
     """显式给错就红；否则找不到是响亮跳过。"""
-    root, why, cands = resolve_qt_root(explicit, anchor)
-    if root is not None:
-        marker = os.path.join(root, verify_qt.QT_PROBE_FILE.replace("/", os.sep))
-        if not os.path.isfile(marker):
-            message = ("the directory is on disk but %s is missing -- this does not look like an installed Qt root" % marker)
-            if explicit or os.environ.get(QT_ROOT_ENV):
-                raise AssertionError("[FAIL] " + message + "\n  " + render_candidates(cands))
-            raise QtUnavailable(skip_message(message, cands))
-        return root
-    if explicit or os.environ.get(QT_ROOT_ENV):
-        raise AssertionError("[FAIL] Qt: %s\n  candidates searched: %s\n  fetch back with: %s"
-                             % (why, render_candidates(cands), FETCH_COMMAND))
-    raise QtUnavailable(skip_message(why, cands))
+    root, why = resolve_qt_root(explicit, anchor)
+    declared = bool(explicit or os.environ.get(QT_ROOT_ENV))
+    if root is None:
+        if declared:
+            raise AssertionError("[FAIL] Qt: %s\n  fetch back with: %s" % (why, FETCH_COMMAND))
+        raise QtUnavailable(skip_message(why))
+    marker = os.path.join(root, verify_qt.QT_PROBE_FILE.replace("/", os.sep))
+    if not os.path.isfile(marker):
+        message = ("the directory is on disk but %s is missing -- this does not look like an installed Qt root" % marker)
+        if declared:
+            raise AssertionError("[FAIL] " + message)
+        raise QtUnavailable(skip_message(message))
+    return root
 
 
 def qt_pin_check(qt_root, timeout=600):
@@ -512,7 +501,7 @@ def elf_dependency_closure(package_root, tool, extra_roots=()):
     present = {os.path.basename(rel).lower() for rel in files}
     roots = [root for root in extra_roots if root]
     if not roots:
-        resolved, _why, _cands = resolve_qt_root()
+        resolved, _why = resolve_qt_root()
         if resolved:
             roots = [os.path.join(resolved, "lib")]
     lines = ["[INFO] the transitive closure: %d files in the package, the import tables are read with %s (%s)"
@@ -603,7 +592,7 @@ def self_test(exe, explicit=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="the Qt deployment whitelist (ticket 03)")
-    parser.add_argument("--qt-root", default=None, help="the Qt install root (default $MMDM_QT_ROOT, then the automatic candidates)")
+    parser.add_argument("--qt-root", default=None, help="the Qt install root (default $MMDM_QT_ROOT, otherwise the automatic location)")
     parser.add_argument("--exe", default=None, help="which exe to ask windeployqt about (the GUI that was just built)")
     parser.add_argument("--print-info", action="store_true", help="the candidate table and the verdict (never goes red)")
     parser.add_argument("--list-candidates", action="store_true", help="print the windeployqt candidates")
@@ -614,9 +603,7 @@ def main(argv=None):
     if args.print_info:
         print("[INFO] the Qt version (the criterion lives in tools/runtime/verify_qt.py): %s" % verify_qt.QT_VERSION)
         print("[INFO] fetch command: %s" % FETCH_COMMAND)
-        root, why, cands = resolve_qt_root(args.qt_root)
-        for label, candidate in cands:
-            print("[%s] %s -> %s" % ("OK" if os.path.isdir(candidate) else "  ", label, candidate))
+        root, why = resolve_qt_root(args.qt_root)
         print("[INFO] verdict: %s" % (root or why))
         print("[INFO] the whitelist (%d entries): %s" % (len(whitelist_paths()), ", ".join(whitelist_paths())))
         return 0

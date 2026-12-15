@@ -2,6 +2,8 @@
 #MISE description="Fetch Qt"
 """取回钉住的 Qt：安装什么与装完的校验都在同一处（版本、arch、archives、modules、aqtinstall 的 pin）。
 
+装到主检出 .local/qt；aqt 的 venv、下载与日志留在本树 .tmp/qt；已装且校验通过就什么都不做。
+显式 MMDM_QT_ROOT 只校验那一份，不另装，也不回落。
 安装要十几分钟，适合放后台并重定向日志。
 pip 显式给 --index-url：本机配置可能指向解不出 aqtinstall 的镜像，钉死的配方不继承机器配置。
 
@@ -10,6 +12,7 @@ pip 显式给 --index-url：本机配置可能指向解不出 aqtinstall 的镜�
         9 tarball 的 sha256 不符 / 10 建不了下载目录。
 """
 import os
+import pathlib
 import subprocess
 import sys
 import urllib.request
@@ -24,9 +27,6 @@ from tools.runtime import pinned_python  # noqa: E402
 from tools.runtime import verify_qt  # noqa: E402
 
 VERIFIER = os.path.join(ROOT, "tools", "runtime", "verify_qt.py")
-
-ENV_QT_OUT = "MMDM_QT_OUT"
-ENV_FORCE = "MMDM_QT_FORCE"
 
 EXIT_OK = 0
 EXIT_PYTHON = 1
@@ -58,16 +58,20 @@ def download(url, dest):
 
 def already_installed(python, qt_root):
     """已装且过了 pin 就什么都不做；判据是校验器自己。"""
-    if env_force():
+    if not os.path.isfile(os.path.join(str(qt_root), verify_qt.STAMP_NAME)):
         return False
-    if not os.path.isfile(os.path.join(qt_root, verify_qt.STAMP_NAME)):
-        return False
-    return subprocess.run([python, VERIFIER, "--root", qt_root], stdout=subprocess.DEVNULL,
+    return subprocess.run([python, VERIFIER, "--root", str(qt_root)], stdout=subprocess.DEVNULL,
                           stderr=subprocess.DEVNULL).returncode == 0
 
 
-def env_force():
-    return os.environ.get(ENV_FORCE, "") not in ("", "0")
+def verify_explicit(python, qt_root):
+    print("[INFO] %s is given explicitly: %s" % (verify_qt.ENV_QT_ROOT, qt_root))
+    rc = subprocess.run([python, VERIFIER, "--root", str(qt_root)]).returncode
+    if rc != 0:
+        fail("the explicitly given %s did not pass %s (rc=%d); nothing was installed and no other path was tried"
+             % (verify_qt.ENV_QT_ROOT, VERIFIER, rc))
+        return EXIT_VERIFY
+    return EXIT_OK
 
 
 def unloadable_platform_plugins(qt_root):
@@ -109,16 +113,22 @@ def main():
                                     exit_pin=EXIT_PYTHON)
     if rc != EXIT_OK:
         return rc
-    qt_out = os.path.abspath(os.environ.get(ENV_QT_OUT) or local_root.default_path(("qt",), repo=ROOT))
-    qt_root = os.path.join(qt_out, verify_qt.QT_VERSION, verify_qt.QT_DIR_NAME)
-    venv = os.path.join(qt_out, "venv")
-    downloads = os.path.join(qt_out, "downloads")
-    tarball = os.path.join(downloads, "aqtinstall-%s.tar.gz" % verify_qt.AQTINSTALL_COMMIT)
+    declared = os.environ.get(verify_qt.ENV_QT_ROOT, "")
+    if declared:
+        return verify_explicit(python, verify_qt.qt_root(declared))
+
+    qt_root = verify_qt.qt_root()
+    qt_out = qt_root.parent.parent
+    tree_tmp = pathlib.Path(local_root.REPO_ROOT) / ".tmp" / "qt"
+    venv = tree_tmp / "venv"
+    downloads = tree_tmp / "downloads"
+    tarball = downloads / ("aqtinstall-%s.tar.gz" % verify_qt.AQTINSTALL_COMMIT)
 
     if already_installed(python, qt_root):
         print("[INFO] Qt %s %s already installed and verified: %s"
               % (verify_qt.QT_VERSION, verify_qt.QT_ARCH, qt_root))
-        print("[INFO] set %s=1 to reinstall" % ENV_FORCE)
+        print("[INFO] remove %s to install it again"
+              % os.path.join(str(qt_root), verify_qt.STAMP_NAME))
         return EXIT_OK
 
     archives = " ".join(verify_qt.QT_ARCHIVES)
@@ -127,26 +137,25 @@ def main():
           % (verify_qt.QT_VERSION, verify_qt.QT_ARCH, archives, modules, verify_qt.AQTINSTALL_COMMIT))
     print("[INFO] install root %s" % qt_root)
 
-    venv_python = os.path.join(venv, "Scripts" if os.name == "nt" else "bin",
-                              "python.exe" if os.name == "nt" else "python")
+    try:
+        tree_tmp.mkdir(parents=True, exist_ok=True)
+        qt_out.mkdir(parents=True, exist_ok=True)
+        downloads.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        fail("cannot create the working directories (%s, %s): %s" % (tree_tmp, qt_out, exc))
+        return EXIT_MKDIR
+
+    venv_python = venv / ("Scripts" if os.name == "nt" else "bin") / (
+        "python.exe" if os.name == "nt" else "python")
     if not os.path.isfile(venv_python):
         print("[INFO] create venv %s" % venv)
-        os.makedirs(qt_out, exist_ok=True)
-        if subprocess.run([python, "-m", "venv", venv]).returncode != 0:
+        if subprocess.run([python, "-m", "venv", str(venv)]).returncode != 0:
             fail("venv creation failed: %s -m venv %s" % (python, venv))
             return EXIT_VENV
 
-    try:
-        os.makedirs(downloads, exist_ok=True)
-    except OSError:
-        pass
-    if not os.path.isdir(downloads):
-        fail("cannot create %s" % downloads)
-        return EXIT_MKDIR
-
     if not os.path.isfile(tarball):
-        print("[INFO] download %s" % verify_qt.AQTINSTALL_TARBALL)
-        if not download(verify_qt.AQTINSTALL_TARBALL, tarball):
+        print("[INFO] download %s -> %s" % (verify_qt.AQTINSTALL_TARBALL, tarball))
+        if not download(verify_qt.AQTINSTALL_TARBALL, str(tarball)):
             return EXIT_DOWNLOAD
     size = os.path.getsize(tarball)
     digest = hashing.sha256_file(tarball)
@@ -159,8 +168,8 @@ def main():
     print("[INFO] pip install the pinned aqtinstall source (SETUPTOOLS_SCM_PRETEND_VERSION=%s)"
           % verify_qt.AQTINSTALL_VERSION)
     env = dict(os.environ, SETUPTOOLS_SCM_PRETEND_VERSION=verify_qt.AQTINSTALL_VERSION)
-    if subprocess.run([venv_python, "-m", "pip", "install", "--disable-pip-version-check",
-                       "--index-url", "https://pypi.org/simple", tarball], env=env).returncode != 0:
+    if subprocess.run([str(venv_python), "-m", "pip", "install", "--disable-pip-version-check",
+                       "--index-url", "https://pypi.org/simple", str(tarball)], env=env).returncode != 0:
         fail("pip install of the pinned aqtinstall source failed")
         return EXIT_PIP
     installed = installed_aqt_version(venv_python)
@@ -170,8 +179,8 @@ def main():
         fail("installed aqtinstall version is not the pinned %s (git+%s)"
              % (verify_qt.AQTINSTALL_VERSION, verify_qt.AQTINSTALL_COMMIT))
         return EXIT_NO_AQT
-    aqt = os.path.join(venv, "Scripts" if os.name == "nt" else "bin",
-                       "aqt.exe" if os.name == "nt" else "aqt")
+    aqt = venv / ("Scripts" if os.name == "nt" else "bin") / (
+        "aqt.exe" if os.name == "nt" else "aqt")
     if not os.path.isfile(aqt):
         fail("aqt is missing after pip install: %s" % aqt)
         return EXIT_NO_AQT
@@ -179,19 +188,19 @@ def main():
     platform_name = "windows" if os.name == "nt" else "linux"
     print("[INFO] aqt install-qt %s desktop %s %s --archives %s --modules %s"
           % (platform_name, verify_qt.QT_VERSION, verify_qt.QT_ARCH, archives, modules))
-    # cwd 定在安装树里：aqt 会把 aqtinstall.log 写进 CWD，别污染仓库根。
+    # cwd 是本树的 .tmp/qt：aqt 把 aqtinstall.log 写进 CWD。
     # --archives 要多个 argv 元素：一个带空格的词会被当成不存在的档案名，而 aqt 可能照旧 rc=0。
-    argv = [aqt, "install-qt", platform_name,
+    argv = [str(aqt), "install-qt", platform_name,
             "desktop", verify_qt.QT_VERSION, verify_qt.QT_ARCH, "--archives",
             *verify_qt.QT_ARCHIVES, "--modules", *verify_qt.QT_MODULES,
-            "--outputdir", qt_out, "--timeout", "30"]
-    if subprocess.run(argv, cwd=qt_out).returncode != 0:
+            "--outputdir", str(qt_out), "--timeout", "30"]
+    if subprocess.run(argv, cwd=str(tree_tmp)).returncode != 0:
         fail("aqt install-qt failed; nothing was stamped")
         return EXIT_AQT
 
     print("[INFO] write + check the install record (%s)" % verify_qt.STAMP_NAME)
     # 安装记录里 archives 与 modules 都用逗号分隔。
-    rc = subprocess.run([python, VERIFIER, "--root", qt_root, "--write-stamp", "--archives",
+    rc = subprocess.run([python, VERIFIER, "--root", str(qt_root), "--write-stamp", "--archives",
                          ",".join(verify_qt.QT_ARCHIVES), "--modules",
                          ",".join(verify_qt.QT_MODULES),
                          "--aqt-commit", verify_qt.AQTINSTALL_COMMIT]).returncode
@@ -209,7 +218,7 @@ def main():
 
     print("[OK] Qt %s %s archives=%s modules=%s installed at %s"
           % (verify_qt.QT_VERSION, verify_qt.QT_ARCH, archives, modules, qt_root))
-    print("[INFO] build the GUI with: MMDM_QT_ROOT=%s mise run build" % qt_root)
+    print("[INFO] build the GUI with: mise run build")
     return EXIT_OK
 
 

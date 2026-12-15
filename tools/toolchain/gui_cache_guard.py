@@ -62,17 +62,17 @@ def check(build_dir, qt_root="", gui_off="0"):
                    % (cache, KNOB, QT_DIR_PREFIX, QT_DIR_SUFFIX)]
     where = "%s (%s)" % (cache, describe(markers))
     if qt_root:
-        return 0, ["[INFO] the build directory has the GUI on: %s; this run carries MMDM_QT_ROOT=%s => carry on" % (where, qt_root)]
+        return 0, ["[INFO] the build directory has the GUI on: %s; this run hands CMake the Qt root %s => carry on" % (where, qt_root)]
     if declared == "1":
         return 0, ["[INFO] the build directory has the GUI on: %s; this run declares it off explicitly (MMDM_GUI_OFF=1) => carry on as declared"
                    % where]
     lines = ["[FAIL] this build directory has the GUI on: %s" % where,
-             "[FAIL] and this environment has no MMDM_QT_ROOT: this configure will turn the GUI off -- mmdm_gui stops being "
+             "[FAIL] and this run has no Qt root (no MMDM_QT_ROOT and no automatic install): this configure will turn the GUI off -- mmdm_gui stops being "
              "a target of this build graph, while the previous mmdm_gui.exe is still lying around (running it means judging code from outside the tree)."]
     if declared and declared != "0":   # "0" 是没声明，不是写错
         lines.append("[FAIL] MMDM_GUI_OFF=%s is not a recognized declaration (only 1 is): to turn it off write set MMDM_GUI_OFF=1"
                      % declared)
-    lines.append("[FAIL] two ways out: 1) give MMDM_QT_ROOT=<Qt install root>; "
+    lines.append("[FAIL] two ways out: 1) give MMDM_QT_ROOT=<Qt install root>, or install it with mise run fetch_qt; "
                  "2) declare that this run really is a build without a GUI: set MMDM_GUI_OFF=1")
     lines.append("[FAIL] not a single byte was changed here: configure has not run, %s stays as it was." % CACHE_NAME)
     return REFUSED, lines
@@ -81,7 +81,7 @@ def check(build_dir, qt_root="", gui_off="0"):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="compares the build directory cache with the GUI switch of this configure")
     ap.add_argument("--build-dir", required=True, help="the build directory (it holds CMakeCache.txt)")
-    ap.add_argument("--qt-root", default="", help="the MMDM_QT_ROOT to hand to CMake this time (empty = not given)")
+    ap.add_argument("--qt-root", default="", help="the Qt root to hand to CMake this time (empty = none)")
     ap.add_argument("--gui-off", default="0", help="whether this run declares the GUI off explicitly (1 = declared)")
     args = ap.parse_args(argv)
 

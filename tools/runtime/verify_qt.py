@@ -13,13 +13,14 @@ r"""校验钉死的 Qt 安装：版本、archives 与文件必须与 pin 一致�
   <python> tools/runtime/verify_qt.py --self-test
   <python> tools/runtime/verify_qt.py --print-auto-root
 
-显式给的根错了要当场红；没给就 rc=3 并列出全部候选。
+显式给的根错了要当场红；没给就按 $MMDM_QT_ROOT 或主检出 .local/qt 的自动位置找，那里也没有就 rc=3。
 
 退出码：0 = 通过；2 = 校验未通过；3 = 用法错误或自动候选里没有 Qt。
 """
 import argparse
 import json
 import os
+import pathlib
 import re
 import shutil
 import sys
@@ -201,71 +202,38 @@ MAX_SHA_ECHO = 12
 _PACKAGE_VERSION_RE = re.compile(r'set\(\s*PACKAGE_VERSION\s+"([^"]+)"\s*\)')
 
 
-QT_SUB = ("qt", QT_VERSION, QT_DIR_NAME)
+ENV_QT_ROOT = "MMDM_QT_ROOT"
 REPO_ROOT = os.path.dirname(os.path.dirname(_HERE))
 
 
-def qt_candidates(anchor=None):
-    """按查找顺序给出候选安装根；显式覆盖是权威。"""
-    return local_root.candidates(QT_SUB, repo=anchor or REPO_ROOT)
+def qt_root(explicit=None, anchor=None) -> pathlib.Path:
+    """唯一有效路径：显式给了就是权威，否则主检出 .local/qt/<钉死的版本>/<落盘目录名>。"""
+    declared = os.environ.get(ENV_QT_ROOT, "") if explicit is None else explicit
+    if declared:
+        return pathlib.Path(os.path.abspath(declared))
+    return local_root.local_dir(anchor or REPO_ROOT) / "qt" / QT_VERSION / QT_DIR_NAME
 
 
-def qt_root_auto(anchor=None):
-    """只找自动候选里第一个存在的根；刻意不读环境变量。"""
-    anchor = os.path.abspath(anchor or REPO_ROOT)
-    def has_bin(path):
-        return os.path.isfile(os.path.join(path, QT_PROBE_FILE.replace("/", os.sep)))
-    for label, path in qt_candidates(anchor):
-        if has_bin(path):
-            return path, label
-    return None, ""
-
-
-ENV_QT_ROOT = "MMDM_QT_ROOT"
-
-QT_EXIT_OK = 0
-QT_EXIT_NO_QT = 3
-QT_EXIT_QT_BROKEN = 4
-
-
-def qt_root(anchor=None, say=None):
-    """(根 或 None, 退出码)；显式给错要响亮。"""
-    say = say or (lambda text: print(text, file=sys.stderr))
-    explicit = os.environ.get(ENV_QT_ROOT, "")
-    if explicit:
-        if not os.path.isfile(os.path.join(explicit, QT_PROBE_FILE.replace("/", os.sep))):
-            say('[FAIL] %s is set but "%s" has no %s' % (ENV_QT_ROOT, explicit, QT_PROBE_FILE))
-            say("[FAIL] an explicitly given path that is wrong must be loud, never a silent fallback")
-            return None, QT_EXIT_QT_BROKEN
-        return explicit, QT_EXIT_OK
-    for _label, path in qt_candidates(anchor):
-        if os.path.isfile(os.path.join(path, QT_PROBE_FILE.replace("/", os.sep))):
-            return path, QT_EXIT_OK
-    say("[FAIL] Qt %s / %s not found. Candidates tried, in this order:" % (QT_VERSION, QT_ARCH))
-    say("[FAIL]  1) $%s -- not set here" % ENV_QT_ROOT)
-    say("[FAIL]  %s" % local_root.render(qt_candidates(anchor)))
-    say("[FAIL]  fetch it with: mise run fetch_qt, then point %s at that prefix" % ENV_QT_ROOT)
-    return None, QT_EXIT_NO_QT
+def has_probe(path):
+    return os.path.isfile(os.path.join(path, QT_PROBE_FILE.replace("/", os.sep)))
 
 
 def print_auto_root(anchor=None):
     """stdout 只打一行路径，诊断一律走 stderr。"""
-    auto, _label = qt_root_auto(anchor)
-    if auto:
-        print(_norm(auto))
+    path = qt_root("", anchor)
+    if has_probe(path):
+        print(_norm(path))
         return 0
     # rc=3 只表示没找到，由调用方决定是红还是跳过。
-    print("[INFO] no Qt install root among the automatic candidates (this step does not read $MMDM_QT_ROOT: an explicit value is the caller own priority)",
+    print("[INFO] no Qt install root at the automatic location: %s" % _norm(path),
           file=sys.stderr)
-    print("[INFO] candidates searched (in lookup order): %s"
-          % local_root.render(qt_candidates(anchor)), file=sys.stderr)
     print("[INFO] how to install it: mise run fetch_qt; once installed this command finds it on its own.",
           file=sys.stderr)
     return 3
 
 
 def _norm(path):
-    return path.replace("\\", "/")
+    return str(path).replace("\\", "/")
 
 
 sha256_file = hashing.sha256_file
@@ -593,8 +561,8 @@ def test_tmp_root():
 
 def main(argv):
     parser = argparse.ArgumentParser(description="the pinned Qt install check (ticket 12)")
-    parser.add_argument("--root", default=os.environ.get("MMDM_QT_ROOT", ""),
-                        help="the Qt install root (default: the MMDM_QT_ROOT environment variable)")
+    parser.add_argument("--root", default=None,
+                        help="the Qt install root (default: the MMDM_QT_ROOT environment variable, otherwise the automatic location)")
     parser.add_argument("--repo-root", default=None, help="the repository root (default: derived from the location of this script)")
     parser.add_argument("--write-stamp", action="store_true",
                         help="write <root>/mmdm_qt_stamp.json once the check passes (used by mise run fetch_qt)")
@@ -608,7 +576,7 @@ def main(argv):
                         help="the version of that commit (for --write-stamp, it has to equal the pin)")
     parser.add_argument("--self-test", action="store_true", help="run the self-verification of the positive control plus every counter-evidence case")
     parser.add_argument("--print-auto-root", action="store_true", dest="print_auto_root",
-                        help="print the first existing Qt install root among the automatic candidates on stdout (for the build entry points that declare find-it-yourself; "
+                        help="print the automatic Qt install root on stdout when it exists (for the build entry point; "
                              "it does not read $MMDM_QT_ROOT and does not check anything)")
     args = parser.parse_args(argv[1:])
 
@@ -619,17 +587,13 @@ def main(argv):
     if args.print_auto_root:
         return print_auto_root()
 
-    if not args.root:
-        print("[FAIL] no Qt install root given: either --root or MMDM_QT_ROOT"
-              "(this script does **not** adopt the candidates below on its own: the build only takes an explicit value, "
-              "a wrong path has to be visible on the spot)", file=sys.stderr)
-        auto, label = qt_root_auto()
-        if auto:
-            print("[INFO] one was found among the automatic candidates: %s (%s) -- point --root at it"
-                  % (_norm(auto), label), file=sys.stderr)
-        print("[INFO] the Qt candidates (in lookup order): %s"
-              % local_root.render(qt_candidates()), file=sys.stderr)
-        print("[INFO] how to install it: mise run fetch_qt, then point MMDM_QT_ROOT at that root.",
+    explicit = args.root or os.environ.get(ENV_QT_ROOT, "")
+    root = qt_root(args.root)
+    if not explicit and not has_probe(root):
+        print("[FAIL] no Qt install root given: --root and $%s are both empty and the automatic location has no %s"
+              % (ENV_QT_ROOT, QT_PROBE_FILE), file=sys.stderr)
+        print("[FAIL] automatic location: %s" % _norm(root), file=sys.stderr)
+        print("[INFO] how to install it: mise run fetch_qt, then mise run build finds it on its own.",
               file=sys.stderr)
         return 3
 
@@ -637,23 +601,23 @@ def main(argv):
         archives = [a for a in (args.archives or "").split(",") if a]
         modules = [m for m in (args.modules or "").split(",") if m]
         try:
-            build_stamp(args.root, archives, modules, args.aqt_commit, args.aqt_version)
+            build_stamp(root, archives, modules, args.aqt_commit, args.aqt_version)
         except (StampError, OSError) as exc:
             print("[FAIL] writing the install record failed: %s" % exc, file=sys.stderr)
             return 2
 
-    failures = verify(args.root, repo_root=args.repo_root)
+    failures = verify(root, repo_root=args.repo_root)
     for line in failures:
         print(line, file=sys.stderr)
     if failures:
         print("[FAIL] the Qt install check did not pass: %s (%d entries; the pinned value is Qt %s / %s / archives=%s / "
               "modules=%s / aqtinstall git+%s)"
-              % (_norm(os.path.abspath(args.root)), len(failures), QT_VERSION, QT_ARCH,
+              % (_norm(os.path.abspath(root)), len(failures), QT_VERSION, QT_ARCH,
                  QT_ARCHIVES, QT_MODULES, AQTINSTALL_COMMIT[:12]), file=sys.stderr)
         return 2
-    print(ok_line(args.root))
+    print(ok_line(root))
     if args.write_stamp:
-        print("[INFO] the install record was written: %s" % _norm(os.path.join(os.path.abspath(args.root), STAMP_NAME)))
+        print("[INFO] the install record was written: %s" % _norm(os.path.join(os.path.abspath(root), STAMP_NAME)))
     return 0
 
 

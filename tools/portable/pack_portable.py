@@ -420,7 +420,7 @@ def install(package_dir, exe_dir, qt_root=None, library_dirs=()):
             "[SKIP] the portable build products are not there: %s is missing %s -- packaging needs it.\n"
             "  paths searched: %s ($%s can override it)\n"
             "  fetch back with: mise run pack (it first builds once with MMDM_PORTABLE_BUILD=ON, then packages)\n"
-            "  with only mmdm.exe and no mmdm_gui.exe / no launcher it is almost always because MMDM_QT_ROOT was not set (the window and its double-click entry are part of the GUI target group)"
+            "  with only mmdm.exe and no mmdm_gui.exe / no launcher it is almost always because no Qt was installed (mise run fetch_qt, or MMDM_QT_ROOT pointing at one): the window and its double-click entry are part of the GUI target group"
             % (exe_dir, ", ".join(missing), exe_dir, EXE_DIR_ENV))
     archive_rc, runtime_archive = 0, None
     try:
@@ -597,7 +597,7 @@ def pack(exe_dir, dist, qt_root=None):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="produce the portable package directory and archive")
     parser.add_argument("--exe-dir", default=None, help="the product directory of the portable build (default build/portable-build)")
-    parser.add_argument("--qt-root", default=None, help="the Qt install root (default $MMDM_QT_ROOT, then the automatic candidates)")
+    parser.add_argument("--qt-root", default=None, help="the Qt install root (default $MMDM_QT_ROOT, otherwise the automatic location)")
     parser.add_argument("--dist", default=None, help="the output directory (default build/dist)")
     parser.add_argument("--print-info", action="store_true", help="print the inputs that will be used")
     args = parser.parse_args(argv)

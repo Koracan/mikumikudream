@@ -5,7 +5,7 @@
 ## 0. pin
 
 Qt 的版本、arch、archives、modules 与 aqtinstall 的 commit 只有一份 —— `tools/runtime/verify_qt.py`。装用
-`mise run fetch_qt`（装到哪、怎么重装看 `MMDM_QT_OUT` / `MMDM_QT_FORCE`），Python 绑定用
+`mise run fetch_qt`（装到仓库根的 `.local/qt`；已装且校验通过就跳过；给了 `MMDM_QT_ROOT` 就只校验那一份，不另装也不回落），Python 绑定用
 `mise run fetch_pyside6`：版本就是 Qt 的 pin，ABI 必须 abi3。
 
 pin 之外读不出来的两条：Linux 那一份多一个 `icu` 归档（那一份 Qt 链 ICU 73，发行版给的是更高的 soname）；
@@ -13,10 +13,9 @@ pin 之外读不出来的两条：Linux 那一份多一个 `icu` 归档（那一
 
 ## 1. 构建
 
-- `MMDM_QT_ROOT` 未设或空串 = 这一次没有 GUI，rc 0：没有 GUI 的构建是合法的。指到不存在的目录、或存在但校验
-  不过，都是 configure 红 —— 不退化成跳过。
-- `MMDM_QT_AUTO`（`mise.toml` 默认开）在没显式给 root 时按仓库根的 `.local` 自找；`MMDM_GUI_OFF=1` 点名这一次
-  不要 GUI。
+- `MMDM_QT_ROOT` 未设或空串 = 默认按主检出的 `.local/qt` 自动定位；那里也没有就是一次没有 GUI 的构建，rc 0。
+  显式指到不存在的目录、或存在但校验不过，都是 configure 红 —— 不回落，也不退化成跳过。
+- `MMDM_GUI_OFF=1` 点名这一次不要 GUI。
 - 开发构建与便携构建是同一扇窗 `build/mmdm_gui.exe`，包里也是这个名字。Windows 上两者都另有一个双击入口
   （`build/mmdm_launcher.exe`，包内叫 `MikuMikuDream.exe`，见 `src/launcher`）：它只把命令行原样交给窗口，以
   `CREATE_NO_WINDOW` 起它然后立刻退出，所以它自己既不带 stdout 也不带退出码。
@@ -36,8 +35,9 @@ exe 同级。目录说明不了的两件：v1 不翻译 Qt 自带控件的字符
 
 ## 4. 校验
 
-    python tools/runtime/verify_qt.py --root <Qt 安装根>
+    python tools/runtime/verify_qt.py [--root <Qt 安装根>]
     python tools/runtime/verify_pyside6.py --root $MMDM_PYTHON_ROOT
 
-rc 0 通过、2 校验不过、3 用法错；`--self-test` 把每条反证真跑一遍。构建期由 `cmake/mmdm_qt.cmake` 调用，非 0 即
+不写 `--root` 就用 `$MMDM_QT_ROOT`，再没有就用自动位置。rc 0 通过、2 校验不过、3 用法错或没有 Qt；
+`--self-test` 把每条反证真跑一遍。构建期由 `cmake/mmdm_qt.cmake` 调用，非 0 即
 `FATAL_ERROR`。
