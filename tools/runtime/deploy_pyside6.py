@@ -324,7 +324,7 @@ def site_in(source_root):
     return verify_pyside6.site_packages(source_root)
 
 
-def collect(package_root, prefix, verbose=True):
+def collect(package_root, prefix):
     """把前缀里那份钉住的安装收进包；-> (rc, 行)。"""
     rc, lines = verify_pyside6.check(prefix)
     if rc != 0:
@@ -350,8 +350,6 @@ def collect(package_root, prefix, verbose=True):
         os.makedirs(os.path.dirname(out), exist_ok=True)
         shutil.copyfile(full, out)
         kept += 1
-        if verbose and rel.endswith(".pyd"):
-            lines.append("[INFO]   %s <- <site-packages>/%s" % ("%s/%s" % (SITE_IN_PACKAGE, rel), rel))
     lines.append("[OK] the bindings are in the package: %d files under %s (PySide6 %s, the Qt pin) -- %d wheel files "
                  "do not ship (each one has its reason in PYSIDE6_DROPPED), %d interpreter files were skipped"
                  % (kept, SITE_IN_PACKAGE, verify_pyside6.PIN, dropped, ignored))

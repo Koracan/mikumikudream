@@ -201,28 +201,65 @@ def source_path(qt_root, rel):
     return os.path.join(qt_root, rel.replace("/", os.sep))
 
 
-def source_label(rel):
-    """来源用相对形态，不许出现构建机的绝对路径。"""
-    if rel.startswith("qml/"):
-        return "<Qt install root>/%s" % rel
-    if rel in QT_PLUGIN_PATHS:
-        return "<Qt install root>/%s/%s" % (QT_PLUGIN_SOURCE_DIR, rel.split("/", 1)[1])
-    if common.IS_WINDOWS:
-        if rel.startswith(common.QT_LIBRARY_DIR + "/"):
-            return "<Qt install root>/bin/%s" % rel.split("/", 1)[1]
-        return "<Qt install root>/bin/%s" % rel
-    return "<Qt install root>/%s" % rel
+
+
+def extra_key(name):
+    """The QT_EXTRA key that covers an unlisted whitelist entry, or None; a "/" key covers its subtree."""
+    if common.QT_EXTRA.get(name):
+        return name
+    for key, why in common.QT_EXTRA.items():
+        if why and key.endswith("/") and name.startswith(key):
+            return key
+    return None
 
 
 def extra_reason(name):
     """Reason for an unlisted whitelist entry, or None; a "/" entry covers its subtree."""
-    reason = common.QT_EXTRA.get(name)
-    if reason:
-        return reason
-    for key, why in common.QT_EXTRA.items():
+    key = extra_key(name)
+    return common.QT_EXTRA[key] if key else None
+
+
+def extra_lines(unlisted):
+    """One line per distinct reason in QT_EXTRA, naming the unlisted entries it covers."""
+    by_reason = {}
+    for name in unlisted:
+        key = extra_key(name)
+        if key:
+            by_reason.setdefault(common.QT_EXTRA[key], []).append((key, name))
+    lines = []
+    for reason, covered in sorted(by_reason.items(), key=lambda item: item[1][0][1]):
+        keys = sorted({key for key, _name in covered})
+        prefix = keys[0] if len(keys) == 1 and keys[0].endswith("/") else None
+        scope = ("under %s" % prefix) if prefix else ", ".join(name for _key, name in covered)
+        lines.append("[INFO] QT_EXTRA explains the %d whitelist %s windeployqt does not list (%s): %s"
+                     % (len(covered), "entry" if len(covered) == 1 else "entries", scope, reason))
+    return lines
+
+
+def dropped_key(name):
+    """The QT_DROPPED key that covers a candidate windeployqt listed, or None; a "/" key covers its subtree."""
+    if name in common.QT_DROPPED:
+        return name
+    for key in common.QT_DROPPED:
         if key.endswith("/") and name.startswith(key):
-            return why
+            return key
     return None
+
+
+def dropped_lines(accounted):
+    """One line per QT_DROPPED entry, naming the candidates it keeps out of the package."""
+    by_key = {}
+    for name in accounted:
+        by_key.setdefault(dropped_key(name), []).append(name)
+    lines = []
+    for key, names in sorted(by_key.items(), key=lambda item: item[1][0]):
+        if key.endswith("/"):
+            scope = ", ".join(name[len(key):] for name in names)
+            lines.append("[INFO] not collecting the %d files of %s (%s): %s"
+                         % (len(names), key, scope, common.QT_DROPPED[key]))
+        else:
+            lines.append("[INFO] not collecting %s: %s" % (key, common.QT_DROPPED[key]))
+    return lines
 
 
 def _dependency_tool():
@@ -315,23 +352,14 @@ def crosscheck(qt_root, exe, base=None, extra_starts=()):
                            % (blob.strip().splitlines()[-1] if blob.strip() else "(no output)")]
     listed_set = set(listed)
     wanted = set(candidate_names(qt_root))
-    extra = {name for name in wanted if extra_reason(name)}
+    unlisted = sorted(wanted - listed_set)
+    explained = [name for name in unlisted if extra_reason(name)]
         # 早退条件必须扣掉 QT_EXTRA，否则有理由的那条会 rc=2 却一行 FAIL 都没有。
-    missing_in_list = sorted((wanted - listed_set) - extra)
-    unaccounted = []
-    for name in sorted(listed_set - wanted):
-        if name in common.QT_DROPPED:
-            continue
-        if any(name.startswith(prefix) for prefix in common.QT_DROPPED if prefix.endswith("/")):
-            continue
-        unaccounted.append(name)
-    for name in sorted(wanted):
-        if name in listed_set:
-            continue
-        if name in extra:
-            lines.append("[INFO] the whitelist entry %s is not among the windeployqt candidates, but QT_EXTRA has a reason for it: %s"
-                         % (name, extra_reason(name)))
-            continue
+    missing_in_list = [name for name in unlisted if not extra_reason(name)]
+    accounted = [name for name in sorted(listed_set - wanted) if dropped_key(name)]
+    unaccounted = [name for name in sorted(listed_set - wanted) if not dropped_key(name)]
+    lines += extra_lines(explained)
+    for name in missing_in_list:
         lines.append("[FAIL] the whitelist entry %s was not listed by windeployqt and QT_EXTRA has no reason either -- "
                      " either the name is wrong, or this Qt simply does not have it, or you owe it a reason" % name)
     for name in unaccounted:
@@ -341,9 +369,8 @@ def crosscheck(qt_root, exe, base=None, extra_starts=()):
         return 2, lines
     lines.append("[OK] the two-way reconciliation holds: %d whitelist entries (%d of them explained by QT_EXTRA as to why windeployqt"
                  " does not list them); the remaining %d candidates all have a reason in QT_DROPPED"
-                 % (len(wanted), len(extra), len(listed_set - wanted)))
-    for name in sorted(listed_set - wanted):
-        lines.append("[INFO]   not collecting %s: %s" % (name, common.QT_DROPPED.get(name, "(see the directory prefixes in QT_DROPPED)")))
+                 % (len(wanted), len(explained), len(accounted)))
+    lines += dropped_lines(accounted)
     return 0, lines
 
 
@@ -405,9 +432,10 @@ def generated_files():
     return files
 
 
-def collect(package_root, qt_root, verbose=True):
+def collect(package_root, qt_root):
     """按白名单收 Qt 文件；-> (rc, 行)。"""
     lines = []
+    libraries, plugins, qml = 0, 0, 0
     for rel in whitelist_paths(qt_root):
         source = source_path(qt_root, rel)
         if not os.path.isfile(source):
@@ -416,15 +444,20 @@ def collect(package_root, qt_root, verbose=True):
         target = os.path.join(package_root, rel.replace("/", os.sep))
         os.makedirs(os.path.dirname(target), exist_ok=True)
         shutil.copyfile(source, target)
-        if verbose:
-            lines.append("[INFO]   %s <- %s" % (rel, source_label(rel)))
+        if rel.startswith("qml/"):
+            qml += 1
+        elif rel in QT_PLUGIN_PATHS:
+            plugins += 1
+        else:
+            libraries += 1
+    lines.append("[INFO] the whitelist collected %d Qt files from <Qt install root>: %d libraries, %d plugins and %d QML files"
+                 % (libraries + plugins + qml, libraries, plugins, qml))
     for rel, text, why in generated_files():
         target = os.path.join(package_root, rel.replace("/", os.sep))
         os.makedirs(os.path.dirname(target) or package_root, exist_ok=True)
         with open(target, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
-        if verbose:
-            lines.append("[INFO]   %s <- generated (%s)" % (rel, why))
+        lines.append("[INFO]   %s <- generated (%s)" % (rel, why))
     return 0, lines
 
 
@@ -545,15 +578,20 @@ def self_test(exe, explicit=None):
              "counter-evidence 1: one extra thing that does not exist in the whitelist => red and named (rc=%d)" % rc)
     finally:
         common.QT_LIBRARY_WHITELIST = saved
-    saved_dropped = dict(common.QT_DROPPED)
+    #   windeployqt's own list varies with the environment, so the proof brings its own candidate.
+    saved_candidates = globals()["windeployqt_candidates"]
+
+    def one_more_candidate(*args, **kwargs):
+        listed, blob = saved_candidates(*args, **kwargs)
+        return listed + ["Qt6NoHome.dll"], blob
+
     try:
-        common.QT_DROPPED.pop("dxcompiler.dll", None)
+        globals()["windeployqt_candidates"] = one_more_candidate
         rc, lines = crosscheck(qt_root, exe)
-        note(rc == 2 and any("dxcompiler.dll" in line for line in lines),
-             "counter-evidence 2: a name among the candidates that has nowhere to go => red and named (rc=%d)" % rc)
+        note(rc == 2 and any("Qt6NoHome.dll" in line for line in lines),
+             "counter-evidence 2: a candidate that is neither in the whitelist nor in QT_DROPPED => red and named (rc=%d)" % rc)
     finally:
-        common.QT_DROPPED.clear()
-        common.QT_DROPPED.update(saved_dropped)
+        globals()["windeployqt_candidates"] = saved_candidates
     rc, lines = crosscheck(qt_root, exe)
     note(rc == 0, "it has to turn green once restored (rc=%d)" % rc)
     if failures:

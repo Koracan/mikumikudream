@@ -342,12 +342,14 @@ def python_stub_exit(exe, library_dirs=None, timeout=300):
 def copy_shipped_text_files(package_dir, lines):
     """按字节搬的文本要在读菜单清单之前就位，否则 tr() 会回落成 key。"""
     sources = [(common.I18N_CATALOG_REL, common.I18N_CATALOG_REL)]
+    scripts = common.built_in_scripts()
+    plugin_files = common.shipped_plugin_files()
     sources += [("%s/%s" % (python_embed.SCRIPTS_DIR_NAME, name),
                  "%s/%s" % (common.SCRIPT_DIR, name))
-                for name in common.built_in_scripts()]
+                for name in scripts]
     sources += [("%s/%s" % (common.APP_PLUGIN_DIR, name),
                  "%s/%s" % (common.APP_PLUGIN_DIR, name))
-                for name in common.shipped_plugin_files()]
+                for name in plugin_files]
     rc = 0
     for rel, repo_rel in sources:
         source = os.path.join(common.REPO_ROOT, repo_rel.replace("/", os.sep))
@@ -359,17 +361,19 @@ def copy_shipped_text_files(package_dir, lines):
         os.makedirs(os.path.dirname(target), exist_ok=True)
         #   copy2 保住 shim 的可执行位，那是它能跑起来的前提。
         shutil.copy2(source, target)
-        lines.append("[INFO] %s <- repo:%s (copied as it is, before the menu listing is read)"
-                     % (rel, repo_rel))
+    lines.append("[INFO] the %d text files that have to be in place before the menu listing is read are copied as they are: "
+                 "%s, the %d built-in scripts and the %d files of the shipped plugins (otherwise tr() falls back to the key)"
+                 % (len(sources), common.I18N_CATALOG_REL, len(scripts), len(plugin_files)))
     return rc
 
 
-def place_text_files(package_dir, exe, lines, library_dirs=None, stub_exe=None):
+def place_text_files(package_dir, exe, library_dirs=None, stub_exe=None):
     """两份文档出自同一次读出口、同一趟产出。
 
     exe / stub_exe 传包目录里那一份：便携构建的 exe 在清单里声明了包内的私有程序集（lib/），构建树里没有那个
     目录，它在那里根本起不来。
     """
+    lines = []
     payload, more = api_exit(exe, library_dirs)
     lines += more
     if payload is None:
@@ -407,7 +411,7 @@ def place_text_files(package_dir, exe, lines, library_dirs=None, stub_exe=None):
     return 0, lines
 
 
-def install(package_dir, exe_dir, qt_root=None, verbose=True, library_dirs=()):
+def install(package_dir, exe_dir, qt_root=None, library_dirs=()):
     lines = []
     library_dirs = list(library_dirs) or run_library_dirs()
     exes, missing = find_exes(exe_dir)
@@ -457,7 +461,7 @@ def install(package_dir, exe_dir, qt_root=None, verbose=True, library_dirs=()):
     python_embed.stage_runtime(package_dir, runtime_archive)
     lines.append("[INFO] the runtime goes into %s/ as it is (the product looks for <exe dir>/%s at run time)"
                  % (common.PYTHON_DIR, common.PYTHON_DIR))
-    rc, more = deploy_pyside6.collect(package_dir, pyside6_prefix, verbose=verbose)
+    rc, more = deploy_pyside6.collect(package_dir, pyside6_prefix)
     lines += more
     if rc != 0:
         return rc, lines
@@ -467,7 +471,7 @@ def install(package_dir, exe_dir, qt_root=None, verbose=True, library_dirs=()):
     lines += more
     if rc != 0:
         return rc, lines
-    rc, more = deploy_qt.collect(package_dir, qt_root, verbose=verbose)
+    rc, more = deploy_qt.collect(package_dir, qt_root)
     lines += more
     if rc != 0:
         return rc, lines
@@ -530,7 +534,7 @@ def install(package_dir, exe_dir, qt_root=None, verbose=True, library_dirs=()):
                      " %s, and it names the language when reading it and does not follow the build machine region)"
                      % (readme_name, language, readme_doc.PROSE_DIR_REL,
                         readme_doc.prose_name(language, languages), language, common.I18N_CATALOG_REL))
-    rc, more = place_text_files(package_dir, os.path.join(package_dir, common.GUI_PACKAGE_NAME), lines,
+    rc, more = place_text_files(package_dir, os.path.join(package_dir, common.GUI_PACKAGE_NAME),
                                 library_dirs=run_library_dirs(qt_root),
                                 stub_exe=os.path.join(package_dir, common.CLI_PACKAGE_NAME))
     lines += more
@@ -574,13 +578,13 @@ def clean_output(package_dir, archive_path):
         os.remove(archive_path)
 
 
-def pack(exe_dir, dist, qt_root=None, verbose=True):
+def pack(exe_dir, dist, qt_root=None):
     version = common.project_version() or "0.0.0"
     name = package_name(version)
     package_dir = os.path.join(dist, name)
     archive_path = os.path.join(dist, name + common.ARCHIVE_SUFFIX)
     clean_output(package_dir, archive_path)
-    rc, lines = install(package_dir, exe_dir, qt_root=qt_root, verbose=verbose)
+    rc, lines = install(package_dir, exe_dir, qt_root=qt_root)
     if rc != 0:
         return rc, lines
     archive(package_dir, archive_path)
