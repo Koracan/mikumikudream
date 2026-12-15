@@ -56,7 +56,6 @@ NINJA_LOG = ".ninja_log"
 #: CMake 会把这两个 -D 的程序名换成绝对路径再写进缓存。
 COMPILER_DEFINES = ("CMAKE_C_COMPILER", "CMAKE_CXX_COMPILER")
 
-#: 最小包只需要这两个 target；GUI 与测试不随最小包构建。
 MINIMAL_TARGETS = ("mmdm", "mmdm_mcp")
 
 PORTABLE_ON_VALUES = ("ON", "TRUE", "1", "YES")
@@ -183,11 +182,11 @@ def portable_cache_conflict(build_dir, portable):
     return path if stored.strip().upper() in PORTABLE_ON_VALUES else ""
 
 
-def minimal_qt_root(build_dir, explicit):
+def minimal_qt_root(build_dir):
     path = os.path.join(build_dir, "CMakeCache.txt")
     if os.path.isfile(path):
         return cmake_cache_values(path).get("MMDM_QT_ROOT", "")
-    return explicit
+    return ""
 
 
 def unquoted(item):
@@ -436,7 +435,7 @@ def main(argv):
 
     qt_root = env(ENV_QT_ROOT, "")
     if minimal:
-        qt_root = minimal_qt_root(build_dir, qt_root)
+        qt_root = minimal_qt_root(build_dir)
     elif not qt_root and gui_off != "1":
         found, rc = resolve_auto_qt_root(python)
         if rc != EXIT_OK:
@@ -447,7 +446,7 @@ def main(argv):
     configure = configure_argv(root, build_dir, toolchain, python_root, qt_root, portable, cache,
                                argv)
     stale = configure_reasons(build_dir, configure, argv)
-    conflict = portable_cache_conflict(build_dir, portable)
+    conflict = portable_cache_conflict(build_dir, portable) if minimal else ""
     if conflict:
         fail('the build directory holds a portable cache (%s: MMDM_PORTABLE_BUILD=ON), and this run'
              ' asks for the dev configuration (MMDM_PORTABLE_BUILD=OFF): refusing to reconfigure it,'
