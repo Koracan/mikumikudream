@@ -98,9 +98,9 @@ jobs:
         run: mkdir -p ${{ matrix.ccache }}
       - run: mise run setup
       - run: mise run pack
-      - run: mise run minimal-pack
-      - run: mise run test --tier full --no-build
+      - run: mise run test --tier full
       - run: mise run test --tier self-test --no-build
+      - run: mise run minimal-pack
       - uses: actions/upload-artifact@v4
         with:
           name: packages-${{ matrix.name }}

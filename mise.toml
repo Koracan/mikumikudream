@@ -61,7 +61,7 @@ run = "python tools/portable/pack_portable.py"
 
 [tasks.minimal-pack]
 description = "Dev-build + minimal package (directory + .zip or .tar.gz) -> build/dist/"
-env = { MMDM_PORTABLE_BUILD = "OFF" }
+env = { MMDM_PORTABLE_BUILD = "OFF", MMDM_MINIMAL_PACK = "1" }
 run = "mise run build && python tools/packaging/pack_minimal.py"
 
 [tasks.readings]
