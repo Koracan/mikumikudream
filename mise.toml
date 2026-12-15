@@ -64,8 +64,9 @@ description = "Read test results"
 run = "python tools/readings/test_readings.py"
 
 [tasks.setup]
-description = "Install the pinned tools and prefetch the offline assets: embeddable CPython, PySide6 wheels, Qt"
+description = "Wire the commit hook, install the pinned tools and prefetch the offline assets: embeddable CPython, PySide6 wheels, Qt"
 run = [
+  "git config --get core.hooksPath || git config --local core.hooksPath scripts/githooks || echo setup: no git directory, commit hook not wired",
   { task = "fetch_python_embed" },
   { task = "fetch_pyside6" },
   { task = "fetch_qt" },
