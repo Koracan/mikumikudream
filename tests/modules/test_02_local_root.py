@@ -56,7 +56,9 @@ def write(path, data):
 
 
 def same(left, right):
-    return os.path.normcase(os.path.abspath(os.fspath(left))) == os.path.normcase(os.path.abspath(os.fspath(right)))
+    left = os.path.realpath(os.fspath(left))
+    right = os.path.realpath(os.fspath(right))
+    return os.path.normcase(left) == os.path.normcase(right)
 
 
 class TheLocalDirTest(unittest.TestCase):
