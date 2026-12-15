@@ -34,18 +34,7 @@ TREE = {
     "profiles/stable.json": "{}\n",
     "scripts/.gitattributes": "* text eol=lf\nmmd_oracle_collect.py text eol=crlf\n",
     "scripts/mmd_oracle_collect.py": "collect()\n",
-    "tools/.gitattributes": "* text eol=lf\nvendor/saba_harness/saba_dump.cpp text eol=crlf\n"
-                          "vendor/saba_harness/saba_physics_stub.cpp text eol=crlf\n"
-                          "vendor/saba_harness/CMakeLists.txt text eol=crlf\n"
-                          "vendor/saba_harness/compare_bone_dumps.py text eol=crlf\n"
-                          "vendor/saba_harness/selftest.py text eol=crlf\n"
-                          "vendor/saba_harness/fidelity.py text eol=crlf\n",
-    "tools/vendor/saba_harness/saba_dump.cpp": "int main() {}\n",
-    "tools/vendor/saba_harness/saba_physics_stub.cpp": "int main() {}\n",
-    "tools/vendor/saba_harness/CMakeLists.txt": "project(x)\n",
-    "tools/vendor/saba_harness/compare_bone_dumps.py": "print()\n",
-    "tools/vendor/saba_harness/selftest.py": "print()\n",
-    "tools/vendor/saba_harness/fidelity.py": "print()\n",
+    "tools/.gitattributes": "* text eol=lf\n",
     "assets/fixtures/.gitattributes": "*.pmx binary\n",
     "assets/fixtures/sample.pmx": "\x00binary",
     "third_party/x/.gitattributes": "* -text\n",
@@ -55,7 +44,7 @@ TREE = {
     "tests/.gitattributes": "* text eol=lf\n",
     "tests/sample.py": "print()\n",
     "scripts/other.py": "# not the collector\n",
-    "tools/other.py": "# not a recipe\n",
+    "tools/other.py": "# an ordinary tool module\n",
 }
 
 
@@ -94,7 +83,7 @@ class RecordedBytesEolTest(unittest.TestCase):
         bad, table = self.guard.problems(ROOT)
         self.assertEqual([], bad, "the real tree must be green:\n" + "\n".join(bad))
         for needle in ("scripts/mmd_oracle_collect.py", "profiles/stable.json",
-                       "tools/vendor/saba_harness/saba_dump.cpp", "licenses/Qt-GPL-3.0.txt",
+                       "tools/audit/check_recorded_bytes_eol.py", "licenses/Qt-GPL-3.0.txt",
                        "licenses/README.md"):
             self.assertIn(needle, table, "the hit table is missing a pinned target: %s" % needle)
 

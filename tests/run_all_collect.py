@@ -358,9 +358,6 @@ SELF_TEST_ONLY = {
         " mise-tasks/setup.py --plan's own printout (the PySide6 step before Qt, Qt last), and the fetch entry is called with no"
         " platform record, so its loud [SKIP] and rc=0 are judged. It judges the repository's non-product half (the setup entry"
         " points), so it belongs to the self-test tier and not to the fast one",
-    "test_07_vendor_verify": "the reference sources on this machine (tools/vendor/vendor_refs.py, the vendor tree it addresses and the"
-        " verifier scripts): the skip contract, the pins and the tampered tree are all facts about this checkout. It judges the"
-        " test machine's assets, not the product, so it belongs to the self-test tier and not to the fast one",
     "test_29_sha256_single_implementation": "there is only one sha256 implementation in this repository: the Python half is the"
         " guard over tools/ + tests/ + scripts/ and the C++ half is the build graph's link set (which target compiles the unit,"
         " which target links it). It judges the source tree and the build graph, not a product behaviour, so it belongs to the"
@@ -369,10 +366,6 @@ SELF_TEST_ONLY = {
         " unit, that every src/physics source is compiled by exactly one target, and that every reader of that header carries"
         " the link edge. It judges the source tree and the link set, not a product behaviour, so it belongs to the self-test"
         " tier and not to the fast one",
-    "test_20_saba_harness_recipe": "the build script's own fetch chain (tools/vendor/saba_harness, tools/vendor/verify_saba_harness.py,"
-        " mise-tasks/fetch_saba_harness.py and vendor_refs): which recipe files are tracked, that the verifier is green on this"
-        " machine, and that a doctored deployment is refused. It judges the build scripts and this machine's deployment, so it"
-        " belongs to the self-test tier and not to the fast one",
     "test_12_oracle": "the H2 collector and comparator (scripts/mmd_oracle_collect.py, scripts/h2_compare.py) driven with a"
         " fake export double: the JSONL and provenance cells the collector writes, and the comparator's own output over that"
         " same run. Every case runs those scripts and reads the files they write, so the object under test is the recorder,"

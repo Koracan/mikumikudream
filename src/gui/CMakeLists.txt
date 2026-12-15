@@ -63,8 +63,8 @@ target_link_libraries(mmdm_gui PRIVATE
 set(MMDM_VULKAN_HEADERS "${CMAKE_SOURCE_DIR}/third_party/vulkan-headers/include")
 if(NOT EXISTS "${MMDM_VULKAN_HEADERS}/vulkan/vulkan.h")
   message(FATAL_ERROR "the vendored Vulkan headers are missing: ${MMDM_VULKAN_HEADERS}/vulkan/vulkan.h is not "
-                      "there, so this build would silently come out without Vulkan. Fetch them with"
-                      " `mise run fetch_vendor_refs`.")
+                      "there, so this build would silently come out without Vulkan. Restore them in"
+                      " third_party/vulkan-headers.")
 endif()
 target_include_directories(mmdm_gui PRIVATE "${MMDM_VULKAN_HEADERS}")
 

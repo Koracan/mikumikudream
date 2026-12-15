@@ -19,20 +19,13 @@ LICENSE.md 写明上游只有 nanoem/ 是 MIT，emapp/ 等是 MPL-2.0。我们�
 configure 开关：-DNANOEM_MINIMAL=ON -DNANOEM_ENABLE_BULLET=OFF -DNANOEM_ENABLE_NMD=OFF
   另关 QT/ICU/OPENMP/LTO/FUZZER/TEST，另开 MUTABLE/DOCUMENT/JSON。
 
-逐字节校验
-  <python> tools/vendor/verify_nanoem_vendor.py
-  脚本在 <上游 clone> 里按 30acffaa... 读 nanoem/、LICENSE.MIT、LICENSE.md 的 blob 字节
-  （git ls-tree -r + git cat-file --batch；git archive 会按 core.autocrlf 改写行尾，不能当上游字节），
-  与本目录逐个比对，报告 MISSING / DIFFER / EXTRA。
-  参考克隆不进 git，按 tools/vendor_refs.py 的定位规则找；取回：mise run fetch_vendor_refs。
   本目录 .gitattributes 是 * -text，避免换行归一化改写 vendored 字节。
 
-文件清单与 sha256（相对 third_party/nanoem/；共 69 个文件）
+文件清单与 sha256（相对 third_party/nanoem/）
 705fd4d6451a31d36b3df7de96f83f30ac976c9b4a6d1e51671d8e2f33e2d0da        8  .gitattributes
 7036ce6724028b02bbb8f17765b7a2e49b3f8b531093de7f2a20dc9d4c249560     4187  CMakeLists.txt
 3dc45b6240fe47a018d4969a68e1a0cd44ed958955ce9985b8ac2d4022d58d2c     1053  LICENSE.MIT
 bb379cc488b532eb9acb6706d771811718ed8967dcf6a3e5e0f9783a5b1eb2e9      185  LICENSE.md
-4a5cc7b4e2a40b924c132810a7143f78355d8b064ba0d36be7c4828ed97df6a2     7975  PROVENANCE.txt
 0ba3950ddbd997d42b551c760d219ca39306f893c08c33c6483efc81b8675ca7     1731  cmake/nanoem_glue.cmake
 638ae6c53e3b5e0d08bbcc6bfdd253014b8da56057f624ba9e3b6bc01e91a1c7    12051  vendor/nanoem/CMakeLists.txt
 f4ac1fc5df841fabf29c2945a9002c072539dbefdabdafca4e9eaaac3b075694     9263  vendor/nanoem/ext/cfstring.c
