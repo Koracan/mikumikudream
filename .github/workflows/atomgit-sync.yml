@@ -28,11 +28,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: jiacai2050/atomgit-action@v1
+      - uses: Koracan/atomgit-action@v1.2.0
         with:
           tag: ${{ inputs.tag || github.event.release.tag_name }}
           owner: ${{ github.repository_owner }}
           repo: ${{ github.event.repository.name }}
           atomgit_token: ${{ secrets.ATOMGIT_TOKEN }}
+          push_tag: "false"
