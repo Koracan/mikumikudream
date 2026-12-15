@@ -234,14 +234,13 @@ class TheMissingWitnessSimulationIsRedTest(unittest.TestCase):
         modules_dir = copy_a_repo_shaped_tree_out_of_the_repo(tmp)
         bogus = os.path.join(tmp, "no-such-lamb.vmd")
         child_env = dict(os.environ)
-        child_env.pop(gt.LAMB_DIR_ENV, None)
         child_env[gt.LAMB_FILE_ENV] = bogus
         done = subprocess.run([sys.executable, "-m", "unittest", "-v", self.CHILD_CASE],
                               cwd=modules_dir, env=child_env, capture_output=True, text=True,
                               encoding="utf-8", errors="replace")
         output = (done.stdout or "") + (done.stderr or "")
-        with env(**{gt.LAMB_FILE_ENV: bogus, gt.LAMB_DIR_ENV: None}):
-            candidates = gt.lamb_candidates(anchor=tmp)
+        with env(**{gt.LAMB_FILE_ENV: bogus}):
+            wanted = os.fspath(gt.lamb_wanted(anchor=tmp))
         self.assertNotEqual(done.returncode, 0,
                             "the absence simulation must be a **failure** (rc != 0), the actual rc=0:\n" + output)
         self.assertIn("FAILED (", output, "red should be a unittest failure/error, not a skip:\n" + output)
@@ -251,10 +250,7 @@ class TheMissingWitnessSimulationIsRedTest(unittest.TestCase):
         self.assertIn(gt.LAMB_DOWNLOAD_URL, output, "if red, it must carry the download entry point:\n" + output)
         self.assertIn(gt.LAMB_PASSWORD_URL, output, "if red, it must carry **the video the password is in**:\n" + output)
         self.assertIn(bogus, output, "if red, it must name that explicitly given path:\n" + output)
-        self.assertGreaterEqual(output.count("->"), len(candidates),
-                                "the candidate table must be complete line by line (%d entries):\n%s" % (len(candidates), output))
-        for _label, path in candidates:
-            self.assertIn(path, output, "the candidate table is missing %s:\n%s" % (path, output))
+        self.assertIn(wanted, output, "if red, it must name the file the automatic locator wants:\n" + output)
 
 
 class TheLambMotionIsReadTest(unittest.TestCase):

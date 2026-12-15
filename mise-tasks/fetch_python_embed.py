@@ -1,12 +1,12 @@
 #!/usr/bin/env python
 #MISE description="Fetch embeddable CPython"
 """取回并校验钉住的 embeddable CPython；设了 $MMDM_PYTHON_EMBED_ZIP 就只校验那一份（离线机器）。
+已有且校验通过的归档直接复用，不联网；显式 ZIP 只校验、不复制。
 
 退出码：0 绿 / 1 pinned CPython 不在 / 5 校验器或工具不在 / 6 pin 不符 / 7 打不出 pin /
-        8 下载或校验没过 / 10 建不了落点 / 11 拷不过去。
+        8 下载或校验没过。
 """
 import os
-import shutil
 import subprocess
 import sys
 
@@ -14,12 +14,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
 
-from tools.common import local_root  # noqa: E402
 from tools.runtime import pinned_python  # noqa: E402
 
 TOOL = os.path.join(ROOT, "tools", "runtime", "python_embed.py")
 ENV_ZIP = "MMDM_PYTHON_EMBED_ZIP"
-ENV_EMBED_DIR = "MMDM_EMBED_DIR"
 
 EXIT_OK = 0
 EXIT_PYTHON = 1
@@ -27,8 +25,6 @@ EXIT_MISSING = 5
 EXIT_PIN = 6
 EXIT_INFO = 7
 EXIT_FAILED = 8
-EXIT_MKDIR = 10
-EXIT_COPY = 11
 
 
 def fail(message):
@@ -55,21 +51,10 @@ def main():
         if subprocess.run([python, TOOL, "--archive", local]).returncode != EXIT_OK:
             fail("the embeddable CPython package is NOT pinned/verified; nothing usable was placed")
             return EXIT_FAILED
-        dest = os.path.abspath(os.environ.get(ENV_EMBED_DIR) or local_root.default_path(("embed",), repo=ROOT))
-        try:
-            os.makedirs(dest, exist_ok=True)
-        except OSError:
-            fail("cannot create %s" % dest)
-            return EXIT_MKDIR
-        try:
-            shutil.copyfile(local, os.path.join(dest, os.path.basename(local)))
-        except OSError as exc:
-            fail("cannot copy the verified archive into %s: %s" % (dest, exc))
-            return EXIT_COPY
-        print("[OK] verified and placed into %s" % dest)
+        print("[OK] verified; the archive is used in place")
         return EXIT_OK
 
-    print("[INFO] download + verify into .local\\embed")
+    print("[INFO] reuse or download + verify into .local/embed")
     if subprocess.run([python, TOOL, "--fetch"]).returncode != EXIT_OK:
         fail("the embeddable CPython package is NOT pinned/verified; nothing usable was placed")
         return EXIT_FAILED

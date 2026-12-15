@@ -18,6 +18,7 @@ wheel 里的 Qt 副本一件都不落进前缀之外——剪它的是打包那�
 import argparse
 import json
 import os
+import pathlib
 import platform
 import re
 import shutil
@@ -33,7 +34,7 @@ from tools.common import hashing
 from tools.runtime import verify_pyside6
 
 PIN = verify_pyside6.PIN
-WHEEL_DIR_ENV = local_root.OVERRIDE_ENVS[local_root.SUB_PYSIDE6]
+WHEEL_DIR_ENV = "MMDM_PYSIDE6_WHEEL_DIR"
 PYPI_JSON = "https://pypi.org/pypi/%s/%s/json"
 
 #: 记录的是字节：文件名带版本（与 pin 对账），sha256 与大小是这份 wheel 的身份。
@@ -249,14 +250,12 @@ def install(prefix, wheels_dir):
     return EXIT_OK, lines
 
 
-def wheel_dir():
-    """-> 放 wheel 的目录；覆盖点名的位置即使还不存在也用它（下载要去那里建）。"""
-    resolved = local_root.site(local_root.SUB_PYSIDE6)
-    if resolved.found:
-        return resolved.root
-    if resolved.override:
-        return resolved.override
-    return local_root.default_path(local_root.SUB_PYSIDE6)
+def wheel_dir(anchor=local_root.REPO_ROOT):
+    """-> 放 wheel 的目录；$MMDM_PYSIDE6_WHEEL_DIR 显式覆盖优先且不回落，否则主检出 .local/pyside6。"""
+    explicit = os.environ.get(WHEEL_DIR_ENV)
+    if explicit:
+        return pathlib.Path(os.path.abspath(explicit))
+    return local_root.local_dir(anchor) / "pyside6"
 
 
 def main(argv=None):
