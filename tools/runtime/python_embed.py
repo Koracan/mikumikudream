@@ -652,7 +652,7 @@ def license_member(source):
 
 
 def fetch(archive, timeout=900):
-    """已有归档先校验复用，没有才下载；本平台没有要下载的东西。"""
+    """已有归档先校验复用，没有才下载。"""
     if not IS_WINDOWS:
         return 0, ["[INFO] there is nothing to fetch on this platform: the runtime is the pinned CPython prefix that "
                    "the build already links against (tools/runtime/verify_python_pin.py names the series; mise install brings it)"
@@ -688,7 +688,6 @@ def fetch(archive, timeout=900):
 
 
 def default_archive(anchor=local_root.REPO_ROOT):
-    """归档的落点：主检出 .local/embed/<ARCHIVE_NAME>。"""
     return local_root.local_dir(anchor) / LOCAL_SUBDIR / ARCHIVE_NAME
 
 

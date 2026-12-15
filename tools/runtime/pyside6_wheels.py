@@ -251,7 +251,7 @@ def install(prefix, wheels_dir):
 
 
 def wheel_dir(anchor=local_root.REPO_ROOT):
-    """-> 放 wheel 的目录；$MMDM_PYSIDE6_WHEEL_DIR 显式覆盖优先且不回落，否则主检出 .local/pyside6。"""
+    """-> 放 wheel 的目录；覆盖点名的位置即使还不存在也用它（下载要去那里建）。"""
     explicit = os.environ.get(WHEEL_DIR_ENV)
     if explicit:
         return pathlib.Path(os.path.abspath(explicit))

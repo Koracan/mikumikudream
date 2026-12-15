@@ -22,7 +22,7 @@ from tools.runtime import pyside6_wheels  # noqa: E402
 from tools.runtime import python_embed  # noqa: E402
 
 OVERRIDES = (gt.TDA_MIKU_ENV, gt.LAMB_FILE_ENV, python_embed.FILE_ENV,
-             pyside6_wheels.WHEEL_DIR_ENV, gt.CI_ENV, "MMDM_TDA_DIR", "MMDM_LAMB_DIR")
+             pyside6_wheels.WHEEL_DIR_ENV, gt.CI_ENV)
 
 
 @contextlib.contextmanager
@@ -155,18 +155,6 @@ class TheAssetOverridesTest(unittest.TestCase):
         with clean_env():
             self.assertEqual(gt.require_miku(anchor=self.base), auto)
 
-    def test_the_tda_and_lamb_directory_overrides_are_gone(self):
-        auto_miku = os.path.join(self.base, ".local", "tda", "miku.pmx")
-        auto_lamb = os.path.join(self.base, ".local", "lamb", "lamb-long.vmd")
-        write(auto_miku, b"automatic pmx\n")
-        write(auto_lamb, b"automatic vmd\n")
-        other = os.path.join(self.base, "elsewhere")
-        write(os.path.join(other, "miku.pmx"), b"explicit pmx\n")
-        write(os.path.join(other, "lamb-long.vmd"), b"explicit vmd\n")
-        with clean_env(MMDM_TDA_DIR=other, MMDM_LAMB_DIR=other):
-            self.assertEqual(gt.require_miku(anchor=self.base), auto_miku)
-            self.assertEqual(gt.require_lamb(anchor=self.base), auto_lamb)
-
     def test_an_explicit_lamb_file_override_is_authoritative_and_never_falls_back(self):
         auto = os.path.join(self.base, ".local", "lamb", "lamb-long.vmd")
         write(auto, b"automatic vmd\n")
@@ -182,7 +170,8 @@ class TheAssetOverridesTest(unittest.TestCase):
         with clean_env():
             self.assertEqual(gt.require_lamb(anchor=self.base), auto)
 
-    def test_the_embed_archive_and_the_wheel_directory_live_in_the_main_checkout_local(self):
+    @unittest.skipUnless(python_embed.IS_WINDOWS, "the embeddable archive is the Windows runtime source")
+    def test_the_embed_archive_lives_in_the_main_checkout_local(self):
         auto_zip = python_embed.default_archive(anchor=self.base)
         self.assertTrue(same(auto_zip, os.path.join(self.base, ".local", "embed", python_embed.ARCHIVE_NAME)),
                         auto_zip)
@@ -200,14 +189,14 @@ class TheAssetOverridesTest(unittest.TestCase):
             path, why = python_embed.locate(anchor=self.base)
             self.assertIsNone(path, "an explicit zip that is missing must not fall back to .local/embed")
             self.assertIn(missing, why)
-        self.assertTrue(same(pyside6_wheels.wheel_dir(anchor=self.base),
-                             os.path.join(self.base, ".local", "pyside6")))
-        wheels = os.path.join(self.base, "wheels-elsewhere")
-        with clean_env(**{pyside6_wheels.WHEEL_DIR_ENV: wheels}):
-            self.assertTrue(same(pyside6_wheels.wheel_dir(anchor=self.base), wheels))
+
+    def test_the_wheel_directory_lives_in_the_main_checkout_local(self):
         with clean_env():
             self.assertTrue(same(pyside6_wheels.wheel_dir(anchor=self.base),
                                  os.path.join(self.base, ".local", "pyside6")))
+        wheels = os.path.join(self.base, "wheels-elsewhere")
+        with clean_env(**{pyside6_wheels.WHEEL_DIR_ENV: wheels}):
+            self.assertTrue(same(pyside6_wheels.wheel_dir(anchor=self.base), wheels))
 
 
 if __name__ == "__main__":

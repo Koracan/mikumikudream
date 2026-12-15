@@ -1,9 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Where this repository keeps .local: under the root of the main checkout.
-
-A linked worktree shares the main checkout's .local through git's --git-common-dir; a tree git cannot answer for is its own.
-"""
+"""主检出的 .local：工作树由 git 的 --git-common-dir 指回主检出，认不出 git 的树就是它自己。"""
 import os
 import pathlib
 import subprocess
@@ -24,7 +21,7 @@ def _text(value):
 
 
 def _same_path(left, right):
-    """Short (8.3) names and long names may spell the same directory; compare by file, then by spelling."""
+    """同一个位置可能有两种拼法（8.3 短名与长名），按文件比，文件名比不出来的再按字面比。"""
     try:
         return os.path.samefile(left, right)
     except OSError:
@@ -32,7 +29,7 @@ def _same_path(left, right):
 
 
 def checkout_root(anchor=REPO_ROOT, runner=None):
-    """The main checkout root; a tree git does not recognize as an own toplevel is the anchor itself."""
+    """主检出根：工作树由 --git-common-dir 指回主检出；认不出 git 的树就是 anchor 自己。"""
     anchor = os.path.abspath(anchor)
     run = runner or subprocess.run
     command = ["git", "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"]
@@ -59,6 +56,5 @@ def checkout_root(anchor=REPO_ROOT, runner=None):
     return os.path.dirname(common)
 
 
-def local_dir(anchor=REPO_ROOT):
-    """<main checkout>/.local as a pathlib.Path; never creates it."""
+def local_dir(anchor=REPO_ROOT) -> pathlib.Path:
     return pathlib.Path(checkout_root(anchor)) / LOCAL_DIRNAME
