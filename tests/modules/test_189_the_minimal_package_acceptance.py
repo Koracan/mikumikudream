@@ -32,6 +32,9 @@ class TheMinimalPackageTest(unittest.TestCase):
     def test_the_package_holds_only_the_required_files_and_crt_closure(self):
         self.assertEqual(support.check_layout(self.package), [])
 
+    def test_the_licenses_carry_the_pip_texts(self):
+        self.assertEqual(support.check_licenses(self.package), [])
+
     def test_the_cli_uses_the_external_python_prefix(self):
         rc, out, err = support.run_cli(self.package, ["--python-info"], self.work, self.env)
         blob = out + err

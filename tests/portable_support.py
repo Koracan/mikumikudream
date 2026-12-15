@@ -16,6 +16,7 @@ if HERE not in sys.path:
 from tools.portable import portable_common as common   # noqa: E402
 from tools.runtime import deploy_crt              # noqa: E402
 from tools.runtime import deploy_qt               # noqa: E402
+from tools.runtime import pip_wheels              # noqa: E402
 from tools.runtime import python_embed            # noqa: E402
 
 from gui_shell_support import DISPLAY_PLATFORM  # noqa: E402
@@ -273,6 +274,18 @@ def check_licenses(root):
         if component not in blob:
             lines.append("[FAIL] THIRD_PARTY_NOTICES has no entry for %s (the package has it, so it has to be declared)"
                          % component)
+    vendor = os.path.join(root, pip_wheels.VENDOR_DIR_NAME)
+    for name, rel in (("Pip-LICENSE.txt", pip_wheels.DIST_INFO_NAME + "/licenses/LICENSE.txt"),
+                      ("Pip-AUTHORS.txt", pip_wheels.DIST_INFO_NAME + "/licenses/AUTHORS.txt")):
+        source = os.path.join(vendor, rel.replace("/", os.sep))
+        target = os.path.join(root, "licenses", name)
+        if not os.path.isfile(source):
+            lines.append("[FAIL] the package has no %s/%s (the bundled pip's own license text)"
+                         % (pip_wheels.VENDOR_DIR_NAME, rel))
+        elif not os.path.isfile(target):
+            lines.append("[FAIL] the package has no licenses/%s" % name)
+        elif common.sha256_file(source) != common.sha256_file(target):
+            lines.append("[FAIL] licenses/%s is not the staged pip tree's own %s" % (name, rel))
     offer = os.path.join(root, "licenses", "Qt-SOURCE-OFFER.txt")
     if not os.path.isfile(offer):
         lines.append("[FAIL] the package has no licenses/Qt-SOURCE-OFFER.txt (the LGPLv3 source offer)")

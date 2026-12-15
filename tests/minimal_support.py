@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import unittest
+import zipfile
 
 TESTS = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(TESTS)
@@ -19,6 +20,7 @@ from tools.packaging.pack_common import (ARCHIVE_SUFFIX, SCRIPT_PACKAGE_DIR, arc
                                           with_library_env)
 from tools.portable import portable_common as common
 from tools.runtime import deploy_crt, minimal_licenses
+from tools.runtime import pip_wheels
 from tools.package_docs import control_port_doc, minimal_docs, skill_doc
 import portable_host_support as host_support
 import portable_stub_support as stub_support
@@ -76,8 +78,21 @@ def required_rels():
     languages = common.package_languages()
     rels += [common.readme_name(language, languages) for language in languages]
     rels += [skill_doc.SKILL_DOC_PATH, control_port_doc.CONTROL_PORT_DOC_PATH]
-    rels += ["licenses/LICENSE", "licenses/" + minimal_licenses.NOTICES_REL]
+    rels += ["licenses/LICENSE", "licenses/" + minimal_licenses.NOTICES_REL,
+             "licenses/Pip-LICENSE.txt", "licenses/Pip-AUTHORS.txt"]
+    rels += expected_vendor_rels()
     return rels
+
+
+def expected_vendor_rels():
+    wheel = pip_wheels.local_wheel()
+    if not os.path.isfile(wheel):
+        raise AssertionError("the pinned pip wheel is not in the shared cache: %s -- fetch it with: mise run fetch_pip"
+                             % wheel)
+    with zipfile.ZipFile(wheel) as archive:
+        names = sorted(name for name in archive.namelist()
+                       if not name.endswith("/") and "__pycache__" not in name.split("/"))
+    return ["%s/%s" % (pip_wheels.VENDOR_DIR_NAME, name) for name in names]
 
 
 def crt_closure(package_root):
@@ -98,6 +113,30 @@ def check_layout(package_root):
         return ["[FAIL] the package holds extra=%r missing=%r"
                 % (sorted(set(got) - set(expected))[:12], sorted(set(expected) - set(got))[:12])]
     return []
+
+
+def check_licenses(package_root):
+    problems = []
+    notices = os.path.join(package_root, "licenses", minimal_licenses.NOTICES_REL)
+    if not os.path.isfile(notices):
+        problems.append("[FAIL] the package has no licenses/%s" % minimal_licenses.NOTICES_REL)
+    else:
+        with open(notices, encoding="utf-8", errors="replace") as handle:
+            if "pip" not in handle.read():
+                problems.append("[FAIL] licenses/%s does not name the bundled pip" % minimal_licenses.NOTICES_REL)
+    vendor = os.path.join(package_root, pip_wheels.VENDOR_DIR_NAME)
+    for name, rel in (("Pip-LICENSE.txt", pip_wheels.DIST_INFO_NAME + "/licenses/LICENSE.txt"),
+                      ("Pip-AUTHORS.txt", pip_wheels.DIST_INFO_NAME + "/licenses/AUTHORS.txt")):
+        source = os.path.join(vendor, rel.replace("/", os.sep))
+        target = os.path.join(package_root, "licenses", name)
+        if not os.path.isfile(source):
+            problems.append("[FAIL] the package has no %s/%s (the pip wheel's own license text)"
+                            % (pip_wheels.VENDOR_DIR_NAME, rel))
+        elif not os.path.isfile(target):
+            problems.append("[FAIL] the package has no licenses/%s" % name)
+        elif common.sha256_file(source) != common.sha256_file(target):
+            problems.append("[FAIL] licenses/%s is not the staged pip tree's own %s" % (name, rel))
+    return problems
 
 
 def stage_prefix():

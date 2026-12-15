@@ -18,6 +18,7 @@ for _path in (TESTS, ROOT):
 
 import ground_truth as gt  # noqa: E402
 from tools.common import local_root  # noqa: E402
+from tools.runtime import pip_wheels  # noqa: E402
 from tools.runtime import pyside6_wheels  # noqa: E402
 from tools.runtime import python_embed  # noqa: E402
 
@@ -199,6 +200,13 @@ class TheAssetOverridesTest(unittest.TestCase):
         wheels = os.path.join(self.base, "wheels-elsewhere")
         with clean_env(**{pyside6_wheels.WHEEL_DIR_ENV: wheels}):
             self.assertTrue(same(pyside6_wheels.wheel_dir(anchor=self.base), wheels))
+
+    def test_the_pip_wheel_cache_lives_in_the_main_checkout_local(self):
+        with clean_env():
+            self.assertTrue(same(pip_wheels.wheel_dir(anchor=self.base),
+                                 os.path.join(self.base, ".local", "pip")))
+            self.assertTrue(same(pip_wheels.local_wheel(anchor=self.base),
+                                 os.path.join(self.base, ".local", "pip", pip_wheels.WHEEL["filename"])))
 
 
 if __name__ == "__main__":

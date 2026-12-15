@@ -201,6 +201,9 @@ FULL_TIER_ONLY = {
         " packaged CLI, a windowless session, the MCP client, the generated documents and the refusal paths against an independent"
         " CPython prefix: it needs no portable product, but one whole minimal pack and several program starts are too slow for the"
         " fast tier, so it lives in the full tier",
+    "test_190_the_bundled_pip_lifecycle": "[portable] the bundled pip lifecycle: install an offline wheel, import it from mmdm python,"
+        " list/show/freeze/check/upgrade/uninstall it, keep two data roots isolated and run without a PATH Python -- the evidence is"
+        " the packaged artifact and its own python_vendor/pip, so it goes into the full tier together with the other packaging criteria",
 }
 
 SELF_TEST_ONLY = {
@@ -413,6 +416,8 @@ PACKAGE_CONSUMERS = {
     "test_130_the_plugins_reach_the_package": "the plugin row it reads belongs to the window program inside the package (the host, the plugin and its "
         "catalog all come out of the package), and the two arms resolve two data roots for that program, so the packaging has to put the artifact "
         "there first",
+    "test_190_the_bundled_pip_lifecycle": "it drives the packaged CLI's bundled pip and imports the installed wheel from the package's own"
+        " runtime, so the packaging has to put the artifact there first",
 }
 
 TIER_FAST = "fast"

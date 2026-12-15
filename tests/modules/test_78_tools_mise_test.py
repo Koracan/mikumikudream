@@ -23,6 +23,7 @@ import run_all_harness as harness  # noqa: E402
 import run_all_collect  # noqa: E402
 import tmp_root  # noqa: E402
 from tools.toolchain import cmake_driver  # noqa: E402
+from tools.runtime import pip_wheels  # noqa: E402
 
 PYTHON = sys.executable
 IS_WINDOWS = os.name == "nt"
@@ -180,6 +181,8 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", stale_exe=True, exe_mti
                               "toolchain/gui_cache_guard.py", "toolchain/cmake_driver.py",
                               "runtime/verify_qt.py", "common/local_root.py", "common/hashing.py",
                               "toolchain/compiler_cache.py", "toolchain/machine_cache.py"))
+    harness.copy_tools(repo, ("runtime/pip_wheels.py", "runtime/wheel_cache.py"))
+    stage_pip_cache(repo)
     for name_ in COPIED_TESTS:
         shutil.copyfile(os.path.join(TESTS, name_), os.path.join(repo, "tests", name_))
     harness.write_runner_tools(repo)
@@ -215,6 +218,16 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", stale_exe=True, exe_mti
         if exe_mtime is not None:
             os.utime(exe, (exe_mtime, exe_mtime))
     return repo, os.path.join(repo, MARKER)
+
+
+def stage_pip_cache(repo):
+    wheel = pip_wheels.local_wheel()
+    if not os.path.isfile(wheel):
+        raise AssertionError("the pinned pip wheel is not in the shared cache: %s -- fetch it with: mise run fetch_pip"
+                             % wheel)
+    cache = os.path.join(repo, ".local", "pip")
+    os.makedirs(cache, exist_ok=True)
+    shutil.copyfile(wheel, os.path.join(cache, os.path.basename(wheel)))
 
 
 def break_pin_check(repo, series="3.13"):

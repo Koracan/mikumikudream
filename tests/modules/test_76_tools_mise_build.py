@@ -16,6 +16,7 @@ if TESTS not in sys.path:
     sys.path.insert(0, TESTS)
 from tools.toolchain import cmake_driver  # noqa: E402
 from tools.toolchain import compiler_cache  # noqa: E402
+from tools.runtime import pip_wheels  # noqa: E402
 from tools.runtime import verify_qt  # noqa: E402
 from run_all import block  # noqa: E402
 import fake_program  # noqa: E402
@@ -25,6 +26,7 @@ import tmp_root  # noqa: E402
 TOOLS_COPIED = ("runtime/pinned_python.py", "runtime/verify_python_pin.py", "toolchain/gui_cache_guard.py",
                 "toolchain/cmake_driver.py", "runtime/verify_qt.py", "common/local_root.py", "common/hashing.py",
                 "toolchain/build_dir_holders.py", "toolchain/compiler_cache.py", "toolchain/machine_cache.py")
+TOOLS_COPIED += ("runtime/pip_wheels.py", "runtime/wheel_cache.py")
 IS_WINDOWS = os.name == "nt"
 #: The product the build entry point writes and these cases judge: the suffix is a Windows fact
 #: (CLI_BUILD_NAME in tools/package_docs/package_names.py).
@@ -119,6 +121,7 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", delete_exe_on_build=Fal
     shutil.copytree(os.path.join(ROOT, "mise-tasks"), os.path.join(repo, "mise-tasks"),
                     dirs_exist_ok=True)
     harness.copy_tools(repo, TOOLS_COPIED)
+    stage_pip_cache(repo)
     exe = os.path.join(repo, "build", EXE_NAME)
     if stale_exe:
         fake_program.not_a_program(exe, "stale exe from a previous build")
@@ -135,6 +138,16 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", delete_exe_on_build=Fal
     else:
         fake_program.write(os.path.join(repo, "bin"), FAKE_NINJA_NAME, "import sys\nsys.exit(1)\n")
     return repo
+
+
+def stage_pip_cache(repo):
+    wheel = pip_wheels.local_wheel()
+    if not os.path.isfile(wheel):
+        raise AssertionError("the pinned pip wheel is not in the shared cache: %s -- fetch it with: mise run fetch_pip"
+                             % wheel)
+    cache = os.path.join(repo, ".local", "pip")
+    os.makedirs(cache, exist_ok=True)
+    shutil.copyfile(wheel, os.path.join(cache, os.path.basename(wheel)))
 
 
 def break_pin_check(repo, series="3.13"):
@@ -195,6 +208,8 @@ class BuildEntryPointExitCodeTest(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertIn("[fake cmake] build", out)
         self.assertTrue(os.path.isfile(os.path.join(repo, "build", EXE_NAME)), out)
+        self.assertTrue(os.path.isfile(os.path.join(repo, "build", pip_wheels.VENDOR_DIR_NAME, "pip", "__main__.py")),
+                        out)
 
     def test_success_without_exe_is_a_failure(self):
         rc, out = run_build(make_fake_repo("no-exe", build_rc="0", delete_exe_on_build=True))
