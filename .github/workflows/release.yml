@@ -140,3 +140,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         run: gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" dist/*
+
+  atomgit:
+    needs: publish
+    uses: ./.github/workflows/atomgit-sync.yml
+    with:
+      tag: ${{ inputs.tag }}
+    secrets:
+      ATOMGIT_TOKEN: ${{ secrets.ATOMGIT_TOKEN }}
