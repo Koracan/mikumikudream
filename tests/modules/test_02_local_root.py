@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-# SELF-TEST-MODULE: tools/common/local_root.py -- the repository root and where .local assets are found
+# SELF-TEST-MODULE: tools/common/local_root.py -- the main checkout .local and the asset overrides
 import contextlib
 import os
+import pathlib
 import shutil
 import subprocess
 import sys
@@ -16,14 +17,12 @@ for _path in (TESTS, ROOT):
         sys.path.insert(0, _path)
 
 import ground_truth as gt  # noqa: E402
-from tools.common import local_root         # noqa: E402
-from tools.vendor import vendor_refs        # noqa: E402
-from tools.runtime import verify_qt          # noqa: E402
+from tools.common import local_root  # noqa: E402
+from tools.runtime import pyside6_wheels  # noqa: E402
+from tools.runtime import python_embed  # noqa: E402
 
-QT_SUB = ("qt", verify_qt.QT_VERSION, verify_qt.QT_DIR_NAME)
-QT_PROBE = tuple(verify_qt.QT_PROBE_FILE.split("/"))
-ALL_OVERRIDES = tuple(local_root.OVERRIDE_ENVS.values()) + (
-    "MMDM_TDA_MIKU", "MMDM_LAMB_FILE", "MMDM_PYTHON_EMBED_ZIP")
+OVERRIDES = (gt.TDA_MIKU_ENV, gt.LAMB_FILE_ENV, python_embed.FILE_ENV,
+             pyside6_wheels.WHEEL_DIR_ENV, gt.CI_ENV)
 
 
 @contextlib.contextmanager
@@ -44,66 +43,45 @@ def env(**values):
                 os.environ[name] = value
 
 
+def clean_env(**values):
+    merged = {name: None for name in OVERRIDES}
+    merged.update(values)
+    return env(**merged)
+
+
 def write(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "wb") as handle:
         handle.write(data)
 
 
-class TheSingleAutomaticCandidateTest(unittest.TestCase):
+def same(left, right):
+    return os.path.normcase(os.path.abspath(os.fspath(left))) == os.path.normcase(os.path.abspath(os.fspath(right)))
+
+
+class TheLocalDirTest(unittest.TestCase):
 
     def setUp(self):
         self.base = tempfile.mkdtemp(prefix="t02-local-")
         self.addCleanup(shutil.rmtree, self.base, ignore_errors=True)
 
-    def test_without_an_override_the_only_candidate_is_the_repository_root_local(self):
-        target = os.path.join(self.base, ".local", "tda", "miku.pmx")
-        with env(**{name: None for name in ALL_OVERRIDES}):
-            cands = local_root.candidates(("tda", "miku.pmx"), repo=self.base)
-            self.assertEqual(len(cands), 1, cands)
-            self.assertEqual(cands[0][1], target)
-            self.assertIn("(missing)", local_root.render(cands))
-            self.assertIsNone(local_root.local_root(("tda", "miku.pmx"), repo=self.base,
-                                                    exists=os.path.isfile))
-            write(target, b"fake pmx\n")
-            self.assertEqual(
-                local_root.local_root(("tda", "miku.pmx"), repo=self.base, exists=os.path.isfile),
-                target)
-            self.assertIsNone(
-                local_root.local_root(("tda", "miku.pmx"), repo=self.base),
-                "the default existence check is isdir => miku.pmx is a file, so it does not count as a hit")
+    def test_a_tree_git_cannot_answer_for_is_its_own_local(self):
+        with clean_env():
+            resolved = local_root.local_dir(self.base)
+        self.assertIsInstance(resolved, pathlib.Path)
+        self.assertTrue(same(resolved, os.path.join(self.base, ".local")), resolved)
 
-    def test_an_explicit_override_is_authoritative_and_never_falls_back(self):
-        explicit = os.path.join(self.base, "explicit")
-        missing = os.path.join(self.base, "no-such-tda")
-        write(os.path.join(explicit, "tda", "miku.pmx"), b"explicit pmx\n")
-        write(os.path.join(self.base, ".local", "tda", "miku.pmx"), b"automatic pmx\n")
-        with env(MMDM_TDA_DIR=os.path.join(explicit, "tda")):
-            self.assertEqual(gt.require_miku(anchor=self.base),
-                             os.path.join(explicit, "tda", "miku.pmx"))
-            self.assertTrue(local_root.site(("tda", "miku.pmx"), repo=self.base).candidates[0][0]
-                            .startswith("$"))
-        with env(MMDM_TDA_DIR=missing):
-            site = local_root.site(("tda", "miku.pmx"), repo=self.base, exists=os.path.isfile)
-            self.assertIsNone(site.root)
-            self.assertEqual(site.override, os.path.abspath(missing))
-            with self.assertRaises(gt.RequiredAssetMissing):
-                gt.require_miku(anchor=self.base)
-
-    def test_every_locator_reads_the_same_candidates(self):
-        explicit = os.path.join(self.base, "explicit")
-        os.makedirs(os.path.join(explicit, "vendor", "nanoem"))
-        write(os.path.join(explicit, "vendor", "nanoem", "README.md"), b"x\n")
-        write(os.path.join(explicit, *QT_SUB, *QT_PROBE), b"fake qt core\n")
-        values = {"MMDM_VENDOR_DIR": os.path.join(explicit, "vendor"),
-                  "MMDM_QT_ROOT": os.path.join(explicit, *QT_SUB)}
-        with env(**values):
-            self.assertEqual(vendor_refs.require("nanoem", anchor=self.base),
-                             os.path.join(explicit, "vendor", "nanoem"))
-            self.assertEqual(verify_qt.qt_root_auto(anchor=self.base)[0],
-                             os.path.join(explicit, *QT_SUB))
-            self.assertTrue(vendor_refs.vendor_site(self.base).candidates[0][0].startswith("$"))
-            self.assertTrue(verify_qt.qt_candidates(anchor=self.base)[0][0].startswith("$"))
+    def test_a_real_linked_worktree_resolves_to_the_main_checkouts_local(self):
+        main = os.path.join(self.base, "real-main")
+        worktree = os.path.join(self.base, "real-wt")
+        os.makedirs(main)
+        subprocess.run(["git", "init", "-q"], cwd=main, check=True)
+        subprocess.run(["git", "-c", "user.email=t@example.invalid", "-c", "user.name=t",
+                        "commit", "--allow-empty", "-q", "-m", "x"], cwd=main, check=True)
+        subprocess.run(["git", "worktree", "add", "-q", worktree, "-b", "side"], cwd=main, check=True)
+        with clean_env():
+            self.assertTrue(same(local_root.local_dir(worktree), os.path.join(main, ".local")),
+                            "the worktree shares the main checkout's .local whatever spelling git answers with")
 
 
 def fake_git(stdout="", rc=0, raises=None):
@@ -144,24 +122,81 @@ class TheCheckoutRootTest(unittest.TestCase):
             with self.subTest(runner=runner):
                 self.assertEqual(local_root.checkout_root(self.anchor, runner=runner), self.anchor)
 
-    def test_a_real_linked_worktree_resolves_to_its_main_checkout(self):
-        main = os.path.join(self.anchor, "real-main")
-        worktree = os.path.join(self.anchor, "real-wt")
-        os.makedirs(main)
-        subprocess.run(["git", "init", "-q"], cwd=main, check=True)
-        subprocess.run(["git", "-c", "user.email=t@example.invalid", "-c", "user.name=t",
-                        "commit", "--allow-empty", "-q", "-m", "x"], cwd=main, check=True)
-        subprocess.run(["git", "worktree", "add", "-q", worktree, "-b", "side"], cwd=main, check=True)
-        self.assertTrue(os.path.samefile(local_root.checkout_root(worktree), main),
-                        "the worktree must resolve to the main checkout itself, whatever spelling git answers with")
-
 
 class TheRealLayoutTest(unittest.TestCase):
-    def test_the_main_checkout_of_this_tree_resolves(self):
+    def test_this_trees_local_dir_is_the_main_checkout_local(self):
         main = local_root.checkout_root(ROOT)
         self.assertTrue(os.path.isdir(os.path.join(main, ".git")),
                         "the .git of the main checkout root must be a directory (it is a file in a worktree): %s"
                         % main)
+        self.assertTrue(same(local_root.local_dir(ROOT), os.path.join(main, ".local")),
+                        ".local is shared through the main checkout: %s" % local_root.local_dir(ROOT))
+
+
+class TheAssetOverridesTest(unittest.TestCase):
+
+    def setUp(self):
+        self.base = tempfile.mkdtemp(prefix="t02-override-")
+        self.addCleanup(shutil.rmtree, self.base, ignore_errors=True)
+
+    def test_an_explicit_file_override_is_authoritative_and_never_falls_back(self):
+        auto = os.path.join(self.base, ".local", "tda", "miku.pmx")
+        write(auto, b"automatic pmx\n")
+        given = os.path.join(self.base, "given.pmx")
+        write(given, b"explicit pmx\n")
+        with clean_env(**{gt.TDA_MIKU_ENV: given}):
+            self.assertEqual(gt.require_miku(anchor=self.base), given)
+        missing = os.path.join(self.base, "no-such-miku.pmx")
+        with clean_env(**{gt.TDA_MIKU_ENV: missing}):
+            self.assertIsNone(gt.miku_path(anchor=self.base),
+                              "an explicit override that is missing must not fall back to .local/tda")
+            with self.assertRaises(gt.RequiredAssetMissing):
+                gt.require_miku(anchor=self.base)
+        with clean_env():
+            self.assertEqual(gt.require_miku(anchor=self.base), auto)
+
+    def test_an_explicit_lamb_file_override_is_authoritative_and_never_falls_back(self):
+        auto = os.path.join(self.base, ".local", "lamb", "lamb-long.vmd")
+        write(auto, b"automatic vmd\n")
+        given = os.path.join(self.base, "given.vmd")
+        write(given, b"explicit vmd\n")
+        with clean_env(**{gt.LAMB_FILE_ENV: given}):
+            self.assertEqual(gt.require_lamb(anchor=self.base), given)
+        missing = os.path.join(self.base, "no-such-lamb.vmd")
+        with clean_env(**{gt.LAMB_FILE_ENV: missing}):
+            self.assertIsNone(gt.lamb_path(anchor=self.base))
+            with self.assertRaises(gt.RequiredAssetMissing):
+                gt.require_lamb(anchor=self.base)
+        with clean_env():
+            self.assertEqual(gt.require_lamb(anchor=self.base), auto)
+
+    @unittest.skipUnless(python_embed.IS_WINDOWS, "the embeddable archive is the Windows runtime source")
+    def test_the_embed_archive_lives_in_the_main_checkout_local(self):
+        auto_zip = python_embed.default_archive(anchor=self.base)
+        self.assertTrue(same(auto_zip, os.path.join(self.base, ".local", "embed", python_embed.ARCHIVE_NAME)),
+                        auto_zip)
+        with clean_env():
+            path, why = python_embed.locate(anchor=self.base)
+            self.assertIsNone(path)
+            self.assertIn(os.fspath(auto_zip), why)
+        write(os.fspath(auto_zip), b"zip\n")
+        given = os.path.join(self.base, "given.zip")
+        write(given, b"explicit zip\n")
+        with clean_env(**{python_embed.FILE_ENV: given}):
+            self.assertEqual(python_embed.locate(anchor=self.base)[0], given)
+        missing = os.path.join(self.base, "no-such.zip")
+        with clean_env(**{python_embed.FILE_ENV: missing}):
+            path, why = python_embed.locate(anchor=self.base)
+            self.assertIsNone(path, "an explicit zip that is missing must not fall back to .local/embed")
+            self.assertIn(missing, why)
+
+    def test_the_wheel_directory_lives_in_the_main_checkout_local(self):
+        with clean_env():
+            self.assertTrue(same(pyside6_wheels.wheel_dir(anchor=self.base),
+                                 os.path.join(self.base, ".local", "pyside6")))
+        wheels = os.path.join(self.base, "wheels-elsewhere")
+        with clean_env(**{pyside6_wheels.WHEEL_DIR_ENV: wheels}):
+            self.assertTrue(same(pyside6_wheels.wheel_dir(anchor=self.base), wheels))
 
 
 if __name__ == "__main__":

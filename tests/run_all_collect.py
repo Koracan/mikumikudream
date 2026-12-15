@@ -341,10 +341,10 @@ SELF_TEST_ONLY = {
         " camera keys may not also carry bone or morph keys unless it is one of the nine historical negatives, and the"
         " camera-only sample is read to the end. It judges the test machine's fixtures, not the product, so it belongs to the"
         " self-test tier and not to the fast one",
-    "test_02_local_root": "where this machine's repository root and .local assets are found (tools/common/local_root.py): the single"
-        " automatic candidate, the explicit overrides and git's own answer about a linked worktree. It judges a fact about this"
-        " checkout -- the roots it lands in -- not any product behaviour, so it belongs to the self-test tier and not to"
-        " the fast one",
+    "test_02_local_root": "where this machine's main checkout .local is found (tools/common/local_root.py): local_dir through git's"
+        " own answer about a linked worktree, the explicit asset file and wheel-dir overrides, and the embed and wheel"
+        " locations under it. It judges a fact about this checkout -- the roots it lands in -- not any product behaviour,"
+        " so it belongs to the self-test tier and not to the fast one",
     "test_04_fixtures": "the committed samples under assets/fixtures (the strict parse of every pmx, the spec writer's file"
         " set) plus the generator's own reading: every case reads bytes this repository ships, not a product behaviour. It"
         " judges the test machine's fixtures, so it belongs to the self-test tier and not to the fast one",

@@ -108,7 +108,7 @@ PUBLISHED_SIZE = 12570832
 #: 成员数只做提示，判据是必需成员在不在。
 MEASURED_MEMBERS = 36
 
-SUB = local_root.SUB_EMBED
+LOCAL_SUBDIR = "embed"
 FILE_ENV = "MMDM_PYTHON_EMBED_ZIP"
 
 series_of = pin.series_of
@@ -292,41 +292,24 @@ class PythonEmbedBroken(AssertionError):
     """显式指定了却不在或坏了就红，不回落到候选。"""
 
 
-def archive_candidates(anchor=local_root.REPO_ROOT):
-    """归档候选按查找顺序；文件级显式覆盖是权威。"""
-    found = []
-    explicit = os.environ.get(FILE_ENV)
-    if explicit:
-        found.append(("$%s (given explicitly)" % FILE_ENV, os.path.abspath(explicit)))
-    for label, path in local_root.candidates(SUB, repo=anchor):
-        found.append((label + " (directory)", os.path.join(path, ARCHIVE_NAME)))
-    return found
-
-
-def render_candidates(cands):
-    return "; ".join("%s -> %s%s" % (label, path, "(exists)" if os.path.isfile(path) else "(missing)")
-                     for label, path in cands)
-
-
 def fetch_command():
     """取回命令，跳过与报错理由里都要带。"""
     return 'mise run fetch_python_embed'
 
 
 def locate(anchor=local_root.REPO_ROOT):
-    """（归档路径 或 None, 为什么, 候选表）；不抛。"""
-    cands = archive_candidates(anchor)
+    """（归档路径 或 None, 为什么）；不抛。显式文件覆盖权威，不回落。"""
     explicit = os.environ.get(FILE_ENV)
     if explicit:
         path = os.path.abspath(explicit)
         if os.path.isfile(path):
-            return path, None, cands
-        return None, ("$%s points at a file that does not exist: %s (an explicit value is authoritative and never falls back to any automatic candidate)"
-                      % (FILE_ENV, path)), cands
-    for _label, path in cands:
-        if os.path.isfile(path):
-            return path, None, cands
-    return None, "this machine does not have the archive", cands
+            return path, None
+        return None, ("$%s points at a file that does not exist: %s (an explicit value is authoritative and never falls back to any automatic location)"
+                      % (FILE_ENV, path))
+    path = default_archive(anchor)
+    if os.path.isfile(path):
+        return os.fspath(path), None
+    return None, "this machine does not have the archive (wanted: %s)" % path
 
 
 def require(anchor=local_root.REPO_ROOT):
@@ -342,11 +325,11 @@ def require(anchor=local_root.REPO_ROOT):
         if os.environ.get(PREFIX_ENV):
             raise PythonEmbedBroken(message)
         raise PythonEmbedUnavailable(message)
-    path, why, cands = locate(anchor)
+    path, why = locate(anchor)
     if path is not None:
         return path
-    detail = ("%s\n  candidates searched (in lookup order): %s\n  fetch back with: %s\n  official address: %s"
-              % (why, render_candidates(cands), fetch_command(), URL))
+    detail = ("%s\n  fetch back with: %s\n  official address: %s\n  or point $%s at a zip (it is checked and used in place)"
+              % (why, fetch_command(), URL, FILE_ENV))
     if os.environ.get(FILE_ENV):
         raise PythonEmbedBroken("CPython embeddable archive: %s" % detail)
     raise PythonEmbedUnavailable(
@@ -669,12 +652,18 @@ def license_member(source):
 
 
 def fetch(archive, timeout=900):
-    """下载归档并校验；本平台没有要下载的东西。"""
+    """已有归档先校验复用，没有才下载。"""
     if not IS_WINDOWS:
         return 0, ["[INFO] there is nothing to fetch on this platform: the runtime is the pinned CPython prefix that "
                    "the build already links against (tools/runtime/verify_python_pin.py names the series; mise install brings it)"
                    " -- the archive this command fetches only exists for Windows"]
-    os.makedirs(os.path.dirname(archive), exist_ok=True)
+    archive = os.fspath(archive)
+    if os.path.isfile(archive):
+        rc, lines = check_archive(archive)
+        if rc == 0:
+            return 0, ["[OK] the archive is already here and verified: %s" % archive] + lines
+        return rc, lines + ["[FAIL] the archive already at %s is not the copy we ship; it is left untouched" % archive]
+    os.makedirs(os.path.dirname(os.path.abspath(archive)), exist_ok=True)
     partial = archive + ".part"
     if os.path.exists(partial):
         os.remove(partial)
@@ -698,11 +687,8 @@ def fetch(archive, timeout=900):
     return 0, ["[OK] the download finished: %s" % URL] + lines
 
 
-def default_archive():
-    """--fetch 的落点：目录级显式覆盖优先，否则仓库根目录的 .local/embed。"""
-    resolved = local_root.site(SUB)
-    directory = resolved.root or resolved.override or local_root.default_path(SUB)
-    return os.path.join(directory, ARCHIVE_NAME)
+def default_archive(anchor=local_root.REPO_ROOT):
+    return local_root.local_dir(anchor) / LOCAL_SUBDIR / ARCHIVE_NAME
 
 
 def prefix_self_test(archive=None):
@@ -850,11 +836,11 @@ def main(argv=None):
     parser = argparse.ArgumentParser(
         description="locating and checking the official embeddable CPython package (the copy we ship is %s, the pinned series is %s)"
                     % (SHIPPED_VERSION, SERIES))
-    parser.add_argument("--archive", default=None, help="the archive to check (default: found through the .local/embed candidates)")
+    parser.add_argument("--archive", default=None, help="the archive to check (default: $%s, then <main checkout>/.local/embed)" % FILE_ENV)
     parser.add_argument("--fetch", action="store_true", help="download into .local/embed/ and check it")
     parser.add_argument("--print-pin", action="store_true",
                         help="only print the version of the copy we ship (a fact) and exit")
-    parser.add_argument("--print-info", action="store_true", help="print the candidate table and the verdict (never goes red)")
+    parser.add_argument("--print-info", action="store_true", help="print the locations and the verdict (never goes red)")
     parser.add_argument("--verify-extracted", default=None, metavar="DIR",
                         help="check the runtime unpacked on disk (reconciled across two independent readings)")
     parser.add_argument("--expect-sha256", default=PUBLISHED_SHA256, help="only for counter-evidence")
@@ -876,8 +862,15 @@ def main(argv=None):
             print("[INFO] official address: %s" % URL)
             print("[INFO] the release page the hash comes from: %s" % RELEASE_PAGE)
         print("[INFO] fetch command: %s" % fetch_command())
-        path, why, cands = locate() if IS_WINDOWS else locate_prefix()
-        for label, candidate in cands:
+        if IS_WINDOWS:
+            path, why = locate()
+            shown = [("automatic location", default_archive())]
+            explicit = os.environ.get(FILE_ENV)
+            if explicit:
+                shown.insert(0, ("$%s" % FILE_ENV, os.path.abspath(explicit)))
+        else:
+            path, why, shown = locate_prefix()
+        for label, candidate in shown:
             print("[%s] %s -> %s" % ("OK" if os.path.isfile(candidate) else "  ", label, candidate))
         print("[INFO] verdict: %s" % (path or why))
         return 0

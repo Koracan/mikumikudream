@@ -110,8 +110,7 @@ def make_fake_repo(name, with_trees=True):
 def clean_env(repo, extra=None):
     env = dict(os.environ)
     for key in ("MMDM_BUILD_DIR", "MMDM_PACK_EXE_DIR",
-                "MMDM_TDA_DIR", "MMDM_TDA_MIKU", "MMDM_LAMB_DIR", "MMDM_LAMB_FILE",
-                "MMDM_VENDOR_DIR", "MMDM_QT_ROOT", "MMDM_GROUND_DIR", "MMDM_EMBED_DIR",
+                "MMDM_TDA_MIKU", "MMDM_LAMB_FILE", "MMDM_QT_ROOT",
                 "MMDM_PYTHON_EMBED_ZIP"):
         env.pop(key, None)
     env["MISE_TRUSTED_CONFIG_PATHS"] = repo

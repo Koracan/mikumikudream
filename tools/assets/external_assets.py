@@ -46,16 +46,16 @@ class Asset:
         return os.path.splitext(self.member)[1].lower()
 
 
-MODEL = Asset("model", "the Tda model", local_root.SUB_TDA,
+MODEL = Asset("model", "the Tda model", "tda",
               "Tda式初音ミク・アペンド_Ver1.10.pmx", "miku.pmx", b"PMX ", MODEL_URL)
-MOTION = Asset("motion", "the lamb motion", local_root.SUB_LAMB,
-               "lamb足ボーン長い人用.vmd", "lamb-long.vmd", b"Vocaloid Motion Data", MOTION_URL,
-               MOTION_PASSWORD_URL)
+MOTION = Asset("motion", "the lamb motion", "lamb",
+              "lamb足ボーン長い人用.vmd", "lamb-long.vmd", b"Vocaloid Motion Data", MOTION_URL,
+              MOTION_PASSWORD_URL)
 ASSETS = (MODEL, MOTION)
 
 
 def local_dir(repo=None):
-    return os.path.join(local_root.repo_dir(repo), local_root.LOCAL_DIRNAME)
+    return local_root.local_dir(repo)
 
 
 def placed_path(asset, repo=None):
