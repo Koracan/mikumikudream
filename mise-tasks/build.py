@@ -21,7 +21,6 @@ sys.path.insert(0, ROOT)
 
 from tools.toolchain import cmake_driver  # noqa: E402
 from tools.toolchain import compiler_cache  # noqa: E402
-from tools.runtime import pip_wheels  # noqa: E402
 from tools.runtime import pinned_python  # noqa: E402
 
 GUI_GUARD = os.path.join(ROOT, "tools", "toolchain", "gui_cache_guard.py")
@@ -50,7 +49,6 @@ EXIT_GUARD_FAILED = 8
 EXIT_QT_REFUSED = 9
 EXIT_CACHE_REFUSED = 10
 EXIT_PORTABLE_CACHE = 11
-EXIT_PIP_STAGE = 12
 
 #: 它变了就说明这一次真的跑过边。
 NINJA_LOG = ".ninja_log"
@@ -394,13 +392,6 @@ def build_and_report(toolchain, cache, build_dir, root, python, targets=()):
         fail("build finished but %s is missing" % exe)
         return EXIT_NO_EXE
     print("[OK] %s" % exe)
-    rc, lines = pip_wheels.stage(build_dir)
-    for line in lines:
-        print(line)
-    if rc != 0:
-        fail("the pinned pip could not be staged at %s: run mise run fetch_pip"
-             % os.path.join(build_dir, pip_wheels.VENDOR_DIR_NAME))
-        return EXIT_PIP_STAGE
     return EXIT_OK
 
 

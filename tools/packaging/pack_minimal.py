@@ -16,7 +16,6 @@ from tools.packaging.pack_common import (
     project_version, write_stub,
 )
 from tools.runtime import deploy_crt, minimal_licenses
-from tools.runtime import pip_wheels
 
 DEFAULT_BUILD_DIR = "build"
 DEFAULT_DIST = "build/dist"
@@ -108,10 +107,6 @@ def install(package_dir, build_dir):
         os.makedirs(os.path.dirname(target), exist_ok=True)
         shutil.copy2(source, target)
         lines.append("[INFO] %s <- %s" % (rel, source))
-    rc, more = pip_wheels.stage(package_dir)
-    lines += more
-    if rc != 0:
-        return rc, lines
     rc, more = deploy_crt.collect(
         package_dir, build_dir=build_dir,
         entrypoints=(package_names.CLI_PACKAGE_NAME, package_names.MCP_PACKAGE_NAME))
