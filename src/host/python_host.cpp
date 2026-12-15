@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "core/app_paths.h"
+#include "core/path_text.h"
 #include "core/text_builder.h"
 #include "operators/answer.h"
 #include "runtime/data_dirs.h"
@@ -151,9 +152,59 @@ void join_the_interpreter() {
     ++g_python_users;
 }
 
-std::string load_python_package() {
-    if (import_python_package())
+std::string bundled_pip_directory() {
+    const std::string exe = executable_dir();
+    if (exe.empty())
         return {};
+    const auto vendor = from_utf8(exe) / "python_vendor";
+    return file_exists(to_utf8(vendor / "pip" / "__main__.py")) ? to_utf8(vendor) : std::string();
+}
+
+bool configure_packages(const std::string &prefix, const std::string &vendor, bool for_pip) {
+    PyObject *globals = Py_BuildValue("{s:s,s:s,s:O}", "prefix", prefix.c_str(), "vendor", vendor.c_str(), "for_pip",
+                                      for_pip ? Py_True : Py_False);
+    if (globals == nullptr)
+        return false;
+    PyObject *result = PyRun_String(R"PY(
+import os, site, sys
+
+if vendor:
+    sys.path.insert(0, vendor)
+if prefix and (for_pip or os.path.isdir(prefix)):
+    prefix = os.path.abspath(prefix)
+    if for_pip:
+        # Pip uses the active prefix for installs and leaves distributions outside it alone on uninstall.
+        sys.prefix = sys.exec_prefix = prefix
+        os.environ.setdefault("PIP_ONLY_BINARY", ":all:")
+    import sysconfig
+    paths = sysconfig.get_paths("venv", vars={"base": prefix, "platbase": prefix})
+    if for_pip:
+        defaults = sysconfig.get_paths()
+        if any(defaults[key] != paths[key] for key in ("purelib", "platlib", "scripts", "data")):
+            raise RuntimeError("The default Python installation scheme is not rooted in the private packages directory")
+    for path in dict.fromkeys((paths["purelib"], paths["platlib"])):
+        if for_pip:
+            sys.path.append(path)
+        elif os.path.isdir(path):
+            site.addsitedir(path)
+)PY",
+                                    Py_file_input, globals, globals);
+    Py_DECREF(globals);
+    if (result == nullptr)
+        return false;
+    Py_DECREF(result);
+    return true;
+}
+
+std::string load_python_package() {
+    if (import_python_package()) {
+        const DataDirs dirs = resolve_data_dirs();
+        if (configure_packages(dirs.error.empty() ? packages_dir(dirs) : std::string(), bundled_pip_directory(), false))
+            return {};
+        PyErr_Print();
+        Py_FinalizeEx();
+        return "cannot configure the Python package paths";
+    }
     PyErr_Print();
     Py_FinalizeEx();
     return "cannot import the mmdm package from python_scripts";
@@ -438,6 +489,10 @@ std::string prepare_python_config(PyConfig *config, const PythonRuntime &runtime
     if (runtime.home.empty())
         return "prepare_python_config: no runtime home was selected";
 
+    config->use_environment = 0;
+    config->user_site_directory = 0;
+    config->safe_path = 1;
+
     if (PyStatus status = PyConfig_SetBytesString(config, &config->home, runtime.home.c_str());
         PyStatus_Exception(status)) {
         return std::string("cannot set config.home: ") + (status.err_msg ? status.err_msg : "(no message)");
@@ -486,6 +541,56 @@ std::string prepare_python_config(PyConfig *config, const PythonRuntime &runtime
     config->module_search_paths_set = 1;
     return std::string();
 }
+
+int run_pip(const std::vector<std::string> &args) {
+    const auto refuse = [](const std::string &reason) {
+        std::fprintf(stderr, "%s\n", reason.c_str());
+        return operators::kRefused;
+    };
+    const std::string vendor = bundled_pip_directory();
+    if (vendor.empty())
+        return refuse("Bundled pip is missing from python_vendor next to mmdm.");
+    const DataDirs dirs = resolve_data_dirs();
+    if (!dirs.error.empty())
+        return refuse(dirs.error);
+    const std::string prefix = packages_dir(dirs);
+    if (prefix.empty())
+        return refuse("No packages directory could be resolved.");
+
+    const PythonRuntime runtime = resolve_python_runtime();
+    if (!runtime.error.empty())
+        return refuse(runtime.error);
+    register_python_runtime_dll_dir(runtime);
+
+    PyConfig config;
+    PyConfig_InitPythonConfig(&config);
+    config.parse_argv = 0;
+    config.write_bytecode = 0;
+    if (const std::string problem = prepare_python_config(&config, runtime); !problem.empty()) {
+        PyConfig_Clear(&config);
+        return refuse(problem);
+    }
+    std::vector<char *> argv;
+    argv.reserve(args.size());
+    for (const auto &arg : args)
+        argv.push_back(const_cast<char *>(arg.c_str()));
+    PyStatus status = PyConfig_SetBytesArgv(&config, static_cast<Py_ssize_t>(argv.size()), argv.data());
+    if (!PyStatus_Exception(status))
+        status = PyConfig_SetString(&config, &config.run_module, L"pip");
+    if (!PyStatus_Exception(status))
+        status = Py_InitializeFromConfig(&config);
+    PyConfig_Clear(&config);
+    if (PyStatus_Exception(status))
+        Py_ExitStatusException(status);
+
+    if (!configure_packages(prefix, vendor, true)) {
+        PyErr_Print();
+        Py_FinalizeEx();
+        return refuse("Cannot configure the private pip environment.");
+    }
+    return Py_RunMain();
+}
+
 int print_python_info(std::ostream &out, std::ostream &err) {
     const PythonRuntime runtime = resolve_python_runtime();
     for (const std::string &line : render_python_runtime(runtime))
