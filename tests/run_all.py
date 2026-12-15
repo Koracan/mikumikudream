@@ -6,7 +6,7 @@ import subprocess
 import sys
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import window_ledger
 from tools.package_docs import package_names
@@ -356,6 +356,48 @@ class StallWatch(object):
         self.stopping.set()
 
 
+class BlockProgress(object):
+
+    def __init__(self, total, stream=None, clock=None):
+        self.total = total
+        self.stream = stream if stream is not None else sys.stderr
+        self.clock = clock or time.monotonic
+        self.started = self.clock()
+        self.done = 0
+        self.width = 0
+        self.active = bool(getattr(self.stream, "isatty", lambda: False)())
+
+    def advance(self, label):
+        self.done += 1
+        if not self.active:
+            return
+        columns = self.columns()
+        percent = 100 * self.done // self.total
+        head = "[test] %3d%% [" % percent
+        tail = "] %d/%d %.1fs " % (self.done, self.total, self.clock() - self.started)
+        bar = max(1, min(20, columns - 1 - len(head) - len(tail)))
+        label = label[:max(0, columns - 1 - len(head) - len(tail) - bar)]
+        filled = bar * self.done // self.total
+        text = (head + "#" * filled + "-" * (bar - filled) + tail + label)[:max(1, columns - 1)]
+        self.stream.write("\r" + text + " " * max(0, self.width - len(text)))
+        self.stream.flush()
+        self.width = len(text)
+
+    def columns(self):
+        try:
+            columns = os.get_terminal_size(self.stream.fileno()).columns
+        except (AttributeError, OSError, ValueError):
+            return 80
+        return columns if columns > 0 else 80
+
+    def close(self):
+        if not self.active:
+            return
+        self.stream.write("\n")
+        self.stream.flush()
+        self.active = False
+
+
 def run_one_block(watch, slot, item, index, total, plans, sources, args, mmdm, mmdm_gui, foreign, handoff,
                   run_token):
     name = item["module"]
@@ -424,16 +466,24 @@ def schedule(items, plans, sources, args, mmdm, mmdm_gui, foreign, jobs, handoff
         return []
     token = run_token()
     watch = StallWatch(stall_timeout())
+    progress = BlockProgress(len(items))
     guard = threading.Thread(target=watch.guard, name="stall-guard", daemon=True)
     guard.start()
     try:
         with ThreadPoolExecutor(max_workers=jobs) as pool:
-            futures = []
+            futures = {}
             for index, item in enumerate(items, start=1):
-                futures.append((pool.submit(run_one_block, watch, index, item, index, len(items), plans,
-                                            sources, args, mmdm, mmdm_gui, foreign, handoff, token), item))
-            return [future.result() for future, _item in futures]
+                future = pool.submit(run_one_block, watch, index, item, index, len(items), plans,
+                                     sources, args, mmdm, mmdm_gui, foreign, handoff, token)
+                futures[future] = (index, item)
+            results = [None] * len(items)
+            for future in as_completed(futures):
+                index, item = futures[future]
+                results[index - 1] = future.result()
+                progress.advance(item["module"])
+            return results
     finally:
+        progress.close()
         watch.stop()
         guard.join()
 
