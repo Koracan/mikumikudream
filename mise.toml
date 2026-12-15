@@ -59,6 +59,11 @@ description = "Portable-build + install + archiveï¼ˆdirectory + .zip or .tar.gzï
 depends = ["portable-build"]
 run = "python tools/portable/pack_portable.py"
 
+[tasks.minimal-pack]
+description = "Dev-build + minimal package (directory + .zip or .tar.gz) -> build/dist/"
+env = { MMDM_PORTABLE_BUILD = "OFF" }
+run = "mise run build && python tools/packaging/pack_minimal.py"
+
 [tasks.readings]
 description = "Read test results"
 run = "python tools/readings/test_readings.py"
