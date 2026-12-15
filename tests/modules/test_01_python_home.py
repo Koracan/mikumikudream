@@ -217,11 +217,25 @@ def stage_prefix_copy(dest, source):
         junction(os.path.join(dest, "Lib"), shared_lib())
         shutil.copytree(os.path.join(source, "DLLs"), os.path.join(dest, "DLLs"))
     else:
+        stage_runtime(dest, source)
+    return dest
+
+
+def stage_partial_prefix(dest, source):
+    """摆一份只有运行时库、没有标准库的残缺前缀：PATH/LD_LIBRARY_PATH 上只提供库时用它。"""
+    shutil.rmtree(dest, ignore_errors=True)
+    if IS_WINDOWS:
+        os.makedirs(dest)
+        for name in os.listdir(source):
+            low = name.lower()
+            path = os.path.join(source, name)
+            if os.path.isfile(path) and (low.startswith("python3") and low.endswith(".dll")
+                                         or low.startswith("vcruntime") and low.endswith(".dll")):
+                shutil.copyfile(path, os.path.join(dest, name))
+    else:
         library = runtime_library(source)
-        os.makedirs(os.path.join(dest, "lib"), exist_ok=True)
+        os.makedirs(os.path.join(dest, "lib"))
         shutil.copyfile(os.path.join(source, "lib", library), os.path.join(dest, "lib", library))
-        os.symlink(shared_lib(), os.path.join(dest, "lib", python_embed.stdlib_dir_name(source)),
-                   target_is_directory=True)
     return dest
 
 
@@ -401,6 +415,22 @@ class PythonHomeIsRelativeToTheExeTest(unittest.TestCase):
         self.assertEqual(os.path.normcase(os.path.normpath(home.group(1).strip())),
                          os.path.normcase(os.path.normpath(chosen)), blob)
         self.assertEqual(source.group(1).strip(), "baked", blob)
+
+    def test_a_partial_installation_on_path_is_red_and_not_mixed_with_the_build_prefix(self):
+        root = os.path.join(TMP, "partial")
+        partial = os.path.join(TMP, "partial-prefix")
+        shutil.rmtree(root, ignore_errors=True)
+        os.makedirs(root)
+        copy_the_program(MMDM, os.path.join(root, EXE_NAME))
+        shutil.copytree(os.path.join(os.path.dirname(MMDM), "python_scripts"), os.path.join(root, "python_scripts"))
+        stage_partial_prefix(partial, self.source)
+        env = prefix_only_env(partial)
+        proc = run([os.path.join(root, EXE_NAME), "--python-info"], cwd=root, env=env)
+        blob = proc.stdout + proc.stderr
+        self.assertNotEqual(proc.returncode, 0, "a partial installation on PATH must not be mixed with the build prefix:\n" + blob)
+        self.assertIn("[FAIL]", blob)
+        self.assertIn("python home: (none)", blob)
+        self.assertIn(norm(partial).lower(), norm(blob).lower(), blob)
 
 
 if __name__ == "__main__":

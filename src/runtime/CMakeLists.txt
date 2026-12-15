@@ -10,4 +10,8 @@ target_link_libraries(mmdm_runtime PUBLIC mmdm_core bullet276)
 
 target_link_libraries(mmdm_runtime PRIVATE mmdm_version)
 
+if(UNIX)
+  target_link_libraries(mmdm_runtime PRIVATE ${CMAKE_DL_LIBS})
+endif()
+
 mmdm_apply_baked_python_home(mmdm_runtime)
