@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""两种发行包共用的归档与清理。"""
 import os
 import shutil
 import tarfile

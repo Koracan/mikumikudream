@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""打包共用的事实与出口：平台、版本、目录净化与包内生成文件的位置。"""
 import io
 import os
 import re
@@ -28,6 +27,23 @@ PY_TYPED_PATH = OPS_STUB_DIR + "/py.typed"
 def stub_definitions(text):
     """stub 里 `def` 的行数：一个算子一条，读出来只为了报数。"""
     return len([line for line in str(text).splitlines() if line.startswith("def ")])
+
+
+def write_stub(package_dir, stub_text):
+    lines = []
+    stub_path = os.path.join(package_dir, OPS_STUB_PATH.replace("/", os.sep))
+    os.makedirs(os.path.dirname(stub_path), exist_ok=True)
+    with io.open(stub_path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(stub_text)
+    lines.append("[INFO] %s <- generated:ops-stub (%d bytes; the generator that built the module at start-up,"
+                 " printed in its stub form: %d definition(s))"
+                 % (OPS_STUB_PATH, len(stub_text.encode("utf-8")), stub_definitions(stub_text)))
+    typed_path = os.path.join(package_dir, PY_TYPED_PATH.replace("/", os.sep))
+    with open(typed_path, "wb") as handle:
+        handle.write(b"")
+    lines.append("[INFO] %s <- generated:py-typed (%d bytes; an empty marker, so no line ending of it can vary with"
+                 " the platform)" % (PY_TYPED_PATH, os.path.getsize(typed_path)))
+    return lines
 
 
 def walk_files(root):

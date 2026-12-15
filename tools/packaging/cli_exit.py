@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""从构建或包内的程序读出 API 表与 stub：两种打包共用这一个出口。"""
 import json
 import os
 import shutil
@@ -10,10 +9,10 @@ from tools.packaging.pack_common import (REPO_ROOT, purified_env, stub_definitio
                                           with_library_env, work_dir_outside)
 
 PYTHON_MODULE_KEY = "python_module"
+#  随包文档读的那个出口里，模块那一块的名字：它只有一份，报数时点名。
 
 
 def api_exit(exe, library_dirs=None, timeout=300, excluded=()):
-    """从程序读 --api-json；随包那些文档都出自这同一次出口。-> (payload 或 None, [行])。"""
     work, tried = work_dir_outside(REPO_ROOT, *excluded)
     if work is None:
         return None, ["[FAIL] cannot create a working directory outside the repository (reading the exit means running that exe there): %s"
@@ -44,7 +43,6 @@ def api_exit(exe, library_dirs=None, timeout=300, excluded=()):
         shutil.rmtree(work, ignore_errors=True)
 
 def python_stub_exit(exe, library_dirs=None, timeout=300, excluded=()):
-    """从程序读 stub 形态的 mmdm.ops：包里那份就是它打印的这些字节。-> (text 或 None, [行])"""
     work, tried = work_dir_outside(REPO_ROOT, *excluded)
     if work is None:
         return None, ["[FAIL] cannot create a working directory outside the repository (reading the stub means running that exe there): %s" % "; ".join(tried)]

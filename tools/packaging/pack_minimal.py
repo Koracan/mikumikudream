@@ -1,14 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""一条命令产出最小发行包目录与归档。
-
-用法：
-
-    <python> tools/packaging/pack_minimal.py
-    <python> tools/packaging/pack_minimal.py --print-info
-"""
 import argparse
-import io
 import os
 import shutil
 import sys
@@ -16,14 +8,14 @@ import sys
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if __package__ in (None, ""):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-from tools.package_docs import package_names
+from tools.package_docs import minimal_docs, package_names
 from tools.packaging.archive import archive, clean_output
 from tools.packaging.cli_exit import api_exit, python_stub_exit
 from tools.packaging.pack_common import (
-    ARCHIVE_SUFFIX, IS_WINDOWS, OPS_STUB_PATH, PACKAGE_PLATFORM, PY_TYPED_PATH, REPO_ROOT,
-    SCRIPT_PACKAGE_DIR, project_version, stub_definitions,
+    ARCHIVE_SUFFIX, IS_WINDOWS, PACKAGE_PLATFORM, REPO_ROOT, SCRIPT_PACKAGE_DIR,
+    project_version, write_stub,
 )
-from tools.runtime import deploy_crt
+from tools.runtime import deploy_crt, minimal_licenses
 
 DEFAULT_BUILD_DIR = "build"
 DEFAULT_DIST = "build/dist"
@@ -34,7 +26,7 @@ SCRIPT_FILES = ("__init__.py", "_callback.py")
 
 
 class PackUnavailable(Exception):
-    """缺构建产物或 Windows CRT 时抛出。"""
+    pass
 
 
 def package_name(version):
@@ -96,47 +88,6 @@ def python_library_dirs(build_dir):
     return [os.path.join(prefix, "lib")]
 
 
-def generate_licenses(package_dir):
-    try:
-        from tools.runtime import minimal_licenses
-    except Exception as exc:
-        return 2, ["[FAIL] tools.runtime.minimal_licenses is not available: %s" % exc]
-    try:
-        minimal_licenses.copy_licenses(package_dir)
-    except Exception as exc:
-        return 2, ["[FAIL] tools.runtime.minimal_licenses.copy_licenses failed: %s" % exc]
-    return 0, ["[INFO] licenses/ <- tools.runtime.minimal_licenses.copy_licenses"]
-
-
-def generate_documents(package_dir, payload):
-    try:
-        from tools.package_docs import minimal_docs
-    except Exception as exc:
-        return 2, ["[FAIL] tools.package_docs.minimal_docs is not available: %s" % exc]
-    try:
-        minimal_docs.write_documents(package_dir, payload)
-    except Exception as exc:
-        return 2, ["[FAIL] tools.package_docs.minimal_docs.write_documents failed: %s" % exc]
-    return 0, ["[INFO] the readmes and documents <- tools.package_docs.minimal_docs.write_documents"]
-
-
-def write_stub(package_dir, stub_text):
-    lines = []
-    stub_path = os.path.join(package_dir, OPS_STUB_PATH.replace("/", os.sep))
-    os.makedirs(os.path.dirname(stub_path), exist_ok=True)
-    with io.open(stub_path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(stub_text)
-    lines.append("[INFO] %s <- generated:ops-stub (%d bytes; the generator that built the module at start-up,"
-                 " printed in its stub form: %d definition(s))"
-                 % (OPS_STUB_PATH, len(stub_text.encode("utf-8")), stub_definitions(stub_text)))
-    typed_path = os.path.join(package_dir, PY_TYPED_PATH.replace("/", os.sep))
-    with open(typed_path, "wb") as handle:
-        handle.write(b"")
-    lines.append("[INFO] %s <- generated:py-typed (%d bytes; an empty marker, so no line ending of it can vary with"
-                 " the platform)" % (PY_TYPED_PATH, os.path.getsize(typed_path)))
-    return 0, lines
-
-
 def install(package_dir, build_dir):
     lines = []
     rc, more = check_dev_cache(build_dir)
@@ -167,10 +118,8 @@ def install(package_dir, build_dir):
     lines += more
     if rc != 0:
         return rc, lines
-    rc, more = generate_licenses(package_dir)
-    lines += more
-    if rc != 0:
-        return rc, lines
+    minimal_licenses.copy_licenses(package_dir)
+    lines.append("[INFO] licenses/ <- tools.runtime.minimal_licenses.copy_licenses")
     library_dirs = python_library_dirs(build_dir)
     lines.append("[INFO] CPython library directories for running the packaged CLI: %s"
                  % (", ".join(library_dirs) or "(none named by the build cache)"))
@@ -179,17 +128,14 @@ def install(package_dir, build_dir):
     lines += more
     if payload is None:
         return 2, lines
-    rc, more = generate_documents(package_dir, payload)
-    lines += more
-    if rc != 0:
-        return rc, lines
+    minimal_docs.write_documents(package_dir, payload)
+    lines.append("[INFO] the readmes and documents <- tools.package_docs.minimal_docs.write_documents")
     stub_text, more = python_stub_exit(cli, library_dirs=library_dirs, excluded=(package_dir,))
     lines += more
     if stub_text is None:
         return 2, lines
-    rc, more = write_stub(package_dir, stub_text)
-    lines += more
-    return rc, lines
+    lines += write_stub(package_dir, stub_text)
+    return 0, lines
 
 
 def pack(build_dir, dist):
@@ -249,6 +195,9 @@ def main(argv=None):
     except PackUnavailable as exc:
         print(str(exc))
         return 4
+    except (OSError, ValueError) as exc:
+        print("[FAIL] %s" % exc)
+        return 2
     for line in lines:
         print(line)
     return rc

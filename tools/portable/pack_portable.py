@@ -20,7 +20,7 @@ if __package__ in (None, ""):
 from tools.package_docs import control_port_doc
 from tools.packaging.archive import archive, clean_output
 from tools.packaging.cli_exit import PYTHON_MODULE_KEY, api_exit, python_stub_exit
-from tools.packaging.pack_common import with_library_env
+from tools.packaging.pack_common import with_library_env, write_stub
 from tools.runtime import deploy_crt
 from tools.runtime import deploy_pyside6
 from tools.runtime import deploy_qt
@@ -328,17 +328,7 @@ def place_text_files(package_dir, exe, library_dirs=None, stub_exe=None):
     lines += more
     if stub_text is None:
         return 2, lines
-    stub_path = os.path.join(package_dir, common.OPS_STUB_PATH.replace("/", os.sep))
-    os.makedirs(os.path.dirname(stub_path), exist_ok=True)
-    with io.open(stub_path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(stub_text)
-    lines.append("[INFO] %s <- generated:ops-stub (%d bytes; the generator that built the module at start-up, printed in its stub form: %d definition(s))"
-                 % (common.OPS_STUB_PATH, len(stub_text.encode("utf-8")), common.stub_definitions(stub_text)))
-    typed_path = os.path.join(package_dir, common.PY_TYPED_PATH.replace("/", os.sep))
-    with open(typed_path, "wb") as handle:
-        handle.write(b"")
-    lines.append("[INFO] %s <- generated:py-typed (%d bytes; an empty marker, so no line ending of it can vary with"
-                 " the platform)" % (common.PY_TYPED_PATH, os.path.getsize(typed_path)))
+    lines += write_stub(package_dir, stub_text)
     return 0, lines
 
 
