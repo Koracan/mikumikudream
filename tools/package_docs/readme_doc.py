@@ -46,10 +46,19 @@ PROGRAM_FILLS = ("gui", "cli", "launcher")
 EXEC_SUFFIXES = (".exe",) if common.IS_WINDOWS else ()
 
 
-def readme_fills():
-    return {"version": common.project_version() or "", "qt": verify_qt.QT_VERSION,
-            "cpython": python_embed.SHIPPED_VERSION,
-            "platform": "Windows x64" if common.IS_WINDOWS else "Linux x64",
+def readme_fills(variant=prose_forms.VARIANT_PORTABLE):
+    platform = "Windows x64" if common.IS_WINDOWS else "Linux x64"
+    version = common.project_version() or ""
+    if variant == prose_forms.VARIANT_MINIMAL:
+        series = python_embed.SERIES
+        library = python_embed.dll_name() if common.IS_WINDOWS else "libpython%s.so" % series
+        return {"version": version, "platform": platform,
+                "cli": common.CLI_PACKAGE_NAME, "mcp": common.MCP_PACKAGE_NAME,
+                "series": series, "python_library": library}
+    if variant != prose_forms.VARIANT_PORTABLE:
+        raise ValueError("unknown README variant %r" % (variant,))
+    return {"version": version, "qt": verify_qt.QT_VERSION,
+            "cpython": python_embed.SHIPPED_VERSION, "platform": platform,
             "gui": common.GUI_PACKAGE_NAME, "cli": common.CLI_PACKAGE_NAME,
             "launcher": common.DOUBLE_CLICK_PACKAGE_NAME}
 
@@ -66,7 +75,7 @@ def prose_path(language, languages=None):
     return os.path.join(common.REPO_ROOT, PROSE_DIR_REL, prose_name(language, languages))
 
 
-def prose_lines(language, languages=None):
+def prose_lines(language, languages=None, variant=prose_forms.VARIANT_PORTABLE):
     path = prose_path(language, languages)
     try:
         with io.open(path, encoding="utf-8", newline="") as handle:
@@ -74,7 +83,7 @@ def prose_lines(language, languages=None):
     except OSError as exc:
         raise ValueError("the prose source of the README for language %s is not there (%s): %s"
                          % (language, path, exc))
-    return body.splitlines()
+    return prose_forms.select_variant(body.splitlines(), variant)
 
 
 def prose_sources():
@@ -171,17 +180,17 @@ def _fill_problems(language, lines):
     return problems
 
 
-def _filled(line):
+def _filled(line, variant=prose_forms.VARIANT_PORTABLE):
     text = str(line)
-    for name, value in readme_fills().items():
+    for name, value in readme_fills(variant).items():
         text = text.replace("%" + name, value)
     return text
 
 
-def expand(line, language, catalog_path=None):
+def expand(line, language, catalog_path=None, variant=prose_forms.VARIANT_PORTABLE):
     text = str(line)
     if prose_forms.MARKER_SPAN.search(text) is None:
-        return _filled(text)
+        return _filled(text, variant)
     out = []
     index = 0
     for match in prose_forms.MARKER_SPAN.finditer(text):
@@ -198,25 +207,27 @@ def expand(line, language, catalog_path=None):
         out.append(found)
         index = match.end()
     out.append(text[index:])
-    return _filled("".join(out))
+    return _filled("".join(out), variant)
 
 
-def readme_lines(language, prose=None, catalog_path=None, languages=None):
+def readme_lines(language, prose=None, catalog_path=None, languages=None,
+                 variant=prose_forms.VARIANT_PORTABLE):
     """标题那一行、它下面那条等宽的横线，然后是散文源余下的每一行。"""
-    lines = [str(one) for one in (prose_lines(language, languages) if prose is None else prose)]
+    lines = [str(one) for one in (prose_lines(language, languages, variant) if prose is None else prose)]
     if len(lines) <= TITLE_BLANK_INDEX:
         raise ValueError("the prose source of the README for language %s holds %d line(s): it starts with the"
                          " title and then an empty line, before the body" % (language, len(lines)))
-    title = expand(lines[TITLE_INDEX], language, catalog_path)
+    title = expand(lines[TITLE_INDEX], language, catalog_path, variant)
     out = [title, TITLE_RULE * len(title)]
-    out += [expand(line, language, catalog_path) for line in lines[TITLE_INDEX + 1:]]
+    out += [expand(line, language, catalog_path, variant) for line in lines[TITLE_INDEX + 1:]]
     while out and not out[-1].strip():
         out.pop()
     return out
 
 
-def readme_text(language, prose=None, catalog_path=None, languages=None):
-    return chr(10).join(readme_lines(language, prose, catalog_path, languages)) + chr(10)
+def readme_text(language, prose=None, catalog_path=None, languages=None,
+                variant=prose_forms.VARIANT_PORTABLE):
+    return chr(10).join(readme_lines(language, prose, catalog_path, languages, variant)) + chr(10)
 
 
 def _source_problems(languages):
