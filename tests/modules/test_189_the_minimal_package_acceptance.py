@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import sys
+import sysconfig
 import unittest
 
 TESTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -17,6 +18,11 @@ import minimal_support as support
 
 def norm(path):
     return os.path.normcase(os.path.normpath(path))
+
+
+def write(path, text):
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
 
 
 class TheMinimalPackageTest(unittest.TestCase):
@@ -47,27 +53,32 @@ class TheMinimalPackageTest(unittest.TestCase):
         self.assertEqual(info.get("python home source"), "system", blob)
         self.assertNotIn("packages root", blob)
 
-    def test_the_minimal_cli_offers_no_pip_command(self):
-        rc, out, err = support.run_cli(self.package, ["--help"], self.work, self.env)
+    def assert_no_pip_command(self, package, work, env):
+        rc, out, err = support.run_cli(package, ["--help"], work, env)
         blob = out + err
         self.assertEqual(rc, 0, blob)
         self.assertNotIn("  mmdm pip ", blob)
-        data = support.work("no-pip")
-        env = support.prefix_env(self.prefix, {"MMDM_DATA_DIR": data})
-        rc, out, err = support.run_cli(self.package, ["pip", "--version"], self.work, env)
+        rc, out, err = support.run_cli(package, ["pip", "--version"], work, env)
         blob = out + err
         self.assertNotEqual(rc, 0, "the minimal package dispatched a pip command:\n" + blob)
+        self.assertNotIn("VENDOR_PIP_RAN", blob)
+
+    def test_the_minimal_cli_offers_no_pip_command(self):
+        data = support.work("no-pip")
+        env = support.prefix_env(self.prefix, {"MMDM_DATA_DIR": data})
+        self.assert_no_pip_command(self.package, self.work, env)
         self.assertFalse(os.path.exists(os.path.join(data, "packages")),
-                         "a refused pip command still created the private packages directory:\n" + blob)
+                         "a refused pip command still created the private packages directory")
 
     def test_a_script_imports_from_the_external_user_site(self):
         work = support.work("user-site")
         user_base = os.path.join(work, "user-base")
         os.makedirs(user_base)
-        env = support.prefix_env(self.prefix, {"PYTHONUSERBASE": user_base})
+        data = os.path.join(work, "data")
+        os.makedirs(data)
+        env = support.prefix_env(self.prefix, {"PYTHONUSERBASE": user_base, "MMDM_DATA_DIR": data})
         probe = os.path.join(work, "report_user_site.py")
-        with open(probe, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write("import site\nprint('USER_SITE=' + (site.getusersitepackages() or ''))\n")
+        write(probe, "import site\nprint('USER_SITE=' + (site.getusersitepackages() or ''))\n")
         rc, out, err = support.run_cli(self.package, ["python", probe], work, env)
         blob = out + err
         self.assertEqual(rc, 0, blob)
@@ -80,13 +91,11 @@ class TheMinimalPackageTest(unittest.TestCase):
                         % (user_base, user_site, blob))
         os.makedirs(user_site, exist_ok=True)
         marker = os.path.join(user_site, "mmdm_user_site_probe.py")
-        with open(marker, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write("ORIGIN = 'user-site'\n")
+        write(marker, "ORIGIN = 'user-site'\n")
         importer = os.path.join(work, "import_user_site.py")
-        with open(importer, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write("import mmdm_user_site_probe, os\n"
-                         "print('ORIGIN=' + mmdm_user_site_probe.ORIGIN)\n"
-                         "print('MODULE=' + os.path.abspath(mmdm_user_site_probe.__file__))\n")
+        write(importer, "import mmdm_user_site_probe, os\n"
+                        "print('ORIGIN=' + mmdm_user_site_probe.ORIGIN)\n"
+                        "print('MODULE=' + os.path.abspath(mmdm_user_site_probe.__file__))\n")
         rc, out, err = support.run_cli(self.package, ["python", importer], work, env)
         blob = out + err
         self.assertEqual(rc, 0, blob)
@@ -94,46 +103,34 @@ class TheMinimalPackageTest(unittest.TestCase):
         modules = [line for line in out.splitlines() if line.startswith("MODULE=")]
         self.assertEqual(len(modules), 1, blob)
         self.assertEqual(norm(modules[0][len("MODULE="):].strip()), norm(marker), blob)
+        self.assertFalse(os.path.exists(os.path.join(data, "packages")),
+                         "the external runtime touched a private packages directory:\n" + blob)
 
     def test_the_external_runtime_ignores_stale_private_directories(self):
         work = support.work("stale-private")
         package = os.path.join(work, "package")
         shutil.copytree(self.package, package)
         vendor = os.path.join(package, "python_vendor")
-        os.makedirs(vendor)
-        with open(os.path.join(vendor, "mmdm_vendor_probe.py"), "w", encoding="utf-8", newline="\n") as handle:
-            handle.write("ORIGIN = 'vendor'\n")
+        os.makedirs(os.path.join(vendor, "pip"))
+        write(os.path.join(vendor, "pip", "__main__.py"), "print('VENDOR_PIP_RAN')\n")
+        write(os.path.join(vendor, "mmdm_vendor_probe.py"), "ORIGIN = 'vendor'\n")
         data = os.path.join(work, "data")
         packages = os.path.join(data, "packages")
-        os.makedirs(packages)
-        with open(os.path.join(packages, "mmdm_stale_probe.py"), "w", encoding="utf-8", newline="\n") as handle:
-            handle.write("ORIGIN = 'stale-packages'\n")
+        purelib = sysconfig.get_paths("venv", vars={"base": packages, "platbase": packages})["purelib"]
+        os.makedirs(purelib)
+        write(os.path.join(purelib, "mmdm_stale_probe.py"), "ORIGIN = 'stale-packages'\n")
         env = support.prefix_env(self.prefix, {"MMDM_DATA_DIR": data})
         script = os.path.join(work, "lookup.py")
-        with open(script, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write("import importlib.util\n"
-                         "for name in ('mmdm_vendor_probe', 'mmdm_stale_probe'):\n"
-                         "    spec = importlib.util.find_spec(name)\n"
-                         "    print(name + '=' + ('found' if spec is not None else 'absent'))\n")
+        write(script, "import importlib.util\n"
+                      "for name in ('mmdm_vendor_probe', 'mmdm_stale_probe'):\n"
+                      "    spec = importlib.util.find_spec(name)\n"
+                      "    print(name + '=' + ('found' if spec is not None else 'absent'))\n")
         rc, out, err = support.run_cli(package, ["python", script], work, env)
         blob = out + err
         self.assertEqual(rc, 0, blob)
         self.assertIn("mmdm_vendor_probe=absent", out, blob)
         self.assertIn("mmdm_stale_probe=absent", out, blob)
-
-    def test_running_a_script_creates_no_private_packages_directory(self):
-        work = support.work("fresh-data")
-        data = os.path.join(work, "data")
-        os.makedirs(data)
-        env = support.prefix_env(self.prefix, {"MMDM_DATA_DIR": data})
-        script = os.path.join(work, "plain.py")
-        with open(script, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write("print('OK')\n")
-        rc, out, err = support.run_cli(self.package, ["python", script], work, env)
-        blob = out + err
-        self.assertEqual(rc, 0, blob)
-        self.assertFalse(os.path.exists(os.path.join(data, "packages")),
-                         "the external runtime touched a private packages directory:\n" + blob)
+        self.assert_no_pip_command(package, work, env)
 
     def test_the_documents_are_generated_from_the_package_own_api(self):
         self.assertEqual(support.check_documents(self.package, self.work, self.env), [])
