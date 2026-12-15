@@ -64,7 +64,7 @@ What is in the package
   manifest.json                   the manifest inside the package: the relative path and the sha256 of every file
 
 Using the package from an agent (the client folder and the skill)
-  put the mcp/ folder on PATH: it holds the wrapper program (mmdm-mcp.py) and the two shims (mmdm-mcp, mmdm-mcp.ps1) that let an agent drive this session.
+  put the mcp/ folder on PATH: it holds the program that let an agent drive this session.
   copy the documents that ship in the package into the place your harness reads skills from: docs/*.
   the usual place for a skill is .agents/skills/mikumikudream/ under your home directory, or .agents/skills/mikumikudream/ under the working directory - follow whatever your harness actually does.
 

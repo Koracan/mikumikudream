@@ -64,7 +64,7 @@ MikuMikuDream %version 便携版（%platform）
   manifest.json                   包内清单：每个文件的相对路径与 sha256
 
 让 agent 用上这个包（客户端目录与 skill）
-  把 mcp/ 这个目录放进 PATH：里面是那个包装程序（mmdm-mcp.py）与两个 shim（mmdm-mcp、mmdm-mcp.ps1），agent 靠它们驱动眼前这个会话。
+  把 mcp/ 这个目录放进 PATH，agent 靠它驱动眼前这个会话。
   把包里的文档复制到你 harness 读 skill 的位置：docs/*。
   那个位置常见是用户目录下的 .agents/skills/mikumikudream/，或者工作目录下的 .agents/skills/mikumikudream/，以你 harness 的实际约定为准。
 
