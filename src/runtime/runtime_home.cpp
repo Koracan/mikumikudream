@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
+#include <fstream>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -89,6 +90,105 @@ std::string join(const std::string &dir, const std::string &name) {
     return TextBuilder().literal(dir).literal("/").literal(name).take();
 }
 
+std::string directory_of(const std::string &path) {
+    const std::size_t slash = path.find_last_of("/\\");
+    if (slash == std::string::npos)
+        return std::string();
+    if (slash == 0)
+        return path.substr(0, 1);
+    return path.substr(0, slash);
+}
+
+std::string base_name(const std::string &path) {
+    const std::size_t slash = path.find_last_of("/\\");
+    return slash == std::string::npos ? path : path.substr(slash + 1);
+}
+
+std::string compact_abi(const std::string &abi) {
+    std::string out;
+    for (const char c : abi) {
+        if (c >= '0' && c <= '9')
+            out.push_back(c);
+    }
+    return out;
+}
+
+bool same_file(const std::string &a, const std::string &b) {
+    if (a.empty() || b.empty())
+        return false;
+    std::error_code ec;
+    if (std::filesystem::exists(from_utf8(a), ec) && std::filesystem::exists(from_utf8(b), ec)) {
+        const bool equal = std::filesystem::equivalent(from_utf8(a), from_utf8(b), ec);
+        if (!ec)
+            return equal;
+    }
+#ifdef _WIN32
+    return lower(a) == lower(b);
+#else
+    return a == b;
+#endif
+}
+
+std::string library_directory_home(const std::string &library) {
+    if (library.empty())
+        return std::string();
+    const std::string directory = directory_of(library);
+    if (directory.empty())
+        return std::string();
+#ifdef _WIN32
+    if (lower(base_name(directory)) == "dlls") {
+        const std::string parent = directory_of(directory);
+        if (!parent.empty() && directory_exists(join(parent, "Lib")))
+            return parent;
+    }
+    return directory;
+#else
+    const std::string name = base_name(directory);
+    if (name == "lib" || name == "lib64")
+        return directory_of(directory);
+    return directory;
+#endif
+}
+
+std::string loaded_python_library() {
+    const std::string abi = baked_python_abi();
+    const std::string compact = compact_abi(abi);
+    if (compact.empty())
+        return std::string();
+#ifdef _WIN32
+    const std::wstring name = widen(TextBuilder().literal("python").literal(compact).literal(".dll").take());
+    HMODULE module = GetModuleHandleW(name.c_str());
+    if (module == nullptr)
+        return std::string();
+    std::vector<wchar_t> buffer(MAX_PATH);
+    for (;;) {
+        const DWORD written = GetModuleFileNameW(module, buffer.data(), static_cast<DWORD>(buffer.size()));
+        if (written == 0)
+            return std::string();
+        if (written < buffer.size())
+            return narrow(std::wstring(buffer.data(), written));
+        if (buffer.size() >= 32768)
+            return std::string();
+        buffer.resize(buffer.size() * 2);
+    }
+#elif defined(__linux__)
+    const std::string wanted = TextBuilder().literal("libpython").literal(abi).literal(".so").take();
+    std::ifstream maps("/proc/self/maps");
+    std::string line;
+    while (std::getline(maps, line)) {
+        const std::size_t slash = line.find('/');
+        if (slash == std::string::npos)
+            continue;
+        const std::string path = line.substr(slash);
+        if (base_name(path).compare(0, wanted.size(), wanted) == 0)
+            return path;
+    }
+    return std::string();
+#else
+    return std::string();
+#endif
+}
+
 std::string runtime_version_in(const std::string &dir) {
 #ifdef _WIN32
     const std::wstring pattern = widen(join(dir, "*"));
@@ -127,6 +227,22 @@ std::string runtime_version_in(const std::string &dir) {
         return std::string();
     std::sort(versions.begin(), versions.end());
     return versions.front();
+#endif
+}
+
+bool holds_stdlib(const std::string &home, const std::string &abi) {
+    if (home.empty())
+        return false;
+#ifdef _WIN32
+    if (file_exists(join(join(home, "Lib"), "os.py")))
+        return true;
+    const std::string compact = compact_abi(abi);
+    if (compact.empty())
+        return false;
+    return file_exists(join(home, TextBuilder().literal("python").literal(compact).literal(".zip").take())) ||
+           file_exists(join(home, TextBuilder().literal("python").literal(compact).literal("._pth").take()));
+#else
+    return !runtime_version_in(home).empty();
 #endif
 }
 
@@ -181,14 +297,26 @@ std::string join_lines(const std::vector<std::string> &lines) {
 
 const char *const kPortablePythonDirName = "python";
 
-std::string baked_python_home() {
-    if (const char *env = mmdm::environment("MMDM_PYTHON_HOME"); env != nullptr && *env != 0)
-        return std::string(env);
+namespace {
+
+std::string compiled_python_home() {
 #ifdef MMDM_PYTHON_HOME
     return std::string(MMDM_PYTHON_HOME);
 #else
     return std::string();
 #endif
+}
+
+std::string explicit_python_home() {
+    const char *env = mmdm::environment("MMDM_PYTHON_HOME");
+    return (env != nullptr && *env != 0) ? std::string(env) : std::string();
+}
+
+}
+
+std::string baked_python_home() {
+    const std::string explicit_home = explicit_python_home();
+    return explicit_home.empty() ? compiled_python_home() : explicit_home;
 }
 
 std::string baked_python_abi() {
@@ -215,14 +343,34 @@ PythonRuntime resolve_python_runtime() {
     PythonRuntime runtime;
     const std::string exe_dir = executable_dir();
     const std::string portable = exe_dir.empty() ? std::string() : join(exe_dir, kPortablePythonDirName);
+    const std::string explicit_home = explicit_python_home();
+    const std::string compiled = compiled_python_home();
     const std::string baked = baked_python_home();
+    const bool explicit_override = !explicit_home.empty();
+    const bool dev_build = !compiled.empty();
+    const std::string expected_abi = baked_python_abi();
 
-    const std::string expected_abi = !baked.empty() ? runtime_version_in(baked) : baked_python_abi();
+    std::string loaded_library;
+    std::string loaded_home;
+    bool loaded_is_installation = false;
+    Usability loaded_usable;
+    if (dev_build && !explicit_override) {
+        loaded_library = loaded_python_library();
+        loaded_home = library_directory_home(loaded_library);
+        if (holds_stdlib(loaded_home, expected_abi)) {
+            loaded_is_installation = true;
+            loaded_usable = usable_home(loaded_home, expected_abi);
+        }
+    }
 
     runtime.candidates.push_back(PythonCandidate{baked, !baked.empty() && directory_exists(baked),
                                                  baked.empty() ? std::string() : runtime_version_in(baked)});
     runtime.candidates.push_back(PythonCandidate{portable, !portable.empty() && directory_exists(portable),
                                                  portable.empty() ? std::string() : runtime_version_in(portable)});
+    if (loaded_is_installation && !same_file(loaded_home, baked) && !same_file(loaded_home, portable)) {
+        runtime.candidates.push_back(
+            PythonCandidate{loaded_home, directory_exists(loaded_home), runtime_version_in(loaded_home)});
+    }
 
     const Usability portable_usable = usable_home(portable, expected_abi);
     const Usability baked_usable = usable_home(baked, expected_abi);
@@ -230,12 +378,10 @@ PythonRuntime resolve_python_runtime() {
     TextBuilder expected_note;
     expected_note.literal("the exe was built against");
     if (expected_abi.empty()) {
-        expected_note.literal(" (it could not be read: ");
-        expected_note.literal(baked.empty() ? "(no compile-time home, and no MMDM_PYTHON_ABI either)" : baked);
-        expected_note.literal(")");
+        expected_note.literal(" (it could not be read: no MMDM_PYTHON_ABI)");
     } else if (baked.empty()) {
         expected_note.literal(expected_abi)
-            .literal(" (**portable build**: no compile-time home; the ABI comes from the pinned MMDM_PYTHON_ABI)");
+            .literal(" (portable build: no compile-time home; the ABI comes from the pinned MMDM_PYTHON_ABI)");
     } else {
         expected_note.literal(expected_abi);
     }
@@ -263,36 +409,102 @@ PythonRuntime resolve_python_runtime() {
         runtime.version = portable_usable.version;
         return runtime;
     }
-    if (baked_usable.usable) {
+    if (explicit_override) {
+        if (!baked_usable.usable) {
+            runtime.error = TextBuilder()
+                                .literal("[FAIL] the explicitly set MMDM_PYTHON_HOME is not usable: ")
+                                .literal(baked)
+                                .literal("\n  ")
+                                .literal(baked_usable.why)
+                                .literal("\n  ")
+                                .literal(expected_note.value())
+                                .literal("\n  paths that were looked at (in search order):\n")
+                                .literal(join_lines(render_python_candidates(runtime.candidates)))
+                                .take();
+            return runtime;
+        }
         runtime.home = baked;
         runtime.source = "baked";
         runtime.version = baked_usable.version;
         runtime.fallback_note = TextBuilder()
-                                    .literal("fell back to the MMDM_PYTHON_HOME written in at build time (")
+                                    .literal("using the MMDM_PYTHON_HOME given explicitly at run time (")
                                     .literal(baked)
                                     .literal("): there is no usable runtime directory next to the exe (")
                                     .literal(portable)
-                                    .literal("). That only holds on a machine that has that Python installed; the "
-                                             "released package does not depend on it.")
+                                    .literal(").")
                                     .take();
         return runtime;
     }
-    runtime.error = TextBuilder()
-                        .literal("[FAIL] no usable CPython runtime was found (at run time the exe looks for python/ "
-                                 "next to itself first, and only falls back to the build-time path when that is "
-                                 "missing)\n")
-                        .literal("  portable candidate (next to the exe): ")
-                        .literal(portable_usable.why)
-                        .literal("\n  fallback candidate (build time): ")
-                        .literal(baked_usable.why)
-                        .literal("\n  ")
-                        .literal(expected_note.value())
-                        .literal("\n  paths that were looked at (in search order):\n")
-                        .literal(join_lines(render_python_candidates(runtime.candidates)))
-                        .literal("  the released package ships <next to the exe>/python/ itself; on a dev machine set"
-                                 " MMDM_PYTHON_HOME=<prefix>, or put the interpreter matching the pin in the default"
-                                 " prefix (see tools\\verify_python_pin.py).")
-                        .take();
+    if (dev_build) {
+        if (loaded_is_installation && loaded_usable.usable && !same_file(loaded_home, baked)) {
+            runtime.home = loaded_home;
+            runtime.source = "system";
+            runtime.version = loaded_usable.version;
+            runtime.fallback_note =
+                TextBuilder()
+                    .literal("using the CPython installation of the library that was actually loaded (")
+                    .literal(loaded_home)
+                    .literal("): the build-time prefix (")
+                    .literal(compiled)
+                    .literal(") is missing or does not match it. That only holds on a machine that has that Python "
+                             "installed; the released package does not depend on it.")
+                    .take();
+            return runtime;
+        }
+        if (baked_usable.usable) {
+            runtime.home = baked;
+            runtime.source = "baked";
+            runtime.version = baked_usable.version;
+            runtime.fallback_note = TextBuilder()
+                                        .literal("fell back to the MMDM_PYTHON_HOME written in at build time (")
+                                        .literal(baked)
+                                        .literal("): there is no usable runtime directory next to the exe (")
+                                        .literal(portable)
+                                        .literal("). That only holds on a machine that has that Python installed; the "
+                                                 "released package does not depend on it.")
+                                        .take();
+            return runtime;
+        }
+        if (loaded_is_installation && loaded_usable.usable) {
+            runtime.home = loaded_home;
+            runtime.source = "system";
+            runtime.version = loaded_usable.version;
+            runtime.fallback_note =
+                TextBuilder()
+                    .literal("using the CPython installation of the library that was actually loaded (")
+                    .literal(loaded_home)
+                    .literal("): the build-time prefix (")
+                    .literal(compiled)
+                    .literal(") is missing. That only holds on a machine that has that Python installed; the "
+                             "released package does not depend on it.")
+                    .take();
+            return runtime;
+        }
+    }
+    runtime.error =
+        TextBuilder()
+            .literal("[FAIL] no usable CPython runtime was found (at run time the exe looks for python/ "
+                     "next to itself first, and a development build falls back to the build-time prefix "
+                     "or to the installation of the loaded CPython library)\n")
+            .literal("  portable candidate (next to the exe): ")
+            .literal(portable_usable.why)
+            .literal("\n  fallback candidate (build time): ")
+            .literal(baked_usable.why)
+            .literal("\n  loaded CPython library candidate: ")
+            .literal(loaded_library.empty() ? std::string("(none)") : loaded_library)
+            .literal(loaded_is_installation
+                         ? (loaded_usable.usable
+                                ? std::string(" (usable)")
+                                : TextBuilder().literal(" (").literal(loaded_usable.why).literal(")").take())
+                         : std::string(" (not an installation prefix)"))
+            .literal("\n  ")
+            .literal(expected_note.value())
+            .literal("\n  paths that were looked at (in search order):\n")
+            .literal(join_lines(render_python_candidates(runtime.candidates)))
+            .literal("  the released package ships <next to the exe>/python/ itself; on a dev machine set"
+                     " MMDM_PYTHON_HOME=<prefix>, or put the interpreter matching the pin in the default"
+                     " prefix (see tools\\verify_python_pin.py).")
+            .take();
     return runtime;
 }
 

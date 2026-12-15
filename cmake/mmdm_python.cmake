@@ -84,22 +84,23 @@ function(mmdm_apply_baked_python_home target)
       "mise run build 会传 -DMMDM_PYTHON_ROOT=<前缀>。")
   endif()
   file(TO_CMAKE_PATH "${_mmdm_py_root}" _mmdm_py_root)
+  mmdm_python_pin_abi(_mmdm_py_abi)
+  if(NOT _mmdm_py_abi)
+    mmdm_python_interpreter(_mmdm_py_exe)
+    message(FATAL_ERROR
+      "需要 pin 的 ABI，但读不出来：找不到 / 跑不动 ${_mmdm_py_exe}，或它跑 tools/runtime/verify_python_pin.py --print-pin 失败。\n"
+      "运行期对账与便携构建的期望 ABI 都来自 pin —— 读不出来就没有判据。")
+  endif()
   if(MMDM_PORTABLE_BUILD)
     # 发布构建一个构建机绝对路径都不许留。
-    mmdm_python_pin_abi(_mmdm_py_abi)
-    if(NOT _mmdm_py_abi)
-      mmdm_python_interpreter(_mmdm_py_exe)
-      message(FATAL_ERROR
-        "便携构建（MMDM_PORTABLE_BUILD=ON）需要 pin 的 ABI，但读不出来："
-        "找不到 / 跑不动 ${_mmdm_py_exe}，或它跑 tools/runtime/verify_python_pin.py --print-pin 失败。\n"
-        "便携 exe 没有编译期 home，期望的 ABI 只能来自 pin —— 读不出来就没有对账的依据。")
-    endif()
     target_compile_definitions(${target} PRIVATE
       MMDM_PYTHON_HOME=""
       MMDM_PYTHON_ABI="${_mmdm_py_abi}")
     message(STATUS "[INFO] portable build: ${target} 不烘 MMDM_PYTHON_HOME（期望 ABI=${_mmdm_py_abi}，来自 pin）")
   else()
-    target_compile_definitions(${target} PRIVATE MMDM_PYTHON_HOME="${_mmdm_py_root}")
+    target_compile_definitions(${target} PRIVATE
+      MMDM_PYTHON_HOME="${_mmdm_py_root}"
+      MMDM_PYTHON_ABI="${_mmdm_py_abi}")
   endif()
 endfunction()
 
