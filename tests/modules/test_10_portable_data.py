@@ -76,9 +76,24 @@ class TheTwoAutomaticPathsTest(unittest.TestCase):
         root = field(blob, "data root")
         self.assertEqual(norm(root), norm(os.path.dirname(mmdm)),
                          "when the portable path is forced the data root must be right next to the exe")
-        for name in ("config", "projects", "cache", "packages"):
+        for name in ("config", "projects", "cache"):
             self.assertTrue(os.path.isdir(os.path.join(root, name)),
                             "the data must really land there: %s was not created" % name)
+
+    def test_generic_data_dirs_do_not_create_or_report_packages(self):
+        mmdm = cli_path(self)
+        root = tempfile.mkdtemp(prefix="t05-data-dirs-")
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        proc = run_data_dir(mmdm, {"MMDM_DATA_DIR": root}, cwd=root)
+        blob = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, 0, blob)
+        for name in ("config", "projects", "cache"):
+            self.assertTrue(os.path.isdir(os.path.join(root, name)),
+                            "the data must really land there: %s was not created" % name)
+        self.assertFalse(os.path.exists(os.path.join(root, "packages")),
+                         "the generic data dirs must not create packages/:\n" + blob)
+        self.assertNotIn("[INFO]   packages dir:", proc.stdout,
+                         "the generic data dirs must not report a packages directory:\n" + blob)
 
     def test_the_user_mode_really_lands_under_the_platform_user_dir(self):
         mmdm = cli_path(self)
