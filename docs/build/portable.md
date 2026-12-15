@@ -17,7 +17,8 @@ GitHub Release。Linux 固定在 `ubuntu-24.04`：归档承诺的 glibc 与 ICU 
 ## 布局理由
 
 Windows 包根放三个程序与 VC++ 运行库；Qt 动态库与插件在 `lib/`，应用插件在 `plugins/`，QML 在 `qml/`，
-CPython 整个在 `python/`（含两个 `python3XX.dll` 与 `python.exe`）；`qt.conf` 两个平台都写，指向 `lib/` 与 `qml/`。
+CPython 整个在 `python/`（含两个 `python3XX.dll` 与 `python.exe`），钉住的 pip 解包在 `python_vendor/`；
+`qt.conf` 两个平台都写，指向 `lib/` 与 `qml/`。
 
 Windows 加载器默认从 exe 旁边找库，所以便携构建的两个 exe 在应用清单里声明对 `lib` 与 `python` 两个私有程序集的
 依赖，加载器改去同名目录里解析那批文件名；两份 `<目录>.manifest` 逐条列出可从该目录解析的名字，依赖两侧都不写
@@ -38,6 +39,8 @@ Windows 加载器默认从 exe 旁边找库，所以便携构建的两个 exe �
 - 取回：Qt、PySide6 / shiboken6、CPython 都固定版本并核对校验；Qt 与绑定版本一致。
 - Qt 与 PySide6 / shiboken6：LGPL-3.0-only，许可正文与源码获取途径随包。
 - CPython：embeddable 3.14，身份是它自己的 sha256；包内解释器关掉用户站，不 import 机器上装的东西。
+- pip：钉住官方 wheel（文件名、大小与 sha256 在 `tools/runtime/pip_wheels.py`），取回时核对哈希，解包为
+  `python_vendor/` 并核对入口与许可文件；MIT，正文与 `pip/_vendor` 自带组件的许可随包，`mmdm pip` 只用这一份。
 - VC++ 运行库：Windows app-local 部署（取自 `VC\redist`，不许修改），全包每个名字恰好一份；没有安装器，换
   工具链要重新取一份并重跑打包与验收。Linux 不塞运行库，由发行版提供。
 - Linux 底线：glibc、libstdc++、libxcb-*、libxkbcommon-x11、libxcb-cursor0、fontconfig/freetype、libGL，以及

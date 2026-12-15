@@ -22,6 +22,7 @@ from tools.packaging.pack_common import (
 
 from tools.package_docs import package_names
 from tools.common import hashing
+from tools.runtime import pip_wheels
 
 EXE_SUFFIX = package_names.EXE_SUFFIX
 CLI_BUILD_NAME = package_names.CLI_BUILD_NAME
@@ -239,6 +240,8 @@ LICENSE_ENTRIES = (
     ("licenses/THIRD_PARTY_NOTICES", "repo:THIRD_PARTY_NOTICES"),
     ("licenses/Python-PSF-LICENSE.txt", "python:LICENSE.txt"),
     ("licenses/Qt-SOURCE-OFFER.txt", "generated:qt-source-offer"),
+    ("licenses/Pip-LICENSE.txt", "vendor:%s/licenses/LICENSE.txt" % pip_wheels.DIST_INFO_NAME),
+    ("licenses/Pip-AUTHORS.txt", "vendor:%s/licenses/AUTHORS.txt" % pip_wheels.DIST_INFO_NAME),
     *BINDING_LICENSE_ENTRIES,
     ("licenses/Apache-2.0.txt", "repo:third_party/vulkan-headers/LICENSES/Apache-2.0.txt"),
     ("licenses/Vulkan-Headers-MIT.txt", "repo:third_party/vulkan-headers/LICENSES/MIT.txt"),
@@ -250,6 +253,7 @@ THIRD_PARTY_COMPONENTS = (
     ("CPython", ("python/", "python3", "python314")),
     ("PySide6", ("PySide6/",)),
     ("shiboken6", ("shiboken6/",)),
+    ("pip", (pip_wheels.VENDOR_DIR_NAME + "/",)),
 ) + ((
     ("Microsoft Visual C++ runtime", ("MSVCP140", "VCRUNTIME140", "vcruntime140")),
 ) if IS_WINDOWS else ())

@@ -73,6 +73,7 @@ description = "Wire the commit hook, install the pinned tools and prefetch the o
 run = [
   "git config --get core.hooksPath || git config --local core.hooksPath scripts/githooks || echo setup: no git directory, commit hook not wired",
   { task = "fetch_python_embed" },
+  { task = "fetch_pip" },
   { task = "fetch_pyside6" },
   { task = "fetch_qt" },
 ]

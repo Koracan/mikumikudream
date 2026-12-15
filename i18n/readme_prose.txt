@@ -56,6 +56,7 @@ What is in the package
   %launcher / %gui / %cli   what a user double-clicks, the window itself, and the CLI. The launcher only starts the window and returns at once, so stdout and the exit code belong to the two programs (on Linux the first two are one file); the CLI does not link Qt.
   Qt %qt                      the runtime and the plugins, both in lib/ (its plugin directories: platforms styles imageformats generic tls networkinformation)
   CPython %cpython                the official embeddable runtime, the whole of it in python/: python3XX.dll, python.exe, the standard library and the ._pth
+  python_vendor/                  the pinned pip that %cli pip runs (the wheel and its metadata)
   python_scripts/                 the mmdm library and built-in Python functions connected to Qt actions
   plugins/                        the plugins that ship with the package: one directory per plugin, and its directory name is the package the window imports when it starts (see the section below)
   C/C++ runtime                  app-local wherever it is not part of the system; on Linux it is the distribution's (glibc / libstdc++), and nothing has to be installed on either
@@ -99,6 +100,7 @@ What is in the package
   %cli                     the command line and the windowless host (it does not link Qt)
   %mcp    the MCP client of a session's control port (put its folder on PATH; see below)
   python_scripts/mmdm/     __init__.py, _callback.py, ops.pyi, py.typed
+  python_vendor/           the pinned pip that %cli pip runs (the wheel and its metadata)
   docs/                    SKILL.md and CONTROL-PORT.md
   licenses/                licences and third-party notices
   README.txt, README.zh.txt the package in English and Chinese
@@ -115,16 +117,16 @@ Where the data lives (config / projects / cache / packages)
   unpacked somewhere not writable (Program Files, say) => it falls back to the per-user data place (%LOCALAPPDATA%\MikuMikuDream on Windows, $XDG_DATA_HOME or ~/.local/share/MikuMikuDream on Linux)
   in both cases %cli --data-dir tells you which one is in effect.
 
-Packages you install yourself (the packages/ root under the data root)
+Packages you install yourself (the packages/ directory under the data root)
 {{variant:portable}}
-  what the interpreter imports is the standard library, the Qt binding that ships with the package, and whatever sits in the packages/ root - numpy, Pillow or anything else of that kind is not in the package.
+  what the interpreter imports is the standard library, the pip in python_vendor/, the Qt binding that ships with the package, and whatever is installed under packages/ - numpy, Pillow or anything else of that kind is not in the package.
 {{variant:minimal}}
-  what the interpreter imports is the standard library that CPython installs, and whatever sits in the packages/ root - numpy, Pillow or anything else of that kind is not in the package.
+  what the interpreter imports is the standard library that CPython installs, the pip in python_vendor/, and whatever is installed under packages/ - numpy, Pillow or anything else of that kind is not in the package.
 {{end}}
-  %cli packages install numpy      fetch it with a pip of your own and put it there (%cli packages list says what the root holds now)
-  %cli packages remove numpy       take it out again
-  a pip of your own does the fetching ('<python> -m pip'; $MMDM_PIP_PYTHON names the interpreter to ask, and pip 23 or newer is required), and the wheels are chosen for this interpreter's own version and platform, not for that pip's. Everything after -- goes to pip unchanged: --index-url for another index, --no-index --find-links <folder> for a machine with no network.
-  the root is rebuilt whole on every install and remove, out of the requirements.txt inside it, and it is swapped in only after every module it names has really been imported: a tree that does not import is refused and the previous one stays as it was.
+  %cli pip install numpy      install it under packages/ with the pip that ships with the package (%cli pip list says what is installed now)
+  %cli pip uninstall numpy    take it out again
+  %cli pip runs the pinned pip bundled in python_vendor/ with the package's own interpreter; pip's arguments, streams and exit status pass straight through, no PATH Python is used, and wheels are the default (source builds are not part of this package). Its commands include install, uninstall, list, show, check, freeze, --upgrade and -r/--requirement; --index-url names another index and --no-index --find-links <folder> installs from a machine with no network.
+  the pip in python_vendor/ and the package's own Python and Qt are never modified: installations land under the packages/ directory, and changing MMDM_DATA_DIR gives an environment of its own.
 {{variant:portable}}
 
 Plugins (the plugins/ directory next to the exe)

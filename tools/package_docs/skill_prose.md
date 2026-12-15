@@ -89,7 +89,7 @@ This package has no window, no viewport and no `mmdm.window`: a script edits the
 
 ## Python packages
 
-numpy and the like are not in the package. Install them with `<mikumikudream>/%cli packages install|remove|list`, everything after `--` handed to pip unchanged, and `$MMDM_PIP_PYTHON` naming the interpreter; there is no pip of our own. Install before the session you drive starts, since a running one keeps what it imported.
+numpy and the like are not in the package. Install them with `<mikumikudream>/%cli pip install numpy` (also `uninstall`, `list`, `show`, `check`, `freeze`, `--upgrade`, `-r`): the package ships its own pinned pip in `python_vendor/` and runs it with its own interpreter, passing pip's arguments, streams and exit status straight through, installs wheels by default, and never modifies the bundled Python, Qt or pip. Install before the session you drive starts, since a running one keeps what it imported.
 
 ## Coordinates
 
