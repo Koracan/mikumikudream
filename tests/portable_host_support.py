@@ -477,18 +477,18 @@ def run_the_packaged_cli(exe, argv, cwd, env=None, timeout=HOST_PATH_TIMEOUT):
     return proc.returncode, proc.stdout or "", proc.stderr or ""
 
 
-def collect_the_host(cli, work_root, host, timeout=PORT_TIMEOUT):
+def collect_the_host(cli, work_root, host, timeout=PORT_TIMEOUT, env=None):
     """按身份收自己起的宿主，绝不按裸 pid（pid 会被回收）；返回 (结局, 理由)。"""
-    run_the_packaged_cli(cli, ["--session", "stop"], work_root, timeout=timeout)
+    run_the_packaged_cli(cli, ["--session", "stop"], work_root, timeout=timeout, env=env)
     return process_identity.collect(host)
 
 
 def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=None,
-                                                timeout=HOST_PATH_TIMEOUT):
+                                                timeout=HOST_PATH_TIMEOUT, env=None):
     """判解压出来的命令行程序能不能经端口当宿主；返回 (rc, [行])。"""
     root = os.path.abspath(root)
     lines = ["[INFO] the windowless host: sanitized environment (PATH=%s; no MMDM_* at all); cwd outside the package and outside the repository; it runs a copy of the package and the criterion does not modify the package"
-             % common.purified_env()["PATH"]]
+             % (env or common.purified_env())["PATH"]]
 
     def note(ok, good, bad):
         lines.append(("[OK] " + good) if ok else ("[FAIL] " + bad))
@@ -542,7 +542,7 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
         lines.append("[INFO] the windowless host: working directory %s; the data root is the package's own copy (%s); the test model is carried in from outside the package (%d bones, sha256 %s)"
                      % (work_root, copy, model["bones"], model["sha256"][:12]))
 
-        rc, blob, err = run_the_packaged_cli(cli, ["--data-dir"], work_root, timeout=timeout)
+        rc, blob, err = run_the_packaged_cli(cli, ["--data-dir"], work_root, timeout=timeout, env=env)
         raw += [blob, err]
         reported = reported_data_root(blob)
         note(rc == 0 and reported is not None and os.path.normcase(reported) == os.path.normcase(copy),
@@ -551,7 +551,7 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
              % (rc, reported, copy, one_line(err or blob)))
 
         start_rc, start_out, start_err = run_the_packaged_cli(cli, ["--session", "start"], work_root,
-                                                             timeout=timeout)
+                                                             timeout=timeout, env=env)
         raw += [start_out, start_err]
         starts = [entry for entry in session_lines(start_out) if entry["verb"] == "start"]
         start = starts[-1] if starts else None
@@ -670,7 +670,7 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
                  " | ".join(problems))
 
         stop_rc, stop_out, stop_err = run_the_packaged_cli(cli, ["--session", "stop"], work_root,
-                                                          timeout=timeout)
+                                                          timeout=timeout, env=env)
         raw += [stop_out, stop_err]
         stops = [entry for entry in session_lines(stop_out) if entry["verb"] == "stop"]
         stop = stops[-1] if stops else None
@@ -698,7 +698,7 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
              "a repository path shows up in what this run said => it read something out of the repository")
     finally:
         if cli is not None:
-            outcome, why = collect_the_host(cli, work_root, host_record, timeout=timeout)
+            outcome, why = collect_the_host(cli, work_root, host_record, timeout=timeout, env=env)
             lines.append("[INFO] the close-out of the windowless host: %s (%s)" % (outcome, why))
         if made:
             shutil.rmtree(work_root, ignore_errors=True)
