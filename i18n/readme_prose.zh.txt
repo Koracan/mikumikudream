@@ -72,8 +72,6 @@ MikuMikuDream %version 最小版（%platform）
 
 请先安装同架构的标准 CPython %series.x。Windows 上把含有 %python_dll 的目录放进 PATH；Linux 上动态加载器必须能找到 %python_so。%cli --python-info 会说明它用哪一份解释器、为什么。
 
-这个包不带 pip 命令，也不带包目录：Python 包来自你所选 CPython 安装自带的 site-packages 与用户 site（含 PYTHONUSERBASE），用那份解释器自己的 pip 安装即可。
-
 命令行用 %cli，例如：
     %cli --help
     %cli --version
@@ -107,12 +105,12 @@ MikuMikuDream %version 最小版（%platform）
   把包里的文档复制到你 harness 读 skill 的位置：docs/*。
   那个位置常见是用户目录下的 .agents/skills/mikumikudream/，或者工作目录下的 .agents/skills/mikumikudream/，以你 harness 的实际约定为准。
 
-{{variant:portable}}
-数据放在哪（配置 / 工程 / 缓存 / 包）
-  解到可写的地方  ⇒ 数据就在 exe 旁边：config/ projects/ cache/ packages/
+数据放在哪（配置 / 工程 / 缓存）
+  解到可写的地方  ⇒ 数据就在 exe 旁边：config/ projects/ cache/
   解到不可写的地方（例如 Program Files）⇒ 自动落到每个用户各自的目录（Windows 是 %LOCALAPPDATA%\MikuMikuDream，Linux 是 $XDG_DATA_HOME 或 ~/.local/share/MikuMikuDream）
   两种情况下 %cli --data-dir 都会告诉你现在生效的是哪一个。
 
+{{variant:portable}}
 自己装的包（数据根下的 packages/ 目录）
   解释器 import 得到的是标准库、python_vendor/ 里的 pip、随包的那份 Qt 绑定，以及装在 packages/ 目录里的东西 —— numpy、Pillow 这类一样都不在包里。
   %cli pip install numpy      用随包的 pip 装进 packages/ 目录（%cli pip list 报那里现在有什么）
@@ -120,14 +118,9 @@ MikuMikuDream %version 最小版（%platform）
   %cli pip 用包内自己的解释器跑 python_vendor/ 里钉住的那份 pip；pip 的参数、输出流与退出码原样透传，不找 PATH 上的 Python，默认只装 wheel（源码构建不在本包范围内）。命令包括 install、uninstall、list、show、check、freeze、--upgrade 与 -r/--requirement；换索引写 --index-url，没有网络写 --no-index --find-links <目录>。
   python_vendor/ 里的 pip 与包自带的 Python、Qt 都不会被改动：安装只落在 packages/ 目录下；换 MMDM_DATA_DIR 就得到一套独立的环境。
 {{variant:minimal}}
-数据放在哪（配置 / 工程 / 缓存）
-  解到可写的地方  ⇒ 数据就在 exe 旁边：config/ projects/ cache/
-  解到不可写的地方（例如 Program Files）⇒ 自动落到每个用户各自的目录（Windows 是 %LOCALAPPDATA%\MikuMikuDream，Linux 是 $XDG_DATA_HOME 或 ~/.local/share/MikuMikuDream）
-  两种情况下 %cli --data-dir 都会告诉你现在生效的是哪一个。
-
-Python 包（来自你自己的 CPython 安装）
-  解释器 import 得到的是你那份 CPython 安装的标准库、site-packages 与用户 site（遵循 PYTHONUSERBASE），以及那份安装里本来就有的一切 —— numpy、Pillow 这类一样都不在包里。
-  用那份解释器自己的 pip 安装（例如 python -m pip install --user numpy）；这个包不带 pip 命令、不带私有 Python，也不带包目录；换 MMDM_DATA_DIR 只挪动数据根。
+Python 包（你自己的 CPython 安装）
+  numpy、Pillow 这类不在包里。用 %cli --python-info 显示的那份解释器安装：
+    python -m pip install numpy
 {{end}}
 {{variant:portable}}
 

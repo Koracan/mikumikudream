@@ -10,7 +10,7 @@ MikuMikuDream edits MikuMikuDance data: models, motions, physics, baking. Drive 
 {{variant:portable}}
 `<mikumikudream>/%cli` is the command-line program and `<mikumikudream>/%gui` the GUI: with no arguments the GUI opens a window with a session in it, and both take `-h`. `MMDM_DATA_DIR` names where the port configuration lives, which is how you drive several sessions at once.
 {{variant:minimal}}
-`<mikumikudream>/%cli` is the command-line program: it runs scripts and holds windowless sessions, and it takes `-h`. This package has no window or GUI: it ships no Qt, no PySide6, no plugins and no Python runtime, so it runs on the standard CPython you have installed. `MMDM_DATA_DIR` names where the port configuration lives, which is how you drive several sessions at once.
+`<mikumikudream>/%cli` is the command-line program: it runs scripts and holds windowless sessions, and it takes `-h`. This package has no window or GUI: it ships no Qt, no PySide6, no plugins and no Python runtime. `MMDM_DATA_DIR` names where the port configuration lives, which is how you drive several sessions at once.
 {{end}}
 
 ## How to call it
@@ -94,7 +94,9 @@ numpy and the like are not in the package. Install them with `<mikumikudream>/%c
 {{variant:minimal}}
 ## Python packages
 
-numpy and the like are not in the package. The interpreter the session uses is your installed standard CPython, and it imports from that installation's standard site-packages and user site (including `PYTHONUSERBASE`); install packages with that Python's own pip before the session you drive starts, since a running one keeps what it imported. This package has no pip command, no private Python and no package directory.
+numpy and the like are not in the package. Install them with the interpreter `<mikumikudream>/%cli --python-info` names:
+    python -m pip install numpy
+Install before the session you drive starts, since a running one keeps what it imported.
 {{end}}
 
 ## Coordinates

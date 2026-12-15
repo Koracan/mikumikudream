@@ -76,10 +76,6 @@ Install a standard CPython %series.x of the same architecture first. On Windows 
 the directory holding %python_dll on PATH; on Linux the dynamic loader must find
 %python_so. %cli --python-info tells which interpreter it uses and why.
 
-The package has no pip command and keeps no package directory: Python packages are
-the ones your CPython installation already provides (its site-packages and user site,
-including PYTHONUSERBASE). Install them with that interpreter's own pip.
-
 The command line is %cli, for example:
     %cli --help
     %cli --version
@@ -115,12 +111,12 @@ Using the package from an agent (the client folder and the skill)
   copy the documents that ship in the package into the place your harness reads skills from: docs/*.
   the usual place for a skill is .agents/skills/mikumikudream/ under your home directory, or .agents/skills/mikumikudream/ under the working directory - follow whatever your harness actually does.
 
-{{variant:portable}}
-Where the data lives (config / projects / cache / packages)
-  unpacked somewhere writable  => the data sits next to the exe: config/ projects/ cache/ packages/
+Where the data lives (config / projects / cache)
+  unpacked somewhere writable  => the data sits next to the exe: config/ projects/ cache/
   unpacked somewhere not writable (Program Files, say) => it falls back to the per-user data place (%LOCALAPPDATA%\MikuMikuDream on Windows, $XDG_DATA_HOME or ~/.local/share/MikuMikuDream on Linux)
   in both cases %cli --data-dir tells you which one is in effect.
 
+{{variant:portable}}
 Packages you install yourself (the packages/ directory under the data root)
   what the interpreter imports is the standard library, the pip in python_vendor/, the Qt binding that ships with the package, and whatever is installed under packages/ - numpy, Pillow or anything else of that kind is not in the package.
   %cli pip install numpy      install it under packages/ with the pip that ships with the package (%cli pip list says what is installed now)
@@ -128,14 +124,9 @@ Packages you install yourself (the packages/ directory under the data root)
   %cli pip runs the pinned pip bundled in python_vendor/ with the package's own interpreter; pip's arguments, streams and exit status pass straight through, no PATH Python is used, and wheels are the default (source builds are not part of this package). Its commands include install, uninstall, list, show, check, freeze, --upgrade and -r/--requirement; --index-url names another index and --no-index --find-links <folder> installs from a machine with no network.
   the pip in python_vendor/ and the package's own Python and Qt are never modified: installations land under the packages/ directory, and changing MMDM_DATA_DIR gives an environment of its own.
 {{variant:minimal}}
-Where the data lives (config / projects / cache)
-  unpacked somewhere writable  => the data sits next to the exe: config/ projects/ cache/
-  unpacked somewhere not writable (Program Files, say) => it falls back to the per-user data place (%LOCALAPPDATA%\MikuMikuDream on Windows, $XDG_DATA_HOME or ~/.local/share/MikuMikuDream on Linux)
-  in both cases %cli --data-dir tells you which one is in effect.
-
-Python packages (from your CPython installation)
-  what the interpreter imports is the standard library, site-packages and the user site of your CPython installation (PYTHONUSERBASE is honoured), and anything else that installation already has - numpy, Pillow or anything else of that kind is not in the package.
-  Install packages with that interpreter's own pip (for example python -m pip install --user numpy); this package ships no pip command, no private Python and no package directory, and changing MMDM_DATA_DIR only moves the data root.
+Python packages (your CPython installation)
+  numpy and the like are not in the package. Install them with the interpreter shown by %cli --python-info:
+    python -m pip install numpy
 {{end}}
 {{variant:portable}}
 
