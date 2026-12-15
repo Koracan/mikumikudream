@@ -197,6 +197,10 @@ FULL_TIER_ONLY = {
     "test_130_the_plugins_reach_the_package": "[portable] the plugins inside the package and the window program that reads them there: the package tree, "
         "the shipped plugin files and the two starts (a portable copy and a copy whose data root is the user directory) all need the artifact the "
         "packaging produces, so it goes into the full tier together with the other packaging criteria",
+    "test_189_the_minimal_package_acceptance": "[slow] it packs and unpacks the real minimal archive from the dev build, then runs the"
+        " packaged CLI, a windowless session, the MCP client, the generated documents and the refusal paths against an independent"
+        " CPython prefix: it needs no portable product, but one whole minimal pack and several program starts are too slow for the"
+        " fast tier, so it lives in the full tier",
 }
 
 SELF_TEST_ONLY = {

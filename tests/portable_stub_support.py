@@ -178,14 +178,15 @@ def check_the_stub_interpreter(package_root, timeout=STUB_TIMEOUT):
     return 0, lines
 
 
-def packaged_python_stub(root, timeout=300):
+def packaged_python_stub(root, timeout=300, env=None):
     exe = os.path.join(os.path.abspath(root), common.CLI_PACKAGE_NAME)
     work, tried = common.work_dir_outside(common.REPO_ROOT, root)
     if work is None:
         return None, ["[FAIL] cannot create a working directory outside the package and outside the repository: %s" % "; ".join(tried)]
     try:
         try:
-            proc = subprocess.run([exe, "--python-stub"], cwd=work, env=common.purified_env(),
+            proc = subprocess.run([exe, "--python-stub"], cwd=work,
+                                  env=env if env is not None else common.purified_env(),
                                   capture_output=True, text=True, encoding="utf-8", errors="replace",
                                   timeout=timeout)
         except (OSError, subprocess.SubprocessError) as exc:
@@ -199,13 +200,13 @@ def packaged_python_stub(root, timeout=300):
         shutil.rmtree(work, ignore_errors=True)
 
 
-def check_ops_stub(root):
+def check_ops_stub(root, env=None):
     lines = []
     path = os.path.join(os.path.abspath(root), common.OPS_STUB_PATH.replace("/", os.sep))
     if not os.path.isfile(path):
         return 2, ["[FAIL] the package has no %s -- the program prints it in the same packaging pass as"
                    " the documented operator surface" % common.OPS_STUB_PATH]
-    expected, more = packaged_python_stub(root)
+    expected, more = packaged_python_stub(root, env=env)
     lines += more
     if expected is None:
         return 2, lines
