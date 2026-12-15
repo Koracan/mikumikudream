@@ -29,9 +29,9 @@ SHARED_LIB = os.path.join(SHARED_LIB_ROOT, "Lib")
 RUNTIME_ENV = "MMDM_PYTHON_RUNTIME"
 
 
-def run(argv, cwd=None, env=None):
+def run(argv, cwd=None, env=None, input=None):
     return subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", cwd=cwd, env=env)
+                          errors="replace", cwd=cwd, env=env, input=input)
 
 
 def unset_mmdm_env(extra=None):
@@ -205,6 +205,49 @@ def stage_runtime(dest, source, make_pth=True, private_lib=False):
     return library
 
 
+def stage_prefix_copy(dest, source):
+    """在另一个目录摆一份独立前缀（顶层文件复制，Lib 共用，DLLs 复制），只靠 PATH 提供库时用它。"""
+    shutil.rmtree(dest, ignore_errors=True)
+    os.makedirs(dest)
+    if IS_WINDOWS:
+        for name in os.listdir(source):
+            path = os.path.join(source, name)
+            if os.path.isfile(path):
+                shutil.copyfile(path, os.path.join(dest, name))
+        junction(os.path.join(dest, "Lib"), shared_lib())
+        shutil.copytree(os.path.join(source, "DLLs"), os.path.join(dest, "DLLs"))
+    else:
+        stage_runtime(dest, source)
+    return dest
+
+
+def stage_partial_prefix(dest, source):
+    """摆一份只有运行时库、没有标准库的残缺前缀：PATH/LD_LIBRARY_PATH 上只提供库时用它。"""
+    shutil.rmtree(dest, ignore_errors=True)
+    if IS_WINDOWS:
+        os.makedirs(dest)
+        for name in os.listdir(source):
+            low = name.lower()
+            path = os.path.join(source, name)
+            if os.path.isfile(path) and (low.startswith("python3") and low.endswith(".dll")
+                                         or low.startswith("vcruntime") and low.endswith(".dll")):
+                shutil.copyfile(path, os.path.join(dest, name))
+    else:
+        library = runtime_library(source)
+        os.makedirs(os.path.join(dest, "lib"))
+        shutil.copyfile(os.path.join(source, "lib", library), os.path.join(dest, "lib", library))
+    return dest
+
+
+def prefix_only_env(prefix, extra=None):
+    env = unset_mmdm_env(extra)
+    if IS_WINDOWS:
+        env["PATH"] = prefix + os.pathsep + env.get("PATH", "")
+    else:
+        env["LD_LIBRARY_PATH"] = os.path.join(prefix, "lib") + os.pathsep + env.get("LD_LIBRARY_PATH", "")
+    return env
+
+
 class PythonHomeIsRelativeToTheExeTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -286,13 +329,6 @@ class PythonHomeIsRelativeToTheExeTest(unittest.TestCase):
         self.assertNotIn("SHOULD NOT RUN", proc2.stdout,
                          "the runtime is unusable yet the script still ran (it silently fell back to the build machine's copy):\n" + blob2)
 
-    @unittest.skipUnless(
-        IS_WINDOWS,
-        "the case stages a runtime whose series does not match, by renaming python314* to python313*: on this"
-        " platform the exe finds its library by name, so renaming it is the missing-runtime case above (the"
-        " fallback to the bake-time home), not an ABI mismatch -- and the expected series it compares against is"
-        " only baked into a portable build (a development build bakes the home instead, so MMDM_PYTHON_ABI stays"
-        " undefined and there is nothing to compare with)")
     def test_an_abi_mismatch_next_to_the_exe_is_red(self):
         root = self.stage("abi")
         runtime = os.path.join(root, "python")
@@ -328,6 +364,73 @@ class PythonHomeIsRelativeToTheExeTest(unittest.TestCase):
         self.assertTrue(baked, "a development build should carry a compile-time home to fall back to:\n" + blob)
         self.assertIn(norm(baked).lower(), norm(blob).lower(),
                       "the fallback notice must name **the compile-time home it fell back to**:\n" + blob)
+
+    def test_a_development_exe_uses_the_installation_of_the_loaded_library(self):
+        root = os.path.join(TMP, "system")
+        prefix = os.path.join(TMP, "system-prefix")
+        shutil.rmtree(root, ignore_errors=True)
+        os.makedirs(root)
+        copy_the_program(MMDM, os.path.join(root, EXE_NAME))
+        shutil.copytree(os.path.join(os.path.dirname(MMDM), "python_scripts"), os.path.join(root, "python_scripts"))
+        stage_prefix_copy(prefix, self.source)
+        env = prefix_only_env(prefix)
+        proc = run([os.path.join(root, EXE_NAME), "--python-info"], cwd=root, env=env)
+        blob = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, 0, blob)
+        home = re.search(r"python home:\s*(.+)", blob)
+        source = re.search(r"python home source:\s*(\S+)", blob)
+        self.assertIsNotNone(home, blob)
+        self.assertIsNotNone(source, blob)
+        self.assertEqual(os.path.normcase(os.path.normpath(home.group(1).strip())),
+                         os.path.normcase(os.path.normpath(prefix)), blob)
+        self.assertEqual(source.group(1).strip(), "system", blob)
+        script = ("import _sqlite3, sys, mmdm\n"
+                  "print('PREFIX', sys.prefix)\n"
+                  "print('SQLITE', _sqlite3.__file__)\n")
+        proc2 = run([os.path.join(root, EXE_NAME), "python", "-"], cwd=root, env=env, input=script)
+        blob2 = proc2.stdout + proc2.stderr
+        self.assertEqual(proc2.returncode, 0, blob2)
+        self.assertIn("PREFIX " + prefix, proc2.stdout, blob2)
+        self.assertIn(norm(prefix).lower(), norm(proc2.stdout).lower(), blob2)
+        self.assertIn("SQLITE ", proc2.stdout, blob2)
+
+    def test_an_explicit_home_override_wins_over_the_loaded_library(self):
+        root = os.path.join(TMP, "explicit")
+        chosen = os.path.join(TMP, "explicit-chosen")
+        on_path = os.path.join(TMP, "explicit-path")
+        shutil.rmtree(root, ignore_errors=True)
+        os.makedirs(root)
+        copy_the_program(MMDM, os.path.join(root, EXE_NAME))
+        shutil.copytree(os.path.join(os.path.dirname(MMDM), "python_scripts"), os.path.join(root, "python_scripts"))
+        stage_prefix_copy(chosen, self.source)
+        stage_prefix_copy(on_path, self.source)
+        env = prefix_only_env(on_path, {"MMDM_PYTHON_HOME": chosen})
+        proc = run([os.path.join(root, EXE_NAME), "--python-info"], cwd=root, env=env)
+        blob = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, 0, blob)
+        home = re.search(r"python home:\s*(.+)", blob)
+        source = re.search(r"python home source:\s*(\S+)", blob)
+        self.assertIsNotNone(home, blob)
+        self.assertIsNotNone(source, blob)
+        self.assertEqual(os.path.normcase(os.path.normpath(home.group(1).strip())),
+                         os.path.normcase(os.path.normpath(chosen)), blob)
+        self.assertEqual(source.group(1).strip(), "baked", blob)
+
+    def test_a_partial_installation_on_path_is_red_and_not_mixed_with_the_build_prefix(self):
+        root = os.path.join(TMP, "partial")
+        partial = os.path.join(TMP, "partial-prefix")
+        shutil.rmtree(root, ignore_errors=True)
+        os.makedirs(root)
+        copy_the_program(MMDM, os.path.join(root, EXE_NAME))
+        shutil.copytree(os.path.join(os.path.dirname(MMDM), "python_scripts"), os.path.join(root, "python_scripts"))
+        stage_partial_prefix(partial, self.source)
+        env = prefix_only_env(partial)
+        proc = run([os.path.join(root, EXE_NAME), "--python-info"], cwd=root, env=env)
+        blob = proc.stdout + proc.stderr
+        self.assertNotEqual(proc.returncode, 0, "a partial installation on PATH must not be mixed with the build prefix:\n" + blob)
+        self.assertIn("[FAIL]", blob)
+        self.assertIn("python home: (none)", blob)
+        self.assertIn(norm(partial).lower(), norm(blob).lower(), blob)
 
 
 if __name__ == "__main__":
