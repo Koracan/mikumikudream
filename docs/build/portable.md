@@ -11,8 +11,8 @@
     MikuMikuDream-<版本>-<平台>-portable.<扩展名>      单根归档，根里只有同名目录
 
 发布工作流手动触发：输入的 `v<版本>` 必须等于顶层 `CMakeLists.txt` 的 `project(... VERSION ...)`；Windows 与
-Linux 各自出包、各跑 `full` 与 `self-test` 两档，两边都绿才把归档挂到同名 GitHub Release。Linux 固定在
-`ubuntu-24.04`：归档承诺的 glibc 与 ICU 底线就是那一档。
+Linux 各自出便携包与最小包（见 `minimal.md`）、各跑 `full` 与 `self-test` 两档，两边都绿才把归档挂到同名
+GitHub Release。Linux 固定在 `ubuntu-24.04`：归档承诺的 glibc 与 ICU 底线就是那一档。
 
 ## 布局理由
 

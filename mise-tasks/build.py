@@ -4,7 +4,8 @@
 
 退出码：0 绿 / 1 工具链不在 / 2 configure 失败 / 3 build 失败 / 4 产物不在 /
         5 前置工具不在 / 6 pin 不符 / 7 构建目录里 GUI 开着但这次没有 Qt /
-        8 守卫自己失败 / 9 自动 Qt 定位器坏了 / 10 点了编译缓存却用不上。
+        8 守卫自己失败 / 9 自动 Qt 定位器坏了 / 10 点了编译缓存却用不上 /
+        11 构建目录里是便携配置而这次要 dev。
 """
 import glob
 import os
@@ -31,6 +32,7 @@ ENV_BUILD_DIR = "MMDM_BUILD_DIR"
 ENV_PORTABLE = "MMDM_PORTABLE_BUILD"
 ENV_GUI_OFF = "MMDM_GUI_OFF"
 ENV_QT_ROOT = "MMDM_QT_ROOT"
+ENV_MINIMAL_PACK = "MMDM_MINIMAL_PACK"
 ENV_CACHE = compiler_cache.MODE_ENV
 ENV_CACHE_DIR = compiler_cache.DIR_ENV
 ENV_CACHE_TOOL = compiler_cache.TOOL_ENV
@@ -46,12 +48,17 @@ EXIT_GUI_DROPPED = 7
 EXIT_GUARD_FAILED = 8
 EXIT_QT_REFUSED = 9
 EXIT_CACHE_REFUSED = 10
+EXIT_PORTABLE_CACHE = 11
 
 #: 它变了就说明这一次真的跑过边。
 NINJA_LOG = ".ninja_log"
 
 #: CMake 会把这两个 -D 的程序名换成绝对路径再写进缓存。
 COMPILER_DEFINES = ("CMAKE_C_COMPILER", "CMAKE_CXX_COMPILER")
+
+MINIMAL_TARGETS = ("mmdm", "mmdm_mcp")
+
+PORTABLE_ON_VALUES = ("ON", "TRUE", "1", "YES")
 
 #: ninja 载入日志时自报坏记录的那句话；它后面跟着 recovering。
 LOG_RECOVERY = "premature end of file"
@@ -163,6 +170,23 @@ def detection_moved(build_dir, argv):
     detected = detected_values(build_dir)
     return [name for name, value in requested_defines(argv)
             if name in detected and not cached_equals(name, detected[name], value)]
+
+
+def portable_cache_conflict(build_dir, portable):
+    if portable == "ON":
+        return ""
+    path = os.path.join(build_dir, "CMakeCache.txt")
+    if not os.path.isfile(path):
+        return ""
+    stored = cmake_cache_values(path).get("MMDM_PORTABLE_BUILD", "")
+    return path if stored.strip().upper() in PORTABLE_ON_VALUES else ""
+
+
+def minimal_qt_root(build_dir):
+    path = os.path.join(build_dir, "CMakeCache.txt")
+    if os.path.isfile(path):
+        return cmake_cache_values(path).get("MMDM_QT_ROOT", "")
+    return ""
 
 
 def unquoted(item):
@@ -337,14 +361,16 @@ def repair_logs(toolchain, build_dir):
           "repair that always works" % build_dir)
 
 
-def build_and_report(toolchain, cache, build_dir, root, python):
+def build_and_report(toolchain, cache, build_dir, root, python, targets=()):
     repair_logs(toolchain, build_dir)
     print("[INFO] build")
     readings = compiler_cache.read_snapshot() if cache.enabled else None
     log_path = os.path.join(build_dir, NINJA_LOG)
     log_before = file_stamp(log_path)
-    built = toolchain.run([toolchain.cmake, "--build", build_dir], cwd=root,
-                          extra_env=cache.variables)
+    argv = [toolchain.cmake, "--build", build_dir]
+    if targets:
+        argv += ["--target"] + list(targets)
+    built = toolchain.run(argv, cwd=root, extra_env=cache.variables)
     if cache.enabled:
         if file_stamp(log_path) == log_before:
             print("[INFO] compiler cache: no compile request this run (nothing was rebuilt)")
@@ -375,6 +401,8 @@ def main(argv):
     portable = env(ENV_PORTABLE, "OFF")
     gui_off = env(ENV_GUI_OFF, "0")
     python_root = env(ENV_PYTHON_ROOT)
+    minimal = env(ENV_MINIMAL_PACK) == "1"
+    targets = MINIMAL_TARGETS if minimal else ()
 
 
     try:
@@ -406,7 +434,9 @@ def main(argv):
     print("[INFO] compiler cache: %s" % cache.describe())
 
     qt_root = env(ENV_QT_ROOT, "")
-    if not qt_root and gui_off != "1":
+    if minimal:
+        qt_root = minimal_qt_root(build_dir)
+    elif not qt_root and gui_off != "1":
         found, rc = resolve_auto_qt_root(python)
         if rc != EXIT_OK:
             fail("refusing to guess: give MMDM_QT_ROOT (the Qt install root), or declare a GUI-less "
@@ -416,11 +446,17 @@ def main(argv):
     configure = configure_argv(root, build_dir, toolchain, python_root, qt_root, portable, cache,
                                argv)
     stale = configure_reasons(build_dir, configure, argv)
+    conflict = portable_cache_conflict(build_dir, portable) if minimal else ""
+    if conflict:
+        fail('the build directory holds a portable cache (%s: MMDM_PORTABLE_BUILD=ON), and this run'
+             ' asks for the dev configuration (MMDM_PORTABLE_BUILD=OFF): refusing to reconfigure it,'
+             ' not a single byte was changed there; point MMDM_BUILD_DIR at a dev build directory' % conflict)
+        return EXIT_PORTABLE_CACHE
     if not stale:
         print("[INFO] configure skipped: %s already holds every -D of this run, and build.ninja is"
               " there (cmake --build re-runs it by itself when a CMakeLists changes)"
               % os.path.join(build_dir, "CMakeCache.txt"))
-        return build_and_report(toolchain, cache, build_dir, root, python)
+        return build_and_report(toolchain, cache, build_dir, root, python, targets=targets)
 
     if not os.path.isfile(GUI_GUARD):
         fail('the GUI switch guard is missing: "%s"; refusing to configure without comparing the '
@@ -450,7 +486,7 @@ def main(argv):
     if configured.returncode != 0:
         fail("cmake configure failed (rc=%d); no build was attempted" % configured.returncode)
         return EXIT_CONFIGURE
-    return build_and_report(toolchain, cache, build_dir, root, python)
+    return build_and_report(toolchain, cache, build_dir, root, python, targets=targets)
 
 
 if __name__ == "__main__":

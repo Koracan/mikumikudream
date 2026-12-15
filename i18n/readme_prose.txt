@@ -1,3 +1,4 @@
+{{variant:portable}}
 MikuMikuDream %version portable (%platform)
 
 Double-click %launcher to open the window, or run %gui from a terminal (it is an editor: the window holds a session of its own).
@@ -63,11 +64,68 @@ What is in the package
   mcp/                            the agent front end that ships with the package (the wrapper program and its two shims): put this folder on PATH, see the section below
   manifest.json                   the manifest inside the package: the relative path and the sha256 of every file
 
-{{include:agent}}
+{{variant:minimal}}
+MikuMikuDream %version minimal (%platform)
 
-{{include:data}}
+This package is the command line and the MCP client for MikuMikuDream: it runs
+scripts and windowless sessions. It has no GUI: Qt, PySide6, plugins, the Python
+runtime, its standard library and caches are not in the package.
 
-{{include:packages}}
+Install a standard CPython %series.x of the same architecture first. On Windows put
+the directory holding %python_dll on PATH; on Linux the dynamic loader must find
+%python_so. %cli --python-info tells which interpreter it uses and why.
+
+The command line is %cli, for example:
+    %cli --help
+    %cli --version
+    %cli --python-info      (which CPython runtime it uses, and why)
+    %cli --data-dir         (where the data directory is and why; it creates it)
+    %cli python script.py   (run a script on a session of its own; - reads stdin)
+    %cli --session start    (start a background host with no window; it prints port and pid)
+    %cli --session stop     (end the background host and remove its port file)
+    %cli --api-json         (this package's API in machine-readable JSON)
+    %cli --python-stub      (the stub of mmdm.ops)
+    %cli --project-schema   (the project document's JSON Schema)
+
+A script calls operators as mmdm.ops.<name>(**params); help(mmdm.ops.<name>) is
+one operator's manual, and docs/SKILL.md is the guide for an agent. With the mcp/
+folder on PATH, save a script such as:
+    import mmdm
+    print(mmdm.ops.state()["frame"])
+and run it in the session behind the control port with:
+    mmdm-mcp run script.py
+
+What is in the package
+  %cli                     the command line and the windowless host (it does not link Qt)
+  %mcp    the MCP client of a session's control port (put its folder on PATH; see below)
+  python_scripts/mmdm/     __init__.py, _callback.py, ops.pyi, py.typed
+  docs/                    SKILL.md and CONTROL-PORT.md
+  licenses/                licences and third-party notices
+  README.txt, README.zh.txt the package in English and Chinese
+  C/C++ runtime            the C/C++ runtime where it is not part of the system
+
+{{end}}
+Using the package from an agent (the client folder and the skill)
+  put the mcp/ folder on PATH: it holds the program that let an agent drive this session.
+  copy the documents that ship in the package into the place your harness reads skills from: docs/*.
+  the usual place for a skill is .agents/skills/mikumikudream/ under your home directory, or .agents/skills/mikumikudream/ under the working directory - follow whatever your harness actually does.
+
+Where the data lives (config / projects / cache / packages)
+  unpacked somewhere writable  => the data sits next to the exe: config/ projects/ cache/ packages/
+  unpacked somewhere not writable (Program Files, say) => it falls back to the per-user data place (%LOCALAPPDATA%\MikuMikuDream on Windows, $XDG_DATA_HOME or ~/.local/share/MikuMikuDream on Linux)
+  in both cases %cli --data-dir tells you which one is in effect.
+
+Packages you install yourself (the packages/ root under the data root)
+{{variant:portable}}
+  what the interpreter imports is the standard library, the Qt binding that ships with the package, and whatever sits in the packages/ root - numpy, Pillow or anything else of that kind is not in the package.
+{{variant:minimal}}
+  what the interpreter imports is the standard library that CPython installs, and whatever sits in the packages/ root - numpy, Pillow or anything else of that kind is not in the package.
+{{end}}
+  %cli packages install numpy      fetch it with a pip of your own and put it there (%cli packages list says what the root holds now)
+  %cli packages remove numpy       take it out again
+  a pip of your own does the fetching ('<python> -m pip'; $MMDM_PIP_PYTHON names the interpreter to ask, and pip 23 or newer is required), and the wheels are chosen for this interpreter's own version and platform, not for that pip's. Everything after -- goes to pip unchanged: --index-url for another index, --no-index --find-links <folder> for a machine with no network.
+  the root is rebuilt whole on every install and remove, out of the requirements.txt inside it, and it is swapped in only after every module it names has really been imported: a tree that does not import is refused and the previous one stays as it was.
+{{variant:portable}}
 
 Plugins (the plugins/ directory next to the exe)
   Each plugin is a directory under plugins/ beside the executable, even in user mode. The shipped plugins add advanced key editing to Edit, and MMD project import and PMX bone renaming to File. Removing a plugin directory and restarting removes only that plugin’s actions.
@@ -75,5 +133,14 @@ Plugins (the plugins/ directory next to the exe)
   editing a plugin takes a restart: the window imports each plugin once at start-up and does not watch the directory, so a change is read by the next start and not by this one.
 
 Nothing has to be installed: Qt and CPython are both in the package.
+{{end}}
 
-{{include:control_port}}
+Control port (a host opens one at startup)
+  the wire protocol itself is written up in the document that ships inside the package: docs/CONTROL-PORT.md (how to find the port number, the shape of one exchange, every request and response field).
+{{variant:portable}}
+  - {{notice:loopback-only}} —— it binds 127.0.0.1 only: nothing off this machine can reach it (a host with no window reports the port number on the startup line of stdout and in the data directory's config\control-port.json; a host with a window prints just the port number in one cell at the bottom of the window as well)
+{{variant:minimal}}
+  - {{notice:loopback-only}} —— it binds 127.0.0.1 only: nothing off this machine can reach it (the windowless host reports the port number on the startup line of stdout and in the data directory's config\control-port.json)
+{{end}}
+  - {{notice:no-authentication}} —— this port has no authentication: no credential, no token and no login of any kind - any process on this machine can connect and drive this session
+  - {{notice:not-a-security-boundary}} —— it is not a security boundary: it protects nothing, it only makes the same session scriptable from this machine - do not treat it as a layer of isolation

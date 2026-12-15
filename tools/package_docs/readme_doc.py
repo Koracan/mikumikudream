@@ -24,21 +24,10 @@ from tools.runtime import verify_qt
 PROSE_DIR_REL = "i18n"
 PROSE_NAME = "readme_prose.txt"
 PROSE_LANGUAGE_FORMAT = "readme_prose.%s.txt"
-MINIMAL_PROSE_NAME = "minimal_readme_prose.txt"
-MINIMAL_PROSE_LANGUAGE_FORMAT = "minimal_readme_prose.%s.txt"
-SHARED_PROSE_NAME = "readme_shared_prose.txt"
-SHARED_PROSE_LANGUAGE_FORMAT = "readme_shared_prose.%s.txt"
-
-VARIANT_PORTABLE = "portable"
-VARIANT_MINIMAL = "minimal"
 
 MARKER_ACTION = "action"
 MARKER_NOTICE = "notice"
 MARKER_KINDS = (MARKER_ACTION, MARKER_NOTICE)
-
-INCLUDE_PREFIX = prose_forms.MARKER_PREFIX + "include:"
-BLOCK_PREFIX = prose_forms.MARKER_PREFIX + "block:"
-MARKER_CLOSE = prose_forms.MARKER_SUFFIX
 
 #: 控制端口那三条契约的名字；散文只写哪一种语言怎么说，名字从这里取。
 CONTROL_PORT_NOTICE_IDS = ("loopback-only", "no-authentication", "not-a-security-boundary")
@@ -57,148 +46,58 @@ PROGRAM_FILLS = ("gui", "cli", "launcher")
 EXEC_SUFFIXES = (".exe",) if common.IS_WINDOWS else ()
 
 
-def _variant_prose_names(variant):
-    if variant == VARIANT_MINIMAL:
-        return MINIMAL_PROSE_NAME, MINIMAL_PROSE_LANGUAGE_FORMAT
-    if variant == VARIANT_PORTABLE:
-        return PROSE_NAME, PROSE_LANGUAGE_FORMAT
-    raise ValueError("unknown README variant %r (it knows: %s, %s)"
-                     % (variant, VARIANT_PORTABLE, VARIANT_MINIMAL))
-
-
-def readme_fills(variant=VARIANT_PORTABLE):
-    platform_name = "Windows x64" if common.IS_WINDOWS else "Linux x64"
+def readme_fills(variant=prose_forms.VARIANT_PORTABLE):
+    platform = "Windows x64" if common.IS_WINDOWS else "Linux x64"
     version = common.project_version() or ""
-    if variant == VARIANT_MINIMAL:
-        series = python_embed.SERIES
-        library = python_embed.dll_name() if common.IS_WINDOWS else "libpython%s.so" % series
-        return {"version": version, "platform": platform_name,
+    if variant == prose_forms.VARIANT_MINIMAL:
+        return {"version": version, "platform": platform,
                 "cli": common.CLI_PACKAGE_NAME, "mcp": common.MCP_PACKAGE_NAME,
-                "series": series, "python_library": library}
-    if variant != VARIANT_PORTABLE:
-        _variant_prose_names(variant)
+                "series": python_embed.SERIES,
+                "python_dll": python_embed.dll_name(),
+                "python_so": python_embed.shared_library_name()}
+    if variant != prose_forms.VARIANT_PORTABLE:
+        raise ValueError("unknown README variant %r" % (variant,))
     return {"version": version, "qt": verify_qt.QT_VERSION,
-            "cpython": python_embed.SHIPPED_VERSION, "platform": platform_name,
+            "cpython": python_embed.SHIPPED_VERSION, "platform": platform,
             "gui": common.GUI_PACKAGE_NAME, "cli": common.CLI_PACKAGE_NAME,
             "launcher": common.DOUBLE_CLICK_PACKAGE_NAME}
 
 
-def _language_prose_name(language, languages, first_name, language_format):
+def prose_name(language, languages=None):
+    """那种语言那一份散文源的名字：第一种语言没有后缀（README.txt 也是这样）。"""
     languages = tuple(languages or common.package_languages())
     if languages and language == languages[0]:
-        return first_name
-    return language_format % language
+        return PROSE_NAME
+    return PROSE_LANGUAGE_FORMAT % language
 
 
-def prose_name(language, languages=None, variant=VARIANT_PORTABLE):
-    """那种语言那一份散文源的名字：第一种语言没有后缀（README.txt 也是这样）。"""
-    first_name, language_format = _variant_prose_names(variant)
-    return _language_prose_name(language, languages, first_name, language_format)
+def prose_path(language, languages=None):
+    return os.path.join(common.REPO_ROOT, PROSE_DIR_REL, prose_name(language, languages))
 
 
-def prose_path(language, languages=None, variant=VARIANT_PORTABLE):
-    return os.path.join(common.REPO_ROOT, PROSE_DIR_REL, prose_name(language, languages, variant))
-
-
-def shared_prose_name(language, languages=None):
-    return _language_prose_name(language, languages, SHARED_PROSE_NAME, SHARED_PROSE_LANGUAGE_FORMAT)
-
-
-def shared_prose_path(language, languages=None):
-    return os.path.join(common.REPO_ROOT, PROSE_DIR_REL, shared_prose_name(language, languages))
-
-
-def _read_source(path, what):
+def prose_lines(language, languages=None, variant=prose_forms.VARIANT_PORTABLE):
+    path = prose_path(language, languages)
     try:
         with io.open(path, encoding="utf-8", newline="") as handle:
             body = handle.read()
     except OSError as exc:
-        raise ValueError("%s is not there (%s): %s" % (what, path, exc))
-    return body.splitlines()
+        raise ValueError("the prose source of the README for language %s is not there (%s): %s"
+                         % (language, path, exc))
+    return prose_forms.select_variant(body.splitlines(), variant)
 
 
-def raw_prose_lines(language, languages=None, variant=VARIANT_PORTABLE):
-    path = prose_path(language, languages, variant)
-    return _read_source(path, "the prose source of the README for language %s" % language)
-
-
-def shared_blocks(language, languages=None):
-    path = shared_prose_path(language, languages)
-    lines = _read_source(path, "the shared prose source for language %s" % language)
-    blocks = {}
-    current = None
-    for line in lines:
-        stripped = line.strip()
-        if stripped.startswith(BLOCK_PREFIX) and stripped.endswith(MARKER_CLOSE):
-            name = stripped[len(BLOCK_PREFIX):-len(MARKER_CLOSE)].strip()
-            if not name:
-                raise ValueError("the shared prose source %s carries an empty block name: %r" % (path, line))
-            if name in blocks:
-                raise ValueError("the shared prose source %s declares the block %r twice" % (path, name))
-            current = name
-            blocks[current] = []
-            continue
-        if current is None:
-            if stripped:
-                raise ValueError("the shared prose source %s carries a line outside a block: %r"
-                                 % (path, line))
-            continue
-        blocks[current].append(line)
-    return blocks
-
-
-def _include_name(line):
-    stripped = str(line).strip()
-    if stripped.startswith(INCLUDE_PREFIX) and stripped.endswith(MARKER_CLOSE):
-        return stripped[len(INCLUDE_PREFIX):-len(MARKER_CLOSE)].strip()
-    return None
-
-
-def _expand_includes(lines, language, languages, blocks, stack=()):
-    out = []
-    for line in lines:
-        name = _include_name(line)
-        if name is None:
-            out.append(line)
-            continue
-        if not name:
-            raise ValueError("the prose source for language %s carries an empty include marker" % language)
-        if name in stack:
-            raise ValueError("the shared prose source includes %r in a cycle (%s)"
-                             % (name, " -> ".join(stack + (name,))))
-        if name not in blocks:
-            raise ValueError("the prose source for language %s writes %s%s%s and the shared prose source %s"
-                             " has no block by that name (it has: %s)"
-                             % (language, INCLUDE_PREFIX, name, MARKER_CLOSE,
-                                shared_prose_name(language, languages), ", ".join(sorted(blocks))))
-        out += _expand_includes(blocks[name], language, languages, blocks, stack + (name,))
-    return out
-
-
-def _prepare_lines(lines, language, languages=None, variant=VARIANT_PORTABLE):
-    blocks = shared_blocks(language, languages)
-    expanded = _expand_includes([str(one) for one in lines], language, languages, blocks)
-    return prose_forms.select_variant(expanded, variant)
-
-
-def prose_lines(language, languages=None, variant=VARIANT_PORTABLE):
-    return _prepare_lines(raw_prose_lines(language, languages, variant), language, languages, variant)
-
-
-def prose_sources(variant=VARIANT_PORTABLE):
+def prose_sources():
     """散文源目录里那几份 README 散文 -> {语言: 文件名}；第一种语言是那份没有后缀的。"""
     languages = common.package_languages()
     found = {}
     directory = os.path.join(common.REPO_ROOT, PROSE_DIR_REL)
     if not os.path.isdir(directory):
         return found
-    first_name, language_format = _variant_prose_names(variant)
-    prefix = language_format.split("%s", 1)[0]
     for name in sorted(os.listdir(directory)):
-        if name == first_name:
+        if name == PROSE_NAME:
             found[languages[0]] = name
-        elif name.startswith(prefix) and name.endswith(".txt"):
-            found[name[len(prefix):-len(".txt")]] = name
+        elif name.startswith("readme_prose.") and name.endswith(".txt"):
+            found[name[len("readme_prose."):-len(".txt")]] = name
     return found
 
 
@@ -215,24 +114,21 @@ def _marker_ids(lines, kind):
     return found
 
 
-def action_ids(language, prose=None, languages=None, variant=VARIANT_PORTABLE):
-    lines = (prose_lines(language, languages, variant) if prose is None
-             else _prepare_lines(prose, language, languages, variant))
+def action_ids(language, prose=None, languages=None):
+    lines = prose_lines(language, languages) if prose is None else [str(one) for one in prose]
     return _marker_ids(lines, MARKER_ACTION)
 
 
-def control_port_note_ids(language=None, prose=None, languages=None, variant=VARIANT_PORTABLE):
+def control_port_note_ids(language=None, prose=None, languages=None):
     languages = tuple(languages or common.package_languages())
-    lines = (prose_lines(language or languages[0], languages, variant) if prose is None
-             else _prepare_lines(prose, language or languages[0], languages, variant))
+    lines = prose_lines(language or languages[0], languages) if prose is None else [str(one) for one in prose]
     return _marker_ids(lines, MARKER_NOTICE)
 
 
-def notice_lines(language, prose=None, catalog_path=None, languages=None, variant=VARIANT_PORTABLE):
+def notice_lines(language, prose=None, catalog_path=None, languages=None):
     """那一份散文源里讲控制端口的那几行，已经渲染好（id 已取到，% 占位符已填）。"""
-    lines = (prose_lines(language, languages, variant) if prose is None
-             else _prepare_lines(prose, language, languages, variant))
-    return [expand(line, language, catalog_path, variant) for line in lines
+    lines = prose_lines(language, languages) if prose is None else [str(one) for one in prose]
+    return [expand(line, language, catalog_path) for line in lines
             if _marker_ids((line,), MARKER_NOTICE)]
 
 
@@ -253,15 +149,15 @@ def _marker_message(kind, key):
                ", ".join(CONTROL_PORT_NOTICE_IDS)))
 
 
-def fill_names(variant=VARIANT_PORTABLE):
-    return tuple(readme_fills(variant))
+def fill_names():
+    return tuple(readme_fills())
 
 
-def _fill_problems(language, lines, variant, languages=None):
+def _fill_problems(language, lines):
     """标题里的版本与平台、以及正文里的可执行文件名，都是渲染时填进去的，不在散文里写死。"""
     problems = []
-    name = prose_name(language, languages, variant)
-    fills = readme_fills(variant)
+    name = prose_name(language)
+    fills = readme_fills()
     for wanted in TITLE_FILLS:
         if FILL_PREFIX + wanted not in lines[TITLE_INDEX]:
             problems.append("[FAIL] %s: the title line writes no %s%s, and the version and the platform are"
@@ -273,7 +169,7 @@ def _fill_problems(language, lines, variant, languages=None):
                 continue
             problems.append("[FAIL] %s line %d writes %s, which is no fill this renderer knows: it knows %s"
                             % (name, number, match.group(0),
-                               ", ".join(FILL_PREFIX + fill for fill in fill_names(variant))))
+                               ", ".join(FILL_PREFIX + fill for fill in fill_names())))
         for fill, value in sorted(fills.items()):
             if not value or value not in line:
                 continue
@@ -284,14 +180,14 @@ def _fill_problems(language, lines, variant, languages=None):
     return problems
 
 
-def _filled(line, variant=VARIANT_PORTABLE):
+def _filled(line, variant=prose_forms.VARIANT_PORTABLE):
     text = str(line)
     for name, value in readme_fills(variant).items():
         text = text.replace("%" + name, value)
     return text
 
 
-def expand(line, language, catalog_path=None, variant=VARIANT_PORTABLE):
+def expand(line, language, catalog_path=None, variant=prose_forms.VARIANT_PORTABLE):
     text = str(line)
     if prose_forms.MARKER_SPAN.search(text) is None:
         return _filled(text, variant)
@@ -314,10 +210,10 @@ def expand(line, language, catalog_path=None, variant=VARIANT_PORTABLE):
     return _filled("".join(out), variant)
 
 
-def readme_lines(language, prose=None, catalog_path=None, languages=None, variant=VARIANT_PORTABLE):
+def readme_lines(language, prose=None, catalog_path=None, languages=None,
+                 variant=prose_forms.VARIANT_PORTABLE):
     """标题那一行、它下面那条等宽的横线，然后是散文源余下的每一行。"""
-    lines = (prose_lines(language, languages, variant) if prose is None
-             else _prepare_lines(prose, language, languages, variant))
+    lines = [str(one) for one in (prose_lines(language, languages, variant) if prose is None else prose)]
     if len(lines) <= TITLE_BLANK_INDEX:
         raise ValueError("the prose source of the README for language %s holds %d line(s): it starts with the"
                          " title and then an empty line, before the body" % (language, len(lines)))
@@ -329,19 +225,20 @@ def readme_lines(language, prose=None, catalog_path=None, languages=None, varian
     return out
 
 
-def readme_text(language, prose=None, catalog_path=None, languages=None, variant=VARIANT_PORTABLE):
+def readme_text(language, prose=None, catalog_path=None, languages=None,
+                variant=prose_forms.VARIANT_PORTABLE):
     return chr(10).join(readme_lines(language, prose, catalog_path, languages, variant)) + chr(10)
 
 
-def _source_problems(languages, variant):
+def _source_problems(languages):
     problems = []
-    sources = prose_sources(variant)
+    sources = prose_sources()
     for language in languages:
         if language not in sources:
             problems.append("[FAIL] %s/%s is not there: the %s copy of the README is rendered out of it, and"
                             " one README per language has to be translated (a language in the catalog with no"
                             " prose source would fall back to another language's sentences)"
-                            % (PROSE_DIR_REL, prose_name(language, languages, variant), language))
+                            % (PROSE_DIR_REL, prose_name(language, languages), language))
     for language in sorted(set(sources) - set(languages)):
         problems.append("[FAIL] %s/%s is a prose source of language %s, which the language catalog does not"
                         " declare (the catalog is the one source of the set of languages)"
@@ -349,21 +246,21 @@ def _source_problems(languages, variant):
     return problems
 
 
-def _shape_problems(language, lines, variant, languages=None):
+def _shape_problems(language, lines):
     problems = []
     if not lines[TITLE_INDEX].strip():
         problems.append("[FAIL] %s: the first line of the prose source is empty, and it is the README's title"
-                        % prose_name(language, languages, variant))
+                        % prose_name(language))
     if len(lines) <= TITLE_BLANK_INDEX or lines[TITLE_BLANK_INDEX].strip():
         problems.append("[FAIL] %s: the second line of the prose source is not empty, and the renderer writes"
                         " the title's rule there (as wide as the rendered title)"
-                        % prose_name(language, languages, variant))
+                        % prose_name(language))
     return problems
 
 
-def _marker_problems(language, lines, catalog_path, variant, languages=None):
+def _marker_problems(language, lines, catalog_path):
     problems = []
-    name = prose_name(language, languages, variant)
+    name = prose_name(language)
     for number, line in enumerate(lines, 1):
         for match in prose_forms.MARKER_SPAN.finditer(line):
             span = match.group(0)
@@ -379,23 +276,23 @@ def _marker_problems(language, lines, catalog_path, variant, languages=None):
     return problems
 
 
-def _notice_problems(language, variant, languages=None):
-    found = control_port_note_ids(language, variant=variant)
+def _notice_problems(language):
+    found = control_port_note_ids(language)
     problems = []
     if sorted(found) != sorted(CONTROL_PORT_NOTICE_IDS) or len(found) != len(CONTROL_PORT_NOTICE_IDS):
         problems.append("[FAIL] %s declares the control-port notices %r and the three facts the README owes"
                         " its reader are %r, one line each"
-                        % (prose_name(language, languages, variant), tuple(found), CONTROL_PORT_NOTICE_IDS))
+                        % (prose_name(language), tuple(found), CONTROL_PORT_NOTICE_IDS))
     return problems
 
 
-def _walk_problems(languages, variant):
+def _walk_problems(languages):
     """每一份散文源走的菜单行：两份是同一串，同一份里一行只出现一次。"""
     problems = []
     walks = {}
     for language in languages:
         try:
-            walks[language] = tuple(action_ids(language, variant=variant))
+            walks[language] = tuple(action_ids(language))
         except ValueError as exc:
             problems.append("[FAIL] %s" % exc)
     if len(languages) > 1:
@@ -404,36 +301,36 @@ def _walk_problems(languages, variant):
             if walks.get(language) != walks.get(first):
                 problems.append("[FAIL] %s walks %r and %s walks %r: both copies lead the reader down the"
                                 " same menu rows in the same order"
-                                % (prose_name(language, languages, variant), walks.get(language),
-                                   prose_name(first, languages, variant), walks.get(first)))
+                                % (prose_name(language), walks.get(language),
+                                   prose_name(first), walks.get(first)))
     for language in languages:
         seen = []
         for name in walks.get(language, ()):
             if name in seen:
                 problems.append("[FAIL] %s walks the row %r twice: one line per menu row"
-                                % (prose_name(language, languages, variant), name))
+                                % (prose_name(language), name))
             seen.append(name)
     return problems
 
 
-def readme_problems(languages=None, catalog_path=None, variant=VARIANT_PORTABLE):
+def readme_problems(languages=None, catalog_path=None):
     """散文源那一侧的点名消息；空列表表示可以渲染。"""
     languages = tuple(languages or common.package_languages())
-    problems = _source_problems(languages, variant)
+    problems = _source_problems(languages)
     for language in languages:
         try:
-            lines = prose_lines(language, languages, variant)
+            lines = prose_lines(language)
         except ValueError as exc:
             problems.append("[FAIL] %s" % exc)
             continue
         if not lines:
             problems.append("[FAIL] %s is empty: the README of that language is rendered out of it"
-                            % prose_name(language, languages, variant))
+                            % prose_name(language))
             continue
-        problems += _shape_problems(language, lines, variant, languages)
-        problems += _fill_problems(language, lines, variant, languages)
-        problems += _marker_problems(language, lines, catalog_path, variant, languages)
-        problems += _notice_problems(language, variant, languages)
+        problems += _shape_problems(language, lines)
+        problems += _fill_problems(language, lines)
+        problems += _marker_problems(language, lines, catalog_path)
+        problems += _notice_problems(language)
     problems += _walk_problems([language for language in languages
-                               if os.path.isfile(prose_path(language, languages, variant))], variant)
+                               if os.path.isfile(prose_path(language))])
     return problems

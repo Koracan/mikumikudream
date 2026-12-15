@@ -158,7 +158,9 @@ INLINE_LOOKUPS = (
     (INLINE_KIND_FIELD, _inline_field, False),
 )
 
-VARIANT_MARKERS = {"portable", "minimal"}
+VARIANT_PORTABLE = "portable"
+VARIANT_MINIMAL = "minimal"
+VARIANT_MARKERS = (VARIANT_PORTABLE, VARIANT_MINIMAL)
 VARIANT_PREFIX = MARKER_PREFIX + "variant:"
 VARIANT_END = MARKER_PREFIX + "end" + MARKER_SUFFIX
 
@@ -166,7 +168,7 @@ VARIANT_END = MARKER_PREFIX + "end" + MARKER_SUFFIX
 def select_variant(lines, variant):
     if variant not in VARIANT_MARKERS:
         raise ValueError("unknown prose variant %r (it knows: %s)"
-                         % (variant, ", ".join(sorted(VARIANT_MARKERS))))
+                         % (variant, ", ".join(VARIANT_MARKERS)))
     out = []
     current = None
     for line in lines:
@@ -179,7 +181,7 @@ def select_variant(lines, variant):
             if name not in VARIANT_MARKERS:
                 raise ValueError("the prose variant marker %s names %r, which this renderer does not know"
                                  " (it knows: %s)" % (stripped, name,
-                                                       ", ".join(sorted(VARIANT_MARKERS))))
+                                                       ", ".join(VARIANT_MARKERS)))
             current = name
             continue
         if current is None or current == variant:
