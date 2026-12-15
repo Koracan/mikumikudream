@@ -28,6 +28,78 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: trigger the AtomGit mirror sync and wait for the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ATOMGIT_TOKEN: ${{ secrets.ATOMGIT_TOKEN }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+          WAIT_TAG_TIMEOUT: "600"
+          WAIT_TAG_INTERVAL: "10"
+        run: |
+          set -euo pipefail
+
+          owner="${GITHUB_REPOSITORY%/*}"
+          repo="${GITHUB_REPOSITORY#*/}"
+          api="https://api.atomgit.com/api/v5/repos/${owner}/${repo}"
+          tag_enc=$(jq -rn --arg tag "$TAG" '$tag | @uri')
+          ref_enc=$(jq -rn --arg ref "refs/tags/${TAG}" '$ref | @uri')
+          github_sha=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${tag_enc}" --jq .sha | tr -d '\r')
+          deadline=$(( $(date +%s) + WAIT_TAG_TIMEOUT ))
+          sync_requested=false
+          attempt=0
+
+          while :; do
+            response=$(mktemp)
+            status=$(curl -sS --connect-timeout 15 --max-time 30 -o "$response" -w '%{http_code}' \
+              -H "Authorization: Bearer ${ATOMGIT_TOKEN}" \
+              "${api}/commits/${ref_enc}") || true
+            case "$status" in
+              200)
+                mirror_sha=$(jq -r '.sha // empty' "$response")
+                rm -f "$response"
+                if [[ "$mirror_sha" != "$github_sha" ]]; then
+                  echo "AtomGit tag ${TAG} points to ${mirror_sha:-unknown}, expected ${github_sha}." >&2
+                  exit 1
+                fi
+                echo "AtomGit tag ${TAG} is ready at ${mirror_sha}."
+                break
+                ;;
+              404)
+                rm -f "$response"
+                if [[ "$sync_requested" == "false" ]]; then
+                  sync_requested=true
+                  sync_response=$(mktemp)
+                  sync_status=$(curl -sS --connect-timeout 15 --max-time 30 -o "$sync_response" -w '%{http_code}' \
+                    -X POST -H "Authorization: Bearer ${ATOMGIT_TOKEN}" \
+                    "${api}/sync_remote_mirror") || true
+                  case "$sync_status" in
+                    200|202)
+                      echo "AtomGit mirror sync accepted (HTTP ${sync_status})."
+                      ;;
+                    *)
+                      echo "Warning: AtomGit mirror sync request returned HTTP ${sync_status:-unknown}:" >&2
+                      cat "$sync_response" >&2
+                      echo >&2
+                      ;;
+                  esac
+                  rm -f "$sync_response"
+                fi
+                if (( $(date +%s) >= deadline )); then
+                  echo "Timed out waiting for AtomGit to mirror tag ${TAG} after ${WAIT_TAG_TIMEOUT}s." >&2
+                  exit 1
+                fi
+                attempt=$((attempt + 1))
+                echo "Waiting for AtomGit to mirror tag ${TAG} (attempt ${attempt}) ..."
+                sleep "$WAIT_TAG_INTERVAL"
+                ;;
+              *)
+                cat "$response" >&2
+                rm -f "$response"
+                echo "Failed to query AtomGit tag ${TAG} (HTTP ${status:-unknown})." >&2
+                exit 1
+                ;;
+            esac
+          done
       - uses: Koracan/atomgit-action@v1.2.0
         with:
           tag: ${{ inputs.tag || github.event.release.tag_name }}
