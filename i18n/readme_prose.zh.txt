@@ -69,7 +69,7 @@ MikuMikuDream %version 最小版（%platform）
 
 这个包是 MikuMikuDream 的命令行与 MCP 客户端：它运行脚本和无窗口会话。它没有图形界面：Qt、PySide6、插件、Python 运行时、标准库与缓存都不在包里。
 
-请先安装同架构的标准 CPython %series.x。Windows 上把含有 %python_library 的目录放进 PATH；Linux 上动态加载器必须能找到 libpython。%cli --python-info 会说明它用哪一份解释器、为什么。
+请先安装同架构的标准 CPython %series.x。Windows 上把含有 %python_dll 的目录放进 PATH；Linux 上动态加载器必须能找到 %python_so。%cli --python-info 会说明它用哪一份解释器、为什么。
 
 命令行用 %cli，例如：
     %cli --help
@@ -96,7 +96,7 @@ MikuMikuDream %version 最小版（%platform）
   docs/                    SKILL.md 与 CONTROL-PORT.md
   licenses/                许可与第三方声明
   README.txt、README.zh.txt 英文与中文说明
-  C/C++ 运行库             系统里没有的那部分 Windows CRT
+  C/C++ 运行库             系统里没有的那部分 C/C++ 运行库
 
 {{end}}
 让 agent 用上这个包（客户端目录与 skill）

@@ -72,8 +72,8 @@ scripts and windowless sessions. It has no GUI: Qt, PySide6, plugins, the Python
 runtime, its standard library and caches are not in the package.
 
 Install a standard CPython %series.x of the same architecture first. On Windows put
-the directory holding %python_library on PATH; on Linux the dynamic loader must
-find libpython. %cli --python-info tells which interpreter it uses and why.
+the directory holding %python_dll on PATH; on Linux the dynamic loader must find
+%python_so. %cli --python-info tells which interpreter it uses and why.
 
 The command line is %cli, for example:
     %cli --help
@@ -102,7 +102,7 @@ What is in the package
   docs/                    SKILL.md and CONTROL-PORT.md
   licenses/                licences and third-party notices
   README.txt, README.zh.txt the package in English and Chinese
-  C/C++ runtime            the required Windows CRT where it is not part of the system
+  C/C++ runtime            the C/C++ runtime where it is not part of the system
 
 {{end}}
 Using the package from an agent (the client folder and the skill)
