@@ -56,7 +56,6 @@ std::vector<Operator> assembled() {
     };
     add(state_operators());
     add(row_model_operators());
-    add(rig_operators());
     add(digest_operators());
     add(ledger_operators());
 #define MMDM_CALL(id, payload, fields) table.push_back(op::id::describe());
@@ -71,9 +70,7 @@ std::vector<Operator> assembled() {
     add(key_reads_operators());
     add(curve_plot_operators());
     add(frame_operators());
-    add(view_writes_operators());
     add(view_reads_operators());
-    add(picture_operators());
     add(gesture_writes_operators());
     add(pose_cells_operators());
     add(ik_writes_operators());
@@ -84,7 +81,6 @@ std::vector<Operator> assembled() {
     add(crossings_operators());
     add(bone_world_operators());
     add(json_echo_operators());
-    add(viewport_steps_operators());
     std::sort(table.begin(), table.end(),
               [](const Operator &left, const Operator &right) { return left.name < right.name; });
     for (std::size_t at = 0; at < table.size(); at++) {

@@ -8,13 +8,13 @@
 #include "core/text_builder.h"
 #include "io/text_spelling.h"
 #include "operators/derived_store.h"
+#include "operators/door_internal.h"
 #include "operators/external_parents.h"
 #include "operators/gizmo_machine_detail.h"
 #include "operators/operator.h"
 #include "operators/param.h"
 #include "operators/answer.h"
 #include "operators/reading_text.h"
-#include "operators/table_internal.h"
 #include "operators/values.h"
 #include "report/digest.h"
 #include "session/model_assets.h"
@@ -641,8 +641,6 @@ void write_handle_family_data(OperatorData data, const values::GizmoHandleGeomet
     data.end_array();
 }
 
-void declare_properties_data(io::DataSink &sink) { write_properties_data(OperatorData(sink), PropertiesReading{}); }
-
 //   The handles over the selection, the camera the viewport lays the frame out by, and the scene camera's own gizmo: the
 //   three digests are the assembly's, the picking's and the scene camera's, and cameras_matched says whether the first
 //   two are one camera.
@@ -686,8 +684,6 @@ void write_handles_data(OperatorData data, const HandlesReading &handles) {
     data.key("edit_digest").text(handles.edit_digest);
 }
 
-void declare_handles_data(io::DataSink &sink) { write_handles_data(OperatorData(sink), HandlesReading{}); }
-
 //   What rebuilding each model cost: the rows the evaluator wrote (its own product, kept as the text it is), the column
 //   line of those rows, and the batch sums. The lines that come with the rows are the evaluator's words, so they land in
 //   notes.
@@ -705,10 +701,6 @@ void write_model_usage_data(OperatorData data, const ModelUsageReading &usage, c
     data.end_array();
 }
 
-void declare_model_usage_data(io::DataSink &sink) {
-    write_model_usage_data(OperatorData(sink), ModelUsageReading{}, {});
-}
-
 //   The bones one frame wrote: the product on disk and the frame it holds.
 void write_bones_data(OperatorData data, const BonesReading &bones) {
     data.key("outputs").begin_array().begin_object();
@@ -721,8 +713,6 @@ void write_bones_data(OperatorData data, const BonesReading &bones) {
     data.key("bones").integer(static_cast<long long>(bones.bones));
     data.key("path").text(bones.path);
 }
-
-void declare_bones_data(io::DataSink &sink) { write_bones_data(OperatorData(sink), BonesReading{}); }
 
 }
 
@@ -775,8 +765,8 @@ IkSwitchCellReading ik_switch_of(const EditData &edit, const session::View &view
     return out;
 }
 
-Answer properties_of_selection(const Params &, OperatorData data, const EditData &edit, const session::View &view,
-                               const session::EditStack &) {
+Answer properties_of_selection(const op::properties &, ReportTo<PropertiesReport> output, const EditData &edit,
+                               const session::View &view, const session::EditStack &) {
     bind_assets(edit);
     const FrameIndex frame = frame_this_session_stands_on(edit, view);
     PropertiesReading reading;
@@ -797,14 +787,14 @@ Answer properties_of_selection(const Params &, OperatorData data, const EditData
     else
         node = view.selection().controller;
     reading.external_parent = external_parent_cell_of(edit, model, node, frame);
-    write_properties_data(data, reading);
+    output(PropertiesReport{reading});
     return Answer();
 }
 
 //   The pixel pair this reading lays its handles out on is the pair the call itself names: the canvas belongs to the
 //   front end that asked, and this layer reaches no widget.
-Answer handles_over_selection(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
-                              const session::EditStack &) {
+Answer handles_over_selection(const op::_handles &params, ReportTo<HandlesReport> output, const EditData &edit,
+                              const session::View &view, const session::EditStack &) {
     Answer answer;
     std::string no_canvas;
     const ViewportSite site = canvas_a_call_names(params, "_handles", &no_canvas);
@@ -814,95 +804,81 @@ Answer handles_over_selection(const Params &params, OperatorData data, const Edi
     }
     bind_assets(edit);
     const FrameIndex frame = frame_this_session_stands_on(edit, view);
-    write_handles_data(data, handles_of(edit, view, frame, site));
+    output(HandlesReport{handles_of(edit, view, frame, site)});
     return answer;
 }
 
-Answer cost_of_each_model(const Params &, OperatorData data, const EditData &edit, const session::View &view,
-                          const session::EditStack &) {
+Answer cost_of_each_model(const op::_model_usage &, ReportTo<ModelUsageReport> output, const EditData &edit,
+                          const session::View &view, const session::EditStack &) {
     bind_assets(edit);
     const FrameIndex frame = frame_this_session_stands_on(edit, view);
     std::vector<std::string> notes;
-    write_model_usage_data(data, model_usage_of(edit, view, frame, &notes), notes);
+    ModelUsageReading usage = model_usage_of(edit, view, frame, &notes);
+    output(ModelUsageReport{std::move(usage), std::move(notes)});
     return Answer();
 }
 
-Answer bones_of_one_frame(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
-                          const session::EditStack &) {
+Answer bones_of_one_frame(const op::dump_bones &params, ReportTo<BonesReport> output, const EditData &edit,
+                          const session::View &view, const session::EditStack &) {
     Answer answer;
     bind_assets(edit);
     const BonesReading reading =
-        bones_of(edit, view, std::string(kOutput(params)), std::string(kModel(params)), std::string(kFormat(params)));
+        bones_of(edit, view, std::string{*params.output}, std::string{params.model.value_or(std::string_view{})},
+                 std::string{params.format.value_or(std::string_view{})});
     if (!reading.ok) {
         answer.refuse(TextBuilder().literal("dump_bones: ").literal(reading.problem));
         return answer;
     }
-    write_bones_data(data, reading);
+    output(BonesReport{reading});
     return answer;
 }
 
-namespace {
+void PropertiesReport::write(OperatorData data) const { write_properties_data(data, reading); }
 
-const char *const kTheModelThisCallNames =
-    "which model this call is about, by the identity the readings report (#3); left out (or None) means the model this"
-    " session is on. A position is not an identity, and a name no model of this scene carries is refused by name";
+void HandlesReport::write(OperatorData data) const { write_handles_data(data, handles); }
 
+void ModelUsageReport::write(OperatorData data) const { write_model_usage_data(data, usage, notes); }
+
+void BonesReport::write(OperatorData data) const { write_bones_data(data, bones); }
+
+std::string dump_bones_format_help() {
+    return TextBuilder()
+        .literal(kTheOneShapeTheBoneExitWrites)
+        .literal(", the one shape this entry writes; any other value is refused by name")
+        .take();
 }
 
-std::vector<Operator> rig_operators() {
-    std::vector<Operator> table;
-    Operator properties{"properties", properties_of_selection};
-    properties.summary =
-        "the numbers the properties panel shows for the selection at this frame, read now: the seven cells of the"
-        " selected bone (as they stand, and only if this frame has been computed) or of the selected controller (the"
-        " value its own key holds at this frame, with the gesture candidate over it), the selected morph's weight, the"
-        " scene camera's framing, the IK switch cell the selection stands on (the one chain whose goal that bone or"
-        " that controller is, whether this frame drives it, and the frames that carry that chain's record, which lives"
-        " on the switch bone even when the cell does not), and the external parent cell the selection stands on (where"
-        " that node hangs on at this frame, whether that target still stands, the frames its own track carries records"
-        " on, and the other models of this scene it could hang on). Reading them assembles nothing: a frame that has not"
-        " been computed says so instead";
-    properties.declares_data = declare_properties_data;
-    table.push_back(std::move(properties));
+std::vector<std::string> dump_bones_format_choices() { return {kTheOneShapeTheBoneExitWrites}; }
 
-    Operator handles{"_handles", handles_over_selection};
-    handles.summary =
-        "the handles drawn over the selection at this frame, read now: which families are drawn, the screen-space"
-        " geometry of each family (its pivot, every candidate's two points and radius, and whether it is degenerate),"
-        " the camera gizmo drawn over the scene camera, and the camera this viewport lays the frame out by. It reads"
-        " the pixel pair the call itself names (the window reads it off its own viewport widget, a script declares its"
-        " own), and writes nothing";
-    handles.params = {kWidth.optional(width_parameter_summary()), kHeight.optional(height_parameter_summary())};
-    handles.declares_data = declare_handles_data;
-    table.push_back(std::move(handles));
+MMDM_BIND(
+    properties, properties_of_selection, nullptr, declare_report<Report>,
+    "the numbers the properties panel shows for the selection at this frame, read now: the seven cells of the selected"
+    " bone (as they stand, and only if this frame has been computed) or of the selected controller (the value its own"
+    " key holds at this frame, with the gesture candidate over it), the selected morph's weight, the scene camera's"
+    " framing, the IK switch cell the selection stands on (the one chain whose goal that bone or that controller is,"
+    " whether this frame drives it, and the frames that carry that chain's record, which lives on the switch bone even"
+    " when the cell does not), and the external parent cell the selection stands on (where that node hangs on at this"
+    " frame, whether that target still stands, the frames its own track carries records on, and the other models of"
+    " this scene it could hang on). Reading them assembles nothing: a frame that has not been computed says so instead")
 
-    Operator model_usage{"_model_usage", cost_of_each_model};
-    model_usage.summary =
-        "what rebuilding each model of this scene cost so far, read now: the state it was built with and the sampler"
-        " bound to its motion, one row per model in scene order, with the two batch sums of those rows. The rows are"
-        " the evaluator's own account, and the skin path's count is not one of them";
-    model_usage.declares_data = declare_model_usage_data;
-    table.push_back(std::move(model_usage));
+MMDM_BIND(
+    _handles, handles_over_selection, nullptr, declare_report<Report>,
+    "the handles drawn over the selection at this frame, read now: which families are drawn, the screen-space geometry"
+    " of each family (its pivot, every candidate's two points and radius, and whether it is degenerate), the camera"
+    " gizmo drawn over the scene camera, and the camera this viewport lays the frame out by. It reads the pixel pair"
+    " the call itself names (the window reads it off its own viewport widget, a script declares its own), and writes"
+    " nothing")
 
-    Operator dump_bones{"dump_bones", bones_of_one_frame};
-    dump_bones.summary =
-        "write the bones of the frame this session stands on, computed by this layer's own evaluator: one JSON object"
-        " per bone, carrying that bone's world matrix. It writes the product and nothing else";
-    dump_bones.params = {
-        kModel.optional("the model this session stands on, as a pin: it only accepts a value that is that model, and a"
-                        " value that is not is refused by name"),
-        kOutput.required(
-            "output file (JSONL): the bones of the frame this session stands on, written by this layer's own"
-            " evaluator"),
-        kFormat.optional(TextBuilder()
-                             .literal(kTheOneShapeTheBoneExitWrites)
-                             .literal(", the one shape this entry writes; any other value is refused by name")
-                             .take(),
-                         {kTheOneShapeTheBoneExitWrites})};
-    dump_bones.declares_data = declare_bones_data;
-    table.push_back(std::move(dump_bones));
-    return table;
-}
+MMDM_BIND(
+    _model_usage, cost_of_each_model, nullptr, declare_report<Report>,
+    "what rebuilding each model of this scene cost so far, read now: the state it was built with and the sampler bound"
+    " to its motion, one row per model in scene order, with the two batch sums of those rows. The rows are the"
+    " evaluator's own account, and the skin path's count is not one of them")
+
+MMDM_BIND(
+    dump_bones, bones_of_one_frame, nullptr, declare_report<Report>,
+    "write the bones of the frame this session stands on, computed by this layer's own evaluator: one JSON object per"
+    " bone, carrying that bone's world matrix. It writes the product and nothing else")
 
 }
 }

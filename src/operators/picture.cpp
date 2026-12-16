@@ -5,11 +5,11 @@
 #include "cpu_render/renderer_registry.h"
 #include "cpu_render/vertex_format.h"
 #include "operators/answer.h"
+#include "operators/door_internal.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"
 #include "operators/param.h"
 #include "operators/picture.h"
-#include "operators/table_internal.h"
 #include "operators/values.h"
 #include "operators/viewport_scene.h"
 #include "operators/world.h"
@@ -44,34 +44,6 @@ const std::vector<ModelEvaluation> &pose_picture_stands_on(const EditData &edit,
     return derived_store().pose_at(edit, export_rule, frame);
 }
 
-//   What one pick answers: the pixel it was asked about, the model it is about, and the handle that pixel is under - or
-//   that nothing is. The depth is the camera-space depth of the marker that won, read off the winning candidate, so the
-//   number this answer prints is the number the choice was made on.
-struct PickReading {
-    int frame = -1;
-    int width = 0;
-    int height = 0;
-    double x = 0.0;
-    double y = 0.0;
-    int model = -1;
-    std::string model_identity;
-    std::string model_name;
-    std::string camera_source;
-    bool hit = false;
-    std::string handle;
-    std::string shape;
-    int bone = -1;
-    std::string bone_name;
-    std::string controller;
-    double t = -1.0;
-    double depth = 0.0;
-    double pixel_distance = 0.0;
-    double marker_reach = 0.0;
-    std::size_t candidates = 0;
-    std::size_t hits = 0;
-    std::string problem;
-};
-
 //   What one pick read: the pixel it was asked about, the model it is about, the handle that pixel is under (or that
 //   nothing is) and the candidate that decided it. The depth of a pick that hit is the camera-space depth of the marker
 //   that won, read off the winning candidate, and the parameter along the handle is the one the choice was made on.
@@ -105,8 +77,6 @@ void write_pick_data(OperatorData data, const PickReading &reading) {
     data.key("problem").text(reading.problem);
 }
 
-void declare_pick_data(io::DataSink &sink) { write_pick_data(OperatorData(sink), PickReading{}); }
-
 //   The pixel one bone stands on: which bone of which model, the frame, the pair of pixels it was laid out on and the
 //   world position it was drawn at.
 void write_pixel_of_data(OperatorData &data, const BonePixel &where) {
@@ -124,11 +94,6 @@ void write_pixel_of_data(OperatorData &data, const BonePixel &where) {
     data.end_array();
 }
 
-void declare_pixel_of_data(io::DataSink &sink) {
-    OperatorData data(sink);
-    write_pixel_of_data(data, BonePixel{});
-}
-
 //   The candidate the decision came out of: the same bone (or the same controller) and a marker the pixel is inside,
 //   which is the only row decide_pick_core can have taken.
 const session::PickCandidate *candidate_that_won(const session::PickResult &pick) {
@@ -143,8 +108,8 @@ const session::PickCandidate *candidate_that_won(const session::PickResult &pick
 
 //   The path is a cell of the call, so it is judged before the implementation runs. The device is not: whether this
 //   build carries that renderer is the renderer table's answer, and that is asked of the table itself.
-std::string frame_call_names(const Params &params) {
-    if (kOutput(params).empty())
+std::string frame_call_names(const op::render_frame &params) {
+    if (params.output->empty())
         return "render_frame: refusing: it has to name output: a picture that is written nowhere is not a picture;"
                " nothing was drawn";
     return {};
@@ -152,8 +117,8 @@ std::string frame_call_names(const Params &params) {
 
 //   The device this call names: without one this run draws with the renderer the view holds. A name is not checked
 //   here - the table below is the one place that answers whether this build carries it.
-std::string device_this_call_names(const Params &params, const session::View &view) {
-    const std::string named{kDevice(params)};
+std::string device_this_call_names(const op::render_frame &params, const session::View &view) {
+    const std::string named{params.device.value_or(std::string_view{})};
     return named.empty() ? view.render_device() : named;
 }
 
@@ -231,94 +196,29 @@ cpu_render::RenderRequest request_of(const session::ViewportScene &scene, int wi
     return request;
 }
 
-//   One row of the colours a part-coloured picture is drawn in: the vertex-side group a material segment stands for, the
-//   name the asset gives that material, and the colour the picture paints it with.
-struct PartColourRow {
-    long long group = 0;
-    std::string material;
-    cpu_render::PartColour colour;
-};
-
 //   The table a part-coloured picture is drawn by, one row per material segment of the batch in the order the renderer
 //   draws them. The colour comes out of the one palette the shader reads too, so a patch and the row naming it cannot be
 //   coloured from two places, and a segment index is all it takes to move a colour to another group.
-std::vector<PartColourRow> part_colours_of(const session::ViewportScene &scene) {
-    std::vector<PartColourRow> rows;
+std::vector<RenderedPartColour> part_colours_of(const session::ViewportScene &scene) {
+    std::vector<RenderedPartColour> rows;
     for (const session::ViewportInstanceData &instance : scene.instances) {
         const std::size_t segments = instance.still.materials.size();
         for (std::size_t slot = 0; slot < segments; slot++) {
-            PartColourRow row;
+            RenderedPartColour row;
             row.group = static_cast<long long>(slot);
             row.material = instance.still.materials[slot].name;
-            row.colour = cpu_render::part_colour_of(slot);
+            const cpu_render::PartColour colour = cpu_render::part_colour_of(slot);
+            row.red = colour.red;
+            row.green = colour.green;
+            row.blue = colour.blue;
             rows.push_back(row);
         }
     }
     return rows;
 }
 
-//   What one drawn frame left: the file on disk, the pixels it holds, the frame and the batch it was drawn from, which
-//   renderer drew it and what that run built, and the colour table when this call asked for one (nothing at all when it
-//   did not, because a picture drawn without it has no group to name). The lines the renderer itself says go to notes,
-//   because they are its words and not this value's numbers.
-void write_rendered_frame_data(OperatorData data, const session::ViewportScene &scene,
-                               const cpu_render::RenderRequest &request, const cpu_render::RenderImage &image,
-                               const cpu_render::Renderer &renderer, const std::string &path, std::uintmax_t bytes,
-                               const std::string &sha256, const std::vector<PartColourRow> *part_colours) {
-    const cpu_render::RenderFacts &facts = image.facts;
-    data.key("outputs").begin_array().begin_object();
-    data.key("role").text("png");
-    data.key("path").text(path);
-    data.key("bytes").integer(static_cast<long long>(bytes));
-    data.key("sha256").text(sha256);
-    data.end_object().end_array();
-    data.key("width").integer(image.width);
-    data.key("height").integer(image.height);
-    data.key("frame").integer(scene.frame);
-    data.key("models").integer(static_cast<long long>(request.instances.size()));
-    data.key("camera").text(scene.camera_source);
-    data.key("renderer").text(renderer.name);
-    data.key("backend").text(image.backend.empty() ? renderer.backend : image.backend);
-    data.key("adapter").text(image.adapter.empty() ? renderer.adapter : image.adapter);
-    data.key("devices").integer(static_cast<long long>(facts.devices));
-    data.key("targets").integer(static_cast<long long>(facts.targets));
-    data.key("pipelines").integer(static_cast<long long>(facts.pipelines));
-    data.key("static_geometry_uploads").integer(static_cast<long long>(facts.static_geometry_uploads));
-    data.key("created_beat_buffers").integer(static_cast<long long>(image.created_beat_buffers));
-    data.key("uploaded_bone_matrix_bytes").integer(static_cast<long long>(image.uploaded_bone_matrix_bytes));
-    data.key("bone_overlay_beats").integer(static_cast<long long>(facts.bone_overlay_beats));
-    data.key("bone_overlay_rebuilds").integer(static_cast<long long>(facts.bone_overlay_rebuilds));
-    data.key("bone_overlay_capacity_bytes").integer(static_cast<long long>(facts.bone_overlay_capacity_bytes));
-    if (part_colours != nullptr) {
-        data.key("part_colours").begin_array();
-        for (const PartColourRow &row : *part_colours) {
-            data.begin_object();
-            data.key("group").integer(row.group);
-            data.key("material").text(row.material);
-            data.key("colour").begin_object();
-            data.key("red").integer(row.colour.red);
-            data.key("green").integer(row.colour.green);
-            data.key("blue").integer(row.colour.blue);
-            data.end_object();
-            data.end_object();
-        }
-        data.end_array();
-    }
-    data.key("notes").begin_array();
-    for (const std::string &note : image.log)
-        data.text(note);
-    data.end_array();
-}
-
-void declare_rendered_frame_data(io::DataSink &sink) {
-    OperatorData data(sink);
-    const std::vector<PartColourRow> colours(1);
-    write_rendered_frame_data(data, session::ViewportScene{}, cpu_render::RenderRequest{}, cpu_render::RenderImage{},
-                              cpu_render::Renderer{}, {}, 0, {}, &colours);
-}
-
-Answer pick_under_a_pixel(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
-                          const session::EditStack &) {
+Answer pick_under_a_pixel(const op::pick &params, ReportTo<PickReport> output, const EditData &edit,
+                          const session::View &view, const session::EditStack &) {
     Answer answer;
     PickReading reading;
     std::string no_canvas;
@@ -329,12 +229,12 @@ Answer pick_under_a_pixel(const Params &params, OperatorData data, const EditDat
     }
     reading.width = canvas.width;
     reading.height = canvas.height;
-    reading.x = kX(params);
-    reading.y = kY(params);
-    const std::string model_named{kModel(params)};
+    reading.x = *params.x;
+    reading.y = *params.y;
     std::size_t model = 0;
     std::string refusal;
-    if (!model_a_call_names(edit, view, kModel.named(params), model_named, &model, &refusal)) {
+    if (!model_a_call_names(edit, view, static_cast<bool>(params.model), params.model.value_or(std::string_view{}),
+                            &model, &refusal)) {
         answer.refuse(TextBuilder().literal("pick: refusing: ").literal(refusal).literal("; nothing was read"));
         return answer;
     }
@@ -411,14 +311,15 @@ Answer pick_under_a_pixel(const Params &params, OperatorData data, const EditDat
         reading.pixel_distance = won->pixel_distance;
         reading.marker_reach = won->marker_reach;
     }
-    write_pick_data(data, reading);
+    output(PickReport{reading});
     return answer;
 }
 
-Answer frame_drawn_to_a_file(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
-                             const session::EditStack &) {
+Answer frame_drawn_to_a_file(const op::render_frame &params, ReportTo<RenderedFrameReport> output, const EditData &edit,
+                             const session::View &view, const session::EditStack &) {
     Answer answer;
-    const std::string path{kOutput(params)};
+    install_cpu_renderer_once();
+    const std::string path{*params.output};
     const std::string device = device_this_call_names(params, view);
     //   表里没有那一格就是具名拒绝：这一版没有它，就说没有它，不悄悄退回 cpu。
     const cpu_render::RendererRegistry &table = cpu_render::RendererRegistry::instance();
@@ -433,7 +334,7 @@ Answer frame_drawn_to_a_file(const Params &params, OperatorData data, const Edit
     }
     const cpu_render::Renderer *renderer = table.find(device);
     //   染色是这一次调用的选择，而画不画得出它由渲染器自己说：问名字就会在加第三个渲染器时悄悄撒谎。
-    const bool coloured = kPartColours(params);
+    const bool coloured = params.part_colours.value_or(false);
     if (coloured && !renderer->draws_part_colours) {
         answer.refuse(TextBuilder()
                           .literal("render_frame: refusing: this renderer ('")
@@ -470,7 +371,8 @@ Answer frame_drawn_to_a_file(const Params &params, OperatorData data, const Edit
     std::vector<std::vector<const char *>> texture_tables;
     cpu_render::RenderRequest request = request_of(scene, width, height, view.display(), &texture_tables);
     request.part_colours = coloured;
-    const std::vector<PartColourRow> part_colours = coloured ? part_colours_of(scene) : std::vector<PartColourRow>();
+    const std::vector<RenderedPartColour> part_colours =
+        coloured ? part_colours_of(scene) : std::vector<RenderedPartColour>();
     const cpu_render::RenderImage image = renderer->render(request);
     if (!image.ok) {
         TextBuilder why;
@@ -502,18 +404,41 @@ Answer frame_drawn_to_a_file(const Params &params, OperatorData data, const Edit
                           .literal(")"));
         return answer;
     }
-    write_rendered_frame_data(data, scene, request, image, *renderer, path, bytes, sha256,
-                              coloured ? &part_colours : nullptr);
+    RenderedFrameReport report;
+    report.path = path;
+    report.bytes = static_cast<long long>(bytes);
+    report.sha256 = sha256;
+    report.width = image.width;
+    report.height = image.height;
+    report.frame = scene.frame;
+    report.models = static_cast<long long>(request.instances.size());
+    report.camera = scene.camera_source;
+    report.renderer = renderer->name;
+    report.backend = image.backend.empty() ? renderer->backend : image.backend;
+    report.adapter = image.adapter.empty() ? renderer->adapter : image.adapter;
+    report.devices = static_cast<long long>(image.facts.devices);
+    report.targets = static_cast<long long>(image.facts.targets);
+    report.pipelines = static_cast<long long>(image.facts.pipelines);
+    report.static_geometry_uploads = static_cast<long long>(image.facts.static_geometry_uploads);
+    report.created_beat_buffers = static_cast<long long>(image.created_beat_buffers);
+    report.uploaded_bone_matrix_bytes = static_cast<long long>(image.uploaded_bone_matrix_bytes);
+    report.bone_overlay_beats = static_cast<long long>(image.facts.bone_overlay_beats);
+    report.bone_overlay_rebuilds = static_cast<long long>(image.facts.bone_overlay_rebuilds);
+    report.bone_overlay_capacity_bytes = static_cast<long long>(image.facts.bone_overlay_capacity_bytes);
+    report.has_part_colours = coloured;
+    report.part_colours = coloured ? part_colours : std::vector<RenderedPartColour>();
+    report.notes = image.log;
+    output(std::move(report));
     return answer;
 }
 
 //   Where one bone of the model this session stands on lands in the canvas this call names, at the frame the session
 //   stands on. The canvas belongs to the caller - the window's own viewport widget, a script's own declaration - so a
 //   call that names none is refused instead of being handed one nobody asked for.
-Answer pixel_one_bone_stands_on(const Params &params, OperatorData data, const EditData &edit,
+Answer pixel_one_bone_stands_on(const op::_pixel_of &params, ReportTo<PixelOfReport> output, const EditData &edit,
                                 const session::View &view, const session::EditStack &) {
     Answer answer;
-    const int bone = static_cast<int>(kBoneIndex(params));
+    const int bone = static_cast<int>(*params.bone);
     std::string no_canvas;
     const ViewportSite site = canvas_a_call_names(params, "_pixel_of", &no_canvas);
     if (!no_canvas.empty()) {
@@ -526,15 +451,8 @@ Answer pixel_one_bone_stands_on(const Params &params, OperatorData data, const E
             TextBuilder().literal("_pixel_of: refusing: ").literal(where.refusal).literal("; nothing was read"));
         return answer;
     }
-    write_pixel_of_data(data, where);
+    output(PixelOfReport{where});
     return answer;
-}
-
-//   cpu 那一格是渲染器库自带的：有 render_frame 的版本就有它。界面层那一版在调这里之前把自己那几格装进表里，
-//   于是"这一版画得出什么"在参数那一格与绘制那一步是同一个答案。
-void install_cpu_renderer_once() {
-    for (const cpu_render::Renderer &renderer : cpu_render::cpu_renderers())
-        (void)cpu_render::RendererRegistry::instance().add(renderer);
 }
 
 }
@@ -549,103 +467,92 @@ const char *height_parameter_summary() {
            " coordinates are written in)";
 }
 
-ViewportSite canvas_a_call_names(const Params &params, const std::string &op, std::string *refusal) {
-    ViewportSite site;
-    const bool named_width = kWidth.named(params);
-    const bool named_height = kHeight.named(params);
-    if (named_width)
-        site.width = static_cast<int>(kWidth(params));
-    if (named_height)
-        site.height = static_cast<int>(kHeight(params));
-    if (!named_width || !named_height) {
-        TextBuilder why;
-        why.literal(op).literal(": refusing: this call names no canvas (");
-        if (!named_width)
-            why.literal("width");
-        if (!named_width && !named_height)
-            why.literal(" and ");
-        if (!named_height)
-            why.literal("height");
-        why.literal(
-            " of the viewport that asked): a canvas belongs to the caller, so there is none to stand on; nothing"
-            " was done");
-        refuse(refusal, why);
-        return ViewportSite();
-    }
-    if (!site.known()) {
-        refuse(refusal, TextBuilder()
-                            .literal(op)
-                            .literal(": refusing: the canvas this call names is ")
-                            .integer(site.width)
-                            .literal("x")
-                            .integer(site.height)
-                            .literal(" (both sides must be > 0), so it stands on no pixels; nothing was done"));
-        return ViewportSite();
-    }
-    return site;
+//   cpu 那一格是渲染器库自带的：有 render_frame 的版本就有它。界面层那一版在调这里之前把自己那几格装进表里，
+//   于是"这一版画得出什么"在参数那一格与绘制那一步是同一个答案。
+void install_cpu_renderer_once() {
+    for (const cpu_render::Renderer &renderer : cpu_render::cpu_renderers())
+        (void)cpu_render::RendererRegistry::instance().add(renderer);
 }
 
-std::vector<Operator> picture_operators() {
-    std::vector<Operator> table;
+std::vector<std::string> render_frame_device_choices() {
     install_cpu_renderer_once();
-    Operator pick{"pick", pick_under_a_pixel};
-    pick.summary =
-        "what one viewport pixel has under it, read now: the handle that holds the pixel (a bone marker - a circle for a"
-        " bone that cannot translate and a square for one that can - a controller's marker, or the scene camera's gaze"
-        " dot), the bone or controller it belongs to, the camera-space depth the choice was made on, how far the pixel"
-        " is from that marker's centre, and how many markers this model puts under it at all. It picks the markers the"
-        " overlay draws and nothing else: a pixel that holds no marker is answered as empty, which is not a failure."
-        " The canvas it reads on is the pixel pair the call itself names: the window"
-        " reads it off its own viewport widget and a script declares its own";
-    pick.params = {
-        kWidth.optional(width_parameter_summary()), kHeight.optional(height_parameter_summary()),
-        kX.required("the x coordinate of the viewport pixel to ask about, in the viewport widget's own pixels (origin"
-                    " at the top left, the same pair the click itself reports)"),
-        kY.required("the y coordinate of the viewport pixel to ask about, in the viewport widget's own pixels"
-                    " (origin at the top left, y downwards)"),
-        kModel.optional(
-            "which model this call is about, by the identity the readings report (#3); left out (or None)"
-            " means the model the selection stands on. A position is not an identity, and a name no model of"
-            " this scene carries is refused by name")};
-    pick.declares_data = declare_pick_data;
-    table.push_back(std::move(pick));
-
-    Operator frame{"render_frame", frame_drawn_to_a_file};
-    frame.summary =
-        "draw the frame this session stands on into a PNG: the camera is the one this viewport looks through, the"
-        " display switches are the ones this view already holds, nothing moves, and the answer names the file it wrote"
-        " and the renderer that drew it. With part_colours"
-        " on, every material segment is painted in the colour of the group its surface belongs to and the answer"
-        " carries the table that colour came from; the cpu raster is refused by name for that cell. Both renderers"
-        " draw the batch"
-        " this session's assembly hands over - one geometry, one material section, one overlay fact set - and the cpu"
-        " raster reads no material field while the gpu one draws the whole material and the bone overlay. The picture"
-        " is drawn at the size of the canvas this call stands on, and its bones are the store's own evaluation of that"
-        " frame at the export rule's world, so the same value at the same frame draws the same bytes however the world"
-        " got there. The picture is a product on disk: this call writes no cell of the three values";
-    frame.params = {
-        kOutput.required("where the PNG is written (an empty path writes nothing)"),
-        kWidth.optional(width_parameter_summary()), kHeight.optional(height_parameter_summary()),
-        kDevice.optional("the renderer this run draws with, one of the values cell (the renderer table this build"
-                         " carries); without it this call draws with the renderer the view holds, which is the one the"
-                         " run was born with, and an override changes nothing outside this one run",
-                         cpu_render::RendererRegistry::instance().names()),
-        kPartColours.optional(
-            "true = paint every material segment in the colour of its vertex-side group, and answer the"
-            " table of group, material name and colour the picture was drawn in; only the gpu renderer draws"
-            " it, the cpu raster draws one neutral grey and refuses this cell by name")};
-    frame.rules_of_call = frame_call_names;
-    frame.declares_data = declare_rendered_frame_data;
-    table.push_back(std::move(frame));
-
-    Operator pixel{"_pixel_of", pixel_one_bone_stands_on};
-    pixel.summary = "the pixel one bone stands on in this viewport at the frame the session stands on";
-    pixel.params = {kWidth.optional(width_parameter_summary()), kHeight.optional(height_parameter_summary()),
-                    kBoneIndex.required("which bone, by the index the session's own bone list gives it")};
-    pixel.declares_data = declare_pixel_of_data;
-    table.push_back(std::move(pixel));
-    return table;
+    return cpu_render::RendererRegistry::instance().names();
 }
+
+void PickReport::write(OperatorData data) const { write_pick_data(data, reading); }
+
+void PixelOfReport::write(OperatorData data) const { write_pixel_of_data(data, where); }
+
+void RenderedFrameReport::write(OperatorData data) const {
+    data.key("outputs").begin_array().begin_object();
+    data.key("role").text("png");
+    data.key("path").text(path);
+    data.key("bytes").integer(bytes);
+    data.key("sha256").text(sha256);
+    data.end_object().end_array();
+    data.key("width").integer(width);
+    data.key("height").integer(height);
+    data.key("frame").integer(frame);
+    data.key("models").integer(models);
+    data.key("camera").text(camera);
+    data.key("renderer").text(renderer);
+    data.key("backend").text(backend);
+    data.key("adapter").text(adapter);
+    data.key("devices").integer(devices);
+    data.key("targets").integer(targets);
+    data.key("pipelines").integer(pipelines);
+    data.key("static_geometry_uploads").integer(static_geometry_uploads);
+    data.key("created_beat_buffers").integer(created_beat_buffers);
+    data.key("uploaded_bone_matrix_bytes").integer(uploaded_bone_matrix_bytes);
+    data.key("bone_overlay_beats").integer(bone_overlay_beats);
+    data.key("bone_overlay_rebuilds").integer(bone_overlay_rebuilds);
+    data.key("bone_overlay_capacity_bytes").integer(bone_overlay_capacity_bytes);
+    if (has_part_colours) {
+        data.key("part_colours").begin_array();
+        for (const RenderedPartColour &row : part_colours) {
+            data.begin_object();
+            data.key("group").integer(row.group);
+            data.key("material").text(row.material);
+            data.key("colour").begin_object();
+            data.key("red").integer(row.red);
+            data.key("green").integer(row.green);
+            data.key("blue").integer(row.blue);
+            data.end_object();
+            data.end_object();
+        }
+        data.end_array();
+    }
+    data.key("notes").begin_array();
+    for (const std::string &note : notes)
+        data.text(note);
+    data.end_array();
+}
+
+MMDM_BIND(
+    pick, pick_under_a_pixel, nullptr, declare_report<Report>,
+    "what one viewport pixel has under it, read now: the handle that holds the pixel (a bone marker - a circle for a"
+    " bone that cannot translate and a square for one that can - a controller's marker, or the scene camera's gaze"
+    " dot), the bone or controller it belongs to, the camera-space depth the choice was made on, how far the pixel is"
+    " from that marker's centre, and how many markers this model puts under it at all. It picks the markers the overlay"
+    " draws and nothing else: a pixel that holds no marker is answered as empty, which is not a failure. The canvas it"
+    " reads on is the pixel pair the call itself names: the window reads it off its own viewport widget and a script"
+    " declares its own")
+
+MMDM_BIND(
+    render_frame, frame_drawn_to_a_file, frame_call_names, declare_report<Report>,
+    "draw the frame this session stands on into a PNG: the camera is the one this viewport looks through, the display"
+    " switches are the ones this view already holds, nothing moves, and the answer names the file it wrote and the"
+    " renderer that drew it. With part_colours on, every material segment is painted in the colour of the group its"
+    " surface belongs to and the answer carries the table that colour came from; the cpu raster is refused by name for"
+    " that cell. Both renderers draw the batch this session's assembly hands over - one geometry, one material"
+    " section, one overlay fact set - and the cpu raster reads no material field while the gpu one draws the whole"
+    " material and the bone overlay. The picture is drawn at the size of the canvas this call stands on, and its bones"
+    " are the store's own evaluation of that frame at the export rule's world, so the same value at the same frame"
+    " draws the same bytes however the world got there. The picture is a product on disk: this call writes no cell of"
+    " the three values")
+
+MMDM_BIND(_pixel_of, pixel_one_bone_stands_on, nullptr, declare_report<Report>,
+          "the pixel one bone stands on in this viewport at the frame the session stands on")
 
 BonePixel pixel_of_a_bone(const EditData &edit, const session::View &view, ViewportSite site, int bone) {
     BonePixel out;

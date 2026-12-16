@@ -1,6 +1,7 @@
 #pragma once
 
 #include "operators/param.h"
+#include "operators/viewport_catalog.h"
 #include "eval/motion_edit.h"
 
 #include <algorithm>
