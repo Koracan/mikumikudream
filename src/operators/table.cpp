@@ -51,17 +51,9 @@ void check_one(const Operator &op) {
 
 std::vector<Operator> assembled() {
     std::vector<Operator> table;
-    const auto add = [&table](std::vector<Operator> from) {
-        std::move(from.begin(), from.end(), std::back_inserter(table));
-    };
 #define MMDM_CALL(id, payload, fields) table.push_back(op::id::describe());
 #include "operators/catalog.inc"
 #undef MMDM_CALL
-    add(edit_writes_operators());
-    add(key_reads_operators());
-    add(gesture_writes_operators());
-    add(ik_writes_operators());
-    add(external_parents_operators());
     std::sort(table.begin(), table.end(),
               [](const Operator &left, const Operator &right) { return left.name < right.name; });
     for (std::size_t at = 0; at < table.size(); at++) {

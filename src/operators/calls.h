@@ -6,6 +6,7 @@
 #include "operators/viewport_catalog.h"
 #include "eval/motion_edit.h"
 #include "operators/readings_family.h"
+#include "operators/editing_calls.h"
 
 #include <algorithm>
 #include <optional>
@@ -118,6 +119,7 @@ template <> struct Input<CameraCurves> {
     }
     static void describe(OperatorParam &field) { field.values = camera_curve_channel_names(); }
 };
+#include "operators/editing_input.inc"
 
 template <template <class> class Presence, class T>
 OperatorParam field_of(std::string_view name, std::string help, std::vector<std::string> choices = {}) {

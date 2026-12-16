@@ -7,11 +7,6 @@
 namespace mmdm {
 namespace operators {
 
-std::vector<Operator> edit_writes_operators();
-std::vector<Operator> key_reads_operators();
-std::vector<Operator> gesture_writes_operators();
-std::vector<Operator> ik_writes_operators();
-std::vector<Operator> external_parents_operators();
 
 }
 }

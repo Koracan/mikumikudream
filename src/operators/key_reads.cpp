@@ -2,33 +2,56 @@
 #include "core/key_types.h"
 #include "eval/motion_edit.h"
 #include "operators/answer.h"
+#include "operators/door_internal.h"
 #include "operators/edit_writes_internal.h"
-#include "operators/operator.h"
-#include "operators/param.h"
-#include "operators/table_internal.h"
 
 #include <cstddef>
 #include <limits>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 namespace mmdm {
 namespace operators {
 
+void KeyReadReport::write(OperatorData data) const {
+    if (key.has_value())
+        write_key_facts(data, name, *key);
+    else if (data.declaring())
+        write_key_facts(data, name, BoneKeyframe{});
+    else {
+        data.key("name").text(name);
+        data.key("frame").integer(static_cast<long long>(frame));
+    }
+    data.key("found").truth(records >= 1);
+    data.key("records").integer(static_cast<long long>(records));
+}
+
+void MorphKeyReadReport::write(OperatorData data) const {
+    data.key("morph").text(morph);
+    data.key("frame").integer(static_cast<long long>(frame));
+    if (key.has_value() || data.declaring())
+        data.key("weight").number(key.has_value() ? static_cast<double>(key->weight) : 0.0);
+    data.key("found").truth(records >= 1);
+    data.key("records").integer(static_cast<long long>(records));
+}
+
+void CameraKeyReadReport::write(OperatorData data) const {
+    if (key.has_value())
+        write_camera_key_facts(data, *key);
+    else if (data.declaring())
+        write_camera_key_facts(data, CameraKeyframe{});
+    else
+        data.key("frame").integer(static_cast<long long>(frame));
+    data.key("found").truth(records >= 1);
+    data.key("records").integer(static_cast<long long>(records));
+}
+
 namespace {
 
 //   The highest frame an address can name: a frame beyond this one is not cast down to a frame it is not.
 constexpr long long kTheHighestFrame = std::numeric_limits<FrameIndex>::max();
-
-const char *const kTheNameThisCallReads =
-    "the bone's name, or the name of a controller this model's chain plan names, matched the way MMD matches a bone's"
-    " name";
-const char *const kTheMorphThisCallNames = "the morph name, matched the way MMD matches it";
-const char *const kTheFrameThisCallReads = "the frame whose key is read, as a whole number";
-const char *const kTheModelThisCallReads =
-    "which model the key belongs to, by the identity the readings report (#3); left out (or None) means the model this"
-    " session is on";
 
 std::string frame_refused(const std::string &op, const char *parameter, long long frame) {
     if (frame < 0)
@@ -93,63 +116,11 @@ std::string morph_refused(const std::string &op, const ModelAsset &asset, const 
         .take();
 }
 
-//   Two records do not name one key, so no value is picked for the caller.
-void write_key_reading(OperatorData data, const std::string &name, FrameIndex frame, const BoneKeyframe *key,
-                       std::size_t records) {
-    if (key != nullptr) {
-        write_key_facts(data, name, *key);
-    } else {
-        data.key("name").text(name);
-        data.key("frame").integer(static_cast<long long>(frame));
-    }
-    data.key("found").truth(records >= 1);
-    data.key("records").integer(static_cast<long long>(records));
-}
-
-void declare_key_reading(io::DataSink &sink) {
-    OperatorData data(sink);
-    const BoneKeyframe key;
-    write_key_reading(data, {}, 0, &key, 1);
-}
-
-void write_camera_key_reading(OperatorData data, FrameIndex frame, const CameraKeyframe *key, std::size_t records) {
-    if (key != nullptr) {
-        write_camera_key_facts(data, *key);
-    } else {
-        data.key("frame").integer(static_cast<long long>(frame));
-    }
-    data.key("found").truth(records >= 1);
-    data.key("records").integer(static_cast<long long>(records));
-}
-
-void declare_camera_key_reading(io::DataSink &sink) {
-    OperatorData data(sink);
-    const CameraKeyframe key;
-    write_camera_key_reading(data, 0, &key, 1);
-}
-
-//   The same for one morph key: it carries a weight and no curves, and the weight is the reading of the one record that
-//   stands at that frame.
-void write_morph_key_reading(OperatorData data, const std::string &morph, FrameIndex frame, const MorphKeyframe *key,
-                             std::size_t records) {
-    data.key("morph").text(morph);
-    data.key("frame").integer(static_cast<long long>(frame));
-    if (key != nullptr)
-        data.key("weight").number(static_cast<double>(key->weight));
-    data.key("found").truth(records >= 1);
-    data.key("records").integer(static_cast<long long>(records));
-}
-
-void declare_morph_key_reading(io::DataSink &sink) {
-    OperatorData data(sink);
-    const MorphKeyframe key;
-    write_morph_key_reading(data, {}, 0, &key, 1);
-}
-
-bool name_of_this_call(const std::string &op, const Params &params, const EditData &edit, const session::View &view,
-                       ModelCells *cells, std::string *name, std::string *refusal) {
+bool name_of_this_call(const std::string &op, const Optional<std::string_view> &model, std::string_view asked,
+                       const EditData &edit, const session::View &view, ModelCells *cells, std::string *name,
+                       std::string *refusal) {
     std::string why;
-    if (!model_of_this_call(params, edit, view, cells, &why)) {
+    if (!model_of_this_call(model, edit, view, cells, &why)) {
         *refusal = TextBuilder()
                        .literal(op)
                        .literal(": refusing: ")
@@ -159,14 +130,15 @@ bool name_of_this_call(const std::string &op, const Params &params, const EditDa
                        .take();
         return false;
     }
-    *name = std::string(kName(params));
+    *name = std::string(asked);
     return true;
 }
 
-bool morph_of_this_call(const std::string &op, const Params &params, const EditData &edit, const session::View &view,
-                        ModelCells *cells, std::string *morph, std::string *refusal) {
+bool morph_of_this_call(const std::string &op, const Optional<std::string_view> &model, std::string_view asked,
+                        const EditData &edit, const session::View &view, ModelCells *cells, std::string *morph,
+                        std::string *refusal) {
     std::string why;
-    if (!model_of_this_call(params, edit, view, cells, &why)) {
+    if (!model_of_this_call(model, edit, view, cells, &why)) {
         *refusal = TextBuilder()
                        .literal(op)
                        .literal(": refusing: ")
@@ -176,23 +148,21 @@ bool morph_of_this_call(const std::string &op, const Params &params, const EditD
                        .take();
         return false;
     }
-    *morph = std::string(kMorph(params));
+    *morph = std::string(asked);
     if (model_carries_morph(*cells->asset, *morph))
         return true;
     *refusal = morph_refused(op, *cells->asset, *morph);
     return false;
 }
 
-}
-
-Answer a_key_read(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
-                  const session::EditStack &) {
+Answer a_key_read(const op::motion_key &params, ReportTo<KeyReadReport> output, const EditData &edit,
+                  const session::View &view, const session::EditStack &) {
     const std::string op = "motion_key";
     Answer answer;
     ModelCells cells;
     std::string name;
     std::string refusal;
-    if (!name_of_this_call(op, params, edit, view, &cells, &name, &refusal)) {
+    if (!name_of_this_call(op, params.model, *params.name, edit, view, &cells, &name, &refusal)) {
         answer.refuse(refusal);
         return answer;
     }
@@ -201,29 +171,35 @@ Answer a_key_read(const Params &params, OperatorData data, const EditData &edit,
         answer.refuse(refusal);
         return answer;
     }
-    const long long frame = kFrame(params);
+    const long long frame = *params.frame;
     if (const std::string outside = frame_refused(op, "frame", frame); !outside.empty()) {
         answer.refuse(outside);
         return answer;
     }
     const FrameIndex at = static_cast<FrameIndex>(frame);
     const std::size_t records = keys == nullptr ? 0 : keys->count_at(at);
-    write_key_reading(data, name, at, records == 1 ? keys->find(at) : nullptr, records);
+    KeyReadReport report;
+    report.name = name;
+    report.frame = at;
+    report.records = records;
+    if (records == 1)
+        report.key = *keys->find(at);
+    output(std::move(report));
     return answer;
 }
 
-Answer a_morph_key_read(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
-                        const session::EditStack &) {
+Answer a_morph_key_read(const op::motion_morph_key &params, ReportTo<MorphKeyReadReport> output, const EditData &edit,
+                        const session::View &view, const session::EditStack &) {
     const std::string op = "motion_morph_key";
     Answer answer;
     ModelCells cells;
     std::string morph;
     std::string refusal;
-    if (!morph_of_this_call(op, params, edit, view, &cells, &morph, &refusal)) {
+    if (!morph_of_this_call(op, params.model, *params.morph, edit, view, &cells, &morph, &refusal)) {
         answer.refuse(refusal);
         return answer;
     }
-    const long long frame = kFrame(params);
+    const long long frame = *params.frame;
     if (const std::string outside = frame_refused(op, "frame", frame); !outside.empty()) {
         answer.refuse(outside);
         return answer;
@@ -231,34 +207,35 @@ Answer a_morph_key_read(const Params &params, OperatorData data, const EditData 
     const FrameIndex at = static_cast<FrameIndex>(frame);
     const MorphTrackValue *track = morph_track_named(*cells.motion, morph);
     const std::size_t records = track == nullptr ? 0 : track->keyframes.count_at(at);
-    write_morph_key_reading(data, morph, at, records == 1 ? track->keyframes.find(at) : nullptr, records);
+    MorphKeyReadReport report;
+    report.morph = morph;
+    report.frame = at;
+    report.records = records;
+    if (records == 1)
+        report.key = *track->keyframes.find(at);
+    output(std::move(report));
     return answer;
 }
 
-Answer a_camera_key_read(const Params &params, OperatorData data, const EditData &edit, const session::View &,
-                         const session::EditStack &) {
+Answer a_camera_key_read(const op::camera_key &params, ReportTo<CameraKeyReadReport> output, const EditData &edit,
+                         const session::View &, const session::EditStack &) {
     const std::string op = "camera_key";
     Answer answer;
-    const long long frame = kFrame(params);
+    const long long frame = *params.frame;
     if (const std::string outside = frame_refused(op, "frame", frame); !outside.empty()) {
         answer.refuse(outside);
         return answer;
     }
     const FrameIndex at = static_cast<FrameIndex>(frame);
     const std::size_t records = edit.camera_keys().count_at(at);
-    write_camera_key_reading(data, at, records == 1 ? edit.camera_keys().find(at) : nullptr, records);
+    CameraKeyReadReport report;
+    report.frame = at;
+    report.records = records;
+    if (records == 1)
+        report.key = *edit.camera_keys().find(at);
+    output(std::move(report));
     return answer;
 }
-
-namespace {
-
-OperatorParam name_param() { return kName.required(kTheNameThisCallReads); }
-
-OperatorParam morph_param() { return kMorph.required(kTheMorphThisCallNames); }
-
-OperatorParam frame_param() { return kFrame.required(kTheFrameThisCallReads); }
-
-OperatorParam model_param() { return kModel.optional(kTheModelThisCallReads); }
 
 void write_selected_key(OperatorData data, const session::SelectedKey &key) {
     data.begin_object();
@@ -267,67 +244,53 @@ void write_selected_key(OperatorData data, const session::SelectedKey &key) {
     data.end_object();
 }
 
-void write_key_selection(OperatorData data, const session::KeySelection &selection) {
-    const auto held = selection.keys.to_a_sequence();
-    data.key("held").begin_array();
-    for (const session::SelectedKey &key : data.each(held))
-        write_selected_key(data, key);
-    data.end_array();
-    write_selected_key(data.key("anchor"), selection.anchor);
-    write_selected_key(data.key("main"), selection.present() ? selection.main() : session::SelectedKey{});
-}
-
-void declare_key_selection(io::DataSink &sink) { write_key_selection(OperatorData(sink), session::KeySelection{}); }
-
-Answer key_selection_read(const Params &, OperatorData data, const EditData &, const session::View &view,
-                          const session::EditStack &) {
-    write_key_selection(data, view.selection().keys);
+Answer key_selection_read(const op::_key_selection &, ReportTo<KeySelectionReport> output, const EditData &,
+                          const session::View &view, const session::EditStack &) {
+    const session::KeySelection &selection = view.selection().keys;
+    KeySelectionReport report;
+    report.held = selection.keys.to_a_sequence();
+    report.anchor = selection.anchor;
+    report.main = selection.present() ? selection.main() : session::SelectedKey{};
+    output(std::move(report));
     return Answer{};
 }
 
 }
 
-std::vector<Operator> key_reads_operators() {
-    std::vector<Operator> table;
-    Operator one{"motion_key", a_key_read};
-    one.summary =
-        "read one key at (name, frame): a name that is a bone of the model reads that bone's key, and a name the model's"
-        " chain plan names reads that controller's own key - the same record either way, so the same fields: its"
-        " translation and rotation, each of its four curves, and whether it still carries the VMD interpolation block"
-        " the file gave it. Its data names the address, says whether a key stands there (found) and how many records"
-        " the frame carries (records), and gives the key's own fields only when exactly one record stands there - two"
-        " records do not name one key, so none is picked. A name that is neither is refused with both readings named";
-    one.params = {name_param(), frame_param(), model_param()};
-    one.declares_data = declare_key_reading;
-    table.push_back(std::move(one));
-
-    Operator morph{"motion_morph_key", a_morph_key_read};
-    morph.summary =
-        "read one morph key at (morph, frame): the weight it carries, and nothing else, because a morph key has no"
-        " interpolation curve. Its data names the address, says whether a key stands there (found) and how many records"
-        " the frame carries (records), and gives the weight only when exactly one record stands there - two records do"
-        " not name one key, so no weight is picked. A morph this model does not carry is refused by name";
-    morph.params = {morph_param(), frame_param(), model_param()};
-    morph.declares_data = declare_morph_key_reading;
-    table.push_back(std::move(morph));
-
-    Operator camera{"camera_key", a_camera_key_read};
-    camera.summary =
-        "read one key of the scene's own camera track at (frame): its look-at point, rotation, distance, field of view,"
-        " projection and six curves. Its data says whether a key stands there (found) and how many records the frame"
-        " carries (records), and gives the key's own fields only when exactly one record stands there; a frame with no"
-        " key answers found false";
-    camera.params = {frame_param()};
-    camera.declares_data = declare_camera_key_reading;
-    table.push_back(std::move(camera));
-
-    Operator selection{"_key_selection", key_selection_read};
-    selection.summary = "the session's held key cells, anchor and main key, including held cells whose keys are gone";
-    selection.params = {};
-    selection.declares_data = declare_key_selection;
-    table.push_back(std::move(selection));
-    return table;
+void KeySelectionReport::write(OperatorData data) const {
+    data.key("held").begin_array();
+    for (const session::SelectedKey &key : data.each(held))
+        write_selected_key(data, key);
+    data.end_array();
+    write_selected_key(data.key("anchor"), anchor);
+    write_selected_key(data.key("main"), main);
 }
+
+MMDM_BIND(
+    motion_key, a_key_read, nullptr, declare_report<Report>,
+    "read one key at (name, frame): a name that is a bone of the model reads that bone's key, and a name the model's"
+    " chain plan names reads that controller's own key - the same record either way, so the same fields: its"
+    " translation and rotation, each of its four curves, and whether it still carries the VMD interpolation block"
+    " the file gave it. Its data names the address, says whether a key stands there (found) and how many records"
+    " the frame carries (records), and gives the key's own fields only when exactly one record stands there - two"
+    " records do not name one key, so none is picked. A name that is neither is refused with both readings named")
+
+MMDM_BIND(
+    motion_morph_key, a_morph_key_read, nullptr, declare_report<Report>,
+    "read one morph key at (morph, frame): the weight it carries, and nothing else, because a morph key has no"
+    " interpolation curve. Its data names the address, says whether a key stands there (found) and how many records"
+    " the frame carries (records), and gives the weight only when exactly one record stands there - two records do"
+    " not name one key, so no weight is picked. A morph this model does not carry is refused by name")
+
+MMDM_BIND(
+    camera_key, a_camera_key_read, nullptr, declare_report<Report>,
+    "read one key of the scene's own camera track at (frame): its look-at point, rotation, distance, field of view,"
+    " projection and six curves. Its data says whether a key stands there (found) and how many records the frame"
+    " carries (records), and gives the key's own fields only when exactly one record stands there; a frame with no"
+    " key answers found false")
+
+MMDM_BIND(_key_selection, key_selection_read, nullptr, declare_report<Report>,
+          "the session's held key cells, anchor and main key, including held cells whose keys are gone")
 
 }
 }

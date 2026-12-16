@@ -169,16 +169,14 @@ void write_key_facts(OperatorData &data, const std::string &name, const BoneKeyf
     data.key("interpolation_from_file").truth(key.file_record >= 0);
 }
 
-void write_key_set_data(OperatorData &data, const std::string &name, const BoneKeyOutcome &outcome) {
-    write_key_facts(data, name, outcome.key);
-    data.when(outcome.changed).key("action").text(outcome.inserted ? "inserted" : "replaced");
-    data.when(!outcome.changed).key("no_op").truth(true);
+void write_key_set_data(OperatorData &data, const std::string &name, const BoneKeyframe &key, bool changed,
+                        bool inserted) {
+    write_key_facts(data, name, key);
+    data.when(changed).key("action").text(inserted ? "inserted" : "replaced");
+    data.when(!changed).key("no_op").truth(true);
 }
 
-void declare_key_set_data(io::DataSink &sink) {
-    OperatorData data(sink);
-    write_key_set_data(data, {}, BoneKeyOutcome{});
-}
+void KeySetReport::write(OperatorData data) const { write_key_set_data(data, name, key, changed, inserted); }
 
 void write_camera_key_facts(OperatorData &data, const CameraKeyframe &key) {
     data.key("frame").integer(static_cast<long long>(key.frame));
@@ -215,11 +213,13 @@ AnswerWith<EditData> a_refusal(const EditData &edit, const std::string &why) {
     return answer;
 }
 
-bool model_of_this_call(const Params &params, const EditData &edit, const session::View &view, ModelCells *cells,
-                        std::string *refusal) {
+bool model_of_this_call(const Optional<std::string_view> &model, const EditData &edit, const session::View &view,
+                        ModelCells *cells, std::string *refusal) {
     std::size_t index = 0;
     std::string why;
-    if (!model_a_call_names(edit, view, kModel.named(params), kModel(params), &index, &why)) {
+    const bool named = static_cast<bool>(model);
+    const std::string_view text = named ? *model : std::string_view{};
+    if (!model_a_call_names(edit, view, named, text, &index, &why)) {
         *refusal = why;
         return false;
     }
@@ -292,6 +292,17 @@ template <class Track> BoneKeyframe key_from_neighbours(const Track *track, Fram
 }
 
 Vec4 vec4(const Quat &rotation) { return Vec4{rotation.x, rotation.y, rotation.z, rotation.w}; }
+
+ChannelCurves channel_curves_of(const BoneCurves &given) {
+    ChannelCurves result;
+    for (std::size_t slot = 0; slot < kBoneCurveChannelCount; slot++) {
+        if (!given.channels[slot])
+            continue;
+        result.value[slot] = *given.channels[slot];
+        result.given = static_cast<std::uint8_t>(result.given | (1u << slot));
+    }
+    return result;
+}
 
 namespace {
 
@@ -841,178 +852,6 @@ EditData morph_track_dropped_if_empty(const EditData &edit, std::size_t model, c
 
 //   The camera track's own two readings: how many records stand at a frame, and where the nearest ones are.
 std::size_t camera_keys_at(const EditData &edit, FrameIndex frame) { return edit.camera_keys().count_at(frame); }
-
-std::vector<Operator> edit_writes_operators() {
-    std::vector<Operator> table;
-    Operator set_key{"motion_set_key", named_key_set};
-    set_key.summary =
-        "insert or replace one key at (name, frame), leaving every other key untouched: a name that is a bone of"
-        " the model writes that bone's key, and a name the model's chain plan names writes that controller's own key -"
-        " one record either way, with the same four curves. This call writes the key's translation, its rotation and any"
-        " number of its channel curves, and a part it leaves out keeps what the key already reads - a frame with no key"
-        " reads the motion's own sampling there, curves included. A curve that really differs from the key's own drops"
-        " the VMD interpolation block the file gave it. A name that is neither is refused with both readings named. Its"
-        " data is the key as it now reads, plus action (inserted or replaced); no_op means the key already read exactly"
-        " these numbers and curves, so nothing was written";
-    set_key.params = {
-        kName.required(
-            "the bone's name, or the name of a controller this model's chain plan names, matched the way MMD matches"
-            " a bone's name"),
-        kFrame.required(
-            "the frame to key: any non-negative frame below the absurd bound. A frame past the motion's last key"
-            " extends the motion there"),
-        kTranslation.optional("x,y,z in MMD units, written exactly as given", 3),
-        kRotation.optional("x,y,z,w quaternion in VMD order, written exactly as given", 4),
-        kInterpolation.optional(
-            TextBuilder()
-                .literal("the curves this call writes, as a dict of channel name to its four numbers,"
-                         " each in ")
-                .literal(curve_range_text())
-                .literal(" in the VMD order x1,y1,x2,y2: {'rotation': [x1, y1, x2, y2]} writes that one"
-                         " channel. A channel it does not name keeps the key's own curve")
-                .take(),
-            bone_curve_channel_names()),
-        kModel.optional("which model this call writes into, by the identity the readings report (#3)")};
-    set_key.declares_data = declare_key_set_data;
-    table.push_back(std::move(set_key));
-
-    Operator delete_key_row{"motion_delete_key", named_key_deleted};
-    delete_key_row.summary = "delete one key at (name, frame), leaving every other key untouched: a name that is a"
-                             " bone of the model deletes that bone's key, a name the model's chain plan names deletes"
-                             " that controller's own key, and deleting the last key of a track takes the track with it";
-    delete_key_row.params = {
-        kName.required(
-            "the bone's name, or the name of a controller this model's chain plan names, matched the way MMD matches"
-            " a bone's name"),
-        kFrame.required("the frame whose key is deleted")};
-    delete_key_row.declares_data = declare_deleted_key_data;
-    table.push_back(std::move(delete_key_row));
-
-    Operator pose{"keypose", pose_pinned};
-    pose.summary = "write this frame's keys for every row the selection holds. A row the gesture"
-                   " candidate holds is written as the numbers that candidate shows, and a row it does not hold as the"
-                   " motion's (or the camera track's) own value at that frame; a bone, a morph and the scene camera are"
-                   " the three subjects, and the candidate the keys now carry is dropped; no_op means every row"
-                   " already carried exactly the numbers that Return would write, so nothing was written";
-    pose.params = {
-        kBone.optional(
-            "the bone name to write the key on, or None for every row the selection stands on (its bones, its"
-            " morphs, or the scene camera)"),
-        kFrame.required(
-            "the frame to write the key at as a whole number; a negative frame means the frame the cursor stands"
-            " on")};
-    pose.declares_data = declare_pinned_rows_data;
-    table.push_back(std::move(pose));
-
-    Operator morph_delete{"motion_delete_morph_key", morph_key_deleted};
-    morph_delete.summary = "delete one morph key at (morph, frame), leaving every other key untouched: deleting the"
-                           " last key of a track takes the track with it";
-    morph_delete.params = {kMorph.required("the morph name, matched the way MMD matches it"),
-                           kFrame.required("the frame whose key is deleted")};
-    morph_delete.declares_data = declare_deleted_morph_key_data;
-    table.push_back(std::move(morph_delete));
-
-    Operator selected{"_delete_key", selected_key_deleted};
-    selected.summary = "delete every key this session has selected, and nothing else: each row goes through its own"
-                       " writer - a bone key through motion_delete_key, a morph key through"
-                       " motion_delete_morph_key and a camera key of the scene's track through"
-                       " camera_delete_key. The view is not written: the selected"
-                       " keys and the rest of the selection stay where they are. Its data is one number: how many keys"
-                       " the call took away, never the keys themselves: _delete_key";
-    selected.declares_data = declare_deleted_keys_data;
-    table.push_back(std::move(selected));
-
-    Operator morph{"motion_set_morph_key", morph_key_set};
-    morph.summary = "insert or replace one morph key at (morph, frame), leaving every other key untouched: a name"
-                    " this model does not carry is refused by name, because a write never creates a morph. Its data"
-                    " says what happened: no_op means the key already carried exactly this weight, so nothing was"
-                    " written; written means the key was written, and action says whether it"
-                    " was inserted or replaced";
-    morph.params = {kMorph.required("the morph name, matched the way MMD matches it"),
-                    kFrame.required("the frame to key"), kWeight.required("the weight, written exactly as given"),
-                    kModel.optional("which model this call writes into")};
-    morph.declares_data = declare_morph_key_data;
-    table.push_back(std::move(morph));
-
-    Operator fold{"fold_records", fold_records};
-    fold.summary =
-        "fold every frame of this session that carries more than one record onto that frame's first record in canonical"
-        " order, in one step: the action's four track lists of every model and the scene's own camera track, and not"
-        " one byte else. The first record is the one the evaluator reads at that frame, so every frame evaluates to the"
-        " same pose and the same framing it did before. Its data says how many frames of each list it folded and how"
-        " many records went; a session with no such frame answers no_op and writes nothing";
-    fold.declares_data = declare_folded_records_data;
-    table.push_back(std::move(fold));
-
-    Operator camera_delete{"camera_delete_key", camera_key_deleted};
-    camera_delete.summary = "delete one camera key of this scene's track at (frame), leaving every other camera key"
-                            " untouched: a frame with two records is ambiguous and refused";
-    camera_delete.params = {kFrame.required("the frame whose camera key is deleted")};
-    camera_delete.declares_data = declare_deleted_camera_key_data;
-    table.push_back(std::move(camera_delete));
-
-    Operator profile{"set_profile", profile_put};
-    profile.summary = "put this session on the profile this call names: the name lands in the edit data's own cell,"
-                      " together with the substep count the profile resolves to and whether the stepper runs; a name"
-                      " that cannot be resolved is refused by name; no_op when the edit data already stood on that"
-                      " profile with that substep count, written when it moved";
-    profile.params = {
-        kProfile.optional("the profile this run names: a profile name, a .json path, or 'none' (plain FK/IK); an"
-                          " empty name is the default profile")};
-    profile.declares_data = declare_profile_data;
-    table.push_back(std::move(profile));
-
-    Operator physics{"_switch_physics", physics_switched};
-    physics.summary =
-        "switch the edit data's physics cell in place: on runs the named profile, off runs none. Asking for"
-        " the state it already has changes nothing and is not an error, and the profile's name is always"
-        " the real name; no_op when the edit data's physics cell already stood where the call puts it, written when it"
-        " turned";
-    physics.params = {kOn.required("true = the named physics profile, false = no physics (pure FK/IK)")};
-    physics.declares_data = declare_physics_data;
-    table.push_back(std::move(physics));
-
-    //   The edit data's pre-roll segment, written whole: one call names all four cells, so a call that is refused leaves
-    //   the edit data saying exactly what it said before - there is no half value to land.
-    Operator preroll{"set_preroll", preroll_written};
-    preroll.summary =
-        "declare this edit data's own pre-roll. The four cells land"
-        " together in the edit data's physics segment and override the profile's segment whole, so they travel with the"
-        " project file, they are one step of the undo record, and the edit data counts as unsaved from here on. seed is"
-        " one of the three starts, a length is a whole number of physics steps (0 and 0 is off), and curve is the four"
-        " whole numbers of a key's curve (0..127). Every one of them is checked before anything lands: a call that names"
-        " a value outside those ranges is refused by name, writes not one byte, and says which parameter it refused. Its"
-        " data answers the four cells in effect, where they come from (profile or document) and whether this call moved"
-        " the edit data (written, or no_op when the edit data already declared exactly these cells)";
-    const auto seeds = preroll_seed_names();
-    preroll.params = {
-        kSeed.required(TextBuilder()
-                           .literal("the start the pre-roll begins from, one of ")
-                           .literal(preroll_seed_names_text())
-                           .take(),
-                       std::vector<std::string>(seeds.names, seeds.names + seeds.count)),
-        kBlendSteps.required(
-            "how many physics steps the blend segment runs, from the start to this frame's animated pose (a whole"
-            " number from 0; it is read as 0 when the start is start_frame_pose, because nothing is swept there)"),
-        kHoldSteps.required("how many physics steps the hold segment runs after the blend (a whole number from 0)"),
-        kCurve.required(
-            "the curve the blend segment's progress walks, as the same four whole numbers a key's curve is: x1, y1,"
-            " x2, y2, each in 0..127",
-            kCurveNumbers),
-    };
-    preroll.declares_data = declare_preroll_data;
-    table.push_back(std::move(preroll));
-
-    Operator prune_preroll{"reset_preroll", preroll_reset};
-    prune_preroll.summary =
-        "drop this edit data's own pre-roll: the override leaves the edit data's physics segment in one step of the undo"
-        " record, and the four cells in effect are the profile's segment again, which is what the reading's source says."
-        " Edit data that declares no pre-roll already reads the profile and answers no_op without moving anything. Its"
-        " data answers the same four cells and source set_preroll answers";
-    prune_preroll.declares_data = declare_preroll_data;
-    table.push_back(std::move(prune_preroll));
-    return table;
-}
 
 }
 }
