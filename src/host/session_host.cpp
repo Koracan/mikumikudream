@@ -56,11 +56,6 @@ session::Session a_session_born_here(bool a_real_window) {
 
 SessionHost::SessionHost(bool a_real_window) : session_(a_session_born_here(a_real_window)), checkpoint_(*this) {}
 
-operators::CallStatus SessionHost::call(const std::string &name, const operators::Params &params,
-                                        operators::OperatorResult &answer, io::DataSink *sink) {
-    return operators::OperatorDoor::instance().call(name, params, session_, answer, sink);
-}
-
 std::unique_ptr<operators::Scope> SessionHost::open_a_scope() {
     if (operators::OperatorDoor::instance().a_scope_is_open())
         return nullptr;

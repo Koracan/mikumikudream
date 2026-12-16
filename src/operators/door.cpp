@@ -248,10 +248,5 @@ CallStatus OperatorDoor::call(const Binding &binding, const Params &params, sess
                         *sink);
 }
 
-CallStatus OperatorDoor::call(const std::string &name, const Params &params, session::Session &session,
-                              OperatorResult &out, io::DataSink *sink) {
-    return dynamic_call(Target(session), name, OperatorTable::instance().find(name), params, out, *sink);
-}
-
 }
 }

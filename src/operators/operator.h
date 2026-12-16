@@ -189,8 +189,6 @@ void put_param(Params &params, const Operator &op, std::string_view param_name, 
 //   A text is a view, so the text it names has to outlive the call: a temporary is refused here, at the point that
 //   wrote it, instead of dangling into the operator.
 void put_param(Params &params, const Operator &op, std::string_view param_name, std::string &&value) = delete;
-void put_param(Params &params, std::string_view operator_name, std::string_view param_name,
-               std::string &&value) = delete;
 void put_param(Params &params, const Operator &op, std::string_view param_name, long long value);
 void put_param(Params &params, const Operator &op, std::string_view param_name, int value);
 void put_param(Params &params, const Operator &op, std::string_view param_name, double value);

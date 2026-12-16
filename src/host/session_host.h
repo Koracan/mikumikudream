@@ -57,15 +57,12 @@ class SessionHost {
     SessionHost(SessionHost &&) = delete;
     SessionHost &operator=(SessionHost &&) = delete;
 
-    //   The sink is the front end's own: it exists before the call and this host hands it to the door, so the answer's
-    //   typed values land where the caller that will read them put them. A caller with no reader passes none.
-    operators::CallStatus call(const std::string &name, const operators::Params &params,
-                               operators::OperatorResult &answer, io::DataSink *sink = &io::null_sink());
-
     template <operators::RegisteredCall Args> auto call(const Args &args, io::DataSink &sink = io::null_sink()) {
         return args.invoke(operators::Target(session_), sink);
     }
 
+    //   The sink is the front end's own: it exists before the call and this host hands it to the door, so the answer's
+    //   typed values land where the caller that will read them put them. A caller with no reader passes none.
     operators::CallStatus call(const operators::OperatorDoor::Binding &binding, const operators::Params &params,
                                operators::OperatorResult &answer, io::DataSink *sink = &io::null_sink()) {
         return operators::OperatorDoor::instance().call(binding, params, session_, answer, sink);

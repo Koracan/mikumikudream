@@ -76,14 +76,6 @@ class OperatorDoor {
     //   instead of making a second.
     bool a_scope_is_open() const { return scope_ != nullptr; }
 
-    //   One call: it runs the named implementation on the three values, lands what the answer wrote, and hands the
-    //   answer back. The session it ran on is the one it lands on. A call made outside every scope opens one of its
-    //   own, so one call is one layer exactly as a script is.
-    //   The sink is the consumer's: it exists before the call, the implementation writes its typed values into it, and the
-    //   door appends its own keys after the answer lands. A call whose answer nobody reads passes none.
-    CallStatus call(const std::string &name, const Params &params, session::Session &session, OperatorResult &out,
-                    io::DataSink *sink = &io::null_sink());
-
     class Binding {
       public:
         explicit operator bool() const { return op_ != nullptr; }
@@ -97,6 +89,11 @@ class OperatorDoor {
     };
 
     Binding bind(std::string_view name) const;
+    //   One call: it runs the implementation the binding names on the three values, lands what the answer wrote, and
+    //   hands the answer back. The session it ran on is the one it lands on. A call made outside every scope opens one
+    //   of its own, so one call is one layer exactly as a script is.
+    //   The sink is the consumer's: it exists before the call, the implementation writes its typed values into it, and the
+    //   door appends its own keys after the answer lands. A call whose answer nobody reads passes none.
     CallStatus call(const Binding &binding, const Params &params, session::Session &session, OperatorResult &out,
                     io::DataSink *sink = &io::null_sink());
 

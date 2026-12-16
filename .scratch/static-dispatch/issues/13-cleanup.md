@@ -31,6 +31,14 @@ names; `SessionHost::call(name, Params)` and `put_param` for src/gui until ticke
 and one-time `find` at Python module install plus metadata/CLI discovery. Python runtime names resolve through
 `getattr(mmdm.ops, name)` to generated wrappers over their bound native adapters.
 
+## Follow-up after ticket 12
+
+With GUI on typed calls, removed the transitional string-name host/param seams: `SessionHost::call(name, Params, ...)`, `OperatorDoor::call(name, Params, ...)`, the `table.h` string-name `put_param` helpers, the `param.h` `Param`/`ParamKind`/`a_fill_for` declarations, constants and fill overload, and the deleted string-name overload in `operator.h`.
+
+Kept the minimal runtime-name seam: `OperatorDoor::bind(name)` -> `Binding::descriptor()`, `OperatorDoor::call(Binding, Params, ...)`, `SessionHost::call(Binding, Params, ...)`, `Params`/`ParamValue` with `DynamicArguments`, `validate_params`/`given_param`/`given_as`, and descriptor-based `put_param(Params&, const Operator&, name, value)` fills. `param.h` keeps `ParamTypeOf`, `fills_as_*` and `a_fill_of` for typed calls.
+
+Checks: `CMAKE_BUILD_PARALLEL_LEVEL=12 mise run build` passed for CLI and GUI. `mmdm --api-json`, `mmdm --python-stub` and `mmdm_gui --api-json` matched main `.tmp/static-before*` byte for byte. Focused `mise run test --no-build -j 12 --pattern 'test_185_*.py|test_186_*.py|test_187_*.py|test_104_*.py|test_105_*.py|test_100_*.py|test_101_*.py|test_112_*.py|test_113_*.py|test_51_*.py|test_52_*.py'` passed 55 cases, 0 failed/skipped. `mise run lint` passed. No full tier.
+
 ## Checks
 
 - `CMAKE_BUILD_PARALLEL_LEVEL=7 mise run build` passed for CLI and GUI.
