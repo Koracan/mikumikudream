@@ -1,77 +1,36 @@
-#include "operators/camera_family.h"
-#include "eval/motion_edit.h"
-#include "core/text_builder.h"
-#include "operators/answer.h"
+#include "operators/door_internal.h"
 #include "operators/edit_writes_internal.h"
-#include "operators/operator.h"
-#include "operators/param.h"
-#include "operators/table_internal.h"
 
-#include <utility>
-#include <vector>
+namespace mmdm::operators {
 
-namespace mmdm {
-namespace operators {
+std::string camera_interpolation_help() {
+    return TextBuilder()
+        .literal("the curves this call writes, as a dict of channel name to its four numbers,"
+                 " each in ")
+        .literal(curve_range_text())
+        .literal(" in the VMD order x1,y1,x2,y2: {'rotation': [x1, y1, x2, y2]} writes that one"
+                 " channel. A channel it does not name keeps the key's own curve")
+        .take();
+}
 
 namespace {
 
-//   The camera key's own call: the one writer answers, under this name, so a refusal names the call that made it.
-AnswerWith<EditData> camera_key_set(const Params &params, OperatorData data, const EditData &edit,
-                                    const session::View &, const session::EditStack &history) {
-    return camera_key_written("camera_set_key", params, data, edit, history);
+AnswerWith<EditData> camera_key_set(const op::camera_set_key &params, ReportTo<CameraKeyOutcome> output,
+                                    const EditData &edit, const session::View &, const session::EditStack &) {
+    return camera_key_written(params.operator_name, params, output, edit);
 }
 
 }
 
-//   The five numbers of one framing: what a camera looks at, how it is turned, how far it stands, how wide it sees and
-//   which projection it sees with. The call that writes a key and the call that seats the viewport's camera declare
-//   them here once, so a number means the same thing in both.
-std::vector<OperatorParam> camera_framing_params() {
-    return std::vector<OperatorParam>{
-        kLookAt.optional(
-            "x,y,z: the point the camera looks at (the MMD camera's own units); left out keeps what is already"
-            " there",
-            3),
-        kRotation.optional(
-            "x,y,z,w quaternion in VMD order: the camera's own rotation; left out keeps what is already there", 4),
-        kDistance.optional(
-            "the MMD camera's distance; NEGATIVE means the eye stands in front of the look-at point; left out"
-            " keeps what is already there"),
-        kFov.optional("the field of view in degrees; left out keeps what is already there"),
-        kPerspective.optional(
-            "true for the perspective camera, false for the orthographic one; left out keeps what is already"
-            " there"),
-    };
-}
+MMDM_BIND(
+    camera_set_key, camera_key_set, nullptr, declare_report<Report>,
+    "insert or replace one camera key of the scene's own track at frame, leaving every other camera key untouched:"
+    " this call writes the numbers it names and any number of the key's channel curves, and a part it leaves out"
+    " keeps what the key already reads - a frame with no key reads the camera track's own framing there and takes"
+    " the neighbour key's curves. The field of view lands as whole degrees, and a frame that already carries two"
+    " records is refused by name, because the evaluator would silently pick the later one. The camera track belongs"
+    " to the scene and not to any model. Its data is the key as it now reads - frame, look_at, rotation, distance,"
+    " fov, perspective and the six curves - plus action (inserted or replaced); no_op means the key already read"
+    " exactly these numbers and curves, so nothing was written")
 
-std::vector<Operator> camera_operators() {
-    std::vector<Operator> table;
-    Operator camera_set_key{"camera_set_key", camera_key_set};
-    camera_set_key.summary =
-        "insert or replace one camera key of the scene's own track at frame, leaving every other camera key untouched:"
-        " this call writes the numbers it names and any number of the key's channel curves, and a part it leaves out"
-        " keeps what the key already reads - a frame with no key reads the camera track's own framing there and takes"
-        " the neighbour key's curves. The field of view lands as whole degrees, and a frame that already carries two"
-        " records is refused by name, because the evaluator would silently pick the later one. The camera track belongs"
-        " to the scene and not to any model. Its data is the key as it now reads - frame, look_at, rotation, distance,"
-        " fov, perspective and the six curves - plus action (inserted or replaced); no_op means the key already read"
-        " exactly these numbers and curves, so nothing was written";
-    camera_set_key.params = camera_framing_params();
-    camera_set_key.params.insert(camera_set_key.params.begin(),
-                                 kFrame.required("the frame to write the camera key at, as a whole number"));
-    camera_set_key.params.push_back(kInterpolation.optional(
-        TextBuilder()
-            .literal("the curves this call writes, as a dict of channel name to its four numbers,"
-                     " each in ")
-            .literal(curve_range_text())
-            .literal(" in the VMD order x1,y1,x2,y2: {'rotation': [x1, y1, x2, y2]} writes that one"
-                     " channel. A channel it does not name keeps the key's own curve")
-            .take(),
-        camera_curve_channel_names()));
-    camera_set_key.declares_data = declare_camera_key_set_data;
-    table.push_back(std::move(camera_set_key));
-    return table;
-}
-
-}
 }

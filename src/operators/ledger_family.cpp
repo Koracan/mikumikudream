@@ -4,6 +4,7 @@
 #include "operators/operator.h"
 #include "operators/param.h"
 #include "operators/table_internal.h"
+#include "operators/door_internal.h"
 #include "operators/world.h"
 
 #include <stdexcept>
@@ -197,7 +198,8 @@ Answer cap_of_store(const Params &params, OperatorData data, const EditData &, c
 
 //   The cheapest call that still goes through the door: it reads none of the three values, writes none of them, and
 //   answers that it did nothing.
-Answer no_op(const Params &, OperatorData data, const EditData &, const session::View &, const session::EditStack &) {
+Answer no_op(const op::_no_op &, OperatorData data, const EditData &, const session::View &,
+             const session::EditStack &) {
     write_no_op_data(data);
     Answer answer;
     return answer;
@@ -210,6 +212,11 @@ Answer fail_on_purpose(const Params &, const EditData &, const session::View &, 
 }
 
 }
+
+MMDM_BIND(
+    _no_op, no_op, nullptr, declare_no_op_data,
+    "reach the door and return: this call reads no cell of the three values, writes none, and answers no_op. It is"
+    " what one call costs when the call itself is the only thing the call does")
 
 std::vector<Operator> ledger_operators() {
     std::vector<Operator> table;
@@ -245,13 +252,6 @@ std::vector<Operator> ledger_operators() {
         " of the three values: it is the cost's own reading, and it fills and moves nothing";
     world_diagnostics.declares_data = declare_world_data;
     table.push_back(std::move(world_diagnostics));
-
-    Operator no_op_operator{"_no_op", no_op};
-    no_op_operator.summary =
-        "reach the door and return: this call reads no cell of the three values, writes none, and answers no_op. It is"
-        " what one call costs when the call itself is the only thing the call does";
-    no_op_operator.declares_data = declare_no_op_data;
-    table.push_back(std::move(no_op_operator));
 
     Operator fail_on_purpose_operator{"_fail_on_purpose", fail_on_purpose};
     fail_on_purpose_operator.summary =

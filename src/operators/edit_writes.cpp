@@ -203,15 +203,10 @@ void write_camera_key_facts(OperatorData &data, const CameraKeyframe &key) {
 
 //   The answer of one camera key write: the key as it now reads, and either the action that wrote it or the fact that
 //   the key already read exactly these numbers and curves.
-void write_camera_key_set_data(OperatorData &data, const CameraKeyframe &key, bool changed, bool inserted) {
+void CameraKeyOutcome::write(OperatorData data) const {
     write_camera_key_facts(data, key);
     data.when(changed).key("action").text(inserted ? "inserted" : "replaced");
     data.when(!changed).key("no_op").truth(true);
-}
-
-void declare_camera_key_set_data(io::DataSink &sink) {
-    OperatorData data(sink);
-    write_camera_key_set_data(data, CameraKeyframe{}, false, false);
 }
 
 AnswerWith<EditData> a_refusal(const EditData &edit, const std::string &why) {

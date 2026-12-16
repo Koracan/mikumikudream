@@ -7,12 +7,12 @@
 namespace mmdm {
 namespace operators {
 
-void AnswerCommon::refuse(const std::string &why) {
+void Verdict::refuse(const std::string &why) {
     ok = false;
     error = why;
 }
 
-void AnswerCommon::refuse(const TextBuilder &why) { refuse(std::string(why.value())); }
+void Verdict::refuse(const TextBuilder &why) { refuse(std::string(why.value())); }
 
 AnswerWith<EditData> keep_edit_data(AnswerWith<EditData> answer, const EditData &edit, const std::string &why) {
     answer.edit() = edit;

@@ -161,15 +161,18 @@ void write_definition(TextBuilder &out, const operators::Operator &op, const std
         out.literal(kIndent).literal("...\n\n");
         return;
     }
-    out.literal(kIndent).literal("return _call('").literal(op.name).literal("', (");
+    if (op.typed())
+        out.literal(kIndent).literal("return _invoke_").literal(op.name).literal("(");
+    else
+        out.literal(kIndent).literal("return _call('").literal(op.name).literal("', (");
     for (std::size_t i = 0; i < op.params.size(); ++i) {
         if (i != 0)
             out.literal(", ");
         out.literal(op.params[i].name);
     }
-    if (!op.params.empty())
+    if (!op.typed() && !op.params.empty())
         out.literal(",");
-    out.literal("))\n\n");
+    out.literal(op.typed() ? ")\n\n" : "))\n\n");
 }
 
 void write_operator(TextBuilder &out, const operators::Operator &op, bool for_a_stub) {

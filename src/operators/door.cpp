@@ -1,4 +1,4 @@
-#include "operators/door.h"
+#include "operators/door_internal.h"
 
 #include "core/text_builder.h"
 #include "operators/derived_store.h"
@@ -16,25 +16,6 @@ namespace mmdm {
 namespace operators {
 
 namespace {
-
-CallStatus gate(const std::string &name, const Params &params, const Operator **found_operator, std::string *reason) {
-    *found_operator = OperatorTable::instance().find(name);
-    if (*found_operator == nullptr) {
-        refuse(reason, TextBuilder().literal("unknown operator: ").literal(name));
-        return CallStatus::UnknownOperator;
-    }
-    if (const std::string why = validate_params(**found_operator, params); !why.empty()) {
-        *reason = why;
-        return CallStatus::InvalidParams;
-    }
-    if ((*found_operator)->rules_of_call) {
-        if (const std::string why = (*found_operator)->rules_of_call(params); !why.empty()) {
-            *reason = why;
-            return CallStatus::InvalidParams;
-        }
-    }
-    return CallStatus::Ran;
-}
 
 std::string a_doomed_scope_text(const std::string &name) {
     return TextBuilder()
@@ -78,17 +59,6 @@ class ListenerIsRunning {
     int &running_;
 };
 
-class CallIsRunning {
-  public:
-    explicit CallIsRunning(int &depth) : depth_(depth) { ++depth_; }
-    ~CallIsRunning() { --depth_; }
-    CallIsRunning(const CallIsRunning &) = delete;
-    CallIsRunning &operator=(const CallIsRunning &) = delete;
-
-  private:
-    int &depth_;
-};
-
 //   The clear of the closing cell, on every way out of the close: a listener can throw while it is being told, and a
 //   cell left set would let every later call through a layer that is already doomed.
 class TheScopeIsClosing {
@@ -128,7 +98,7 @@ void OperatorDoor::put_the_session_back(Scope &scope) {
     if (scope.rolled_back_ || !scope.started_from_)
         return;
     scope.rolled_back_ = true;
-    session::land(scope.session_, std::move(*scope.started_from_));
+    scope.session_.land(std::move(*scope.started_from_));
     scope.started_from_.reset();
 }
 
@@ -169,21 +139,6 @@ bool OperatorDoor::the_open_scope_is_doomed() const {
     return scope_ != nullptr && !a_scope_is_closing_ && scope_->it_failed();
 }
 
-CallStatus OperatorDoor::call_in_script(const std::string &name, const Params &params, OperatorResult &out,
-                                        io::DataSink *sink) {
-    if (scope_ == nullptr) {
-        out.refuse(TextBuilder().literal("'").literal(name).literal(
-            "': no script is running, so nothing names the session this call would land on;"
-            " nothing was done"));
-        return CallStatus::ContextRefused;
-    }
-    if (the_open_scope_is_doomed()) {
-        out.refuse(a_doomed_scope_text(name));
-        return CallStatus::ContextRefused;
-    }
-    return call(name, params, scope_->session_, out, sink);
-}
-
 bool OperatorDoor::listen(OperatorCallListener &listener) {
     if (a_listener_is_running_ > 0)
         return false;
@@ -222,77 +177,94 @@ void OperatorDoor::say_call(const OperatorCallEvent &call) {
     }
 }
 
-CallStatus OperatorDoor::run_call(const std::string &name, const Params &params, session::Session &session,
-                                  OperatorResult &out, const Operator *&found_operator, io::DataSink *sink) {
-    std::string reason;
-    CallStatus status = gate(name, params, &found_operator, &reason);
-    if (status != CallStatus::Ran) {
-        out.refuse(reason);
-        return status;
+OperatorDoor::Frame::Frame(OperatorDoor &door, session::Session &session) : depth_(door.call_depth_) {
+    if (!door.scope_)
+        own_scope_.emplace(session);
+    ++depth_;
+}
+
+OperatorDoor::Frame::~Frame() {
+    own_scope_.reset();
+    --depth_;
+}
+
+session::Session *OperatorDoor::context(Target target, const std::string &name, OperatorResult &out) {
+    if (!target.session_ && !scope_) {
+        out.refuse(TextBuilder().literal("'").literal(name).literal(
+            "': no script is running, so nothing names the session this call would land on;"
+            " nothing was done"));
+        return nullptr;
     }
-    //   This call is the first one in its layer that can move one of the three values, so the layer keeps the value it
-    //   started from now, and not one call earlier: a refused, read-only or layer-local call pays nothing.
-    if (!found_operator->writes().empty())
-        scope_->it_is_about_to_land();
-    const OperatorData data(*sink);
-    out = found_operator->implementation_(params, session, state(), data);
-    out.data = data;
-    return CallStatus::Ran;
+    if (the_open_scope_is_doomed()) {
+        out.refuse(a_doomed_scope_text(name));
+        return nullptr;
+    }
+    if (scope_ && target.session_ && target.session_ != &scope_->session_) {
+        out.refuse(TextBuilder().literal("'").literal(name).literal(
+            "': this run holds one session, and the layer that is open stands on another one, so"
+            " this call would land where no layer named; nothing was done"));
+        return nullptr;
+    }
+    return target.session_ ? target.session_ : &scope_->session_;
+}
+
+void OperatorDoor::complete(const std::string &name, Writes writes, CallStatus status, const OperatorResult &out,
+                            CallParameters params) {
+    if (status == CallStatus::Ran && out.ok && writes.edit_data)
+        scope_->report_.last_write = name;
+    if (a_listener_reads_call(listeners_, name, writes, status, call_depth_))
+        say_call({name, params, writes, call_depth_, status, out});
+}
+
+void OperatorDoor::poison() {
+    scope_->it_failed(TextBuilder()
+                          .literal("a call threw inside this layer: ")
+                          .literal(what_a_throw_said(std::current_exception()))
+                          .take());
+}
+
+CallStatus OperatorDoor::dynamic_call(Target target, const std::string &name, const Operator *op, const Params &params,
+                                      OperatorResult &out, io::DataSink &sink) {
+    return dispatch(target, name, params, op ? op->writes() : Writes{}, out, [&](session::Session &session) {
+        if (!op) {
+            out.refuse(TextBuilder().literal("unknown operator: ").literal(name));
+            return CallStatus::UnknownOperator;
+        }
+        std::string why = validate_params(*op, params);
+        if (why.empty() && op->rules_of_call)
+            why = op->rules_of_call(params);
+        if (!why.empty()) {
+            out.refuse(why);
+            return CallStatus::InvalidParams;
+        }
+        if (op->adapter_)
+            return op->adapter_(*op, params, session, sink, out);
+        if (!op->writes().empty())
+            scope_->it_is_about_to_land();
+        out = op->implementation_(params, session, state(), OperatorData(sink));
+        out.data = OperatorData(sink);
+        return CallStatus::Ran;
+    });
+}
+
+OperatorDoor::Binding OperatorDoor::bind(std::string_view name) const {
+    return Binding(name, OperatorTable::instance().find(name));
+}
+
+CallStatus OperatorDoor::call(const Binding &binding, const Params &params, session::Session &session,
+                              OperatorResult &out, io::DataSink *sink) {
+    return dynamic_call(Target(session), binding.op_ ? binding.op_->name : binding.unknown_, binding.op_, params, out,
+                        *sink);
 }
 
 CallStatus OperatorDoor::call(const std::string &name, const Params &params, session::Session &session,
                               OperatorResult &out, io::DataSink *sink) {
-    //   A doomed layer is refused before the name is even looked up: the call that would have written is the place the
-    //   failure is said, not the close that throws the write away.
-    if (the_open_scope_is_doomed()) {
-        out.refuse(a_doomed_scope_text(name));
-        return CallStatus::ContextRefused;
-    }
-    //   A run holds one session, so a call that names another one than the open layer stands on would land where no
-    //   layer named: that is a second session arriving by the back door, and it is refused rather than obeyed.
-    if (scope_ != nullptr && &session != &scope_->session()) {
-        out.refuse(TextBuilder().literal("'").literal(name).literal(
-            "': this run holds one session, and the layer that is open stands on another one, so"
-            " this call would land where no layer named; nothing was done"));
-        return CallStatus::ContextRefused;
-    }
-    CallIsRunning call_is_running{call_depth_};
-    const int depth = call_depth_;
-    //   With no scope open this call opens one of its own, so a call is one layer exactly as a script is; inside one
-    //   it joins the layer that is already open, and that layer is the one that closes.
-    std::optional<Scope> own_scope;
-    if (scope_ == nullptr)
-        own_scope.emplace(session);
-    const Operator *found_operator = nullptr;
-    CallStatus status = CallStatus::Ran;
-    try {
-        status = run_call(name, params, session, out, found_operator, sink);
-        //   An answer that is not ok did nothing, whatever its type may write: the name this scope would name a
-        //   checkpoint after is the last call that wrote the edit data and judged yes.
-        if (status == CallStatus::Ran && out.ok && found_operator != nullptr && found_operator->writes().edit_data)
-            scope_->report_.last_write = name;
-        const Writes writes = found_operator == nullptr ? Writes{} : found_operator->writes();
-        if (a_listener_reads_call(listeners_, name, writes, status, depth)) {
-            OperatorCallEvent call;
-            call.name = name;
-            call.params = &params;
-            call.writes = writes;
-            call.depth = depth;
-            call.status = status;
-            call.answer = out;
-            say_call(call);
-        }
-    } catch (...) {
-        //   A call that threw, at any depth, poisons the one layer that is open: nothing it landed stays, and the
-        //   exception carries on to the front end that asked, which is where a caller is told.
-        if (scope_ != nullptr)
-            scope_->it_failed(TextBuilder()
-                                  .literal("a call threw inside this layer: ")
-                                  .literal(what_a_throw_said(std::current_exception()))
-                                  .take());
-        throw;
-    }
-    return status;
+    return dynamic_call(Target(session), name, OperatorTable::instance().find(name), params, out, *sink);
+}
+
+CallStatus OperatorDoor::call_in_script(const std::string &name, const Params &params, OperatorResult &out,
+                                        io::DataSink *sink) {
+    return dynamic_call(Target::script(), name, OperatorTable::instance().find(name), params, out, *sink);
 }
 
 }

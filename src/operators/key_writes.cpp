@@ -1,4 +1,5 @@
 #include "operators/edit_writes_internal.h"
+#include "operators/door_internal.h"
 
 #include "core/gesture_override.h"
 #include "core/log_line.h"
@@ -156,7 +157,7 @@ AnswerWith<EditData, session::View> both_as_they_came(EditData edit, session::Vi
 //   sampling at that frame. Three subjects, three writers: a bone key, a morph key, and the scene camera's own key when
 //   the camera row is the selection.
 AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorData data, const EditData &edit,
-                                                const session::View &view, const session::EditStack &history) {
+                                                const session::View &view, const session::EditStack &) {
     const std::string op = "keypose";
     const auto refused = [&](const TextBuilder &why) {
         return keep_both(AnswerWith<EditData, session::View>{}, edit, view, why);
@@ -184,8 +185,8 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
         //   A framing a gesture holds is the one this Return lands: it is the framing the picture shows, so the key
         //   written here is exactly it. With no candidate the track's own framing at this frame is the one written.
         const bool held = scene.source == values::SceneCameraSource::Candidate;
-        AnswerWith<EditData> written =
-            camera_key_written("keypose", framing_as_a_key(framing), OperatorData{}, landing, history);
+        std::optional<CameraKeyOutcome> key;
+        AnswerWith<EditData> written = camera_key_written("keypose", framing_as_a_key(framing), {{}, key}, landing);
         if (!written.ok)
             return refused(TextBuilder().literal(written.error));
         changed = written.edit().identity() != landing.identity();

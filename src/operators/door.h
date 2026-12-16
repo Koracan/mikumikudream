@@ -1,6 +1,6 @@
 #pragma once
 
-#include "operators/operator.h"
+#include "operators/calls.h"
 #include "operators/answer.h"
 #include "session/session.h"
 
@@ -14,11 +14,17 @@ class Scope;
 
 //   What one call leaves behind for the listeners: its name, its parameters, the face it declared, how deep it ran,
 //   and the answer the door handed back.
+using CallParameters = std::variant<const Params *
+#define MMDM_CALL(id, payload, fields) , const op::id *
+#include "operators/catalog.inc"
+#undef MMDM_CALL
+                                    >;
+
 struct OperatorCallEvent {
     std::string name;
     //   The parameters of the call as the door ran it: a view of them, because the text of a call is valid only while
     //   the call runs and a listener hears about it inside that call.
-    const Params *params = nullptr;
+    CallParameters params;
     Writes writes;
     int depth = 0;
     CallStatus status = CallStatus::Ran;
@@ -83,15 +89,51 @@ class OperatorDoor {
     CallStatus call_in_script(const std::string &name, const Params &params, OperatorResult &out,
                               io::DataSink *sink = &io::null_sink());
 
+    class Binding {
+      public:
+        explicit operator bool() const { return op_ != nullptr; }
+        const Operator *descriptor() const { return op_; }
+
+      private:
+        friend class OperatorDoor;
+        Binding(std::string_view name, const Operator *op) : op_(op), unknown_(op ? std::string_view{} : name) {}
+        const Operator *op_;
+        std::string unknown_;
+    };
+
+    Binding bind(std::string_view name) const;
+    CallStatus call(const Binding &binding, const Params &params, session::Session &session, OperatorResult &out,
+                    io::DataSink *sink = &io::null_sink());
+
   private:
     OperatorDoor() = default;
     OperatorDoor(const OperatorDoor &) = delete;
     OperatorDoor &operator=(const OperatorDoor &) = delete;
 
     friend class Scope;
+#define MMDM_CALL(id, payload, fields) friend struct op::id;
+#include "operators/catalog.inc"
+#undef MMDM_CALL
 
-    CallStatus run_call(const std::string &name, const Params &params, session::Session &session, OperatorResult &out,
-                        const Operator *&found_operator, io::DataSink *sink);
+    class Frame;
+    template <class Args, class Run>
+    CallStatus dispatch(Target target, const std::string &name, const Args &args, Writes writes, OperatorResult &out,
+                        Run run);
+
+    template <class Args, auto Body, auto Rule, class... Keys>
+    static Operator describe(std::string summary, void (*declare)(io::DataSink &), Keys...);
+    template <auto Body, auto Rule, class Args, class... Keys>
+    Result<typename Args::Report> invoke(Target target, const Args &args, io::DataSink &sink, Keys...);
+    template <auto Body, auto Rule, class Args>
+    CallStatus execute(session::Session &session, const Args &args, io::DataSink &sink, OperatorResult &out,
+                       std::optional<typename Args::Report> &report);
+
+    CallStatus dynamic_call(Target target, const std::string &name, const Operator *op, const Params &params,
+                            OperatorResult &out, io::DataSink &sink);
+    session::Session *context(Target target, const std::string &name, OperatorResult &out);
+    void complete(const std::string &name, Writes writes, CallStatus status, const OperatorResult &out,
+                  CallParameters params);
+    void poison();
     //   A scope registers itself here when it is made and closes here when it is let go; the door is the only writer
     //   of what a scope reports.
     void enter(Scope &scope);

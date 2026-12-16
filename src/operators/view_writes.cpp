@@ -4,7 +4,7 @@
 #include "core/switch.h"
 #include "cpu_render/renderer_registry.h"
 #include "operators/answer.h"
-#include "operators/camera_family.h"
+#include "operators/door_internal.h"
 #include "operators/derived_store.h"
 #include "operators/edit_writes_internal.h"
 #include "operators/gizmo_machine_detail.h"
@@ -497,7 +497,7 @@ AnswerWith<View> camera_this_call_moves(const Params &params, OperatorData data,
 //   ones the frame the session stands on already reads. Free, the editor camera takes it and the picture jumps there at
 //   once; attached, the scene camera holds it as that frame's candidate, which keypose lands as the frame's key. Neither
 //   branch writes a byte of the edit data.
-AnswerWith<View> view_framing_this_call_sets(const Params &params, OperatorData data, const EditData &edit,
+AnswerWith<View> view_framing_this_call_sets(const op::set_view &params, OperatorData data, const EditData &edit,
                                              const View &view, const session::EditStack &) {
     AnswerWith<View> answer;
     const FrameIndex at = frame_this_session_stands_on(edit, view);
@@ -1015,6 +1015,15 @@ AnswerWith<View> display_this_call_shows(const Params &params, OperatorData data
 
 }
 
+MMDM_BIND(
+    set_view, view_framing_this_call_sets, nullptr, declare_view_framing_data,
+    "seat the camera the viewport looks through on the framing this call names. The numbers are the five of a camera"
+    " key, so a script hands this call what camera_set_key writes; the ones it leaves out keep what is already there."
+    " Free, the editor camera takes them and the picture jumps there at once; attached, the scene camera holds them as"
+    " the candidate that keypose lands as its key. It writes no edit data and not one byte of a project file: a framing"
+    " is a way of looking, the same as a gesture. Its data is attached (which camera took it) and the five numbers as"
+    " they now read, written when the view moved and no_op when it already stood there")
+
 std::vector<Operator> view_writes_operators() {
     std::vector<Operator> table;
     Operator preview{"set_preview", preview_this_call_names};
@@ -1072,18 +1081,6 @@ std::vector<Operator> view_writes_operators() {
         " and says no_op; its data counts the bones, the morph weights and the camera framing that went";
     discard.declares_data = declare_candidate_discarded_data;
     table.push_back(std::move(discard));
-
-    Operator set_view{"set_view", view_framing_this_call_sets};
-    set_view.summary =
-        "seat the camera the viewport looks through on the framing this call names. The numbers are the five of a camera"
-        " key, so a script hands this call what camera_set_key writes; the ones it leaves out keep what is already there."
-        " Free, the editor camera takes them and the picture jumps there at once; attached, the scene camera holds them as"
-        " the candidate that keypose lands as its key. It writes no edit data and not one byte of a project file: a framing"
-        " is a way of looking, the same as a gesture. Its data is attached (which camera took it) and the five numbers as"
-        " they now read, written when the view moved and no_op when it already stood there";
-    set_view.params = camera_framing_params();
-    set_view.declares_data = declare_view_framing_data;
-    table.push_back(std::move(set_view));
 
     Operator move{"_move_view", camera_this_call_moves};
     move.summary =

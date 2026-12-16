@@ -8,6 +8,7 @@
 #include "session/view.h"
 #include "session/landing.h"
 
+#include <concepts>
 #include <span>
 #include <string>
 #include <string_view>
@@ -108,10 +109,7 @@ struct OperatorData {
 //   The half of an answer that is not written cells: what it read, what it has to say, what it left on disk, what it
 //   wrote, and whether it judged yes. A landing takes the cells away and this half is what the door hands on, so an
 //   answer that ran and a landed answer are the same type.
-struct AnswerCommon {
-    //   Where this answer's typed values were written, as the door handed it to the implementation. It is the same
-    //   object the front end will hand over, so the C++ answer and the Python answer are one shape.
-    OperatorData data;
+struct Verdict {
     bool ok = true;
     //   Why this call is not ok: the door's own refusal before it ran, or what the run itself found. Empty when ok.
     std::string error;
@@ -120,11 +118,22 @@ struct AnswerCommon {
     void refuse(const TextBuilder &why);
 };
 
+struct AnswerCommon : Verdict {
+    //   Where this answer's typed values were written, as the door handed it to the implementation. It is the same
+    //   object the front end will hand over, so the C++ answer and the Python answer are one shape.
+    OperatorData data;
+};
+
 //   A call that wrote nothing.
 struct Answer : AnswerCommon {};
 
 //   A call that wrote those cells and only those: the face is the template's arguments.
 template <class... Written> struct AnswerWith : AnswerCommon {
+    static_assert(((std::same_as<Written, EditData> || std::same_as<Written, session::View> ||
+                    std::same_as<Written, session::EditStack>) &&
+                   ...));
+    static_assert(sizeof...(Written) == carries<EditData, Written...> + carries<session::View, Written...> +
+                                            carries<session::EditStack, Written...>);
     AnswerWith() = default;
     //   The cells a call lands on, built once where the answer is made: an answer that hands back a value it already
     //   has would otherwise default-construct a second one only to overwrite it.

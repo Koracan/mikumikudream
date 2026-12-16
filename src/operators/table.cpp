@@ -1,6 +1,7 @@
 #include "operators/table_internal.h"
 
 #include "operators/table.h"
+#include "operators/calls.h"
 
 #include "core/text_builder.h"
 
@@ -58,7 +59,9 @@ std::vector<Operator> assembled() {
     add(rig_operators());
     add(digest_operators());
     add(ledger_operators());
-    add(history_operators());
+#define MMDM_CALL(id, payload, fields) table.push_back(op::id::describe());
+#include "operators/catalog.inc"
+#undef MMDM_CALL
     add(ik_chains_operators());
     add(ik_driving_operators());
     add(writing_operators());
@@ -67,7 +70,6 @@ std::vector<Operator> assembled() {
     add(edit_writes_operators());
     add(key_reads_operators());
     add(curve_plot_operators());
-    add(camera_operators());
     add(frame_operators());
     add(view_writes_operators());
     add(view_reads_operators());
