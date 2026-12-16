@@ -3,15 +3,14 @@
 #include "core/text_builder.h"
 #include "operators/answer.h"
 #include "operators/gesture_writes.h"
-#include "operators/operator.h"
-#include "operators/param.h"
+#include "operators/door_internal.h"
 #include "operators/pose_table.h"
-#include "operators/table_internal.h"
 #include "operators/values.h"
 #include "session/model_assets.h"
 #include "session/view.h"
 
 #include <cstddef>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -66,7 +65,7 @@ void declare_bone_world_data(io::DataSink &sink) { write_bone_world_data(Operato
 
 //   The names this call could not resolve, all of them at once: a typo is refused before the world is walked, and the
 //   refusal says which names were wrong instead of answering zero for them.
-std::string names_refused(const char *op, const ModelAsset &asset, const std::vector<std::string> &missing) {
+std::string names_refused(std::string_view op, const ModelAsset &asset, const std::vector<std::string> &missing) {
     TextBuilder why;
     why.literal(op)
         .literal(": refusing: the bones this call names include names that model '")
@@ -85,18 +84,28 @@ std::string names_refused(const char *op, const ModelAsset &asset, const std::ve
         .take();
 }
 
-Answer bone_worlds_at_one_frame(const Params &params, OperatorData data, const EditData &edit,
+std::string bone_world_rules(const op::bone_world_matrices &args) {
+    if (args.bones->count > args.bones->value.size())
+        return TextBuilder()
+            .literal("bone_world_matrices: refusing: bones carries at most ")
+            .integer(kTextsAtMost)
+            .literal(" entries; nothing was read")
+            .take();
+    return {};
+}
+
+Answer bone_worlds_at_one_frame(const op::bone_world_matrices &args, OperatorData data, const EditData &edit,
                                 const session::View &view, const session::EditStack &) {
-    const char *op = "bone_world_matrices";
+    const std::string &op = operators::op::bone_world_matrices::operator_name;
     Answer answer;
     if (const std::string preview_refusal = the_export_rule_refusal(op, view); !preview_refusal.empty()) {
         answer.refuse(preview_refusal);
         return answer;
     }
-    const long long asked = kFrame(params);
+    const long long asked = *args.frame;
     std::size_t model = 0;
     std::string why;
-    if (!model_a_call_names(edit, view, kModel.named(params), kModel(params), &model, &why)) {
+    if (!model_a_call_names(edit, view, static_cast<bool>(args.model), args.model.value_or({}), &model, &why)) {
         answer.refuse(
             TextBuilder().literal(op).literal(": refusing: ").literal(why).literal("; nothing was read").take());
         return answer;
@@ -111,7 +120,7 @@ Answer bone_worlds_at_one_frame(const Params &params, OperatorData data, const E
                           .take());
         return answer;
     }
-    const TextsView named = kBones(params);
+    const std::span named(args.bones->value.data(), args.bones->count);
     if (named.empty()) {
         answer.refuse(TextBuilder()
                           .literal(op)
@@ -196,29 +205,14 @@ Answer bone_worlds_at_one_frame(const Params &params, OperatorData data, const E
 
 }
 
-std::vector<Operator> bone_world_operators() {
-    std::vector<Operator> table;
-    Operator worlds{"bone_world_matrices", bone_worlds_at_one_frame};
-    worlds.summary =
-        "the world matrix of each named bone in the pose the export preview's world has settled at one frame: the"
-        " frame's own motion, with the world's write-back folded in and the controller half run, which is the pose"
-        " crossings reads. Every row is 16 numbers in the row-major layout dump_bones writes, translation at 3, 7 and"
-        " 11. keyed says the edit data's motion carries a key on that bone at that frame, not"
-        " that the value holds: a key the world or a chain overwrites is what crossings' overwritten answers. A name"
-        " that is not a bone of the model, a frame outside the keys' range, and a session not in the export preview"
-        " are refused by name. It writes nothing; the first call per value walks the preview's world once.";
-    worlds.params = {
-        kFrame.required("the frame to answer: any frame the value's keys cover, else refused by name."),
-        kBones.required(
-            "the bones this call reads, by the names the model carries, in the order the answer keeps: at most"
-            " 32. A name the model does not carry is refused and named, not answered as zero; a controller this"
-            " model's chains name has a value, not a world matrix"),
-        kModel.optional(kModelNamedHelp),
-    };
-    worlds.declares_data = declare_bone_world_data;
-    table.push_back(std::move(worlds));
-    return table;
-}
+MMDM_BIND(bone_world_matrices, bone_worlds_at_one_frame, bone_world_rules, declare_bone_world_data,
+          "the world matrix of each named bone in the pose the export preview's world has settled at one frame: the"
+          " frame's own motion, with the world's write-back folded in and the controller half run, which is the pose"
+          " crossings reads. Every row is 16 numbers in the row-major layout dump_bones writes, translation at 3, 7 and"
+          " 11. keyed says the edit data's motion carries a key on that bone at that frame, not"
+          " that the value holds: a key the world or a chain overwrites is what crossings' overwritten answers. A name"
+          " that is not a bone of the model, a frame outside the keys' range, and a session not in the export preview"
+          " are refused by name. It writes nothing; the first call per value walks the preview's world once.")
 
 }
 }

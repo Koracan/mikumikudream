@@ -6,9 +6,7 @@
 #include "operators/answer.h"
 #include "operators/edit_writes_internal.h"
 #include "operators/gizmo_machine_detail.h"
-#include "operators/operator.h"
-#include "operators/param.h"
-#include "operators/table_internal.h"
+#include "operators/door_internal.h"
 #include "operators/values.h"
 #include "session/selection.h"
 #include "session/view_write.h"
@@ -21,6 +19,27 @@
 
 namespace mmdm {
 namespace operators {
+void PoseHeld::write(OperatorData data) const {
+    data.key("frame").integer(static_cast<long long>(frame));
+    data.key("held").truth(true);
+    data.key("rotation")
+        .begin_array()
+        .number(rotation.x)
+        .number(rotation.y)
+        .number(rotation.z)
+        .number(rotation.w)
+        .end_array();
+    data.key("projection").truth(projection.applied);
+    data.key("fixed_axis")
+        .begin_array()
+        .number(projection.axis.x)
+        .number(projection.axis.y)
+        .number(projection.axis.z)
+        .end_array();
+    data.key("kept_degrees").number(projection.kept_degrees);
+    data.key("dropped_degrees").number(projection.dropped_degrees);
+}
+
 namespace {
 
 //   Below this the four rotation cells are no rotation at all, and normalizing them would divide by nothing.
@@ -30,13 +49,6 @@ double size_of(const Quat &q) {
     return std::sqrt(static_cast<double>(q.x) * q.x + static_cast<double>(q.y) * q.y + static_cast<double>(q.z) * q.z +
                      static_cast<double>(q.w) * q.w);
 }
-
-//   What one hold lands: the rotation the candidate carries, the projection that made it, and the frame it stands on.
-struct PoseHeld {
-    Quat rotation;
-    session::FixedAxisProjection projection;
-    FrameIndex frame = 0;
-};
 
 //   The projection runs on every hold and not only on the confirm, because the swing it drops is a rotation the hand
 //   would otherwise see and then lose. A controller has no axis and takes the rotation whole; a typing hold keeps the
@@ -59,29 +71,6 @@ std::string rotation_of_the_cells(const Bone *subject, const Quat &cells, bool c
     return std::string();
 }
 
-void write_pose_held_data(OperatorData data, const PoseHeld &pose) {
-    data.key("frame").integer(static_cast<long long>(pose.frame));
-    data.key("held").truth(true);
-    data.key("rotation")
-        .begin_array()
-        .number(pose.rotation.x)
-        .number(pose.rotation.y)
-        .number(pose.rotation.z)
-        .number(pose.rotation.w)
-        .end_array();
-    data.key("projection").truth(pose.projection.applied);
-    data.key("fixed_axis")
-        .begin_array()
-        .number(pose.projection.axis.x)
-        .number(pose.projection.axis.y)
-        .number(pose.projection.axis.z)
-        .end_array();
-    data.key("kept_degrees").number(pose.projection.kept_degrees);
-    data.key("dropped_degrees").number(pose.projection.dropped_degrees);
-}
-
-void declare_pose_held_data(io::DataSink &sink) { write_pose_held_data(OperatorData(sink), PoseHeld{}); }
-
 AnswerWith<session::View> pose_refused(const session::View &view, const std::string &why) {
     AnswerWith<session::View> answer;
     answer.view() = view;
@@ -92,9 +81,9 @@ AnswerWith<session::View> pose_refused(const session::View &view, const std::str
 //   The seven numbers a caller holds, as the candidate of the selection: a bone's own two halves, or the value of the
 //   controller the selection stands on when it stands on no bone. Holding writes no key and moves no step - the Return
 //   that writes keys is keypose, which reads this candidate first.
-AnswerWith<session::View> pose_held(const Params &params, OperatorData data, const EditData &edit,
+AnswerWith<session::View> pose_held(const op::_hold_pose &args, ReportTo<PoseHeld> report, const EditData &edit,
                                     const session::View &view, const session::EditStack &) {
-    const char *op = "_hold_pose";
+    const std::string &op = operators::op::_hold_pose::operator_name;
     const ModelAsset *asset = gizmo_detail::standing_asset(edit, view);
     if (asset == nullptr)
         return pose_refused(view, TextBuilder()
@@ -121,14 +110,12 @@ AnswerWith<session::View> pose_held(const Params &params, OperatorData data, con
                                       .take());
     PoseHeld pose;
     pose.frame = frame_this_session_stands_on(edit, view);
-    const Quat rotation_cells{static_cast<float>(kRx(params)), static_cast<float>(kRy(params)),
-                              static_cast<float>(kRz(params)), static_cast<float>(kRw(params))};
-    const Vec3 position_cells{static_cast<float>(kPx(params)), static_cast<float>(kPy(params)),
-                              static_cast<float>(kPz(params))};
+    const Quat rotation_cells{static_cast<float>(*args.rx), static_cast<float>(*args.ry), static_cast<float>(*args.rz),
+                              static_cast<float>(*args.rw)};
+    const Vec3 position_cells{static_cast<float>(*args.px), static_cast<float>(*args.py), static_cast<float>(*args.pz)};
     const Bone *subject = a_bone_stands ? &asset->skeleton.bones[static_cast<std::size_t>(bone)] : nullptr;
     Quat rotation_held = rotation_cells;
-    const std::string problem =
-        rotation_of_the_cells(subject, rotation_cells, kConfirming(params), &pose, &rotation_held);
+    const std::string problem = rotation_of_the_cells(subject, rotation_cells, *args.confirming, &pose, &rotation_held);
     if (!problem.empty())
         return pose_refused(
             view,
@@ -155,7 +142,7 @@ AnswerWith<session::View> pose_held(const Params &params, OperatorData data, con
         entry.translation = position_cells;
         candidate.put(entry);
     }
-    write_pose_held_data(data, pose);
+    report(std::move(pose));
     AnswerWith<session::View> answer;
     answer.view() = session::write_candidate(view, candidate);
     return answer;
@@ -163,32 +150,14 @@ AnswerWith<session::View> pose_held(const Params &params, OperatorData data, con
 
 }
 
-std::vector<Operator> pose_cells_operators() {
-    std::vector<Operator> table;
-    Operator pose{"_hold_pose", pose_held};
-    pose.summary =
-        "hold the seven cells of one pose as the gesture candidate: the translation and the rotation of the selected"
-        " bone, or the value of the selected controller when the selection stands on no bone. The evaluation reads the"
-        " candidate over the motion, so the picture moves and no key is written; keypose is what lands the keys of the"
-        " selected rows at exactly the numbers this candidate shows. A rotation is projected onto the bone's fixed"
-        " axis on every hold, which the answer names; confirming closes the four rotation cells into the one unit"
-        " rotation they mean, and a hold that is still typing keeps them as they stand";
-    pose.params = {
-        kPx.required("the translation x the cells stand on, in the space a key carries it"),
-        kPy.required("the translation y the cells stand on, in the space a key carries it"),
-        kPz.required("the translation z the cells stand on, in the space a key carries it"),
-        kRx.required("the rotation x the four rotation cells stand on, as a quaternion component"),
-        kRy.required("the rotation y the four rotation cells stand on, as a quaternion component"),
-        kRz.required("the rotation z the four rotation cells stand on, as a quaternion component"),
-        kRw.required("the rotation w the four rotation cells stand on, as a quaternion component"),
-        kConfirming.required(
-            "true = this hold closes the four rotation cells as one rotation, which makes them unit; false ="
-            " the number is still being typed and is held as it stands"),
-    };
-    pose.declares_data = declare_pose_held_data;
-    table.push_back(std::move(pose));
-    return table;
-}
+MMDM_BIND(
+    _hold_pose, pose_held, nullptr, declare_report<PoseHeld>,
+    "hold the seven cells of one pose as the gesture candidate: the translation and the rotation of the selected"
+    " bone, or the value of the selected controller when the selection stands on no bone. The evaluation reads the"
+    " candidate over the motion, so the picture moves and no key is written; keypose is what lands the keys of the"
+    " selected rows at exactly the numbers this candidate shows. A rotation is projected onto the bone's fixed"
+    " axis on every hold, which the answer names; confirming closes the four rotation cells into the one unit"
+    " rotation they mean, and a hold that is still typing keeps them as they stand")
 
 }
 }

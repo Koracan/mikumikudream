@@ -5,10 +5,8 @@
 #include "operators/answer.h"
 #include "operators/crossings_candidate.h"
 #include "operators/derived_store.h"
-#include "operators/operator.h"
-#include "operators/param.h"
+#include "operators/door_internal.h"
 #include "operators/pose_table.h"
-#include "operators/table_internal.h"
 #include "operators/values.h"
 #include "session/model_assets.h"
 
@@ -393,17 +391,28 @@ void write_crossings_data(OperatorData data, const CrossingAnswer &reading) {
 void declare_crossings_data(io::DataSink &sink) { write_crossings_data(OperatorData(sink), CrossingAnswer{}); }
 
 //   The reach a call reads at: the one it names, else the default.
-double reach_of(const Params &params) { return kReachCm.named(params) ? kReachCm(params) : kDefaultReachCm; }
+double reach_of(const op::crossings &args) { return args.reach_cm.value_or(kDefaultReachCm); }
 
-//   The floor a call reads at: the one it names, which every call has to name, because the band a crossing stands in is
-//   the reading and its scale belongs to the crossing the caller chases.
-double min_depth_of(const Params &params) { return kMinDepthCm(params); }
+template <std::size_t N>
+bool bounded_groups(const std::array<std::uint8_t, N> &ends, std::size_t groups, std::size_t count,
+                    std::size_t capacity, bool allow_empty) {
+    if (groups > ends.size() || count > capacity)
+        return false;
+    std::size_t previous = 0;
+    for (std::size_t group = 0; group < groups; ++group) {
+        const std::size_t end = ends[group];
+        if (end < previous || (!allow_empty && end == previous) || end > count)
+            return false;
+        previous = end;
+    }
+    return previous == count;
+}
 
 //   The cells a call brings that are judged before it runs: a reach is a distance, the floor is a depth inside it and a
 //   k is a count, and a value outside its own range is refused by name. The floor is judged against the reach too: a
 //   band with nothing in it answers zero for every candidate and would read as "no crossing".
-std::string the_call_this_names(const Params &params) {
-    const double reach_cm = reach_of(params);
+std::string the_call_this_names(const op::crossings &args) {
+    const double reach_cm = reach_of(args);
     if (!(reach_cm > 0.0))
         return TextBuilder()
             .literal("crossings: refusing: reach_cm is the distance past which a depth reads as zero, so it has to be"
@@ -411,7 +420,7 @@ std::string the_call_this_names(const Params &params) {
             .number(reach_cm)
             .literal("); nothing was done")
             .take();
-    const double min_depth_cm = min_depth_of(params);
+    const double min_depth_cm = *args.min_depth_cm;
     if (!(min_depth_cm >= 0.0))
         return TextBuilder()
             .literal("crossings: refusing: min_depth_cm is the depth below which a point does not read as a"
@@ -429,7 +438,7 @@ std::string the_call_this_names(const Params &params) {
             .number(reach_cm)
             .literal("); nothing was done")
             .take();
-    const long long pairs_at_most = kK(params);
+    const long long pairs_at_most = args.k.value_or(0);
     if (pairs_at_most < 0)
         return TextBuilder()
             .literal("crossings: refusing: k is how many bone-pair records one pair list carries, so it is not"
@@ -445,6 +454,12 @@ std::string the_call_this_names(const Params &params) {
             .integer(pairs_at_most)
             .literal("); nothing was done")
             .take();
+    if (args.groups &&
+        !bounded_groups(args.groups->ends, args.groups->groups, args.groups->count, args.groups->names.size(), false))
+        return "crossings: refusing: groups has invalid bounds; nothing was done";
+    if (args.candidates && !bounded_groups(args.candidates->ends, args.candidates->groups, args.candidates->count,
+                                           args.candidates->turns.size(), true))
+        return "crossings: refusing: candidates has invalid bounds; nothing was done";
     return {};
 }
 
@@ -472,9 +487,9 @@ std::vector<OverwrittenTurn> the_turns_that_do_not_hold(const ModelAsset &asset,
     return out;
 }
 
-Answer crossings_of_one_frame(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
-                              const session::EditStack &) {
-    const char *op = "crossings";
+Answer crossings_of_one_frame(const op::crossings &args, OperatorData data, const EditData &edit,
+                              const session::View &view, const session::EditStack &) {
+    const std::string &op = operators::op::crossings::operator_name;
     Answer answer;
     if (const std::string preview_refusal = the_export_rule_refusal(op, view); !preview_refusal.empty()) {
         answer.refuse(preview_refusal);
@@ -482,7 +497,7 @@ Answer crossings_of_one_frame(const Params &params, OperatorData data, const Edi
     }
     //   The table's own door refuses a frame outside the range its poses cover, and names both ends of that range while
     //   doing it.
-    const long long asked = kFrame(params);
+    const long long asked = *args.frame;
     const SettledFramePose settled = the_settled_pose_of_a_frame(edit, view, asked);
     if (settled.poses == nullptr) {
         answer.refuse(
@@ -499,9 +514,9 @@ Answer crossings_of_one_frame(const Params &params, OperatorData data, const Edi
             " so there is no surface to judge; nothing was done"));
         return answer;
     }
-    const double reach_cm = reach_of(params);
-    const double min_depth_cm = min_depth_of(params);
-    const long long pairs_at_most = kK(params);
+    const double reach_cm = reach_of(args);
+    const double min_depth_cm = *args.min_depth_cm;
+    const long long pairs_at_most = args.k.value_or(0);
     CrossingAnswer reading;
     reading.frame = frame;
     reading.model = model_identity_cell(edit, model);
@@ -515,7 +530,7 @@ Answer crossings_of_one_frame(const Params &params, OperatorData data, const Edi
     //   The groups this call reads: naming them narrows every reading below - the frame's own, every candidate's, and
     //   the pairs the pair table holds - to the pairs between them, which is what buys a reach deep enough to see a
     //   limb buried inside another surface. No groups reads every pair, the whole model against itself.
-    const TextGroups *named_groups = kGroups(params);
+    const TextGroups *named_groups = args.groups ? &*args.groups : nullptr;
     std::vector<int> bone_group;
     if (named_groups != nullptr && named_groups->groups != 0) {
         TheGroupsOfOneCall resolved = the_groups_this_call_names(*named_groups, *asset, geometry);
@@ -526,7 +541,7 @@ Answer crossings_of_one_frame(const Params &params, OperatorData data, const Edi
         bone_group = std::move(resolved.bone_group);
         reading.groups = std::move(resolved.summary);
     }
-    const PoseGroups *candidates = kCandidates(params);
+    const PoseGroups *candidates = args.candidates ? &*args.candidates : nullptr;
     const std::size_t groups = candidates == nullptr ? 0 : candidates->groups;
     if (groups != 0) {
         TheCandidatesOfOneFrame poses(edit, view, frame, model, *asset, derived_store().pose_table.row_at(frame));
@@ -636,50 +651,21 @@ Answer crossings_of_one_frame(const Params &params, OperatorData data, const Edi
 
 }
 
-std::vector<Operator> crossings_operators() {
-    std::vector<Operator> table;
-    Operator crossings{"crossings", crossings_of_one_frame};
-    crossings.summary =
-        "the crossing one candidate pose leaves at one frame of the export preview. A crossing is read "
-        "between two bones, as two directions (A's vertices against B's surface, and the reverse); a vertex "
-        "belongs to the bone its largest weight names, so a bone never pairs with itself. A point stands "
-        "inside that face only where its perpendicular foot falls on the face itself and it "
-        "stands no deeper than twice the room behind that face. A face with no room behind it - a sheet - "
-        "has no inside, so nothing stands in it. A depth counts only inside (min_depth_cm, reach_cm): "
-        "deeper reads zero, shallower does not count. Naming groups "
-        "reads only the pairs between them, which is what makes a deep reach affordable; without groups, 2 "
-        "cm is what a whole-model read buys. Candidates compare poses; {} is the frame as it stands and the "
-        "only shape that answers frame_hits and frame_deepest_cm, and its pair list is this frame's own "
-        "directions. Each candidate answers its pairs touched, its hits and depths, the pose it cost, the same "
-        "crossing by group pair, the bones a key would not hold, and at most k bone pairs; every row also "
-        "carries push_cm, the mean way out of the surface. Reach, depths and both directions are centimetres, "
-        "a model unit being 8. It writes nothing; the first call walks the preview's world once.";
-    crossings.params = {
-        kFrame.required("the frame to answer: any frame the value's keys cover, else refused by name"),
-        kCandidates.optional(
-            "one entry per candidate: a dict of bone name to the x,y,z,w rotation a key on that bone carries, "
-            "e.g. candidates=[{\"foot\": [0, 0, 0, 1]}, {}]. A bone already reading that rotation is not a "
-            "turn; {} is the frame as it stands. At most 32 entries, 96 turns"),
-        kReachCm.optional("how deep a crossing is read, in centimetres: deeper reads zero, so a crossing buried deeper "
-                          "than this is invisible - read at or past the depth you chase. 2 is what a whole-model call "
-                          "affords; name groups to buy a deep reach"),
-        kGroups.optional(
-            "the bone groups this call reads, e.g. groups=[[\"arm\"], [\"torso\", \"chest\"]]: a crossing "
-            "is read only between two bones of two different groups. An unknown bone, a bone in two groups, "
-            "and a group with no vertex or triangle are refused. At most 8 groups, 128 names"),
-        kMinDepthCm.required(
-            "how shallow a crossing still counts, in centimetres: the band a crossing stands in is "
-            "(min_depth_cm, reach_cm), so shallow contacts do not count and \"no crossing left\" becomes a "
-            "pose a call can reach. No default: 0 is every seam. Must be below reach_cm"),
-        kK.optional("how many bone-pair records each pair list carries, the one that changed most first. 0, the "
-                    "default, keeps the sums alone; group pairs are never cut. At most 16, refused rather "
-                    "than given a shorter answer"),
-    };
-    crossings.rules_of_call = the_call_this_names;
-    crossings.declares_data = declare_crossings_data;
-    table.push_back(std::move(crossings));
-    return table;
-}
+MMDM_BIND(crossings, crossings_of_one_frame, the_call_this_names, declare_crossings_data,
+          "the crossing one candidate pose leaves at one frame of the export preview. A crossing is read "
+          "between two bones, as two directions (A's vertices against B's surface, and the reverse); a vertex "
+          "belongs to the bone its largest weight names, so a bone never pairs with itself. A point stands "
+          "inside that face only where its perpendicular foot falls on the face itself and it "
+          "stands no deeper than twice the room behind that face. A face with no room behind it - a sheet - "
+          "has no inside, so nothing stands in it. A depth counts only inside (min_depth_cm, reach_cm): "
+          "deeper reads zero, shallower does not count. Naming groups "
+          "reads only the pairs between them, which is what makes a deep reach affordable; without groups, 2 "
+          "cm is what a whole-model read buys. Candidates compare poses; {} is the frame as it stands and the "
+          "only shape that answers frame_hits and frame_deepest_cm, and its pair list is this frame's own "
+          "directions. Each candidate answers its pairs touched, its hits and depths, the pose it cost, the same "
+          "crossing by group pair, the bones a key would not hold, and at most k bone pairs; every row also "
+          "carries push_cm, the mean way out of the surface. Reach, depths and both directions are centimetres, "
+          "a model unit being 8. It writes nothing; the first call walks the preview's world once.")
 
 }
 }
