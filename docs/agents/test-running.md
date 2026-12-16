@@ -19,7 +19,7 @@ mise run bench-analyze show <一份读数>
 - `fast` 是平时迭代使用档位，只需要 `build` 产物。
 - `full` 是 `fast` 的超集，包括 `fast` 的所有模块、便携构建与真实归档验收的模块和慢模块。
 - `self-test` 是对仓库内非产品侧的测试，包括 `tests/`，`tools/` 等。
-- `--pattern` 是文件名 Glob，会无视档位收集匹配的模块。
+- `--pattern` 会无视档位收集匹配的模块。文件名 Glob，可用 `|` 指定多个，例如 `"test_11_*|test_107_*"`。
 - 文件名里的编号只是顺序，无语义。
 - 用例模块在 `tests/modules/`；`tests/` 根上只有整跑与夹具。
 
