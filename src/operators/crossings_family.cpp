@@ -393,21 +393,6 @@ void declare_crossings_data(io::DataSink &sink) { write_crossings_data(OperatorD
 //   The reach a call reads at: the one it names, else the default.
 double reach_of(const op::crossings &args) { return args.reach_cm.value_or(kDefaultReachCm); }
 
-template <std::size_t N>
-bool bounded_groups(const std::array<std::uint8_t, N> &ends, std::size_t groups, std::size_t count,
-                    std::size_t capacity, bool allow_empty) {
-    if (groups > ends.size() || count > capacity)
-        return false;
-    std::size_t previous = 0;
-    for (std::size_t group = 0; group < groups; ++group) {
-        const std::size_t end = ends[group];
-        if (end < previous || (!allow_empty && end == previous) || end > count)
-            return false;
-        previous = end;
-    }
-    return previous == count;
-}
-
 //   The cells a call brings that are judged before it runs: a reach is a distance, the floor is a depth inside it and a
 //   k is a count, and a value outside its own range is refused by name. The floor is judged against the reach too: a
 //   band with nothing in it answers zero for every candidate and would read as "no crossing".

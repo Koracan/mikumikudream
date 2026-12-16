@@ -125,6 +125,21 @@ struct TextGroups {
 
 static_assert(std::is_trivially_copyable_v<TextGroups>);
 
+template <std::size_t N>
+inline bool bounded_groups(const std::array<std::uint8_t, N> &ends, std::size_t groups, std::size_t count,
+                           std::size_t capacity, bool allow_empty) {
+    if (groups > ends.size() || count > capacity)
+        return false;
+    std::size_t previous = 0;
+    for (std::size_t group = 0; group < groups; ++group) {
+        const std::size_t end = ends[group];
+        if (end < previous || (!allow_empty && end == previous) || end > count)
+            return false;
+        previous = end;
+    }
+    return previous == count;
+}
+
 //   One parameter's value, in the alternative its declaration names: monostate is "not given". Text is a view into what
 //   the caller handed the boundary, so it is valid only while the call runs, and for the synchronous listener event the
 //   door says inside that call; a reader that keeps it past the call copies it into a std::string.
@@ -153,17 +168,6 @@ struct Params {
 static_assert(std::is_trivially_copyable_v<ParamValue>,
               "every alternative is trivial, so a copied call is a copy of plain bytes");
 static_assert(std::is_trivially_copyable_v<Params>);
-
-//   The numbers a list parameter carries, as the call gave them: a view into that value, valid while the call's
-//   parameters are. A number the call did not give reads as zero, the way every missing parameter does.
-struct NumbersView {
-    const double *value = nullptr;
-    std::uint8_t count = 0;
-
-    std::size_t size() const { return count; }
-    bool empty() const { return count == 0; }
-    double operator[](std::size_t at) const { return at < count ? value[at] : 0.0; }
-};
 
 //   The entries a text list parameter carries, as the call gave them: a view into that value, valid while the call's
 //   parameters are. A list the call did not give is empty.
@@ -219,45 +223,9 @@ struct OperatorParam {
 
 bool is_a_promised_name(std::string_view name);
 
-//   The one place an implementation's signature is read: it is handed the call's parameters and the values the call
-//   stands on, and which of those it takes is what its own declaration says. What it returns is the answer, so the type
-//   of an answer is deduced here and a declaration has no second place to be wrong.
-template <class Implementation, class Args, class Output>
-auto answer_of(Implementation &run, const Args &params, Output data, const EditData &edit, const session::View &view,
-               const session::EditStack &history, State &state) {
-    if constexpr (requires { run(params, data, edit, view, history, state); })
-        return run(params, data, edit, view, history, state);
-    else if constexpr (requires { run(params, data, edit, view, history); })
-        return run(params, data, edit, view, history);
-    else if constexpr (requires { run(params, edit, view, history, state); })
-        return run(params, edit, view, history, state);
-    else
-        return run(params, edit, view, history);
-}
-
-template <class Implementation>
-using answer_of_implementation =
-    decltype(answer_of(std::declval<Implementation &>(), std::declval<const Params &>(), std::declval<OperatorData>(),
-                       std::declval<const EditData &>(), std::declval<const session::View &>(),
-                       std::declval<const session::EditStack &>(), std::declval<State &>()));
-
-template <class Implementation>
-constexpr Writes writes_of_implementation = writes_of<answer_of_implementation<Implementation>>::value;
-
-//   One operator: the parameters it declares, the rules that run before any implementation, and the one implementation
-//   the door runs. What it writes is never written here by hand: the implementation's own type says it, and an operator
-//   without one is not an operator.
+//   One operator: the parameters it declares, the answer shape it declares, the typed adapter the door runs, and the
+//   face its typed implementation writes. Only the door builds one.
 struct Operator {
-    //   The ordinary door: a face that writes the edit history is refused here by a static assertion, so a fourth
-    //   writer cannot enter the table by accident.
-    template <class Implementation>
-    Operator(std::string op_name, Implementation implementation) : name(std::move(op_name)) {
-        static_assert(!writes_of_implementation<Implementation>.history,
-                      "a face that writes the edit history enters through HistoryWriterKey");
-        install(std::move(implementation));
-    }
-
-    bool typed() const { return adapter_ != nullptr; }
     Writes writes() const { return writes_; }
 
     std::string name;
@@ -266,7 +234,6 @@ struct Operator {
     //   The shape of this answer's data, written by the answer's own code into a sink that keeps the names and the kinds
     //   and emits nothing: what a caller is told the answer carries and what the answer carries are one code path.
     std::function<void(io::DataSink &)> declares_data;
-    std::function<std::string(const Params &)> rules_of_call;
 
   private:
     //   The door is the only caller an implementation has.
@@ -276,18 +243,6 @@ struct Operator {
     using Adapter = CallStatus (*)(const Operator &, const Params &, session::Session &, io::DataSink &,
                                    OperatorResult &);
     Adapter adapter_ = nullptr;
-
-    template <class Implementation> void install(Implementation implementation) {
-        writes_ = writes_of_implementation<Implementation>;
-        implementation_ = [run = std::move(implementation)](const Params &params, session::Session &onto, State &state,
-                                                            OperatorData data) {
-            auto answer = answer_of(run, params, data, onto.edit(), onto.view(), onto.history(), state);
-            onto.land(std::move(answer));
-            return std::move(static_cast<AnswerCommon &>(answer));
-        };
-    }
-
-    std::function<AnswerCommon(const Params &, session::Session &, State &, OperatorData)> implementation_;
     Writes writes_;
 };
 

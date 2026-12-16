@@ -1,6 +1,8 @@
 #pragma once
 
+#include "operators/history_family.h"
 #include "operators/scope.h"
+#include "operators/state.h"
 
 namespace mmdm::operators {
 
@@ -46,6 +48,17 @@ template <class Report> auto output_for(io::DataSink &sink, std::optional<Report
         return ReportTo<Report>{OperatorData(sink), report};
 }
 
+template <class Implementation, class Args, class Output>
+auto answer_of(Implementation &run, const Args &params, Output data, const EditData &edit, const session::View &view,
+               const session::EditStack &history, State &state) {
+    if constexpr (requires { run(params, data, edit, view, history, state); })
+        return run(params, data, edit, view, history, state);
+    else if constexpr (requires { run(params, data, edit, view, history); })
+        return run(params, data, edit, view, history);
+    else
+        return run(params, edit, view, history);
+}
+
 template <auto Body, class Args>
 auto run_body(const Args &args, io::DataSink &sink, std::optional<typename Args::Report> &report,
               const session::Session &session) {
@@ -83,6 +96,30 @@ CallStatus OperatorDoor::execute(session::Session &session, const Args &args, io
     return CallStatus::Ran;
 }
 
+inline bool holds_well_formed(const Numbers &value, const OperatorParam &field) {
+    return value.count == field.count && value.count <= value.value.size();
+}
+
+inline bool holds_well_formed(const Texts &value, const OperatorParam &) { return value.count <= value.value.size(); }
+
+inline bool holds_well_formed(const TextGroups &value, const OperatorParam &) {
+    return bounded_groups(value.ends, value.groups, value.count, value.names.size(), false);
+}
+
+inline bool holds_well_formed(const PoseGroups &value, const OperatorParam &) {
+    return bounded_groups(value.ends, value.groups, value.count, value.turns.size(), true);
+}
+
+inline bool holds_well_formed(const ChannelCurves &value, const OperatorParam &field) {
+    const std::size_t channels = field.values.empty() ? kChannelCurvesAtMost : field.values.size();
+    if (channels > kChannelCurvesAtMost)
+        return false;
+    const unsigned mask = (1u << channels) - 1u;
+    return (static_cast<unsigned>(value.given) & ~mask) == 0;
+}
+
+template <class T> inline bool holds_well_formed(const T &, const OperatorParam &) { return true; }
+
 template <auto Body, auto Rule, class Args, class... Keys>
 Result<typename Args::Report> OperatorDoor::invoke(Target target, const Args &args, io::DataSink &sink, Keys...) {
     Result<typename Args::Report> result;
@@ -104,8 +141,7 @@ struct DynamicArguments {
         const auto &field = op.params[index++];
         const auto *value = given_as<typename Input<T>::Stored>(params, field.name);
         if (value) {
-            if constexpr (std::same_as<typename Input<T>::Stored, Numbers>)
-                valid &= value->count == field.count;
+            valid &= holds_well_formed(*value, field);
             return Input<T>::convert(*value);
         }
         if (field.required || given_param(params, field.name))

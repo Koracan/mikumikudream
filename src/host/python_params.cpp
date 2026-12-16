@@ -2,7 +2,6 @@
 
 #include "core/text_builder.h"
 #include "operators/operator.h"
-#include "operators/table.h"
 #include "operators/text_lists.h"
 
 #include <algorithm>
@@ -500,39 +499,6 @@ bool read_parameter(const std::string &operator_name, const operators::OperatorP
     poses.count = static_cast<std::uint8_t>(at_turn);
     out = poses;
     return true;
-}
-
-bool put_one_parameter(const std::string &operator_name, const operators::Operator &op,
-                       const operators::OperatorParam &spec, PyObject *value, operators::Params &out) {
-
-    const auto put = [&]<class T>() {
-        T converted;
-        if (!read_parameter(operator_name, spec, value, converted))
-            return false;
-        operators::put_param(out, op, spec.name, converted);
-        return true;
-    };
-    switch (spec.type) {
-    case operators::ParamType::Text:
-        return put.template operator()<std::string_view>();
-    case operators::ParamType::Texts:
-        return put.template operator()<operators::Texts>();
-    case operators::ParamType::TextGroups:
-        return put.template operator()<operators::TextGroups>();
-    case operators::ParamType::Integer:
-        return put.template operator()<long long>();
-    case operators::ParamType::Number:
-        return put.template operator()<double>();
-    case operators::ParamType::Switch:
-        return put.template operator()<bool>();
-    case operators::ParamType::Numbers:
-        return put.template operator()<operators::Numbers>();
-    case operators::ParamType::ChannelCurves:
-        return put.template operator()<operators::ChannelCurves>();
-    case operators::ParamType::PoseGroups:
-        return put.template operator()<operators::PoseGroups>();
-    }
-    return false;
 }
 
 }

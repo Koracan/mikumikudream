@@ -10,7 +10,6 @@
 #include "operators/gesture_writes.h"
 #include "operators/operator.h"
 #include "operators/param.h"
-#include "operators/table_internal.h"
 #include "operators/values.h"
 #include "operators/write_gates.h"
 #include "session/edit_data_write.h"

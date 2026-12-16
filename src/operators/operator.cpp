@@ -51,7 +51,7 @@ template <class Value> void store(Params &params, const Operator &op, std::strin
     else if constexpr (a_whole)
         takes = spec->type == ParamType::Integer || spec->type == ParamType::Number;
     else if constexpr (a_real)
-        takes = spec->type == ParamType::Number || spec->type == ParamType::Integer;
+        takes = spec->type == ParamType::Number;
     else if constexpr (std::same_as<Value, Numbers>)
         takes = spec->type == ParamType::Numbers && (spec->count == 0 || spec->count == value.count);
     else
@@ -69,10 +69,7 @@ template <class Value> void store(Params &params, const Operator &op, std::strin
         else
             *slot = static_cast<double>(value);
     } else if constexpr (a_real) {
-        if (spec->type == ParamType::Number)
-            *slot = static_cast<double>(value);
-        else
-            *slot = static_cast<long long>(value);
+        *slot = static_cast<double>(value);
     } else {
         *slot = value;
     }

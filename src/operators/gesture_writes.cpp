@@ -11,7 +11,6 @@
 #include "operators/gizmo_machine_detail.h"
 #include "operators/operator.h"
 #include "operators/param.h"
-#include "operators/table_internal.h"
 #include "operators/values.h"
 #include "operators/scene_camera.h"
 #include "operators/text_lists.h"

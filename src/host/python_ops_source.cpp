@@ -137,8 +137,8 @@ std::string doc_of(const operators::Operator &op, const std::string &answer_text
     return out.take();
 }
 
-//   One definition: the parameters Python can take, the docstring a reader gets from help(), and the one call that
-//   hands the values to the table in the order it declares them.
+//   One definition: the parameters Python can take, the docstring a reader gets from help(), and the one adapter call
+//   that hands the values to the entry in the order it declares them.
 void write_definition(TextBuilder &out, const operators::Operator &op, const std::string &answer_type,
                       const std::string &answer_text, bool for_a_stub) {
     out.literal("def ").literal(op.name).literal("(");
@@ -161,18 +161,13 @@ void write_definition(TextBuilder &out, const operators::Operator &op, const std
         out.literal(kIndent).literal("...\n\n");
         return;
     }
-    if (op.typed())
-        out.literal(kIndent).literal("return _invoke_").literal(op.name).literal("(");
-    else
-        out.literal(kIndent).literal("return _call('").literal(op.name).literal("', (");
+    out.literal(kIndent).literal("return _invoke_").literal(op.name).literal("(");
     for (std::size_t i = 0; i < op.params.size(); ++i) {
         if (i != 0)
             out.literal(", ");
         out.literal(op.params[i].name);
     }
-    if (!op.typed() && !op.params.empty())
-        out.literal(",");
-    out.literal(op.typed() ? ")\n\n" : "))\n\n");
+    out.literal(")\n\n");
 }
 
 void write_operator(TextBuilder &out, const operators::Operator &op, bool for_a_stub) {
@@ -189,7 +184,7 @@ void write_operator(TextBuilder &out, const operators::Operator &op, bool for_a_
 }
 
 //   What dir() answers: the names the table registers, so the module reads as the table itself -- the internal half
-//   stays here, under its underscore, and the answer types and _call stay out of the way of a reader browsing it.
+//   stays here, under its underscore, and the answer types stay out of the way of a reader browsing it.
 void write_the_directory(TextBuilder &out) {
     out.literal("_dir_names = [");
     bool first = true;
