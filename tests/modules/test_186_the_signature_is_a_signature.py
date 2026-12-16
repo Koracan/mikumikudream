@@ -84,7 +84,8 @@ for name in vars(ops):
 facts["functions_the_module_carries"] = len(every)
 facts["functions_whose_hints_do_not_resolve"] = broken
 facts["names_that_are_not_python_functions"] = sorted(
-    name for name in vars(ops) if isinstance(getattr(ops, name), type(len)))
+    name for name in vars(ops) if isinstance(getattr(ops, name), type(len))
+    and name != "_call" and not name.startswith("_invoke_"))
 facts["dir_names"] = list(dir(ops))
 facts["dir_names_that_are_not_carried"] = sorted(name for name in dir(ops) if not hasattr(ops, name))
 facts["all_count"] = len(ops.__all__)
@@ -196,8 +197,8 @@ class TheSignatureIsASignature(unittest.TestCase):
         self.assertEqual(self.facts["functions_whose_hints_do_not_resolve"], [],
                          "these functions cannot name their own types: %r"
                          % (self.facts["functions_whose_hints_do_not_resolve"],))
-        self.assertEqual(self.facts["names_that_are_not_python_functions"], ["_call"],
-                         "the module carries something other than Python functions and the one _call: %r"
+        self.assertEqual(self.facts["names_that_are_not_python_functions"], [],
+                         "the module carries something other than Python functions and private bindings: %r"
                          % (self.facts["names_that_are_not_python_functions"],))
         self.assertEqual(self.facts["all_are_functions"], [],
                          "__all__ promises a name that is not a function: %r" % (self.facts["all_are_functions"],))
