@@ -54,7 +54,6 @@ std::vector<Operator> assembled() {
     const auto add = [&table](std::vector<Operator> from) {
         std::move(from.begin(), from.end(), std::back_inserter(table));
     };
-    add(rig_operators());
 #define MMDM_CALL(id, payload, fields) table.push_back(op::id::describe());
 #include "operators/catalog.inc"
 #undef MMDM_CALL
