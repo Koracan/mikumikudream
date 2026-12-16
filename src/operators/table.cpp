@@ -60,12 +60,9 @@ std::vector<Operator> assembled() {
 #undef MMDM_CALL
     add(edit_writes_operators());
     add(key_reads_operators());
-    add(view_writes_operators());
-    add(picture_operators());
     add(gesture_writes_operators());
     add(ik_writes_operators());
     add(external_parents_operators());
-    add(viewport_steps_operators());
     std::sort(table.begin(), table.end(),
               [](const Operator &left, const Operator &right) { return left.name < right.name; });
     for (std::size_t at = 0; at < table.size(); at++) {
