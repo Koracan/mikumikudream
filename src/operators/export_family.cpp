@@ -9,13 +9,12 @@
 #include "io/nanoem_support.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"
-#include "operators/param.h"
 #include "operators/answer.h"
 #include "operators/bytes_on_disk.h"
+#include "operators/door_internal.h"
 #include "operators/export_table.h"
-#include "operators/reading_text.h"
+#include "operators/file_calls.h"
 #include "operators/state.h"
-#include "operators/table_internal.h"
 #include "operators/values.h"
 #include "report/digest.h"
 #include "report/manifest.h"
@@ -36,7 +35,53 @@
 namespace mmdm {
 namespace operators {
 
+void ExportProduct::write(OperatorData data) const {
+    data.begin_object();
+    data.key("path").text(path);
+    data.key("manifest").text(manifest);
+    data.key("bytes").integer(bytes);
+    data.key("sha256").text(sha256);
+    data.key("model_identity").text(model_identity);
+    data.key("model_name").text(model_name);
+    data.end_object();
+}
+
+void ExportProgress::write(OperatorData data) const {
+    data.key("running").truth(running());
+    data.key("started").truth(started);
+    data.key("finished").truth(finished);
+    data.key("ok").truth(ok);
+    data.key("cancelled").truth(cancelled);
+    data.key("frames").integer(frames);
+    data.key("frame_first").integer(frame_first);
+    data.key("frame_last").integer(frame_last);
+    data.key("frame_total").integer(frame_total);
+    data.key("per_frame").truth(per_frame);
+    data.key("monotone").truth(monotone);
+    data.key("stages").integer(stages);
+    data.key("stage").text(stage);
+    data.key("stage_step").integer(stage_step);
+    data.key("stage_steps").integer(stage_steps);
+    data.key("cancel_frame").integer(cancel_frame);
+    data.key("products_wanted").integer(products_wanted);
+    data.key("products_landed").integer(products_landed);
+    data.key("models").begin_array();
+    for (const std::string &one : models)
+        data.text(one);
+    data.end_array();
+    data.key("products").begin_array();
+    for (const ExportProduct &one : data.each(products))
+        one.write(data);
+    data.end_array();
+    data.key("scratch").text(scratch);
+    data.key("problem").text(problem);
+    data.key("world_models").integer(world_models);
+    data.key("world_rigid_bodies").integer(world_rigid_bodies);
+}
+
 namespace {
+
+TextsView texts_given(const Texts &texts) { return TextsView{texts.value.data(), texts.count}; }
 
 //   One product this call writes: where it lands, the manifest that travels beside it, the model it carries (by the
 //   identity the readings write down and by its own name), and whether a file was already at that target, which the
@@ -454,15 +499,15 @@ struct BakeWindow {
 //   A window a bake may run: inside the frames a frame number can hold, at or after the start frame, and with the end
 //   no earlier than the beginning. None of the three is moved into range: a window this layer cannot run is refused by
 //   name before anything on disk is touched.
-bool bake_window(const Params &params, const EditData &edit, BakeWindow *window, std::string *refusal) {
+bool bake_window(const op::export_baked_vmd &params, const EditData &edit, BakeWindow *window, std::string *refusal) {
     constexpr long long kFarthestFrame = 2147483647;
     const long long start = static_cast<long long>(edit.start_frame());
     long long first = start;
     long long last = static_cast<long long>(max_key_frame(edit));
-    if (kFirstFrame.named(params))
-        first = kFirstFrame(params);
-    if (kLastFrame.named(params))
-        last = kLastFrame(params);
+    if (params.first_frame)
+        first = *params.first_frame;
+    if (params.last_frame)
+        last = *params.last_frame;
     if (first < start) {
         *refusal = TextBuilder()
                        .literal("the write window cannot begin at frame ")
@@ -542,56 +587,6 @@ BakeRequest bake_request(const EditData &edit, const std::vector<std::size_t> &w
     return request;
 }
 
-//   One product, as the answer carries it: the file that landed, the manifest beside it, and the model it belongs to.
-void write_one_product_data(OperatorData data, const ExportProduct &one) {
-    data.begin_object();
-    data.key("path").text(one.path);
-    data.key("manifest").text(one.manifest);
-    data.key("bytes").integer(one.bytes);
-    data.key("sha256").text(one.sha256);
-    data.key("model_identity").text(one.model_identity);
-    data.key("model_name").text(one.model_name);
-    data.end_object();
-}
-
-//   Where one export stands, as the numbers the window's progress row is written from: whether a bake is running, the
-//   frames it delivered, the stage it is inside, whether it finished, was cancelled or failed, the models it was asked
-//   for and the products that landed, the temporary directory, and the problem when it did not.
-void write_export_progress_data(OperatorData data, const ExportProgress &report) {
-    data.key("running").truth(report.running());
-    data.key("started").truth(report.started);
-    data.key("finished").truth(report.finished);
-    data.key("ok").truth(report.ok);
-    data.key("cancelled").truth(report.cancelled);
-    data.key("frames").integer(report.frames);
-    data.key("frame_first").integer(report.frame_first);
-    data.key("frame_last").integer(report.frame_last);
-    data.key("frame_total").integer(report.frame_total);
-    data.key("per_frame").truth(report.per_frame);
-    data.key("monotone").truth(report.monotone);
-    data.key("stages").integer(report.stages);
-    data.key("stage").text(report.stage);
-    data.key("stage_step").integer(report.stage_step);
-    data.key("stage_steps").integer(report.stage_steps);
-    data.key("cancel_frame").integer(report.cancel_frame);
-    data.key("products_wanted").integer(report.products_wanted);
-    data.key("products_landed").integer(report.products_landed);
-    data.key("models").begin_array();
-    for (const std::string &one : report.models)
-        data.text(one);
-    data.end_array();
-    data.key("products").begin_array();
-    for (const ExportProduct &one : data.each(report.products))
-        write_one_product_data(data, one);
-    data.end_array();
-    data.key("scratch").text(report.scratch);
-    data.key("problem").text(report.problem);
-    data.key("world_models").integer(report.world_models);
-    data.key("world_rigid_bodies").integer(report.world_rigid_bodies);
-}
-
-void declare_export_progress(io::DataSink &sink) { write_export_progress_data(OperatorData(sink), ExportProgress{}); }
-
 std::string file_name_of(const std::string &path) {
     const std::size_t slash = path.find_last_of("/\\");
     return path.substr(slash == std::string::npos ? 0 : slash + 1);
@@ -603,8 +598,8 @@ std::string name_without_extension(const std::string &path) {
     return dot != std::string::npos && (slash == std::string::npos || dot > slash) ? path.substr(0, dot) : path;
 }
 
-Answer export_progress(const Params &, OperatorData data, const EditData &, const session::View &,
-                       const session::EditStack &, State &state) {
+Answer progress_of_export(const op::export_progress &, ReportTo<ExportProgress> output, const EditData &,
+                          const session::View &, const session::EditStack &, State &state) {
     Answer answer;
     const ExportProgress report = last_report(state.exports);
     if (!report.started) {
@@ -613,12 +608,12 @@ Answer export_progress(const Params &, OperatorData data, const EditData &, cons
                                   " progress of one to read; nothing was read and nothing was written"));
         return answer;
     }
-    write_export_progress_data(data, report);
+    output(report);
     return answer;
 }
 
-Answer cancel_export(const Params &, OperatorData data, const EditData &, const session::View &,
-                     const session::EditStack &, State &state) {
+Answer cancel_the_export(const op::cancel_export &, ReportTo<ExportProgress> output, const EditData &,
+                         const session::View &, const session::EditStack &, State &state) {
     Answer answer;
     const bool asked = ask_flights_to_stop(state.exports);
     if (!asked) {
@@ -627,12 +622,12 @@ Answer cancel_export(const Params &, OperatorData data, const EditData &, const 
                                   " running), so there is nothing to cancel; nothing was done"));
         return answer;
     }
-    write_export_progress_data(data, last_report(state.exports));
+    output(last_report(state.exports));
     return answer;
 }
 
-Answer export_baked_vmd(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
-                        const session::EditStack &, State &state) {
+Answer bake_to_vmd(const op::export_baked_vmd &params, ReportTo<ExportProgress> output, const EditData &edit,
+                   const session::View &view, const session::EditStack &, State &state) {
     Answer answer;
     ExportTable &table = state.exports;
     if (one_in_flight(table) != nullptr) {
@@ -650,8 +645,8 @@ Answer export_baked_vmd(const Params &params, OperatorData data, const EditData 
                                   " to bake. Import a .pmx first, or open a project that carries one."));
         return answer;
     }
-    const TextsView named_models = kModels(params);
-    const TextsView named_paths = kPaths(params);
+    const TextsView named_models = params.models ? texts_given(*params.models) : TextsView{};
+    const TextsView named_paths = texts_given(*params.paths);
     std::vector<std::size_t> models;
     std::string refusal;
     if (named_models.empty()) {
@@ -891,62 +886,39 @@ Answer export_baked_vmd(const Params &params, OperatorData data, const EditData 
         table.flying.push_back(flight);
         table.last = flight;
     }
-    write_export_progress_data(data, last_report(table));
+    output(last_report(table));
     return answer;
 }
 
 }
 
-std::vector<Operator> export_operators() {
-    std::vector<Operator> table;
-    Operator progress{"export_progress", export_progress};
-    progress.summary = "where the export this run is running (or the one it ran last) stands, read now: whether one is"
-                       " running at all, the frames delivered (+1 per frame, monotonically non-decreasing), the stage"
-                       " it is inside, whether it has finished, was cancelled or failed, the models it was asked for,"
-                       " the products that landed (each with its path, its manifest, its bytes, its sha256 and the"
-                       " model it carries), the temporary directory, and the problem when it did not. It writes"
-                       " nothing, and the window's export popup is written from this one answer. With no export"
-                       " started in this run it is refused by name";
-    progress.declares_data = declare_export_progress;
-    table.push_back(std::move(progress));
+MMDM_BIND(export_progress, progress_of_export, nullptr, declare_report<Report>,
+          "where the export this run is running (or the one it ran last) stands, read now: whether one is"
+          " running at all, the frames delivered (+1 per frame, monotonically non-decreasing), the stage"
+          " it is inside, whether it has finished, was cancelled or failed, the models it was asked for,"
+          " the products that landed (each with its path, its manifest, its bytes, its sha256 and the"
+          " model it carries), the temporary directory, and the problem when it did not. It writes"
+          " nothing, and the window's export popup is written from this one answer. With no export"
+          " started in this run it is refused by name")
 
-    Operator cancel{"cancel_export", cancel_export};
-    cancel.summary = "ask the export that is running to stop: the worker notices at the next frame boundary, installs"
-                     " nothing (the files that were already there keep their bytes) and deletes its temporary directory"
-                     " as it winds down, while the reading export_progress names where the cancel landed; this run is"
-                     " free for another export right away. With no export running there is nothing to cancel, and the"
-                     " call is refused by name";
-    cancel.declares_data = declare_export_progress;
-    table.push_back(std::move(cancel));
+MMDM_BIND(cancel_export, cancel_the_export, nullptr, declare_report<Report>,
+          "ask the export that is running to stop: the worker notices at the next frame boundary, installs"
+          " nothing (the files that were already there keep their bytes) and deletes its temporary directory"
+          " as it winds down, while the reading export_progress names where the cancel landed; this run is"
+          " free for another export right away. With no export running there is nothing to cancel, and the"
+          " call is refused by name")
 
-    Operator export_now{"export_baked_vmd", export_baked_vmd};
-    export_now.summary =
-        "bake the models this call names, each with the motion it has in this scene, and write one VMD per model with"
-        " the manifest that says what it was baked from beside it: the"
-        " world the bake walks is the whole scene's and it is walked ONCE, so the other models' rigid bodies collide"
-        " with every written one, and each product carries its own model's bones and shapes and no camera key at"
-        " all (the scene's camera track has its own door, export_camera). A manifest lands beside its product under"
-        " that product's own name with .manifest.json. A model with no motion of its own still"
-        " bakes: the world can move it. The products carry the frames first_frame..last_frame, which default to this"
-        " session's start frame and the largest frame any key reaches; the world is always seeded at the start frame"
-        " and walked to last_frame, so cutting a product short changes which frames are written, never where their"
-        " values come from. Left out (or None) means the current model and one path";
-    export_now.params = {
-        kModels.optional("the models this call bakes, each by the identity the readings report (#3); left out means the"
-                         " model the selection stands on, so one path is then the only length that fits"),
-        kPaths.required("where to write each baked VMD, one per model in the same order"),
-        kFirstFrame.optional(
-            "the first frame every product carries, as a whole number no earlier than this session's start"
-            " frame; left out means the start frame itself. A frame before the start frame is refused by"
-            " name, because the world is seeded there and walked forward"),
-        kLastFrame.optional(
-            "the last frame every product carries, as a whole number no earlier than first_frame; left out"
-            " means the largest frame any key reaches. A frame past that one is a normal frame with no key,"
-            " and a frame before first_frame is refused by name")};
-    export_now.declares_data = declare_export_progress;
-    table.push_back(std::move(export_now));
-    return table;
-}
+MMDM_BIND(export_baked_vmd, bake_to_vmd, nullptr, declare_report<Report>,
+          "bake the models this call names, each with the motion it has in this scene, and write one VMD per model with"
+          " the manifest that says what it was baked from beside it: the"
+          " world the bake walks is the whole scene's and it is walked ONCE, so the other models' rigid bodies collide"
+          " with every written one, and each product carries its own model's bones and shapes and no camera key at"
+          " all (the scene's camera track has its own door, export_camera). A manifest lands beside its product under"
+          " that product's own name with .manifest.json. A model with no motion of its own still"
+          " bakes: the world can move it. The products carry the frames first_frame..last_frame, which default to this"
+          " session's start frame and the largest frame any key reaches; the world is always seeded at the start frame"
+          " and walked to last_frame, so cutting a product short changes which frames are written, never where their"
+          " values come from. Left out (or None) means the current model and one path")
 
 }
 }

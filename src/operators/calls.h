@@ -1,5 +1,6 @@
 #pragma once
 
+#include "operators/file_calls.h"
 #include "operators/param.h"
 #include "eval/motion_edit.h"
 
@@ -126,6 +127,8 @@ OperatorParam field_of(std::string_view name, std::string help, std::vector<std:
 }
 
 std::string camera_interpolation_help();
+
+std::vector<std::string> project_encoding_choices();
 
 namespace op {
 

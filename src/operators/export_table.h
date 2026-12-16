@@ -1,6 +1,6 @@
 #pragma once
 
-#include "operators/reading_text.h"
+#include "operators/file_calls.h"
 
 #include <atomic>
 #include <memory>

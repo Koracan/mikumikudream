@@ -1,10 +1,10 @@
 #include "session/edit_data_write.h"
 #include "core/model_asset.h"
 #include "operators/answer.h"
+#include "operators/door_internal.h"
+#include "operators/file_calls.h"
 #include "operators/model_files.h"
 #include "operators/operator.h"
-#include "operators/param.h"
-#include "operators/table_internal.h"
 #include "operators/values.h"
 #include "operators/write_gates.h"
 #include "core/text_builder.h"
@@ -24,65 +24,19 @@ namespace operators {
 namespace {
 
 //   The scene's order as the readings write it: one identity per model instance, in the order the scene stands in.
-void write_order_data(OperatorData data, const EditData &edit) {
+void write_order_data(OperatorData data, const std::vector<std::string> &order) {
     data.key("order").begin_array();
-    for (const std::string &identity : model_order(edit))
+    for (const std::string &identity : order)
         data.text(identity);
     data.end_array();
 }
-
 //   What an import wrote: the model it appended, the identity the pool gave it, the bones it carries, and the scene it
 //   joined. The selection's own cell is the view's, and this is the whole of what the answer knows about it.
-void write_model_added_data(OperatorData data, std::size_t at, const std::string &identity, std::size_t bones,
-                            const EditData &landing) {
-    data.key("model").integer(static_cast<long long>(at));
-    data.key("identity").text(identity);
-    data.key("bones").integer(static_cast<long long>(bones));
-    data.key("instances").integer(static_cast<long long>(landing.models()));
-    write_order_data(data, landing);
-}
-
-void declare_model_added_data(io::DataSink &sink) {
-    OperatorData data(sink);
-    write_model_added_data(data, 0, {}, 0, EditData{});
-}
-
-//   What a removal took out: the model, its identity, the keys of the motion that went with it, plus the scene it left
-//   behind.
-void write_model_removed_data(OperatorData data, std::size_t model, const std::string &identity, std::size_t bone_keys,
-                              std::size_t morph_keys, const EditData &landing) {
-    data.key("model").integer(static_cast<long long>(model));
-    data.key("identity").text(identity);
-    data.key("bone_keys").integer(static_cast<long long>(bone_keys));
-    data.key("morph_keys").integer(static_cast<long long>(morph_keys));
-    data.key("instances").integer(static_cast<long long>(landing.models()));
-    write_order_data(data, landing);
-}
-
-void declare_model_removed_data(io::DataSink &sink) {
-    OperatorData data(sink);
-    write_model_removed_data(data, 0, {}, 0, 0, EditData{});
-}
-
-//   What a move wrote: which model moved, from where to where, and the order the scene stands in afterwards.
-void write_model_moved_data(OperatorData data, const std::string &identity, std::size_t from, std::size_t to,
-                            const EditData &landing) {
-    data.key("identity").text(identity);
-    data.key("from").integer(static_cast<long long>(from));
-    data.key("to").integer(static_cast<long long>(to));
-    data.key("instances").integer(static_cast<long long>(landing.models()));
-    write_order_data(data, landing);
-}
-
-void declare_model_moved_data(io::DataSink &sink) {
-    OperatorData data(sink);
-    write_model_moved_data(data, {}, 0, 0, EditData{});
-}
-
-AnswerWith<EditData, session::View> model_file_added(const Params &params, OperatorData data, const EditData &edit,
-                                                     const session::View &view, const session::EditStack &) {
+AnswerWith<EditData, session::View> model_file_added(const op::add_model &params, ReportTo<ModelAddedReport> output,
+                                                     const EditData &edit, const session::View &view,
+                                                     const session::EditStack &) {
     AnswerWith<EditData, session::View> answer;
-    const std::string path{kPath(params)};
+    const std::string path{*params.path};
     if (path.empty())
         return keep_both(std::move(answer), edit, view,
                          "add_model: refusing: this call names no path, and a model is read from a file - name one"
@@ -117,8 +71,13 @@ AnswerWith<EditData, session::View> model_file_added(const Params &params, Opera
     const Model *appended = answer.edit().model_at(add.at);
     const int appended_identity = appended == nullptr ? 0 : appended->model_identity();
     answer.view() = session::write_selection(view, session::selection_on_model(view.selection(), appended_identity));
-    write_model_added_data(data, add.at, model_identity_cell(landing, add.at), read.asset->skeleton.bones.size(),
-                           landing);
+    ModelAddedReport report;
+    report.model = static_cast<long long>(add.at);
+    report.identity = model_identity_cell(landing, add.at);
+    report.bones = static_cast<long long>(read.asset->skeleton.bones.size());
+    report.instances = static_cast<long long>(landing.models());
+    report.order = model_order(landing);
+    output(std::move(report));
     return answer;
 }
 
@@ -136,8 +95,9 @@ session::View the_selection_after_a_model_left(const EditData &landing, const se
         view, session::selection_on_model(view.selection(), model_identity_at(landing, taking_its_place)));
 }
 
-AnswerWith<EditData, session::View> model_taken_out(const Params &params, OperatorData data, const EditData &edit,
-                                                    const session::View &view, const session::EditStack &) {
+AnswerWith<EditData, session::View> model_taken_out(const op::delete_model &params, ReportTo<ModelRemovedReport> output,
+                                                    const EditData &edit, const session::View &view,
+                                                    const session::EditStack &) {
     AnswerWith<EditData, session::View> answer;
     if (edit.models() == 0)
         return keep_both(std::move(answer), edit, view,
@@ -145,7 +105,9 @@ AnswerWith<EditData, session::View> model_taken_out(const Params &params, Operat
                          " is a legal scene, not a missing model); nothing was done");
     std::size_t model = 0;
     std::string refusal;
-    if (!model_a_call_names(edit, view, kModel.named(params), kModel(params), &model, &refusal))
+    const bool named = static_cast<bool>(params.model);
+    const std::string_view text = named ? *params.model : std::string_view{};
+    if (!model_a_call_names(edit, view, named, text, &model, &refusal))
         return keep_both(
             std::move(answer), edit, view,
             TextBuilder().literal("delete_model: refusing: ").literal(refusal).literal("; nothing was done"));
@@ -171,26 +133,28 @@ AnswerWith<EditData, session::View> model_taken_out(const Params &params, Operat
                              .literal("; nothing was done"));
     answer.edit() = std::move(written.value);
     answer.view() = the_selection_after_a_model_left(answer.edit(), view, model, removed_identity);
-    write_model_removed_data(data, model, identity, bone_keys, morph_keys, answer.edit());
+    ModelRemovedReport report;
+    report.model = static_cast<long long>(model);
+    report.identity = identity;
+    report.bone_keys = static_cast<long long>(bone_keys);
+    report.morph_keys = static_cast<long long>(morph_keys);
+    report.instances = static_cast<long long>(answer.edit().models());
+    report.order = model_order(answer.edit());
+    output(std::move(report));
     return answer;
 }
 
-AnswerWith<EditData> model_moved(const Params &params, OperatorData data, const EditData &edit,
+AnswerWith<EditData> model_moved(const op::move_model &params, ReportTo<ModelMovedReport> output, const EditData &edit,
                                  const session::View &view, const session::EditStack &) {
     AnswerWith<EditData> answer;
-    if (!kIdentity.named(params))
-        return keep_edit_data(std::move(answer), edit,
-                              "move_model: refusing: nobody named the model to move - a move names the model the way"
-                              " the readings write it down (#3), and a position is not an identity; nothing was"
-                              " done");
     std::size_t from = 0;
     std::string refusal;
-    if (!model_a_call_names(edit, view, true, kIdentity(params), &from, &refusal))
+    if (!model_a_call_names(edit, view, true, *params.identity, &from, &refusal))
         return keep_edit_data(
             std::move(answer), edit,
             TextBuilder().literal("move_model: refusing: ").literal(refusal).literal("; nothing was done"));
     const std::string identity = model_identity_cell(edit, from);
-    const long long to = kTo(params);
+    const long long to = *params.to;
     if (to < 0)
         return keep_edit_data(std::move(answer), edit,
                               TextBuilder()
@@ -223,60 +187,68 @@ AnswerWith<EditData> model_moved(const Params &params, OperatorData data, const 
             std::move(answer), edit,
             TextBuilder().literal("move_model: refusing: ").literal(written.problem).literal("; nothing was done"));
     answer.edit() = std::move(written.value);
-    write_model_moved_data(data, identity, from, static_cast<std::size_t>(to), answer.edit());
+    ModelMovedReport report;
+    report.identity = identity;
+    report.from = static_cast<long long>(from);
+    report.to = to;
+    report.instances = static_cast<long long>(answer.edit().models());
+    report.order = model_order(answer.edit());
+    output(std::move(report));
     return answer;
 }
 
 }
 
-std::vector<Operator> scene_operators() {
-    std::vector<Operator> table;
-    Operator add{"add_model", model_file_added};
-    add.summary = "append one model file to the scene: the file is read through the same asset cache a project load"
-                  " reads its models through, the model joins the end of the scene's order with its own number, and"
-                  " the models that were there keep their identity and their motion. The selection is"
-                  " stood on the model this call appended (its identity and nothing else), so the next call of the"
-                  " session is about the model that was just imported. Its data says what landed:"
-                  " model is the position it took, identity the number the pool gave it, bones how many it carries,"
-                  " instances and order the scene it joined";
-    add.params = {kPath.required("the model file this call appends (a .pmx); a file that cannot be read is refused by"
-                                 " name and the scene is left as it was")};
-    add.declares_data = declare_model_added_data;
-    table.push_back(std::move(add));
-
-    Operator remove{"delete_model", model_taken_out};
-    remove.summary = "take one model instance out of the scene: its motion goes with it, and the models"
-                     " after it move up by one position and keep their own numbers. Its data says"
-                     " The selection lands on the model that takes the removed one's place - the one at that position,"
-                     " and the last one when the removed model stood at the end - while it stood on the removed model,"
-                     " and on no model when the scene is left holding none; a selection on another model does not move."
-                     " Its data says"
-                     " what went: model, identity, bone_keys and morph_keys of the motion that went with it, and the"
-                     " instances and order the scene holds afterwards";
-    remove.params = {
-        kModel.optional("which model this call takes out, by the identity the readings report (#3); left"
-                        " out means the model the selection stands on. A position is not an identity, so a"
-                        " number without the #, or one no model of this scene carries, is refused by name")};
-    remove.declares_data = declare_model_removed_data;
-    table.push_back(std::move(remove));
-
-    Operator move{"move_model", model_moved};
-    move.summary = "move one model instance to another position in the scene's order: the order is edit data, and"
-                   " nothing but the order moves - every model keeps its own number, its"
-                   " motion and where that motion puts it. A move to the position the model already"
-                   " stands on moves nothing and is refused by name. Its data says what"
-                   " moved: identity, from, to, instances and the order the scene stands in afterwards";
-    move.params = {
-        kIdentity.required(
-            "the model to move, by the identity the readings report (#3): a position is not an identity, so"
-            " a number without the #, or one no model of this scene carries, is refused by name"),
-        kTo.required("the position in the scene's order that model moves to, as a whole number (0 is the first); a"
-                     " position this scene does not have, and the one the model already stands on, are refused by"
-                     " name")};
-    move.declares_data = declare_model_moved_data;
-    table.push_back(std::move(move));
-    return table;
+void ModelAddedReport::write(OperatorData data) const {
+    data.key("model").integer(model);
+    data.key("identity").text(identity);
+    data.key("bones").integer(bones);
+    data.key("instances").integer(instances);
+    write_order_data(data, order);
 }
+
+void ModelRemovedReport::write(OperatorData data) const {
+    data.key("model").integer(model);
+    data.key("identity").text(identity);
+    data.key("bone_keys").integer(bone_keys);
+    data.key("morph_keys").integer(morph_keys);
+    data.key("instances").integer(instances);
+    write_order_data(data, order);
+}
+
+void ModelMovedReport::write(OperatorData data) const {
+    data.key("identity").text(identity);
+    data.key("from").integer(from);
+    data.key("to").integer(to);
+    data.key("instances").integer(instances);
+    write_order_data(data, order);
+}
+
+MMDM_BIND(add_model, model_file_added, nullptr, declare_report<Report>,
+          "append one model file to the scene: the file is read through the same asset cache a project load"
+          " reads its models through, the model joins the end of the scene's order with its own number, and"
+          " the models that were there keep their identity and their motion. The selection is"
+          " stood on the model this call appended (its identity and nothing else), so the next call of the"
+          " session is about the model that was just imported. Its data says what landed:"
+          " model is the position it took, identity the number the pool gave it, bones how many it carries,"
+          " instances and order the scene it joined")
+
+MMDM_BIND(delete_model, model_taken_out, nullptr, declare_report<Report>,
+          "take one model instance out of the scene: its motion goes with it, and the models"
+          " after it move up by one position and keep their own numbers. Its data says"
+          " The selection lands on the model that takes the removed one's place - the one at that position,"
+          " and the last one when the removed model stood at the end - while it stood on the removed model,"
+          " and on no model when the scene is left holding none; a selection on another model does not move."
+          " Its data says"
+          " what went: model, identity, bone_keys and morph_keys of the motion that went with it, and the"
+          " instances and order the scene holds afterwards")
+
+MMDM_BIND(move_model, model_moved, nullptr, declare_report<Report>,
+          "move one model instance to another position in the scene's order: the order is edit data, and"
+          " nothing but the order moves - every model keeps its own number, its"
+          " motion and where that motion puts it. A move to the position the model already"
+          " stands on moves nothing and is refused by name. Its data says what"
+          " moved: identity, from, to, instances and the order the scene stands in afterwards")
 
 }
 }
