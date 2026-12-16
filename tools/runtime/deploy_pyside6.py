@@ -39,7 +39,7 @@ PYSIDE6_KEPT_WINDOWS = (
     "shiboken6/shiboken6.abi3.dll",
 )
 
-#: 同一份绑定的 POSIX 名字：扩展模块是 *.abi3.so，两个支撑库带 ABI 的主次版本号（libpyside6.abi3.so.6.11）。
+#: 同一份绑定的 POSIX 名字：扩展模块是 *.abi3.so，两个支撑库带 ABI 的主次版本号（libpyside6.abi3.so.<major.minor>）。
 PYSIDE6_KEPT_POSIX = (
     "PySide6/*.py",
     "PySide6/*.so",
@@ -143,6 +143,8 @@ PYSIDE6_DROPPED_ALL = {
         "pip's bookkeeping: the package is not a pip installation",
     "*-*.dist-info/entry_points.txt":
         "the console entry points of the helper programs: those programs are dropped from the package",
+    "*-*.dist-info/sboms/**":
+        "the SBOM files describe the wheel's contents for scanners: they are packaging metadata, and the package ships its own manifest",
 }
 
 #: 上面那张表里两平台都成立的条目；不在这一串里的，说的都是 Windows wheel 带的东西（Qt 的 DLL 名、VC++ 运行库、
@@ -165,6 +167,7 @@ PYSIDE6_ENTRIES_BOTH_PLATFORMS = (
     "*-*.dist-info/RECORD",
     "*-*.dist-info/top_level.txt",
     "*-*.dist-info/entry_points.txt",
+    "*-*.dist-info/sboms/**",
 )
 
 #: manylinux 的 wheel 才有那些形状：它把同一份 Qt 放在 PySide6/Qt 下（共享库、插件、QML、翻译都在里面），

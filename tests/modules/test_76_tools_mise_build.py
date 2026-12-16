@@ -267,7 +267,7 @@ class BuildFailureNamesWhoHoldsTheProductsTest(unittest.TestCase):
         self.assertIn(held, out, "and it has to name the product it judged")
 
 
-QT_IN_CACHE = "D:/fake-qt/6.11.2/msvc2022_64" if IS_WINDOWS else "/fake-qt/6.11.2/gcc_64"
+QT_IN_CACHE = "D:/fake-qt/6.12.1/msvc2022_64" if IS_WINDOWS else "/fake-qt/6.12.1/gcc_64"
 
 
 def qt_root_define(value):

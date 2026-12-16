@@ -59,7 +59,7 @@ QT_DLL_WHITELIST = (
     "Qt6QuickControls2Fusion.dll", "Qt6QuickControls2FusionStyleImpl.dll",
     "Qt6QuickLayouts.dll",
     "Qt6QuickDialogs2.dll", "Qt6QuickDialogs2Utils.dll", "Qt6QuickDialogs2QuickImpl.dll",
-    "Qt6LabsFolderListModel.dll",
+    "Qt6LabsFolderListModel.dll", "Qt6LabsStyleKit.dll",
 )
 
 QT_QML_MODULES = (
@@ -111,7 +111,7 @@ QT_SO_WHITELIST = (
     "lib/libQt6QuickLayouts.so.6",
     "lib/libQt6QuickDialogs2.so.6", "lib/libQt6QuickDialogs2Utils.so.6",
     "lib/libQt6QuickDialogs2QuickImpl.so.6",
-    "lib/libQt6LabsFolderListModel.so.6", "lib/libQt6XcbQpa.so.6",
+    "lib/libQt6LabsFolderListModel.so.6", "lib/libQt6LabsStyleKit.so.6", "lib/libQt6XcbQpa.so.6",
     "lib/libicuuc.so.73", "lib/libicui18n.so.73", "lib/libicudata.so.73",
 )
 
@@ -139,6 +139,7 @@ BINDINGS_QT_REASON = (
 
 QT_EXTRA = {
     "Qt6Concurrent.dll": BINDINGS_QT_REASON,
+    "Qt6LabsStyleKit.dll": BINDINGS_QT_REASON,
     "Qt6OpenGLWidgets.dll": BINDINGS_QT_REASON,
     "Qt6PrintSupport.dll": BINDINGS_QT_REASON,
     "Qt6QuickTest.dll": BINDINGS_QT_REASON,

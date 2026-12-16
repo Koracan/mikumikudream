@@ -23,7 +23,7 @@ function(mmdm_setup_qt)
   endif()
 
   if(_root STREQUAL "")
-    message(STATUS "[INFO] 跳过 GUI：未设置 MMDM_QT_ROOT（缺的是钉死的 Qt 6.11.2 与它的 arch，见 tools/runtime/verify_qt.py）")
+    message(STATUS "[INFO] 跳过 GUI：未设置 MMDM_QT_ROOT（缺的是钉死的 Qt 6.12.1 与它的 arch，见 tools/runtime/verify_qt.py）")
     return()
   endif()
 

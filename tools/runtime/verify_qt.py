@@ -33,7 +33,7 @@ from tools.common import local_root
 from tools.common import hashing
 
 
-QT_VERSION = "6.11.2"
+QT_VERSION = "6.12.1"
 #: aqtinstall 的 arch 名与落盘目录名不是同一个字符串。
 QT_ARCH = "win64_msvc2022_64" if os.name == "nt" else "linux_gcc_64"
 #: 落盘目录名不等于 QT_ARCH，须分开写。
@@ -46,12 +46,12 @@ QT_ARCHIVES = ["qtbase", "qtdeclarative"] if os.name == "nt" else ["icu", "qtbas
 #: 它装的是 qsb：构建期把 GLSL 烘成 .qsb，运行期不需要它。
 QT_MODULES = ["qtshadertools"]
 
-#: 钉的是 commit 而不是 PyPI 版本：3.3.0 装不了 Qt 6.11.2。
-AQTINSTALL_COMMIT = "7e5a5c3d95cf962cfc2f36c86ffa0d2c07f1a0d4"
+#: 钉的是 commit 而不是 PyPI 版本：3.3.0 装不了 Qt 6.12。
+AQTINSTALL_COMMIT = "4c759852b1108cc801d8e24979136b895b5155d4"
 AQTINSTALL_TARBALL = "https://github.com/miurahr/aqtinstall/archive/%s.tar.gz" % AQTINSTALL_COMMIT
-AQTINSTALL_TARBALL_SHA256 = "aaa608c6d6dad68b4071a4982bd71833039b76b823b4da8dcf0aeb6624bc7a57"
+AQTINSTALL_TARBALL_SHA256 = "79c626ced685185092d5a8a34976328b79c7e9e1b30aa83bbf6c4a0ddad61162"
 #: 归档里没有 .git，setuptools_scm 推不出版本，要显式喂值。
-AQTINSTALL_VERSION = "3.3.1.dev79"
+AQTINSTALL_VERSION = "3.3.1.dev180"
 
 STAMP_NAME = "mmdm_qt_stamp.json"
 
@@ -460,7 +460,7 @@ def self_test(base):
             fh.write("\n")
 
     ver_root, ver_stamp, ver_path = clone("tamper-version")
-    ver_stamp["qt_version"] = "6.11.1"
+    ver_stamp["qt_version"] = "6.12.0"
     dump(ver_stamp, ver_path)
 
     arch_root, arch_stamp, arch_path = clone("tamper-archives")
@@ -488,7 +488,7 @@ def self_test(base):
 
     inst_root, inst_stamp, inst_path = clone("tamper-install-version")
     rel = "lib/cmake/Qt6/Qt6ConfigVersion.cmake"
-    _write(os.path.join(inst_root, rel.replace("/", os.sep)), 'set(PACKAGE_VERSION "6.11.1")\n')
+    _write(os.path.join(inst_root, rel.replace("/", os.sep)), 'set(PACKAGE_VERSION "6.12.0")\n')
     inst_stamp["files"][rel] = sha256_file(os.path.join(inst_root, rel.replace("/", os.sep)))
     dump(inst_stamp, inst_path)
 
@@ -497,7 +497,7 @@ def self_test(base):
         ("positive control: a complete fake install plus the real license texts", ok_root, {"license_hashes": fake_licenses}, None),
         ("the root does not exist", missing_root, {"license_hashes": fake_licenses}, "does not exist"),
         ("no stamp (not installed by mise run fetch_qt)", no_stamp_root, {"license_hashes": fake_licenses}, "stamp"),
-        ("the stamp qt_version was changed to 6.11.1", ver_root, {"license_hashes": fake_licenses}, "qt_version"),
+        ("the stamp qt_version was changed to 6.12.0", ver_root, {"license_hashes": fake_licenses}, "qt_version"),
         ("the stamp archives were changed to []", arch_root, {"license_hashes": fake_licenses}, "archives"),
         ("the stamp modules were changed to []", modules_root, {"license_hashes": fake_licenses}, "modules"),
         ("the stamp aqtinstall_commit was changed", aqt_root, {"license_hashes": fake_licenses},
@@ -505,15 +505,15 @@ def self_test(base):
         ("a required module was deleted from the stamp", mod_root, {"license_hashes": fake_licenses}, "is missing a required module"),
         ("a required file was deleted on disk", del_root, {"license_hashes": fake_licenses}, "missing"),
         ("one file on disk had one byte changed", byte_root, {"license_hashes": fake_licenses}, "sha256"),
-        ("the pinned version was changed to 6.11.1", ok_root,
-         {"license_hashes": fake_licenses, "pin_version": "6.11.1"}, "6.11.1"),
+        ("the pinned version was changed to 6.12.0", ok_root,
+         {"license_hashes": fake_licenses, "pin_version": "6.12.0"}, "6.12.0"),
         ("the pinned archives ask for one more, qtimageformats", ok_root,
          {"license_hashes": fake_licenses,
           "pin_archives": list(QT_ARCHIVES) + ["qtimageformats"]}, "archives"),
         ("the pinned modules ask for one more, qtimageformats", ok_root,
          {"license_hashes": fake_licenses,
           "pin_modules": list(QT_MODULES) + ["qtimageformats"]}, "modules"),
-        ("the install own version file was changed to 6.11.1 (the stamp hashes were updated in step)", inst_root,
+        ("the install own version file was changed to 6.12.0 (the stamp hashes were updated in step)", inst_root,
          {"license_hashes": fake_licenses}, "PACKAGE_VERSION"),
         ("one license text had one byte changed", ok_root,
          {"license_hashes": dict(fake_licenses, **{"licenses/Qt-GPL-3.0.txt": "0" * 64})}, "license text"),
