@@ -13,11 +13,11 @@
 #include "io/text_encoding.h"
 #include "io/vmd_file.h"
 #include "operators/operator.h"
-#include "operators/param.h"
 #include "operators/answer.h"
 #include "operators/bytes_on_disk.h"
+#include "operators/door_internal.h"
+#include "operators/file_calls.h"
 #include "operators/state.h"
-#include "operators/table_internal.h"
 #include "operators/values.h"
 #include "report/digest.h"
 #include "format/project_format.h"
@@ -38,6 +38,8 @@
 
 namespace mmdm {
 namespace operators {
+
+std::vector<std::string> project_encoding_choices() { return param_values(format::kEncodingNames); }
 
 namespace {
 
@@ -118,110 +120,21 @@ std::vector<std::string> spec_names(const std::string &dir) {
     return names;
 }
 
-//   One file this call left on disk: the role it plays in the fixture, where it stands, and the bytes that are there.
-//   A file that already held exactly these bytes is on disk all the same, so it is an output and only its "written"
-//   cell says this call did not have to write it.
-struct FixtureSample {
-    std::string role;
-    std::string path;
-    std::size_t bytes = 0;
-    std::string sha256;
-    bool written = false;
-};
-
-//   One .spec file this call read, and the samples it produced. A spec that cannot be parsed has no sample and says ok
-//   false; the text of why is the answer's error, because a diagnosis is not a fact about the scene.
-struct FixtureSpec {
-    std::string id;
-    std::string path;
-    bool ok = true;
-    std::vector<FixtureSample> samples;
-};
-
-void write_output(OperatorData data, const std::string &role, const std::string &path, std::size_t bytes,
+void write_output(OperatorData data, const std::string &role, const std::string &path, long long bytes,
                   const std::string &sha256) {
     data.begin_object();
     data.key("role").text(role);
     data.key("path").text(path);
-    data.key("bytes").integer(static_cast<long long>(bytes));
+    data.key("bytes").integer(bytes);
     data.key("sha256").text(sha256);
     data.end_object();
 }
 
-void write_outputs(OperatorData data, const std::string &role, const std::string &path, std::size_t bytes,
+void write_outputs(OperatorData data, const std::string &role, const std::string &path, long long bytes,
                    const std::string &sha256) {
     data.key("outputs").begin_array();
     write_output(data, role, path, bytes, sha256);
     data.end_array();
-}
-
-//   What a fixture run wrote: one object per .spec file it read (the samples it produced, and whether it produced all
-//   of them) and one object per file it left on disk.
-void write_fixtures_data(OperatorData data, const std::string &spec_dir, const std::vector<FixtureSpec> &specs) {
-    data.key("spec_dir").text(spec_dir);
-    data.key("specs").begin_array();
-    for (const FixtureSpec &spec : data.each(specs)) {
-        data.begin_object();
-        data.key("id").text(spec.id);
-        data.key("path").text(spec.path);
-        data.key("ok").truth(spec.ok);
-        data.key("samples").begin_array();
-        for (const FixtureSample &sample : data.each(spec.samples)) {
-            data.begin_object();
-            data.key("role").text(sample.role);
-            data.key("path").text(sample.path);
-            data.key("bytes").integer(static_cast<long long>(sample.bytes));
-            data.key("sha256").text(sample.sha256);
-            data.key("written").truth(sample.written);
-            data.end_object();
-        }
-        data.end_array();
-        data.end_object();
-    }
-    data.end_array();
-    data.key("outputs").begin_array();
-    for (const FixtureSpec &spec : data.each(specs)) {
-        for (const FixtureSample &sample : data.each(spec.samples))
-            write_output(data, sample.role, sample.path, sample.bytes, sample.sha256);
-    }
-    data.end_array();
-}
-
-void declare_fixtures_data(io::DataSink &sink) { write_fixtures_data(OperatorData(sink), {}, {}); }
-
-//   What a saved project says about itself: the file it left, the keys the file carries, and the history it did not
-//   touch.
-void write_saved_project_data(OperatorData data, const std::string &path, const format::ProjectDocument &doc,
-                              std::size_t bytes, const std::string &sha256, const std::string &reference,
-                              const session::EditStack &history) {
-    write_outputs(data, "project", path, bytes, sha256);
-    data.key("instances").integer(static_cast<long long>(doc.scene.models.size()));
-    data.key("reference").text(reference);
-    data.key("camera_keys").integer(static_cast<long long>(doc.scene.camera_keys.size()));
-    data.key("undo_depth").integer(static_cast<long long>(history.depth()));
-    data.key("undo_cursor").integer(static_cast<long long>(history.cursor()));
-}
-
-void declare_saved_project_data(io::DataSink &sink) {
-    write_saved_project_data(OperatorData(sink), {}, format::ProjectDocument{}, 0, {}, {}, session::EditStack{});
-}
-
-//   What an exported camera track says: the file, how many keys landed in it, the frames they span and the keys of the
-//   other two kinds the product does not carry.
-void write_exported_camera_data(OperatorData data, const std::string &path, std::size_t bytes,
-                                const std::string &sha256, std::size_t camera_keys, FrameIndex first, FrameIndex last,
-                                std::size_t instances) {
-    write_outputs(data, "camera-vmd", path, bytes, sha256);
-    data.key("camera_keys").integer(static_cast<long long>(camera_keys));
-    data.key("bone_keys").integer(0);
-    data.key("morph_keys").integer(0);
-    data.key("start_frame").integer(static_cast<long long>(first));
-    data.key("end_frame").integer(static_cast<long long>(last));
-    data.key("instances").integer(static_cast<long long>(instances));
-}
-
-void declare_exported_camera_data(io::DataSink &sink) {
-    write_exported_camera_data(OperatorData(sink), {}, 0, {}, 0, 0, 0, 0);
 }
 
 //   The project document this value writes: every cell comes from the three values, so a save is the value's own
@@ -286,10 +199,10 @@ Answer refused_answer(Answer answer, const std::string &why) {
     return answer;
 }
 
-Answer save_project(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
-                    const session::EditStack &history, State &state) {
+Answer save_the_project(const op::save_project &params, ReportTo<SavedProjectReport> output, const EditData &edit,
+                        const session::View &view, const session::EditStack &history, State &state) {
     Answer answer;
-    const std::string path{kPath(params)};
+    const std::string path{*params.path};
     if (path.empty())
         return refused_answer(answer, TextBuilder().literal("save_project: refusing: this call names no path,"
                                                             " and a project is written to a file - name one"
@@ -302,7 +215,7 @@ Answer save_project(const Params &params, OperatorData data, const EditData &edi
     if (std::filesystem::is_directory(target, error))
         return refused_answer(answer, target_is_a_directory("saving project", path));
     format::Encoding encoding = format::Encoding::Binary;
-    const std::string encoding_name{kEncoding(params)};
+    const std::string encoding_name = params.encoding ? std::string{*params.encoding} : std::string();
     if (!encoding_name.empty() && !format::encoding_from_name(encoding_name, &encoding))
         return refused_answer(answer,
                               TextBuilder()
@@ -336,14 +249,23 @@ Answer save_project(const Params &params, OperatorData data, const EditData &edi
     state.project_path = path;
     const std::string reference =
         written_model < doc.scene.models.size() ? doc.scene.models[written_model].reference : std::string();
-    write_saved_project_data(data, path, doc, bytes.size(), sha256_of_bytes(bytes), reference, history);
+    SavedProjectReport report;
+    report.path = path;
+    report.bytes = static_cast<long long>(bytes.size());
+    report.sha256 = sha256_of_bytes(bytes);
+    report.instances = static_cast<long long>(doc.scene.models.size());
+    report.reference = reference;
+    report.camera_keys = static_cast<long long>(doc.scene.camera_keys.size());
+    report.undo_depth = static_cast<long long>(history.depth());
+    report.undo_cursor = static_cast<long long>(history.cursor());
+    output(std::move(report));
     return answer;
 }
 
-Answer export_camera(const Params &params, OperatorData data, const EditData &edit, const session::View &,
-                     const session::EditStack &, State &) {
+Answer export_camera_track(const op::export_camera &params, ReportTo<ExportedCameraReport> output, const EditData &edit,
+                           const session::View &, const session::EditStack &, State &) {
     Answer answer;
-    const std::string path{kPath(params)};
+    const std::string path{*params.path};
     if (path.empty())
         return refused_answer(answer, TextBuilder().literal("export camera: refusing: this call names no path,"
                                                             " and a camera track is written to a file - name one"
@@ -381,20 +303,29 @@ Answer export_camera(const Params &params, OperatorData data, const EditData &ed
             answer, TextBuilder().literal("export camera ").literal(io::quote(path)).literal(": ").literal(problem));
     const std::string sha = sha256_of_bytes(bytes);
     report_export_commit(path, static_cast<long long>(bytes.size()), sha, 0);
-    write_exported_camera_data(data, path, bytes.size(), sha, track.size(), track.front().frame, track.back().frame,
-                               edit.models());
+    ExportedCameraReport report;
+    report.path = path;
+    report.bytes = static_cast<long long>(bytes.size());
+    report.sha256 = sha;
+    report.camera_keys = static_cast<long long>(track.size());
+    report.start_frame = static_cast<long long>(track.front().frame);
+    report.end_frame = static_cast<long long>(track.back().frame);
+    report.instances = static_cast<long long>(edit.models());
+    output(std::move(report));
     return answer;
 }
 
-Answer generate_fixtures(const Params &params, OperatorData data, const EditData &, const session::View &,
-                         const session::EditStack &, State &) {
+Answer generate_fixtures(const op::_generate_fixtures &params, ReportTo<FixturesReport> output, const EditData &,
+                         const session::View &, const session::EditStack &, State &) {
     Answer answer;
-    const std::string output_dir{kOutputDir(params)};
+    const std::string output_dir{*params.output_dir};
     if (output_dir.empty())
         return refused_answer(answer, TextBuilder().literal("_generate_fixtures: refusing: this call names no output"
                                                             " directory, and the samples are written into one - name it"
                                                             " (nothing was written)"));
-    std::string spec_dir{kSpecDir(params)};
+    std::string spec_dir;
+    if (params.spec_dir)
+        spec_dir = *params.spec_dir;
     if (spec_dir.empty())
         spec_dir = default_spec_dir();
     if (!directory_exists(spec_dir))
@@ -402,8 +333,8 @@ Answer generate_fixtures(const Params &params, OperatorData data, const EditData
             answer, TextBuilder()
                         .literal("_generate_fixtures: refusing: no spec dir - this call reads the .spec files of ")
                         .literal(spec_dir)
-                        .literal(kSpecDir.named(params) ? " (the directory this call named)"
-                                                        : " (it sits next to the executable when spec_dir is absent)")
+                        .literal(params.spec_dir ? " (the directory this call named)"
+                                                 : " (it sits next to the executable when spec_dir is absent)")
                         .literal(", and there is no such directory; nothing was written"));
     std::error_code error;
     std::filesystem::create_directories(from_utf8(output_dir), error);
@@ -423,10 +354,10 @@ Answer generate_fixtures(const Params &params, OperatorData data, const EditData
                                           .literal(spec_dir)
                                           .literal(" (the directory holds the spec texts, one per fixture);"
                                                    " nothing was written"));
-    std::vector<FixtureSpec> specs;
+    std::vector<FixtureSpecReport> specs;
     std::vector<std::string> problems;
     for (const std::string &name : names) {
-        FixtureSpec entry;
+        FixtureSpecReport entry;
         entry.id = name;
         entry.path = joined_path(spec_dir, name);
         fixtures::dsl::SpecFile spec;
@@ -448,10 +379,10 @@ Answer generate_fixtures(const Params &params, OperatorData data, const EditData
                     TextBuilder().literal(spec.id).literal(suffix).literal(": ").literal(sample.why).take());
                 return;
             }
-            FixtureSample landed;
+            FixtureSampleReport landed;
             landed.role = role;
             landed.path = path;
-            landed.bytes = bytes.size();
+            landed.bytes = static_cast<long long>(bytes.size());
             landed.sha256 = sha256_of_bytes(bytes);
             landed.written = sample.written;
             entry.samples.push_back(std::move(landed));
@@ -475,7 +406,10 @@ Answer generate_fixtures(const Params &params, OperatorData data, const EditData
         }
         specs.push_back(std::move(entry));
     }
-    write_fixtures_data(data, spec_dir, specs);
+    FixturesReport report;
+    report.spec_dir = spec_dir;
+    report.specs = std::move(specs);
+    output(std::move(report));
     answer.ok = problems.empty();
     if (!problems.empty()) {
         TextBuilder why;
@@ -487,44 +421,78 @@ Answer generate_fixtures(const Params &params, OperatorData data, const EditData
 
 }
 
-std::vector<Operator> writing_operators() {
-    std::vector<Operator> table;
-    Operator save{"save_project", save_project};
-    save.summary = "write the session to a project file. Its data is the file it left"
-                   " and what that file says: outputs (role project, path, bytes, sha256), instances, reference and"
-                   " camera_keys. The encoding is binary (the default) or text";
-    save.params = {
-        kPath.required("where to write the project file. The file extension is just for decoration;"
-                       " depending on the encoding, it's recommended to use .mmdm or .mmdm.json"),
-        kEncoding.optional("which of the two encodings to write: binary is the compressed one, text is the indented one"
-                           " the same document is written in under the same format number",
-                           param_values(format::kEncodingNames))};
-    save.declares_data = declare_saved_project_data;
-    table.push_back(std::move(save));
-
-    Operator camera{"export_camera", export_camera};
-    camera.summary =
-        "export the scene's camera track as a VMD of camera keys: it names no model, because a camera track"
-        " belongs to the SCENE and not to a model, so it works in a scene that holds none and the product"
-        " carries 0 bone keys and 0 morph keys. A model's own product is export_baked_vmd's business."
-        " Its data is the file it left and what landed in it: outputs (role camera-vmd,"
-        " path, bytes, sha256), camera_keys, bone_keys, morph_keys, start_frame, end_frame and instances";
-    camera.params = {kPath.required("where to write the scene's camera track as a VMD")};
-    camera.declares_data = declare_exported_camera_data;
-    table.push_back(std::move(camera));
-
-    Operator fixtures{"_generate_fixtures", generate_fixtures};
-    fixtures.summary = "write the samples a spec directory declares: <id>.pmx and <id>.vmd for every .spec file. Its"
-                       " data names the spec_dir it read, one specs entry per .spec file (id, path, ok, and the samples"
-                       " it produced with role, path, bytes, sha256 and whether this call had to write them) and"
-                       " outputs, one object per file it left on disk";
-    fixtures.params = {kOutputDir.required("directory to write the samples into (created if it does not exist)"),
-                       kSpecDir.optional("directory of .spec files (default: <exe dir>/assets/specs, next to the"
-                                         " executable)")};
-    fixtures.declares_data = declare_fixtures_data;
-    table.push_back(std::move(fixtures));
-    return table;
+//   What a fixture run wrote: one object per .spec file it read (the samples it produced, and whether it produced all
+//   of them) and one object per file it left on disk.
+void FixturesReport::write(OperatorData data) const {
+    data.key("spec_dir").text(spec_dir);
+    data.key("specs").begin_array();
+    for (const FixtureSpecReport &spec : data.each(specs)) {
+        data.begin_object();
+        data.key("id").text(spec.id);
+        data.key("path").text(spec.path);
+        data.key("ok").truth(spec.ok);
+        data.key("samples").begin_array();
+        for (const FixtureSampleReport &sample : data.each(spec.samples)) {
+            data.begin_object();
+            data.key("role").text(sample.role);
+            data.key("path").text(sample.path);
+            data.key("bytes").integer(sample.bytes);
+            data.key("sha256").text(sample.sha256);
+            data.key("written").truth(sample.written);
+            data.end_object();
+        }
+        data.end_array();
+        data.end_object();
+    }
+    data.end_array();
+    data.key("outputs").begin_array();
+    for (const FixtureSpecReport &spec : data.each(specs)) {
+        for (const FixtureSampleReport &sample : data.each(spec.samples))
+            write_output(data, sample.role, sample.path, sample.bytes, sample.sha256);
+    }
+    data.end_array();
 }
+
+//   What a saved project says about itself: the file it left, the keys the file carries, and the history it did not
+//   touch.
+void SavedProjectReport::write(OperatorData data) const {
+    write_outputs(data, "project", path, bytes, sha256);
+    data.key("instances").integer(instances);
+    data.key("reference").text(reference);
+    data.key("camera_keys").integer(camera_keys);
+    data.key("undo_depth").integer(undo_depth);
+    data.key("undo_cursor").integer(undo_cursor);
+}
+
+//   What an exported camera track says: the file, how many keys landed in it, the frames they span and the keys of the
+//   other two kinds the product does not carry.
+void ExportedCameraReport::write(OperatorData data) const {
+    write_outputs(data, "camera-vmd", path, bytes, sha256);
+    data.key("camera_keys").integer(camera_keys);
+    data.key("bone_keys").integer(0);
+    data.key("morph_keys").integer(0);
+    data.key("start_frame").integer(start_frame);
+    data.key("end_frame").integer(end_frame);
+    data.key("instances").integer(instances);
+}
+
+MMDM_BIND(save_project, save_the_project, nullptr, declare_report<Report>,
+          "write the session to a project file. Its data is the file it left"
+          " and what that file says: outputs (role project, path, bytes, sha256), instances, reference and"
+          " camera_keys. The encoding is binary (the default) or text")
+
+MMDM_BIND(export_camera, export_camera_track, nullptr, declare_report<Report>,
+          "export the scene's camera track as a VMD of camera keys: it names no model, because a camera track"
+          " belongs to the SCENE and not to a model, so it works in a scene that holds none and the product"
+          " carries 0 bone keys and 0 morph keys. A model's own product is export_baked_vmd's business."
+          " Its data is the file it left and what landed in it: outputs (role camera-vmd,"
+          " path, bytes, sha256), camera_keys, bone_keys, morph_keys, start_frame, end_frame and instances")
+
+MMDM_BIND(_generate_fixtures, generate_fixtures, nullptr, declare_report<Report>,
+          "write the samples a spec directory declares: <id>.pmx and <id>.vmd for every .spec file. Its"
+          " data names the spec_dir it read, one specs entry per .spec file (id, path, ok, and the samples"
+          " it produced with role, path, bytes, sha256 and whether this call had to write them) and"
+          " outputs, one object per file it left on disk")
 
 }
 }

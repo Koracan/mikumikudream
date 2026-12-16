@@ -6,12 +6,12 @@
 #include "io/nanoem_support.h"
 #include "operators/answer.h"
 #include "operators/derived_store.h"
+#include "operators/door_internal.h"
+#include "operators/file_calls.h"
 #include "operators/model_files.h"
 #include "operators/motion_files.h"
 #include "operators/operator.h"
-#include "operators/param.h"
 #include "operators/state.h"
-#include "operators/table_internal.h"
 #include "operators/values.h"
 #include "operators/write_gates.h"
 #include "physics/physics_profile_load.h"
@@ -145,43 +145,17 @@ ProjectLoad load_a_project_file(const std::string &path) {
     return load;
 }
 
-//   The facts every loader of the whole edit data answers with: the counts it used to spell out, and the timeline
-//   it stands on. A loader of keys instead writes the counts of the keys it landed and of the ones it left out.
-void write_edit_data(OperatorData data, const EditData &value) {
-    data.key("instances").integer(static_cast<long long>(value.models()));
-    data.key("camera_keys").integer(static_cast<long long>(value.camera_keys().size()));
-    data.key("start_frame").integer(static_cast<long long>(value.start_frame()));
-    data.key("max_key_frame").integer(static_cast<long long>(max_key_frame(value)));
-}
-
-//   The edit data a new project stands on, and the camera aspect only when the call named one: a call that named none
-//   answers exactly the cells it always did.
-void write_new_project_data(OperatorData data, const EditData &fresh, bool aspect_named) {
-    write_edit_data(data, fresh);
-    data.key("profile").text(fresh.project().session().profile);
-    data.key("physics").truth(fresh.project().session().physics);
-    data.when(aspect_named).key("camera_aspect").number(fresh.project().viewport().camera_aspect);
-}
-
-void declare_new_project_data(io::DataSink &sink) { write_new_project_data(OperatorData(sink), EditData{}, false); }
-
-void write_opened_project_data(OperatorData data, const std::string &path, const EditData &opened) {
-    data.key("path").text(path);
-    write_edit_data(data, opened);
-}
-
-void declare_opened_project_data(io::DataSink &sink) { write_opened_project_data(OperatorData(sink), {}, EditData{}); }
-
 //   The edit data a new project stands on, and the view born with it: a session that takes new edit data stands where
 //   that edit data begins, and the preview is the one this run's shape draws, exactly as the session was born the first
 //   time. A view kept from the edit data before would leave the cursor on a frame the new edit data does not begin at.
-AnswerWith<EditData, session::View> new_project(const Params &params, OperatorData data, const EditData &edit,
-                                                const session::View &view, const session::EditStack &, State &state) {
+AnswerWith<EditData, session::View> fresh_project(const op::new_project &params, ReportTo<NewProjectReport> output,
+                                                  const EditData &edit, const session::View &view,
+                                                  const session::EditStack &, State &state) {
     AnswerWith<EditData, session::View> answer;
-    const bool aspect_named = kCameraAspect.named(params);
+    const bool aspect_named = static_cast<bool>(params.camera_aspect);
     float aspect = edit.project().viewport().camera_aspect;
     if (aspect_named) {
-        const double asked = kCameraAspect(params);
+        const double asked = *params.camera_aspect;
         if (!(asked > 0.0))
             return keep_both(std::move(answer), edit, view,
                              TextBuilder()
@@ -194,17 +168,27 @@ AnswerWith<EditData, session::View> new_project(const Params &params, OperatorDa
     const EditData fresh = empty_project_of_this_run(edit.project(), aspect);
     state.project_path.clear();
     state.save_point.identity = fresh.identity();
-    write_new_project_data(data, fresh, aspect_named);
+    NewProjectReport report;
+    report.instances = static_cast<long long>(fresh.models());
+    report.camera_keys = static_cast<long long>(fresh.camera_keys().size());
+    report.start_frame = static_cast<long long>(fresh.start_frame());
+    report.max_key_frame = static_cast<long long>(max_key_frame(fresh));
+    report.profile = fresh.project().session().profile;
+    report.physics = fresh.project().session().physics;
+    report.aspect_named = aspect_named;
+    report.camera_aspect = fresh.project().viewport().camera_aspect;
+    output(std::move(report));
     answer.edit() = fresh;
     answer.view() = session::birth_view(fresh.start_frame(), state.real_window);
     return answer;
 }
 
-AnswerWith<EditData, session::View> project_this_call_names(const Params &params, OperatorData data,
-                                                            const EditData &edit, const session::View &view,
-                                                            const session::EditStack &, State &state) {
+AnswerWith<EditData, session::View> project_this_call_names(const op::open_project &params,
+                                                            ReportTo<OpenedProjectReport> output, const EditData &edit,
+                                                            const session::View &view, const session::EditStack &,
+                                                            State &state) {
     AnswerWith<EditData, session::View> answer;
-    const std::string path{kPath(params)};
+    const std::string path{*params.path};
     if (path.empty())
         return keep_both(std::move(answer), edit, view,
                          TextBuilder().literal("open_project: refusing: this call names no path, and a"
@@ -221,7 +205,13 @@ AnswerWith<EditData, session::View> project_this_call_names(const Params &params
     state.save_point.identity = load.edit.identity();
     answer.edit() = std::move(load.edit);
     answer.view() = view_on_the_edit_data(answer.edit(), view);
-    write_opened_project_data(data, path, answer.edit());
+    OpenedProjectReport report;
+    report.path = path;
+    report.instances = static_cast<long long>(answer.edit().models());
+    report.camera_keys = static_cast<long long>(answer.edit().camera_keys().size());
+    report.start_frame = static_cast<long long>(answer.edit().start_frame());
+    report.max_key_frame = static_cast<long long>(max_key_frame(answer.edit()));
+    output(std::move(report));
     return answer;
 }
 
@@ -235,55 +225,11 @@ constexpr const char *kNoKeyWasWritten =
 
 //   A VMD's bone, morph and IK keys, into the motion of the model the selection stands on. The asset is the one the store
 //   parsed for that model, so the file's tracks are matched against the skeleton this value was built on.
-void write_loaded_motion_data(OperatorData data, const std::string &path, std::size_t model,
-                              const std::string &identity, std::size_t bone_keys, std::size_t morph_keys,
-                              std::size_t ik_keys, FrameIndex shift, std::size_t skipped_camera_keys,
-                              const EditData &landing, const std::vector<LoadWarning> &warnings) {
-    data.key("path").text(path);
-    data.key("model").integer(static_cast<long long>(model));
-    data.key("identity").text(identity);
-    data.key("bone_keys").integer(static_cast<long long>(bone_keys));
-    data.key("morph_keys").integer(static_cast<long long>(morph_keys));
-    data.key("ik_keys").integer(static_cast<long long>(ik_keys));
-    data.key("shift_frames").integer(static_cast<long long>(shift));
-    data.key("skipped_camera_keys").integer(static_cast<long long>(skipped_camera_keys));
-    data.key("warnings").begin_array();
-    for (const LoadWarning &warning : data.each(warnings)) {
-        data.begin_object();
-        data.key("code").text(warning.code);
-        data.key("message").text(warning.message);
-        data.end_object();
-    }
-    data.end_array();
-    data.key("start_frame").integer(static_cast<long long>(landing.start_frame()));
-    data.key("max_key_frame").integer(static_cast<long long>(max_key_frame(landing)));
-    data.key("instances").integer(static_cast<long long>(landing.models()));
-}
-
-void declare_loaded_motion_data(io::DataSink &sink) {
-    write_loaded_motion_data(OperatorData(sink), {}, 0, {}, 0, 0, 0, 0, 0, EditData{}, {});
-}
-
-void write_loaded_camera_data(OperatorData data, const std::string &path, std::size_t camera_keys, FrameIndex shift,
-                              const EditData &landing, std::size_t skipped_bone_keys, std::size_t skipped_morph_keys) {
-    data.key("path").text(path);
-    data.key("camera_keys").integer(static_cast<long long>(camera_keys));
-    data.key("shift_frames").integer(static_cast<long long>(shift));
-    data.key("start_frame").integer(static_cast<long long>(landing.start_frame()));
-    data.key("max_key_frame").integer(static_cast<long long>(max_key_frame(landing)));
-    data.key("skipped_bone_keys").integer(static_cast<long long>(skipped_bone_keys));
-    data.key("skipped_morph_keys").integer(static_cast<long long>(skipped_morph_keys));
-    data.key("instances").integer(static_cast<long long>(landing.models()));
-}
-
-void declare_loaded_camera_data(io::DataSink &sink) {
-    write_loaded_camera_data(OperatorData(sink), {}, 0, 0, EditData{}, 0, 0);
-}
-
-AnswerWith<EditData> motion_this_call_names(const Params &params, OperatorData data, const EditData &edit,
-                                            const session::View &view, const session::EditStack &) {
+AnswerWith<EditData> motion_this_call_names(const op::open_motion &params, ReportTo<LoadedMotionReport> output,
+                                            const EditData &edit, const session::View &view,
+                                            const session::EditStack &) {
     AnswerWith<EditData> answer;
-    const std::string path{kPath(params)};
+    const std::string path{*params.path};
     if (path.empty())
         return keep_edit_data(std::move(answer), edit,
                               TextBuilder().literal("open_motion: refusing: this call names no path, and a motion"
@@ -347,19 +293,32 @@ AnswerWith<EditData> motion_this_call_names(const Params &params, OperatorData d
                                   .literal(kNoKeyWasWritten));
     EditData landing = std::move(written.value);
     answer.edit() = landing;
-    write_loaded_motion_data(data, path, standing.index, model_identity_cell(landing, standing.index),
-                             read.motion.bone_keyframe_count(), read.motion.morph_keyframe_count(),
-                             read.motion.ik_keyframe_count(), shift, read.camera.camera_keyframes.size(), landing,
-                             read.warnings);
+    LoadedMotionReport report;
+    report.path = path;
+    report.model = static_cast<long long>(standing.index);
+    report.identity = model_identity_cell(landing, standing.index);
+    report.bone_keys = static_cast<long long>(read.motion.bone_keyframe_count());
+    report.morph_keys = static_cast<long long>(read.motion.morph_keyframe_count());
+    report.ik_keys = static_cast<long long>(read.motion.ik_keyframe_count());
+    report.shift_frames = static_cast<long long>(shift);
+    report.skipped_camera_keys = static_cast<long long>(read.camera.camera_keyframes.size());
+    report.warnings.reserve(read.warnings.size());
+    for (const LoadWarning &warning : read.warnings)
+        report.warnings.push_back(MotionWarningReport{warning.code, warning.message});
+    report.start_frame = static_cast<long long>(landing.start_frame());
+    report.max_key_frame = static_cast<long long>(max_key_frame(landing));
+    report.instances = static_cast<long long>(landing.models());
+    output(std::move(report));
     return answer;
 }
 
 //   A VMD's camera track, onto the scene: the file is read with no model behind it, because a camera key belongs to the
 //   scene and this call has to work in one that holds no model at all.
-AnswerWith<EditData> camera_track_this_call_names(const Params &params, OperatorData data, const EditData &edit,
-                                                  const session::View &view, const session::EditStack &) {
+AnswerWith<EditData> camera_track_this_call_names(const op::open_camera &params, ReportTo<LoadedCameraReport> output,
+                                                  const EditData &edit, const session::View &view,
+                                                  const session::EditStack &) {
     AnswerWith<EditData> answer;
-    const std::string path{kPath(params)};
+    const std::string path{*params.path};
     if (path.empty())
         return keep_edit_data(std::move(answer), edit,
                               TextBuilder().literal("open_camera: refusing: it has to name the .vmd whose camera"
@@ -390,81 +349,118 @@ AnswerWith<EditData> camera_track_this_call_names(const Params &params, Operator
                                   .literal(kNoKeyWasWritten));
     EditData landing = std::move(written.value);
     answer.edit() = landing;
-    write_loaded_camera_data(data, path, write.keys.size(), shift, landing, read.motion.bone_keyframe_count(),
-                             read.motion.morph_keyframe_count());
+    LoadedCameraReport report;
+    report.path = path;
+    report.camera_keys = static_cast<long long>(write.keys.size());
+    report.shift_frames = static_cast<long long>(shift);
+    report.start_frame = static_cast<long long>(landing.start_frame());
+    report.max_key_frame = static_cast<long long>(max_key_frame(landing));
+    report.skipped_bone_keys = static_cast<long long>(read.motion.bone_keyframe_count());
+    report.skipped_morph_keys = static_cast<long long>(read.motion.morph_keyframe_count());
+    report.instances = static_cast<long long>(landing.models());
+    output(std::move(report));
     return answer;
 }
 
 }
 
-std::vector<Operator> loaders_operators() {
-    std::vector<Operator> table;
-    Operator fresh{"new_project", new_project};
-    fresh.summary =
-        "clear the session to an empty project: 0 model instance(s), 0 camera key(s), this run's physics"
-        " shape, the project path cleared and the save point at the new value, and the view born again - the"
-        " cursor on the frame the new edit data begins at, on the preview this run is born with. The camera"
-        " aspect a call names is the one the empty edit data is laid out by, and a number that is not a width"
-        " over height is refused by name; a call that names none answers exactly the cells it always did."
-        " Its data is the edit data it stands on: instances, camera_keys, start_frame, max_key_frame, profile"
-        " and physics, and camera_aspect when the call named one";
-    fresh.params = {
-        kCameraAspect.optional("the width over height the scene camera of the new edit data is laid out by; it has to"
-                               " be greater than 0")};
-    fresh.declares_data = declare_new_project_data;
-    table.push_back(std::move(fresh));
-
-    Operator project{"open_project", project_this_call_names};
-    project.summary =
-        "open a project file as the session. Every model reference the file names is"
-        " read; a reference this call cannot read refuses the whole load. The selection lands on a model of"
-        " the edit data this call opened - the one it already stood on while the edit data carries that"
-        " identity, and the edit data's first model otherwise - so a session that has just opened a project"
-        " stands on a model and every reading of the model is answerable; the cursor, the preview and the"
-        " panels are the ones this session already had. Its data is the edit data it stands on: path,"
-        " instances, camera_keys, start_frame and max_key_frame";
-    project.params = {kPath.required("the project file to open as the session")};
-    project.declares_data = declare_opened_project_data;
-    table.push_back(std::move(project));
-
-    Operator motion{"open_motion", motion_this_call_names};
-    motion.summary = "load a VMD's bone, morph and IK keys into the current model, folded into the action it"
-                     " already carries: tracks are matched by name, and every key is shifted so that the file's frame"
-                     " zero lands on the CURRENT frame - the current frame is the base of the import, never the"
-                     " edit data's start frame; a key that lands where an old key stands replaces that record. The"
-                     " models around it keep"
-                     " their own actions, and the camera keys the file carries are left out and counted (a camera"
-                     " track belongs to the scene and has its own door, open_camera). An import that would carry a key"
-                     " past the highest frame a frame number holds is refused whole."
-                     " Its data says what landed: path, model, identity, bone_keys, morph_keys and ik_keys for the"
-                     " keys this import brought, shift_frames for how far every one of them moved, start_frame,"
-                     " max_key_frame,"
-                     " instances, skipped_camera_keys for the keys of the file this door does not load, and warnings -"
-                     " the lines the reader said about the file (an empty list when it said none), such as a header"
-                     " name that does not match this model or tracks this model has no bone or morph for";
-    motion.params = {kPath.required("the VMD whose bone, morph and IK keys land on the model this scene is on; the"
-                                    " camera keys it carries are left out, and the answer names how many")};
-    motion.declares_data = declare_loaded_motion_data;
-    table.push_back(std::move(motion));
-
-    Operator camera{"open_camera", camera_track_this_call_names};
-    camera.summary = "open the camera track of a VMD as this scene's camera track: the keys land on the SCENE, which is"
-                     " what the viewport and the pick sample, so this works in a scene that holds no model at all and"
-                     " not one key of any model is touched. A scene has one camera track, and this one is folded onto"
-                     " the track that was there: every key moves by as many frames as the cursor stands on, and a key"
-                     " that lands at a frame the track already has replaces that record. An import that would carry a"
-                     " key past the highest frame a frame number holds is refused whole. A file that also carries bone"
-                     " and morph keys drops them and the answer counts them - the door for those is open_motion. Its"
-                     " data says what landed: path, camera_keys for the keys this import"
-                     " brought, shift_frames for how far every one of them moved, start_frame, max_key_frame,"
-                     " instances, and skipped_bone_keys / skipped_morph_keys for the keys of the file this door does"
-                     " not load";
-    camera.params = {kPath.required("the VMD whose camera track this scene takes; the file's bone and morph keys are"
-                                    " left out, and the answer names how many of each")};
-    camera.declares_data = declare_loaded_camera_data;
-    table.push_back(std::move(camera));
-    return table;
+void NewProjectReport::write(OperatorData data) const {
+    data.key("instances").integer(instances);
+    data.key("camera_keys").integer(camera_keys);
+    data.key("start_frame").integer(start_frame);
+    data.key("max_key_frame").integer(max_key_frame);
+    data.key("profile").text(profile);
+    data.key("physics").truth(physics);
+    data.when(aspect_named).key("camera_aspect").number(camera_aspect);
 }
+
+void OpenedProjectReport::write(OperatorData data) const {
+    data.key("path").text(path);
+    data.key("instances").integer(instances);
+    data.key("camera_keys").integer(camera_keys);
+    data.key("start_frame").integer(start_frame);
+    data.key("max_key_frame").integer(max_key_frame);
+}
+
+void LoadedMotionReport::write(OperatorData data) const {
+    data.key("path").text(path);
+    data.key("model").integer(model);
+    data.key("identity").text(identity);
+    data.key("bone_keys").integer(bone_keys);
+    data.key("morph_keys").integer(morph_keys);
+    data.key("ik_keys").integer(ik_keys);
+    data.key("shift_frames").integer(shift_frames);
+    data.key("skipped_camera_keys").integer(skipped_camera_keys);
+    data.key("warnings").begin_array();
+    for (const MotionWarningReport &warning : data.each(warnings)) {
+        data.begin_object();
+        data.key("code").text(warning.code);
+        data.key("message").text(warning.message);
+        data.end_object();
+    }
+    data.end_array();
+    data.key("start_frame").integer(start_frame);
+    data.key("max_key_frame").integer(max_key_frame);
+    data.key("instances").integer(instances);
+}
+
+void LoadedCameraReport::write(OperatorData data) const {
+    data.key("path").text(path);
+    data.key("camera_keys").integer(camera_keys);
+    data.key("shift_frames").integer(shift_frames);
+    data.key("start_frame").integer(start_frame);
+    data.key("max_key_frame").integer(max_key_frame);
+    data.key("skipped_bone_keys").integer(skipped_bone_keys);
+    data.key("skipped_morph_keys").integer(skipped_morph_keys);
+    data.key("instances").integer(instances);
+}
+
+MMDM_BIND(new_project, fresh_project, nullptr, declare_report<Report>,
+          "clear the session to an empty project: 0 model instance(s), 0 camera key(s), this run's physics"
+          " shape, the project path cleared and the save point at the new value, and the view born again - the"
+          " cursor on the frame the new edit data begins at, on the preview this run is born with. The camera"
+          " aspect a call names is the one the empty edit data is laid out by, and a number that is not a width"
+          " over height is refused by name; a call that names none answers exactly the cells it always did."
+          " Its data is the edit data it stands on: instances, camera_keys, start_frame, max_key_frame, profile"
+          " and physics, and camera_aspect when the call named one")
+
+MMDM_BIND(open_project, project_this_call_names, nullptr, declare_report<Report>,
+          "open a project file as the session. Every model reference the file names is"
+          " read; a reference this call cannot read refuses the whole load. The selection lands on a model of"
+          " the edit data this call opened - the one it already stood on while the edit data carries that"
+          " identity, and the edit data's first model otherwise - so a session that has just opened a project"
+          " stands on a model and every reading of the model is answerable; the cursor, the preview and the"
+          " panels are the ones this session already had. Its data is the edit data it stands on: path,"
+          " instances, camera_keys, start_frame and max_key_frame")
+
+MMDM_BIND(open_motion, motion_this_call_names, nullptr, declare_report<Report>,
+          "load a VMD's bone, morph and IK keys into the current model, folded into the action it"
+          " already carries: tracks are matched by name, and every key is shifted so that the file's frame"
+          " zero lands on the CURRENT frame - the current frame is the base of the import, never the"
+          " edit data's start frame; a key that lands where an old key stands replaces that record. The"
+          " models around it keep"
+          " their own actions, and the camera keys the file carries are left out and counted (a camera"
+          " track belongs to the scene and has its own door, open_camera). An import that would carry a key"
+          " past the highest frame a frame number holds is refused whole."
+          " Its data says what landed: path, model, identity, bone_keys, morph_keys and ik_keys for the"
+          " keys this import brought, shift_frames for how far every one of them moved, start_frame,"
+          " max_key_frame,"
+          " instances, skipped_camera_keys for the keys of the file this door does not load, and warnings -"
+          " the lines the reader said about the file (an empty list when it said none), such as a header"
+          " name that does not match this model or tracks this model has no bone or morph for")
+
+MMDM_BIND(open_camera, camera_track_this_call_names, nullptr, declare_report<Report>,
+          "open the camera track of a VMD as this scene's camera track: the keys land on the SCENE, which is"
+          " what the viewport and the pick sample, so this works in a scene that holds no model at all and"
+          " not one key of any model is touched. A scene has one camera track, and this one is folded onto"
+          " the track that was there: every key moves by as many frames as the cursor stands on, and a key"
+          " that lands at a frame the track already has replaces that record. An import that would carry a"
+          " key past the highest frame a frame number holds is refused whole. A file that also carries bone"
+          " and morph keys drops them and the answer counts them - the door for those is open_motion. Its"
+          " data says what landed: path, camera_keys for the keys this import"
+          " brought, shift_frames for how far every one of them moved, start_frame, max_key_frame,"
+          " instances, and skipped_bone_keys / skipped_morph_keys for the keys of the file this door does"
+          " not load")
 
 }
 }

@@ -1,9 +1,8 @@
 #include "io/json_reader.h"
 #include "core/text_builder.h"
 #include "operators/answer.h"
+#include "operators/door_internal.h"
 #include "operators/operator.h"
-#include "operators/param.h"
-#include "operators/table_internal.h"
 
 #include <cstddef>
 #include <string>
@@ -158,11 +157,11 @@ void declare_a_node(io::DataSink &sink) {
     write_a_node(data, a_node_of_every_kind());
 }
 
-Answer json_echo(const Params &params, OperatorData data, const EditData &, const session::View &,
+Answer json_echo(const op::_json_echo &params, OperatorData data, const EditData &, const session::View &,
                  const session::EditStack &) {
     std::string bytes;
     Answer answer;
-    if (!bytes_of_hex(kHex(params), &bytes)) {
+    if (!bytes_of_hex(*params.hex, &bytes)) {
         answer.refuse(TextBuilder()
                           .literal("_json_echo: refusing: hex must be the text's bytes spelled as an even run of"
                                    " hex digits, two per byte and no separators; nothing was read")
@@ -182,26 +181,15 @@ Answer json_echo(const Params &params, OperatorData data, const EditData &, cons
 
 }
 
-std::vector<Operator> json_echo_operators() {
-    std::vector<Operator> table;
-    Operator echo{"_json_echo", json_echo};
-    echo.summary =
-        "the document one text holds, read by this build's JSON reader and answered node by node, so a case set can"
-        " be compared against an independent implementation: a node is one object and the cell it carries says its"
-        " kind - no cell at all is null, truth is a bool, integer is an integral number, number is a number with a"
-        " fraction or an exponent, bytes is a string's bytes spelled as hex digits (a reading is bytes, so a string's"
-        " escapes are decoded and the bytes it stands for are answered), elements is one node per array element, and"
-        " members is one object per member in the document's own order, each carrying key (its bytes as hex) and"
-        " value. A text the reader will not take is refused with the reader's own sentence, which names the line and"
-        " the column";
-    echo.params.push_back(kHex.required(
-        "the text as its bytes spelled in hex digits, two per byte and no separators (any case); spelling the bytes"
-        " is how a case carries a text that is not valid UTF-8, which the reader refuses like any other text it"
-        " will not take"));
-    echo.declares_data = declare_a_node;
-    table.push_back(std::move(echo));
-    return table;
-}
+MMDM_BIND(_json_echo, json_echo, nullptr, declare_a_node,
+          "the document one text holds, read by this build's JSON reader and answered node by node, so a case set can"
+          " be compared against an independent implementation: a node is one object and the cell it carries says its"
+          " kind - no cell at all is null, truth is a bool, integer is an integral number, number is a number with a"
+          " fraction or an exponent, bytes is a string's bytes spelled as hex digits (a reading is bytes, so a string's"
+          " escapes are decoded and the bytes it stands for are answered), elements is one node per array element, and"
+          " members is one object per member in the document's own order, each carrying key (its bytes as hex) and"
+          " value. A text the reader will not take is refused with the reader's own sentence, which names the line and"
+          " the column")
 
 }
 }
