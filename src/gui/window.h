@@ -16,6 +16,7 @@
 #include "host/host_hooks.h"
 #include "host/python_script.h"
 #include "host/session_host.h"
+#include "io/data_sink_text.h"
 #include "operators/door.h"
 
 #include <QtCore/QHash>
@@ -200,6 +201,13 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   handed back to it, because it is that answer's own writer that spelled them.
     operators::CallStatus call(const std::string &name, const operators::Params &params,
                                operators::OperatorResult &answer, std::string *values);
+
+    template <class Args> auto call(const Args &args) {
+        io::TextSink sink;
+        auto result = host_.call(args, sink);
+        remember_call(Args::operator_name, result, sink);
+        return result;
+    }
 
     //   One row of this window's menus, by the stable name a click or a key gives it: the scene's own Action, which is
     //   the one object both roads trigger. A name this scene writes no row for says so and runs nothing.
@@ -437,6 +445,12 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     std::vector<RowMenuItem> menu_of_row(const values::RowIdentity &row) const;
     std::string run_row_menu_item(const std::string &name, const values::RowIdentity &row);
     //   One call landed the way a menu row lands it: what the answer said, and the line the scene shows when it refused.
+    void remember_call(const std::string &name, const operators::Verdict &answer, io::TextSink &sink);
+    std::string say_call(const std::string &name, operators::CallStatus status, const operators::Verdict &answer);
+    template <class Args> std::string land_a_call(const Args &args) {
+        auto result = call(args);
+        return say_call(Args::operator_name, result.status, result);
+    }
     std::string land_a_call(const std::string &name, const operators::Params &params);
     bool land_a_field(const std::string &component, double value, EditPhase phase, std::string *problem);
     //   A step of a cell: how many notches one arrow or one drag pixel went. A pose cell's step is the properties

@@ -222,9 +222,9 @@ bool is_a_promised_name(std::string_view name);
 //   The one place an implementation's signature is read: it is handed the call's parameters and the values the call
 //   stands on, and which of those it takes is what its own declaration says. What it returns is the answer, so the type
 //   of an answer is deduced here and a declaration has no second place to be wrong.
-template <class Implementation>
-auto answer_of(Implementation &run, const Params &params, OperatorData data, const EditData &edit,
-               const session::View &view, const session::EditStack &history, State &state) {
+template <class Implementation, class Args, class Output>
+auto answer_of(Implementation &run, const Args &params, Output data, const EditData &edit, const session::View &view,
+               const session::EditStack &history, State &state) {
     if constexpr (requires { run(params, data, edit, view, history, state); })
         return run(params, data, edit, view, history, state);
     else if constexpr (requires { run(params, data, edit, view, history); })
@@ -244,13 +244,6 @@ using answer_of_implementation =
 template <class Implementation>
 constexpr Writes writes_of_implementation = writes_of<answer_of_implementation<Implementation>>::value;
 
-//   The cells of an answer are landed where they belong, on the session the call came in on, and what is left is the
-//   half of that answer which is not cells. Which cells there were is gone from here on: the type stops at this one.
-template <class AnswerType> AnswerCommon landed_answer(AnswerType answer, session::Session &onto) {
-    session::land(onto, std::move(answer));
-    return std::move(static_cast<AnswerCommon &>(answer));
-}
-
 //   One operator: the parameters it declares, the rules that run before any implementation, and the one implementation
 //   the door runs. What it writes is never written here by hand: the implementation's own type says it, and an operator
 //   without one is not an operator.
@@ -264,16 +257,7 @@ struct Operator {
         install(std::move(implementation));
     }
 
-    //   The one door a history-writing face may enter by. The key has a private constructor and the history family's one
-    //   assembly function is its only friend, so the three calls that file puts in the table are the only ones that can
-    //   come this way.
-    template <class Implementation>
-    Operator(HistoryWriterKey, std::string op_name, Implementation implementation) : name(std::move(op_name)) {
-        static_assert(writes_of_implementation<Implementation>.history,
-                      "this door is for the three calls that write the edit history");
-        install(std::move(implementation));
-    }
-
+    bool typed() const { return adapter_ != nullptr; }
     Writes writes() const { return writes_; }
 
     std::string name;
@@ -288,11 +272,18 @@ struct Operator {
     //   The door is the only caller an implementation has.
     friend class OperatorDoor;
 
+    Operator() = default;
+    using Adapter = CallStatus (*)(const Operator &, const Params &, session::Session &, io::DataSink &,
+                                   OperatorResult &);
+    Adapter adapter_ = nullptr;
+
     template <class Implementation> void install(Implementation implementation) {
         writes_ = writes_of_implementation<Implementation>;
         implementation_ = [run = std::move(implementation)](const Params &params, session::Session &onto, State &state,
                                                             OperatorData data) {
-            return landed_answer(answer_of(run, params, data, onto.edit(), onto.view(), onto.history(), state), onto);
+            auto answer = answer_of(run, params, data, onto.edit(), onto.view(), onto.history(), state);
+            onto.land(std::move(answer));
+            return std::move(static_cast<AnswerCommon &>(answer));
         };
     }
 

@@ -62,6 +62,15 @@ class SessionHost {
     operators::CallStatus call(const std::string &name, const operators::Params &params,
                                operators::OperatorResult &answer, io::DataSink *sink = &io::null_sink());
 
+    template <operators::RegisteredCall Args> auto call(const Args &args, io::DataSink &sink = io::null_sink()) {
+        return args.invoke(operators::Target(session_), sink);
+    }
+
+    operators::CallStatus call(const operators::OperatorDoor::Binding &binding, const operators::Params &params,
+                               operators::OperatorResult &answer, io::DataSink *sink = &io::null_sink()) {
+        return operators::OperatorDoor::instance().call(binding, params, session_, answer, sink);
+    }
+
     //   The one scope a front end opens, and the one entry a script, a command, a console line and a request all take:
     //   the calls made inside it land on this host's session, so the front end that opens one never reaches for the
     //   session itself. An empty answer is a scope somebody else has open, and this caller joins it.

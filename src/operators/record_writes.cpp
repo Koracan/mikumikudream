@@ -5,7 +5,7 @@
 #include "eval/motion_sampler.h"
 #include "core/text_builder.h"
 #include "operators/scene_camera.h"
-#include "operators/table.h"
+#include "operators/door_internal.h"
 #include "operators/values.h"
 #include "operators/param.h"
 
@@ -301,71 +301,37 @@ AnswerWith<EditData> morph_key_deleted(const Params &params, OperatorData data, 
 }
 
 //   ---- the scene's own camera track ---------------------------------------------------------------------------
-Params framing_as_a_key(const CameraParameters &framing) {
-    Params key;
-    const Operator *op = OperatorTable::instance().find("camera_set_key");
-    if (op == nullptr)
-        return key;
-    put_param(key, *op, kFrame, static_cast<long long>(framing.frame));
-    put_param(key, *op, kLookAt, Numbers{{framing.look_at.x, framing.look_at.y, framing.look_at.z, 0.0}, 3});
-    put_param(key, *op, kRotation,
-              Numbers{{framing.rotation.x, framing.rotation.y, framing.rotation.z, framing.rotation.w}, 4});
-    put_param(key, *op, kDistance, framing.distance);
-    put_param(key, *op, kFov, framing.fov_degrees);
-    put_param(key, *op, kPerspective, framing.perspective);
-    return key;
+op::camera_set_key framing_as_a_key(const CameraParameters &framing) {
+    return {.frame = static_cast<long long>(framing.frame),
+            .look_at = Triple{framing.look_at.x, framing.look_at.y, framing.look_at.z},
+            .rotation = Quad{framing.rotation.x, framing.rotation.y, framing.rotation.z, framing.rotation.w},
+            .distance = framing.distance,
+            .fov = framing.fov_degrees,
+            .perspective = framing.perspective};
 }
 
 namespace {
 
-//   The numbers one call gives one camera key: the fields it names. A field it does not name keeps what the key at that
-//   frame already reads, and a frame with no key reads the camera track's own framing there.
-struct CameraKeyNumbers {
-    bool has_look_at = false;
-    Vec3 look_at;
-    bool has_rotation = false;
-    Quat rotation;
-    bool has_distance = false;
-    double distance = 0.0;
-    bool has_fov = false;
-    double fov = 0.0;
-    bool has_perspective = false;
-    bool perspective = false;
-    ChannelCurves curves;
-};
-
-void camera_numbers_read(const Params &params, CameraKeyNumbers *numbers) {
-    const NumbersView look_at = kLookAt(params);
-    numbers->has_look_at = !look_at.empty();
-    numbers->look_at =
-        Vec3{static_cast<float>(look_at[0]), static_cast<float>(look_at[1]), static_cast<float>(look_at[2])};
-    const NumbersView rotation = kRotation(params);
-    numbers->has_rotation = !rotation.empty();
-    numbers->rotation = Quat{static_cast<float>(rotation[0]), static_cast<float>(rotation[1]),
-                             static_cast<float>(rotation[2]), static_cast<float>(rotation[3])};
-    numbers->has_distance = kDistance.named(params);
-    numbers->distance = kDistance(params);
-    numbers->has_fov = kFov.named(params);
-    numbers->fov = kFov(params);
-    numbers->has_perspective = kPerspective.named(params);
-    numbers->perspective = kPerspective(params);
-    if (const ChannelCurves *curves = kInterpolation(params); curves != nullptr)
-        numbers->curves = *curves;
+bool camera_numbers_are_finite(const auto &args) {
+    const auto finite = [](double v) { return std::isfinite(static_cast<float>(v)); };
+    return (!args.distance || finite(*args.distance)) && (!args.fov || finite(*args.fov)) &&
+           (!args.look_at || std::ranges::all_of(*args.look_at, finite)) &&
+           (!args.rotation || std::ranges::all_of(*args.rotation, finite));
 }
 
-//   The numbers this call gave, and no others: a field it left out is not a number this call claims.
-bool camera_numbers_are_finite(const CameraKeyNumbers &numbers) {
-    if (numbers.has_distance && !std::isfinite(static_cast<float>(numbers.distance)))
-        return false;
-    if (numbers.has_fov && !std::isfinite(static_cast<float>(numbers.fov)))
-        return false;
-    if (numbers.has_look_at &&
-        !(std::isfinite(numbers.look_at.x) && std::isfinite(numbers.look_at.y) && std::isfinite(numbers.look_at.z)))
-        return false;
-    if (numbers.has_rotation && !(std::isfinite(numbers.rotation.x) && std::isfinite(numbers.rotation.y) &&
-                                  std::isfinite(numbers.rotation.z) && std::isfinite(numbers.rotation.w)))
-        return false;
-    return true;
+void apply_framing(const auto &args, auto &camera) {
+    if (args.look_at) {
+        const auto &[x, y, z] = *args.look_at;
+        camera.look_at = {static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)};
+    }
+    if (args.rotation) {
+        const auto &[x, y, z, w] = *args.rotation;
+        camera.rotation = {static_cast<float>(x), static_cast<float>(y), static_cast<float>(z), static_cast<float>(w)};
+    }
+    if (args.distance)
+        camera.distance = static_cast<float>(*args.distance);
+    if (args.perspective)
+        camera.perspective = *args.perspective;
 }
 
 //   The sentence a framing with a number that is not finite is refused with: one for the key writer and for the view's
@@ -424,11 +390,11 @@ CameraKeyframe camera_key_of_the_track(const EditData &edit, FrameIndex frame) {
 }
 
 //   The curves one call gave, landed on one key: a channel the call does not name keeps the key's own curve.
-void land_camera_curves(CameraKeyframe *key, const ChannelCurves &given) {
+void land_camera_curves(CameraKeyframe *key, const CameraCurves &given) {
     for (std::size_t slot = 0; slot < kCameraCurveChannelCount; slot++) {
-        if (!given.named(slot))
+        if (!given.channels[slot])
             continue;
-        const std::array<double, kCurveNumbers> &numbers = given.value[slot];
+        const std::array<double, kCurveNumbers> &numbers = *given.channels[slot];
         camera_curve_of(*key, static_cast<CameraCurveChannel>(slot)) =
             InterpolationCurve{static_cast<std::uint8_t>(numbers[0]), static_cast<std::uint8_t>(numbers[1]),
                                static_cast<std::uint8_t>(numbers[2]), static_cast<std::uint8_t>(numbers[3])};
@@ -439,25 +405,16 @@ void land_camera_curves(CameraKeyframe *key, const ChannelCurves &given) {
 
 //   One call's numbers landed on a framing: the five it names take the place of the ones it leaves out, and the eye is
 //   settled from the three it is built from, so no caller has to remember that derivative.
-bool camera_framing_of_a_call(const std::string &op, const Params &params, const CameraParameters &base,
+bool camera_framing_of_a_call(const std::string &op, const op::set_view &params, const CameraParameters &base,
                               CameraParameters *framing, std::string *refusal) {
-    CameraKeyNumbers numbers;
-    camera_numbers_read(params, &numbers);
-    if (!camera_numbers_are_finite(numbers)) {
+    if (!camera_numbers_are_finite(params)) {
         *refusal = non_finite_framing(op);
         return false;
     }
     CameraParameters next = base;
-    if (numbers.has_look_at)
-        next.look_at = numbers.look_at;
-    if (numbers.has_rotation)
-        next.rotation = numbers.rotation;
-    if (numbers.has_distance)
-        next.distance = static_cast<float>(numbers.distance);
-    if (numbers.has_fov)
-        next.fov_degrees = static_cast<float>(numbers.fov);
-    if (numbers.has_perspective)
-        next.perspective = numbers.perspective;
+    apply_framing(params, next);
+    if (params.fov)
+        next.fov_degrees = static_cast<float>(*params.fov);
     next.eye = camera_eye(next.look_at, next.rotation, next.distance);
     *framing = next;
     return true;
@@ -465,9 +422,9 @@ bool camera_framing_of_a_call(const std::string &op, const Params &params, const
 
 //   One camera key written into the scene's own track: only the frame is required, and every field the call leaves out
 //   keeps what the key at that frame already reads - a frame with no key reads the track's own framing there.
-AnswerWith<EditData> camera_key_written(const std::string &op, const Params &params, OperatorData data,
-                                        const EditData &edit, const session::EditStack &) {
-    const long long frame = kFrame(params);
+AnswerWith<EditData> camera_key_written(const std::string &op, const op::camera_set_key &params,
+                                        ReportTo<CameraKeyOutcome> output, const EditData &edit) {
+    const long long frame = *params.frame;
     if (frame < 0 || frame > kTheCameraFrameBound)
         return keep_edit_data(AnswerWith<EditData>{}, edit,
                               TextBuilder()
@@ -478,9 +435,7 @@ AnswerWith<EditData> camera_key_written(const std::string &op, const Params &par
                                   .integer(kTheCameraFrameBound)
                                   .literal("]: a camera key lands on a frame that can be walked to; nothing was"
                                            " written"));
-    CameraKeyNumbers numbers;
-    camera_numbers_read(params, &numbers);
-    if (!camera_numbers_are_finite(numbers))
+    if (!camera_numbers_are_finite(params))
         return keep_edit_data(AnswerWith<EditData>{}, edit, TextBuilder().literal(non_finite_framing(op)));
     const FrameIndex at = static_cast<FrameIndex>(frame);
     const std::size_t records = edit.camera_keys().count_at(at);
@@ -496,10 +451,10 @@ AnswerWith<EditData> camera_key_written(const std::string &op, const Params &par
                                            " later one, so this operator refuses instead of picking for you -- nothing"
                                            " was written"));
     for (std::size_t slot = 0; slot < kCameraCurveChannelCount; slot++) {
-        if (!numbers.curves.named(slot))
+        if (!params.interpolation || !params.interpolation->channels[slot])
             continue;
-        const std::string why =
-            curve_problem(camera_curve_channel_name(static_cast<CameraCurveChannel>(slot)), numbers.curves.value[slot]);
+        const std::string why = curve_problem(camera_curve_channel_name(static_cast<CameraCurveChannel>(slot)),
+                                              *params.interpolation->channels[slot]);
         if (!why.empty())
             return keep_edit_data(
                 AnswerWith<EditData>{}, edit,
@@ -507,19 +462,13 @@ AnswerWith<EditData> camera_key_written(const std::string &op, const Params &par
     }
     const CameraKeyframe *held = records == 1 ? edit.camera_keys().find(at) : nullptr;
     CameraKeyframe wanted = held != nullptr ? *held : camera_key_of_the_track(edit, at);
-    if (numbers.has_look_at)
-        wanted.look_at = numbers.look_at;
-    if (numbers.has_rotation)
-        wanted.rotation = Vec4{numbers.rotation.x, numbers.rotation.y, numbers.rotation.z, numbers.rotation.w};
-    if (numbers.has_distance)
-        wanted.distance = static_cast<float>(numbers.distance);
-    if (numbers.has_fov)
-        wanted.fov = degrees_without_fraction(static_cast<float>(numbers.fov));
-    if (numbers.has_perspective)
-        wanted.perspective = numbers.perspective;
-    land_camera_curves(&wanted, numbers.curves);
+    apply_framing(params, wanted);
+    if (params.fov)
+        wanted.fov = degrees_without_fraction(static_cast<float>(*params.fov));
+    if (params.interpolation)
+        land_camera_curves(&wanted, *params.interpolation);
     if (held != nullptr && same_camera_key(*held, wanted)) {
-        write_camera_key_set_data(data, wanted, false, false);
+        output({wanted, false, false});
         return an_answer_that_moved_nothing(edit);
     }
     CameraKeyWrite write;
@@ -534,7 +483,7 @@ AnswerWith<EditData> camera_key_written(const std::string &op, const Params &par
                                   .literal(": refusing: ")
                                   .literal(written.problem)
                                   .literal("; nothing was written"));
-    write_camera_key_set_data(data, wanted, true, held == nullptr);
+    output({wanted, true, held == nullptr});
     return an_answer(std::move(written));
 }
 

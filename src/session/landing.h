@@ -50,15 +50,15 @@ template <class Given> struct pack_of<Given, std::void_t<decltype(std::declval<G
 //
 //   A whole session is the other shape a landing takes: every cell of the one given comes over, which is what a failed
 //   layer puts back, and it is still this one place that writes a session.
-template <class Given> void land(Session &onto, Given &&given) {
+template <class Given> void Session::land(Given &&given) {
     if constexpr (std::is_same_v<std::decay_t<Given>, Session>) {
-        onto.edit_ = std::move(given.edit_);
-        onto.view_ = std::move(given.view_);
-        onto.history_ = std::move(given.history_);
+        edit_ = std::move(given.edit_);
+        view_ = std::move(given.view_);
+        history_ = std::move(given.history_);
     } else if constexpr (written_cells::pack_of<Given>::there) {
-        written_cells::land_cell(onto.edit_, given.cells);
-        written_cells::land_cell(onto.view_, given.cells);
-        written_cells::land_cell(onto.history_, given.cells);
+        written_cells::land_cell(edit_, given.cells);
+        written_cells::land_cell(view_, given.cells);
+        written_cells::land_cell(history_, given.cells);
     }
 }
 

@@ -43,6 +43,109 @@ PyObject *the_data_of(host::PythonSink &written) {
     return written.take();
 }
 
+PyObject *finish_call(const char *name, operators::CallStatus status, const operators::Verdict &answer,
+                      host::PythonSink &written) {
+    switch (status) {
+    case operators::CallStatus::UnknownOperator:
+        PyErr_Format(PyExc_AttributeError, "mmdm.ops has no operator named '%s'", name);
+        return nullptr;
+    case operators::CallStatus::InvalidParams:
+        PyErr_SetString(PyExc_TypeError, answer.error.c_str());
+        return nullptr;
+    case operators::CallStatus::ContextRefused:
+        PyErr_SetString(g_operator_error, answer.error.c_str());
+        return nullptr;
+    case operators::CallStatus::Ran:
+        break;
+    }
+    if (!answer.ok) {
+        const std::string failed =
+            TextBuilder().literal("operator '").literal(name).literal("' failed: ").literal(answer.error).take();
+        PyErr_SetString(g_operator_error, failed.c_str());
+        return nullptr;
+    }
+    return the_data_of(written);
+}
+
+struct PythonArguments {
+    const operators::Operator &op;
+    PyObject *const *values;
+    std::size_t index = 0;
+    bool valid = true;
+
+    template <template <class> class Presence, class T> Presence<T> next() {
+        if (valid) {
+            const auto &spec = op.params[index];
+            PyObject *value = values[index++];
+            if (value == Py_None) {
+                if (spec.required) {
+                    PyErr_Format(PyExc_TypeError, "%s() requires '%s' and None means this call did not give it",
+                                 op.name.c_str(), spec.name.c_str());
+                    valid = false;
+                }
+            } else {
+                typename operators::Input<T>::Stored converted;
+                valid = host::read_parameter(op.name, spec, value, converted);
+                if (valid)
+                    return operators::Input<T>::convert(converted);
+            }
+        }
+        if constexpr (std::same_as<Presence<T>, operators::Required<T>>)
+            return T{};
+        else
+            return {};
+    }
+};
+
+template <class Args> PyObject *invoke(PyObject *self, PyObject *const *values, Py_ssize_t count) {
+    const auto *op = static_cast<const operators::Operator *>(PyCapsule_GetPointer(self, "mmdm.operator"));
+    if (!op)
+        return nullptr;
+    if (count != static_cast<Py_ssize_t>(op->params.size())) {
+        PyErr_SetString(PyExc_TypeError, "wrong number of operator arguments");
+        return nullptr;
+    }
+    try {
+        PythonArguments source{*op, values};
+        auto args = operators::op::decode(std::type_identity<Args>{}, source);
+        if (!source.valid)
+            return nullptr;
+        host::PythonSink written;
+        auto result = args.invoke(operators::Target::script(), written);
+        return finish_call(op->name.c_str(), result.status, result, written);
+    } catch (const std::exception &thrown) {
+        raise_a_throw(thrown.what(), g_operator_error);
+    } catch (...) {
+        raise_a_throw("", g_operator_error);
+    }
+    return nullptr;
+}
+
+template <class Args> bool install_call(PyObject *module) {
+    const auto *op = operators::OperatorTable::instance().find(Args::operator_name);
+    static const std::string name = TextBuilder().literal("_invoke_").literal(Args::operator_name).take();
+    static PyMethodDef method{name.c_str(), reinterpret_cast<PyCFunction>(invoke<Args>), METH_FASTCALL, nullptr};
+    auto *binding = PyCapsule_New(const_cast<operators::Operator *>(op), "mmdm.operator", nullptr);
+    if (!binding)
+        return false;
+    auto *function = PyCFunction_New(&method, binding);
+    Py_DECREF(binding);
+    if (!function)
+        return false;
+    const int added = PyModule_AddObjectRef(module, name.c_str(), function);
+    Py_DECREF(function);
+    return added == 0;
+}
+
+bool install_calls(PyObject *module) {
+#define MMDM_CALL(id, payload, fields)                                                                                 \
+    if (!install_call<operators::op::id>(module))                                                                      \
+        return false;
+#include "operators/catalog.inc"
+#undef MMDM_CALL
+    return true;
+}
+
 //   One call of one operator: the definitions this module was built from pass the values in the order the declaration
 //   names them, so the table is what says which value is which parameter.
 PyObject *call_one_operator(PyObject *, PyObject *args) {
@@ -91,26 +194,8 @@ PyObject *call_one_operator(PyObject *, PyObject *args) {
         raise_a_throw("", g_operator_error);
         return nullptr;
     }
-    switch (status) {
-    case operators::CallStatus::UnknownOperator:
-        PyErr_Format(PyExc_AttributeError, "mmdm.ops has no operator named '%s'", name);
-        return nullptr;
-    case operators::CallStatus::InvalidParams:
-        PyErr_SetString(PyExc_TypeError, answer.error.c_str());
-        return nullptr;
-    case operators::CallStatus::ContextRefused:
-        PyErr_SetString(g_operator_error, answer.error.c_str());
-        return nullptr;
-    case operators::CallStatus::Ran:
-        break;
-    }
-    if (!answer.ok) {
-        const std::string failed =
-            TextBuilder().literal("operator '").literal(name).literal("' failed: ").literal(answer.error).take();
-        PyErr_SetString(g_operator_error, failed.c_str());
-        return nullptr;
-    }
-    return the_data_of(written);
+
+    return finish_call(name, status, answer, written);
 }
 
 PyMethodDef kCallDefinitions[] = {
@@ -163,7 +248,7 @@ bool install_ops_module(PyObject *mmdm_module) {
     PyObject *ops_module = PyModule_Create(&kOpsModuleDefinition);
     if (ops_module == nullptr)
         return false;
-    if (!run_the_source(ops_module) || !attach_the_promised_names(ops_module) ||
+    if (!install_calls(ops_module) || !run_the_source(ops_module) || !attach_the_promised_names(ops_module) ||
         PyModule_AddStringConstant(ops_module, "__package__", kThePackageName) != 0) {
         Py_DECREF(ops_module);
         return false;

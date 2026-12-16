@@ -18,6 +18,11 @@ namespace gui {
 std::string MainWindow::land_a_call(const std::string &name, const operators::Params &params) {
     operators::OperatorResult answer;
     const operators::CallStatus status = call(name, params, answer);
+    return say_call(name, status, answer);
+}
+
+std::string MainWindow::say_call(const std::string &name, operators::CallStatus status,
+                                 const operators::Verdict &answer) {
     std::string said = answer.ok ? last_answer_text_ : answer.error;
     if (status != operators::CallStatus::Ran) {
         said = operators::call_status_text(status, answer.ok);
@@ -37,15 +42,9 @@ void MainWindow::newProject() {
     land_a_call("new_project", params);
 }
 
-void MainWindow::undo() {
-    operators::Params params;
-    land_a_call("undo", params);
-}
+void MainWindow::undo() { land_a_call(operators::op::undo{}); }
 
-void MainWindow::redo() {
-    operators::Params params;
-    land_a_call("redo", params);
-}
+void MainWindow::redo() { land_a_call(operators::op::redo{}); }
 
 //   The frame a key lands on is the one the cursor stands on: the call names it rather than leaving the door to read it.
 void MainWindow::keypose() {

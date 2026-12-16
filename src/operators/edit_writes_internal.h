@@ -8,7 +8,7 @@
 #include "eval/motion_edit.h"
 #include "core/text_builder.h"
 #include "operators/answer.h"
-#include "operators/operator.h"
+#include "operators/calls.h"
 #include "operators/write_gates.h"
 #include "session/view.h"
 
@@ -22,6 +22,8 @@
 
 namespace mmdm {
 namespace operators {
+
+template <class Report> struct ReportTo;
 
 //   The write doors of this family and the arithmetic they share, declared once so the four files that carry them are
 //   one family and not four: the keys, the recorded keys and the camera track, and the edit data's own two physics
@@ -87,11 +89,6 @@ struct BoneKeyOutcome {
 //   controller's key are one record, so one function answers both. The declaring sink runs this same function.
 void write_key_set_data(OperatorData &data, const std::string &name, const BoneKeyOutcome &outcome);
 void declare_key_set_data(io::DataSink &sink);
-//   The same answer for one camera key: its own fields as they now read, and the action that wrote it or that it already
-//   read exactly these numbers and curves. One spelling, read by the answer and by the declaration.
-void write_camera_key_set_data(OperatorData &data, const CameraKeyframe &key, bool changed, bool inserted);
-void declare_camera_key_set_data(io::DataSink &sink);
-
 //   The fields of one key, and of one camera key, written once for every answer that carries them: the readings declare
 //   and answer them with this function, and the writes that carry them name the same fields through it.
 void write_key_facts(OperatorData &data, const std::string &name, const BoneKeyframe &key);
@@ -136,19 +133,19 @@ std::string morph_keys_taken_away(const EditData &edit, std::size_t model, const
 std::size_t camera_keys_at(const EditData &edit, FrameIndex frame);
 //   One framing written as the six numbers of a camera key, one spelling: the calls that hand a framing to the
 //   camera-key writer agree on it.
-Params framing_as_a_key(const CameraParameters &framing);
+op::camera_set_key framing_as_a_key(const CameraParameters &framing);
 
 //   One call's numbers landed on the framing of one frame: the five it names in the place of the ones it leaves out.
 //   The key writer and the call that seats the viewport's camera read them through here, so a script hands both the same
 //   numbers.
-bool camera_framing_of_a_call(const std::string &op, const Params &, const CameraParameters &base,
+bool camera_framing_of_a_call(const std::string &op, const op::set_view &, const CameraParameters &base,
                               CameraParameters *framing, std::string *refusal);
 
 //   One camera key written into the scene's own track: only the frame is required, and every other field the call names
 //   is the one this write replaces. The caller names itself, because the refusal it can get back is read by whoever
 //   called it and must not name another operator.
-AnswerWith<EditData> camera_key_written(const std::string &op, const Params &, OperatorData, const EditData &,
-                                        const session::EditStack &);
+AnswerWith<EditData> camera_key_written(const std::string &op, const op::camera_set_key &, ReportTo<CameraKeyOutcome>,
+                                        const EditData &);
 
 struct MorphKeyOutcome {
     bool ok = false;

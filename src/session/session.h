@@ -5,6 +5,10 @@
 #include "session/view.h"
 
 namespace mmdm {
+namespace operators {
+class OperatorDoor;
+struct Operator;
+}
 namespace session {
 
 //   The session is its three values and nothing else: it is built once, read through three accessors, and only a
@@ -18,7 +22,9 @@ class Session {
     const EditStack &history() const;
 
   private:
-    template <class Given> friend void land(Session &onto, Given &&given);
+    friend class operators::OperatorDoor;
+    friend struct operators::Operator;
+    template <class Given> void land(Given &&given);
 
     EditData edit_;
     View view_;

@@ -24,15 +24,19 @@ operators::CallStatus MainWindow::call(const std::string &name, const operators:
                                        operators::OperatorResult &answer, std::string *values) {
     io::TextSink sink;
     const operators::CallStatus status = host_.call(name, params, answer, &sink);
-    last_answer_command_ = name;
-    last_answer_text_ = sink.take();
+    remember_call(name, answer, sink);
     if (values != nullptr)
         *values = last_answer_text_;
+    return status;
+}
+
+void MainWindow::remember_call(const std::string &name, const operators::Verdict &answer, io::TextSink &sink) {
+    last_answer_command_ = name;
+    last_answer_text_ = sink.take();
     if (!answer.ok && !answer.error.empty()) {
         std::fprintf(stderr, "[FAIL] %s\n", answer.error.c_str());
         std::fflush(stderr);
     }
-    return status;
 }
 
 std::unique_ptr<operators::Scope> MainWindow::open_a_scope() { return host_.open_a_scope(); }
