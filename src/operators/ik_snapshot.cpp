@@ -8,9 +8,7 @@
 #include "operators/derived_store.h"
 #include "operators/edit_writes_internal.h"
 #include "operators/gesture_writes.h"
-#include "operators/operator.h"
-#include "operators/param.h"
-#include "operators/table_internal.h"
+#include "operators/door_internal.h"
 #include "operators/values.h"
 #include "session/view_write.h"
 
@@ -100,12 +98,12 @@ void declare_ik_snapshot_data(io::DataSink &sink) {
 //   cell's translation, and - for a goal whose home carries an orientation - the turn that keeps the end bone's
 //   orientation lands in its rotation. The write goes through the one door a key is written through, so one call is one
 //   key at one frame and one step of the history.
-AnswerWith<EditData> ik_snapshot_written(const Params &params, OperatorData data, const EditData &edit,
+AnswerWith<EditData> ik_snapshot_written(const op::ik_snapshot &args, OperatorData data, const EditData &edit,
                                          const session::View &view, const session::EditStack &) {
-    const std::string op = "ik_snapshot";
+    const std::string &op = operators::op::ik_snapshot::operator_name;
     std::size_t model = 0;
     std::string why;
-    if (!model_a_call_names(edit, view, kModel.named(params), kModel(params), &model, &why))
+    if (!model_a_call_names(edit, view, static_cast<bool>(args.model), args.model.value_or({}), &model, &why))
         return a_refusal(
             edit,
             TextBuilder().literal(op).literal(": refusing: ").literal(why).literal("; nothing was written").take());
@@ -120,11 +118,11 @@ AnswerWith<EditData> ik_snapshot_written(const Params &params, OperatorData data
                                             " written")
                                    .take());
     const long long frame_number =
-        kFrame.named(params) ? kFrame(params) : static_cast<long long>(frame_this_session_stands_on(edit, view));
+        args.frame.value_or(static_cast<long long>(frame_this_session_stands_on(edit, view)));
     if (const std::string outside = frame_refused(op, frame_number); !outside.empty())
         return a_refusal(edit, outside);
     const FrameIndex frame = static_cast<FrameIndex>(frame_number);
-    const std::string token{kChain(params)};
+    const std::string token{*args.chain};
     if (token.empty())
         return a_refusal(edit, TextBuilder()
                                    .literal(op)
@@ -259,28 +257,15 @@ AnswerWith<EditData> ik_snapshot_written(const Params &params, OperatorData data
 
 }
 
-std::vector<Operator> ik_snapshot_operators() {
-    std::vector<Operator> table;
-    Operator snapshot{"ik_snapshot", ik_snapshot_written};
-    snapshot.summary =
-        "make the pose this frame shows the goal of one IK chain, so the chain starts from where the arm already stands"
-        " instead of from the rest pose: the end bone's world position becomes the goal value's translation (a chain the"
-        " model derives keeps it in that bone's own key, a generated chain in that controller's own track) and, for a"
-        " chain whose goal is a controller, the turn that keeps the end bone's orientation becomes that key's rotation."
-        " A frame the chain already answers on keeps the rotation its cell already says, because the pose shown there"
-        " already is the chain's answer. The value goes through the door a motion key is written through, so one call is"
-        " one key at one frame and one step of the undo stack; no_op means the cell already read exactly this value";
-    snapshot.params = {
-        kChain.required("which chain this call is about: the name ik_chains lists, or that chain's constraint when two"
-                        " chains share one name"),
-        kFrame.optional(
-            "the frame whose pose becomes the goal; left out means the frame the session stands on, which is"
-            " the pose the picture shows"),
-        kModel.optional(kModelNamedHelp)};
-    snapshot.declares_data = declare_ik_snapshot_data;
-    table.push_back(std::move(snapshot));
-    return table;
-}
+MMDM_BIND(
+    ik_snapshot, ik_snapshot_written, nullptr, declare_ik_snapshot_data,
+    "make the pose this frame shows the goal of one IK chain, so the chain starts from where the arm already stands"
+    " instead of from the rest pose: the end bone's world position becomes the goal value's translation (a chain the"
+    " model derives keeps it in that bone's own key, a generated chain in that controller's own track) and, for a"
+    " chain whose goal is a controller, the turn that keeps the end bone's orientation becomes that key's rotation."
+    " A frame the chain already answers on keeps the rotation its cell already says, because the pose shown there"
+    " already is the chain's answer. The value goes through the door a motion key is written through, so one call is"
+    " one key at one frame and one step of the undo stack; no_op means the cell already read exactly this value")
 
 }
 }

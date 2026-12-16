@@ -62,27 +62,19 @@ std::vector<Operator> assembled() {
 #define MMDM_CALL(id, payload, fields) table.push_back(op::id::describe());
 #include "operators/catalog.inc"
 #undef MMDM_CALL
-    add(ik_chains_operators());
-    add(ik_driving_operators());
     add(writing_operators());
     add(loaders_operators());
     add(scene_operators());
     add(edit_writes_operators());
     add(key_reads_operators());
-    add(curve_plot_operators());
     add(frame_operators());
     add(view_writes_operators());
     add(view_reads_operators());
     add(picture_operators());
     add(gesture_writes_operators());
-    add(pose_cells_operators());
     add(ik_writes_operators());
     add(external_parents_operators());
-    add(ik_snapshot_operators());
-    add(ik_solve_operators());
     add(export_operators());
-    add(crossings_operators());
-    add(bone_world_operators());
     add(json_echo_operators());
     add(viewport_steps_operators());
     std::sort(table.begin(), table.end(),

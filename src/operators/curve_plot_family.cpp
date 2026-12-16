@@ -2,9 +2,7 @@
 #include "core/text_builder.h"
 #include "operators/answer.h"
 #include "operators/edit_writes_internal.h"
-#include "operators/operator.h"
-#include "operators/param.h"
-#include "operators/table_internal.h"
+#include "operators/door_internal.h"
 
 #include <array>
 #include <cmath>
@@ -15,6 +13,13 @@
 
 namespace mmdm {
 namespace operators {
+std::string analysis_curve_help() {
+    return TextBuilder()
+        .literal("the four numbers of the curve, in the VMD order x1,y1,x2,y2, each in ")
+        .literal(curve_range_text())
+        .take();
+}
+
 namespace {
 
 //   One answer of this family: the rectangle the plot is drawn in, the two handles, the polyline, which handle a press
@@ -86,11 +91,7 @@ CurvePlotCells curve_plot_cells_of(const InterpolationCurve &curve, int width, i
 }
 
 //   The four numbers a call gives, read in full before anything is answered: the refusal names the parameter it refused.
-bool curve_plot_numbers(const std::string &op, const Params &params, InterpolationCurve *curve, std::string *why) {
-    std::array<double, kCurveNumbers> numbers{};
-    const NumbersView given = kCurve(params);
-    for (std::size_t at = 0; at < numbers.size(); at++)
-        numbers[at] = given[at];
+bool curve_plot_numbers(const std::string &op, const Quad &numbers, InterpolationCurve *curve, std::string *why) {
     const std::string problem = curve_problem("the curve", numbers);
     if (!problem.empty()) {
         *why = TextBuilder().literal(op).literal(": refusing: ").literal(problem).literal("; nothing was read").take();
@@ -103,19 +104,19 @@ bool curve_plot_numbers(const std::string &op, const Params &params, Interpolati
 
 int a_pixel(double value) { return static_cast<int>(std::lround(value)); }
 
-Answer curve_plot_read(const Params &params, OperatorData data, const EditData &, const session::View &,
+Answer curve_plot_read(const op::curve_plot &args, OperatorData data, const EditData &, const session::View &,
                        const session::EditStack &) {
-    const std::string op = "curve_plot";
+    const std::string &op = operators::op::curve_plot::operator_name;
     Answer answer;
     InterpolationCurve curve;
     std::string why;
-    if (!curve_plot_numbers(op, params, &curve, &why)) {
+    if (!curve_plot_numbers(op, *args.curve, &curve, &why)) {
         answer.refuse(why);
         return answer;
     }
     long long handle = 0;
-    if (kHandle.named(params)) {
-        handle = kHandle(params);
+    if (args.handle) {
+        handle = *args.handle;
         if (handle != 1 && handle != 2) {
             answer.refuse(TextBuilder()
                               .literal(op)
@@ -126,9 +127,9 @@ Answer curve_plot_read(const Params &params, OperatorData data, const EditData &
             return answer;
         }
     }
-    const NumbersView extent = kExtent(params);
-    const bool a_pointer = kPoint.named(params);
-    const NumbersView pointer = kPoint(params);
+    const PlotPair &extent = *args.extent;
+    const bool a_pointer = static_cast<bool>(args.point);
+    const PlotPair pointer = args.point.value_or({});
     write_curve_plot_data(data,
                           curve_plot_cells_of(curve, a_pixel(extent[0]), a_pixel(extent[1]),
                                               CurvePoint{pointer[0], pointer[1]}, a_pointer, static_cast<int>(handle)));
@@ -137,36 +138,14 @@ Answer curve_plot_read(const Params &params, OperatorData data, const EditData &
 
 }
 
-std::vector<Operator> curve_plot_operators() {
-    std::vector<Operator> table;
-    Operator plot{"curve_plot", curve_plot_read};
-    plot.summary =
-        "read the plot a curve is drawn in and where a press on it lands."
-        " It answers the"
-        " rectangle inside the extent it is given, the two handles, the sampled polyline, which handle a press at point"
-        " lands on, whether that point is still on the plot, and the four numbers a drag of the held handle to that point"
-        " drafts. The key editor draws and presses with this same geometry, so what that plot draws and what this answer"
-        " says are one reading; it reads no cell of the three values and writes none";
-    plot.params = {
-        kCurve.required(TextBuilder()
-                            .literal("the four numbers of the curve, in the VMD order x1,y1,x2,y2, each in ")
-                            .literal(curve_range_text())
-                            .take(),
-                        static_cast<std::uint8_t>(kCurveNumbers)),
-        kExtent.required(
-            "the width and height the plot is drawn in, in its own pixels: the square it uses is the smaller of"
-            " the two, at most 240",
-            2),
-        kPoint.optional("x, y: where the pointer is, in the plot's own pixels; left out means nobody is pointing at it"
-                        " and no handle is being dragged",
-                        2),
-        kHandle.optional(
-            "which handle the pointer holds while it is dragged, 1 or 2; left out means no drag is in flight"),
-    };
-    plot.declares_data = declare_curve_plot_data;
-    table.push_back(std::move(plot));
-    return table;
-}
+MMDM_BIND(
+    curve_plot, curve_plot_read, nullptr, declare_curve_plot_data,
+    "read the plot a curve is drawn in and where a press on it lands."
+    " It answers the"
+    " rectangle inside the extent it is given, the two handles, the sampled polyline, which handle a press at point"
+    " lands on, whether that point is still on the plot, and the four numbers a drag of the held handle to that point"
+    " drafts. The key editor draws and presses with this same geometry, so what that plot draws and what this answer"
+    " says are one reading; it reads no cell of the three values and writes none")
 
 }
 }

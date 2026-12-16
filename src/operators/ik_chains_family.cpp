@@ -7,9 +7,7 @@
 #include "eval/motion_sampler.h"
 #include "operators/answer.h"
 #include "operators/derived_store.h"
-#include "operators/operator.h"
-#include "operators/param.h"
-#include "operators/table_internal.h"
+#include "operators/door_internal.h"
 #include "operators/values.h"
 #include "session/view_write.h"
 
@@ -160,13 +158,13 @@ void declare_ik_chains_data(io::DataSink &sink) {
     write_ik_chains_data(data, IkChainsReading{}, MotionValue{}, IkApplyReadings{});
 }
 
-Answer chains_of_one_model(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
-                           const session::EditStack &) {
+Answer chains_of_one_model(const op::ik_chains &args, OperatorData data, const EditData &edit,
+                           const session::View &view, const session::EditStack &) {
     Answer answer;
-    const std::string op = "ik_chains";
+    const std::string &op = operators::op::ik_chains::operator_name;
     std::size_t model = 0;
     std::string refusal;
-    if (!model_a_call_names(edit, view, kModel.named(params), kModel(params), &model, &refusal)) {
+    if (!model_a_call_names(edit, view, static_cast<bool>(args.model), args.model.value_or({}), &model, &refusal)) {
         answer.refuse(TextBuilder()
                           .literal(op)
                           .literal(": refusing: ")
@@ -248,28 +246,18 @@ Answer chains_of_one_model(const Params &params, OperatorData data, const EditDa
 
 }
 
-std::vector<Operator> ik_chains_operators() {
-    std::vector<Operator> table;
-    Operator chains{"ik_chains", chains_of_one_model};
-    chains.summary =
-        "the IK chains the model this call names carries, read now: per chain its name, the constraint behind it,"
-        " whether it comes from the model's own PMX IK or was generated for one arm, the bone it moves, the goal and"
-        " where that value lives, its pole controller, the space the controllers are captured in with both captured"
-        " positions, the bones it drives and the twists beside them, the bone whose motion IK switch says whether this"
-        " frame drives it - the switch cell stands on the chain's goal - the frames that carry the goal's keys and the"
-        " switch's keys, where the goal and the pole stand in the world now, and what the controller half made of it"
-        " this frame: solved, the solver's outcome, the residual, the authored goal with the distance the end stands"
-        " short of it, and the reason a solve was refused; plus how many chains each kind has, the sides the arm plan"
-        " could not recognize, and whether this call was answered by the store's cell (hit) or planned those chains now"
-        " (builds). Nothing is written";
-    chains.params = {kModel.optional(
-        "which model this call is about, by the identity the readings report (#3); left out (or None)"
-        " means the model this session is on. A position is not an identity, and a name no model of this"
-        " scene carries is refused by name")};
-    chains.declares_data = declare_ik_chains_data;
-    table.push_back(std::move(chains));
-    return table;
-}
+MMDM_BIND(
+    ik_chains, chains_of_one_model, nullptr, declare_ik_chains_data,
+    "the IK chains the model this call names carries, read now: per chain its name, the constraint behind it,"
+    " whether it comes from the model's own PMX IK or was generated for one arm, the bone it moves, the goal and"
+    " where that value lives, its pole controller, the space the controllers are captured in with both captured"
+    " positions, the bones it drives and the twists beside them, the bone whose motion IK switch says whether this"
+    " frame drives it - the switch cell stands on the chain's goal - the frames that carry the goal's keys and the"
+    " switch's keys, where the goal and the pole stand in the world now, and what the controller half made of it"
+    " this frame: solved, the solver's outcome, the residual, the authored goal with the distance the end stands"
+    " short of it, and the reason a solve was refused; plus how many chains each kind has, the sides the arm plan"
+    " could not recognize, and whether this call was answered by the store's cell (hit) or planned those chains now"
+    " (builds). Nothing is written")
 
 }
 }

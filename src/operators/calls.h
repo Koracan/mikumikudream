@@ -1,5 +1,6 @@
 #pragma once
 
+#include "operators/analysis_calls.h"
 #include "operators/param.h"
 #include "eval/motion_edit.h"
 

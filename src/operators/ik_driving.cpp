@@ -3,9 +3,7 @@
 #include "operators/derived_store.h"
 #include "operators/edit_writes_internal.h"
 #include "operators/gesture_writes.h"
-#include "operators/operator.h"
-#include "operators/param.h"
-#include "operators/table_internal.h"
+#include "operators/door_internal.h"
 #include "operators/values.h"
 
 #include <cstddef>
@@ -50,13 +48,13 @@ void declare_ik_driving_data(io::DataSink &sink) {
 //   One bone of one model on one frame, read through the one judgement the write gate reads too: the chains are the
 //   plan the evaluator solves with, so the answer this call gives and the refusal a rotation key would get are the same
 //   sentence about the same chain.
-Answer which_chain_drives_one_bone(const Params &params, OperatorData data, const EditData &edit,
+Answer which_chain_drives_one_bone(const op::_ik_driving &args, OperatorData data, const EditData &edit,
                                    const session::View &view, const session::EditStack &) {
-    const std::string op = "_ik_driving";
+    const std::string &op = operators::op::_ik_driving::operator_name;
     Answer answer;
     std::size_t model = 0;
     std::string refusal;
-    if (!model_a_call_names(edit, view, kModel.named(params), kModel(params), &model, &refusal)) {
+    if (!model_a_call_names(edit, view, static_cast<bool>(args.model), args.model.value_or({}), &model, &refusal)) {
         answer.refuse(TextBuilder()
                           .literal(op)
                           .literal(": refusing: ")
@@ -66,7 +64,7 @@ Answer which_chain_drives_one_bone(const Params &params, OperatorData data, cons
         return answer;
     }
     bind_assets(edit);
-    const std::string name{kName(params)};
+    const std::string name{*args.name};
     const ModelAsset *asset = asset_of(edit, model);
     const Model *held = edit.model_at(model);
     if (asset == nullptr || held == nullptr) {
@@ -75,7 +73,7 @@ Answer which_chain_drives_one_bone(const Params &params, OperatorData data, cons
             " is no skeleton to read a chain from; nothing was read"));
         return answer;
     }
-    if (const std::string outside = frame_refused(op, kFrame(params)); !outside.empty()) {
+    if (const std::string outside = frame_refused(op, *args.frame); !outside.empty()) {
         answer.refuse(outside);
         return answer;
     }
@@ -99,7 +97,7 @@ Answer which_chain_drives_one_bone(const Params &params, OperatorData data, cons
     IkDrivingReading reading;
     reading.model = model_identity_cell(edit, model);
     reading.model_name = asset->name;
-    reading.frame = static_cast<FrameIndex>(kFrame(params));
+    reading.frame = static_cast<FrameIndex>(*args.frame);
     reading.name = name;
     reading.chain = ik_chain_driving_at(*asset, planned.plan, held->motion(), reading.frame, bone);
     write_ik_driving_data(data, reading);
@@ -108,21 +106,13 @@ Answer which_chain_drives_one_bone(const Params &params, OperatorData data, cons
 
 }
 
-std::vector<Operator> ik_driving_operators() {
-    std::vector<Operator> table;
-    Operator driving{"_ik_driving", which_chain_drives_one_bone};
-    driving.summary =
-        "the chain that produces one bone's local rotation on one frame, read through the one judgement the write gate"
-        " reads: the model's own PMX IK, or an arm chain this tool planned, whichever is switched on there and carries a"
-        " goal value. It says whether a chain drives that bone (driven), which of the two sources it comes from, the name"
-        " a caller passes to ik_set_key, the constraint behind it, the goal it pulls to, and the bone whose IK track"
-        " carries its switch; a bone no chain drives answers driven=false and empty names. Nothing is written";
-    driving.params = {kName.required("the bone whose local rotation this call is about"),
-                      kFrame.required("the frame this call is about"), kModel.optional(kModelNamedHelp)};
-    driving.declares_data = declare_ik_driving_data;
-    table.push_back(std::move(driving));
-    return table;
-}
+MMDM_BIND(
+    _ik_driving, which_chain_drives_one_bone, nullptr, declare_ik_driving_data,
+    "the chain that produces one bone's local rotation on one frame, read through the one judgement the write gate"
+    " reads: the model's own PMX IK, or an arm chain this tool planned, whichever is switched on there and carries a"
+    " goal value. It says whether a chain drives that bone (driven), which of the two sources it comes from, the name"
+    " a caller passes to ik_set_key, the constraint behind it, the goal it pulls to, and the bone whose IK track"
+    " carries its switch; a bone no chain drives answers driven=false and empty names. Nothing is written")
 
 }
 }

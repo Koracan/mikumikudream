@@ -14,9 +14,7 @@
 #include "operators/derived_store.h"
 #include "operators/edit_writes_internal.h"
 #include "operators/gesture_writes.h"
-#include "operators/operator.h"
-#include "operators/param.h"
-#include "operators/table_internal.h"
+#include "operators/door_internal.h"
 #include "operators/values.h"
 #include "session/view_write.h"
 
@@ -38,7 +36,7 @@ namespace {
 constexpr double kCentimetresPerModelUnit = 8.0;
 double centimetres_of(double model_units) { return model_units * kCentimetresPerModelUnit; }
 
-Vec3 a_point_of(const NumbersView &numbers) {
+Vec3 a_point_of(const Triple &numbers) {
     return Vec3{static_cast<float>(numbers[0]), static_cast<float>(numbers[1]), static_cast<float>(numbers[2])};
 }
 
@@ -446,9 +444,9 @@ IkValuePlace the_goals_place(const IkChain &chain) {
 
 //   The two doors onto the same cell, refused when a call takes both or neither: the world point a caller computed and
 //   the value the goal's own cell would carry are one question asked two ways.
-std::string the_call_this_names(const Params &params) {
-    const bool names_world = kGoalWorld.named(params);
-    const bool names_cell = kTranslation.named(params);
+std::string the_call_this_names(const op::ik_solve &args) {
+    const bool names_world = static_cast<bool>(args.goal_world);
+    const bool names_cell = static_cast<bool>(args.translation);
     if (names_world && names_cell)
         return TextBuilder()
             .literal("ik_solve: refusing: goal_world and translation are the same point said two ways, so a call"
@@ -463,13 +461,13 @@ std::string the_call_this_names(const Params &params) {
     return std::string();
 }
 
-Answer solve_one_chain_towards_a_point(const Params &params, OperatorData data, const EditData &edit,
+Answer solve_one_chain_towards_a_point(const op::ik_solve &args, OperatorData data, const EditData &edit,
                                        const session::View &view, const session::EditStack &) {
-    const std::string op = "ik_solve";
+    const std::string &op = operators::op::ik_solve::operator_name;
     Answer answer;
     std::size_t model = 0;
     std::string why;
-    if (!model_a_call_names(edit, view, kModel.named(params), kModel(params), &model, &why)) {
+    if (!model_a_call_names(edit, view, static_cast<bool>(args.model), args.model.value_or({}), &model, &why)) {
         answer.refuse(TextBuilder().literal(op).literal(": refusing: ").literal(why).literal("; nothing was read"));
         return answer;
     }
@@ -482,13 +480,13 @@ Answer solve_one_chain_towards_a_point(const Params &params, OperatorData data, 
             " nothing was read"));
         return answer;
     }
-    const long long frame_number = kFrame(params);
+    const long long frame_number = *args.frame;
     if (const std::string outside = frame_refused(op, frame_number); !outside.empty()) {
         answer.refuse(outside);
         return answer;
     }
     const FrameIndex frame = static_cast<FrameIndex>(frame_number);
-    const std::string token{kChain(params)};
+    const std::string token{*args.chain};
     if (token.empty()) {
         answer.refuse(TextBuilder().literal(op).literal(
             ": refusing: no chain was named: chain wants the name a reading lists, or that chain's constraint when"
@@ -539,8 +537,8 @@ Answer solve_one_chain_towards_a_point(const Params &params, OperatorData data, 
     const IkValuePlace place = the_goals_place(chain);
     Vec3 goal_world;
     Vec3 goal_cell;
-    if (kGoalWorld.named(params)) {
-        goal_world = a_point_of(kGoalWorld(params));
+    if (args.goal_world) {
+        goal_world = a_point_of(*args.goal_world);
         std::string problem;
         if (!ik_value_landing_at(*asset, before[model], place, goal_world, &goal_cell, problem, binding)) {
             answer.refuse(
@@ -548,7 +546,7 @@ Answer solve_one_chain_towards_a_point(const Params &params, OperatorData data, 
             return answer;
         }
     } else {
-        goal_cell = a_point_of(kTranslation(params));
+        goal_cell = a_point_of(*args.translation);
         std::string problem;
         if (!ik_value_world_of(*asset, before[model], place, goal_cell, &goal_world, problem, binding)) {
             answer.refuse(
@@ -704,44 +702,23 @@ Answer solve_one_chain_towards_a_point(const Params &params, OperatorData data, 
 
 }
 
-std::vector<Operator> ik_solve_operators() {
-    std::vector<Operator> table;
-    Operator solve{"ik_solve", solve_one_chain_towards_a_point};
-    solve.summary =
-        "one chain solved towards a point the call names, without writing anything: the point arrives either as a world"
-        " point (goal_world, in MMD units) or as the value the chain's goal cell would carry (translation), and both"
-        " cells come back, the one the call gave echoed as it stood and the other one landed in this frame's space. The"
-        " chain is solved whether or not this frame's switch turns it on - driven says whether it does - and its links"
-        " start from the pose their own keys give them, which is where the engine's own solve starts them too. The solver"
-        " is the one the engine runs for that chain: a chain the model derives is solved by the evaluation's own PMX IK on"
-        " this frame's pose, and a chain this tool planned is solved the way the controller half solves it. Per link the"
-        " answer carries the world it stands in and the cells a key on it would carry (translation, rotation - normalized,"
-        " w never negative - and limited, say this link's own limit box moved the answer); those cells are walked into the"
-        " pose a write of them lands, append transforms included, so the end bone's world position and orientation are the"
-        " foot a sparse key leaves rather than the pose a solve leaves half applied. The rest of the answer: the solver's"
-        " outcome, the rounds it took (loops), the residual in centimetres and beyond_reach_cm, how far past the chain's"
-        " own length the point stands, signed - the two read apart, which is what tells a solve that missed from a chain"
-        " that cannot reach. pose_farthest_cm, pose_mean_travel_cm and pose_farthest_bone say what the trial moved, over"
-        " the bones the chain moves. No physics runs and no key is written";
-    solve.params = {
-        kChain.required("which chain this call is about: the name a reading lists, or that chain's constraint when two"
-                        " chains share one name"),
-        kFrame.required("the frame to solve on: the answer depends on every cell this frame reads, and an edit makes it"
-                        " answer another pose"),
-        kGoalWorld.optional(
-            "the world point the chain should reach, x,y,z in MMD units; a call names this or translation and"
-            " not both",
-            3),
-        kTranslation.optional(
-            "the value the chain's goal cell would carry, x,y,z in MMD units, written the way motion_set_key"
-            " takes it; a call names this or goal_world and not both",
-            3),
-        kModel.optional(kModelNamedHelp)};
-    solve.rules_of_call = the_call_this_names;
-    solve.declares_data = declare_ik_solve_data;
-    table.push_back(std::move(solve));
-    return table;
-}
+MMDM_BIND(
+    ik_solve, solve_one_chain_towards_a_point, the_call_this_names, declare_ik_solve_data,
+    "one chain solved towards a point the call names, without writing anything: the point arrives either as a world"
+    " point (goal_world, in MMD units) or as the value the chain's goal cell would carry (translation), and both"
+    " cells come back, the one the call gave echoed as it stood and the other one landed in this frame's space. The"
+    " chain is solved whether or not this frame's switch turns it on - driven says whether it does - and its links"
+    " start from the pose their own keys give them, which is where the engine's own solve starts them too. The solver"
+    " is the one the engine runs for that chain: a chain the model derives is solved by the evaluation's own PMX IK on"
+    " this frame's pose, and a chain this tool planned is solved the way the controller half solves it. Per link the"
+    " answer carries the world it stands in and the cells a key on it would carry (translation, rotation - normalized,"
+    " w never negative - and limited, say this link's own limit box moved the answer); those cells are walked into the"
+    " pose a write of them lands, append transforms included, so the end bone's world position and orientation are the"
+    " foot a sparse key leaves rather than the pose a solve leaves half applied. The rest of the answer: the solver's"
+    " outcome, the rounds it took (loops), the residual in centimetres and beyond_reach_cm, how far past the chain's"
+    " own length the point stands, signed - the two read apart, which is what tells a solve that missed from a chain"
+    " that cannot reach. pose_farthest_cm, pose_mean_travel_cm and pose_farthest_bone say what the trial moved, over"
+    " the bones the chain moves. No physics runs and no key is written")
 
 }
 }
