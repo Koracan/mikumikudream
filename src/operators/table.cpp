@@ -54,11 +54,7 @@ std::vector<Operator> assembled() {
     const auto add = [&table](std::vector<Operator> from) {
         std::move(from.begin(), from.end(), std::back_inserter(table));
     };
-    add(state_operators());
-    add(row_model_operators());
     add(rig_operators());
-    add(digest_operators());
-    add(ledger_operators());
 #define MMDM_CALL(id, payload, fields) table.push_back(op::id::describe());
 #include "operators/catalog.inc"
 #undef MMDM_CALL
@@ -70,9 +66,7 @@ std::vector<Operator> assembled() {
     add(edit_writes_operators());
     add(key_reads_operators());
     add(curve_plot_operators());
-    add(frame_operators());
     add(view_writes_operators());
-    add(view_reads_operators());
     add(picture_operators());
     add(gesture_writes_operators());
     add(pose_cells_operators());

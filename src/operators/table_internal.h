@@ -7,11 +7,7 @@
 namespace mmdm {
 namespace operators {
 
-std::vector<Operator> state_operators();
-std::vector<Operator> row_model_operators();
 std::vector<Operator> rig_operators();
-std::vector<Operator> digest_operators();
-std::vector<Operator> ledger_operators();
 std::vector<Operator> ik_chains_operators();
 std::vector<Operator> ik_driving_operators();
 std::vector<Operator> writing_operators();
@@ -20,9 +16,7 @@ std::vector<Operator> scene_operators();
 std::vector<Operator> edit_writes_operators();
 std::vector<Operator> key_reads_operators();
 std::vector<Operator> curve_plot_operators();
-std::vector<Operator> frame_operators();
 std::vector<Operator> view_writes_operators();
-std::vector<Operator> view_reads_operators();
 std::vector<Operator> picture_operators();
 std::vector<Operator> gesture_writes_operators();
 std::vector<Operator> pose_cells_operators();

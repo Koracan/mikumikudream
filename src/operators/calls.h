@@ -2,6 +2,7 @@
 
 #include "operators/param.h"
 #include "eval/motion_edit.h"
+#include "operators/readings_family.h"
 
 #include <algorithm>
 #include <optional>
