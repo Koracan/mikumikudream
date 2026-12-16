@@ -6,7 +6,7 @@
 #include "host/python_params.h"
 
 #include "core/text_builder.h"
-#include "operators/door.h"
+#include "operators/calls.h"
 #include "operators/operator.h"
 #include "operators/table.h"
 
@@ -32,10 +32,6 @@ const char kOpsModuleDoc[] =
     "operator declares. A call that answered hands back what its data carries (an empty dict\n"
     "when it wrote nothing); a call the operator judged no raises mmdm.OperatorError; a call\n"
     "whose parameters do not fit the declaration raises TypeError.\n";
-
-const char kCallDoc[] =
-    "the one call every definition of this module makes: the operator's name and its values, in the order the table "
-    "declares them (None is a parameter this call did not give)";
 
 PyObject *the_data_of(host::PythonSink &written) {
     if (!written.wrote())
@@ -146,65 +142,8 @@ bool install_calls(PyObject *module) {
     return true;
 }
 
-//   One call of one operator: the definitions this module was built from pass the values in the order the declaration
-//   names them, so the table is what says which value is which parameter.
-PyObject *call_one_operator(PyObject *, PyObject *args) {
-    const char *name = nullptr;
-    PyObject *values = nullptr;
-    if (!PyArg_ParseTuple(args, "sO:_call", &name, &values))
-        return nullptr;
-    if (!PyTuple_Check(values)) {
-        PyErr_SetString(PyExc_TypeError, "_call takes an operator's values as a tuple");
-        return nullptr;
-    }
-    const operators::Operator *op = operators::OperatorTable::instance().find(name);
-    if (op == nullptr) {
-        PyErr_Format(PyExc_AttributeError, "mmdm.ops has no operator named '%s'", name);
-        return nullptr;
-    }
-    operators::Params params;
-    const Py_ssize_t given = PyTuple_Size(values);
-    const Py_ssize_t declared = static_cast<Py_ssize_t>(op->params.size());
-    for (Py_ssize_t at = 0; at < given && at < declared; ++at) {
-        PyObject *value = PyTuple_GetItem(values, at);
-        if (value == nullptr)
-            return nullptr;
-        const operators::OperatorParam &spec = op->params[static_cast<std::size_t>(at)];
-        if (value == Py_None) {
-            if (spec.required) {
-                PyErr_Format(PyExc_TypeError, "%s() requires '%s' and None means this call did not give it", name,
-                             spec.name.c_str());
-                return nullptr;
-            }
-            continue;
-        }
-        if (!host::put_one_parameter(name, *op, spec, value, params))
-            return nullptr;
-    }
-
-    operators::OperatorResult answer;
-    host::PythonSink written;
-    operators::CallStatus status = operators::CallStatus::Ran;
-    try {
-        status = operators::OperatorDoor::instance().call_in_script(name, params, answer, &written);
-    } catch (const std::exception &thrown) {
-        raise_a_throw(thrown.what(), g_operator_error);
-        return nullptr;
-    } catch (...) {
-        raise_a_throw("", g_operator_error);
-        return nullptr;
-    }
-
-    return finish_call(name, status, answer, written);
-}
-
-PyMethodDef kCallDefinitions[] = {
-    {"_call", call_one_operator, METH_VARARGS, kCallDoc},
-    {nullptr, nullptr, 0, nullptr},
-};
-
 PyModuleDef kOpsModuleDefinition = {
-    PyModuleDef_HEAD_INIT, kOpsModuleName, kOpsModuleDoc, -1, kCallDefinitions, nullptr, nullptr, nullptr, nullptr,
+    PyModuleDef_HEAD_INIT, kOpsModuleName, kOpsModuleDoc, -1, nullptr, nullptr, nullptr, nullptr, nullptr,
 };
 
 bool run_the_source(PyObject *ops_module) {

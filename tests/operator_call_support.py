@@ -9,7 +9,7 @@ code and one that names it in a variable read one shape. observe() records the c
 entry that runs the operators as they were, so what the criterion itself calls is not in the recording.
 """
 import os
-#  The operators are Python functions; the one callable in the module that is not one is the plumbing they all make.
+#  The operators are Python functions; the private native adapters they call are not Python functions.
 import inspect
 
 #: This file's own directory: the one path a prelude has to add, because the product's python starts with

@@ -62,8 +62,6 @@ struct ModelCells {
     const MotionValue *motion = nullptr;
     const ModelAsset *asset = nullptr;
 };
-bool model_of_this_call(const Params &params, const EditData &edit, const session::View &view, ModelCells *cells,
-                        std::string *refusal);
 bool model_of_this_call(const Optional<std::string_view> &model, const EditData &edit, const session::View &view,
                         ModelCells *cells, std::string *refusal);
 std::string model_refused(const std::string &op, const std::string &why);

@@ -85,7 +85,7 @@ facts["functions_the_module_carries"] = len(every)
 facts["functions_whose_hints_do_not_resolve"] = broken
 facts["names_that_are_not_python_functions"] = sorted(
     name for name in vars(ops) if isinstance(getattr(ops, name), type(len))
-    and name != "_call" and not name.startswith("_invoke_"))
+    and not name.startswith("_invoke_"))
 facts["dir_names"] = list(dir(ops))
 facts["dir_names_that_are_not_carried"] = sorted(name for name in dir(ops) if not hasattr(ops, name))
 facts["all_count"] = len(ops.__all__)

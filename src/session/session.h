@@ -7,7 +7,6 @@
 namespace mmdm {
 namespace operators {
 class OperatorDoor;
-struct Operator;
 }
 namespace session {
 
@@ -23,7 +22,6 @@ class Session {
 
   private:
     friend class operators::OperatorDoor;
-    friend struct operators::Operator;
     template <class Given> void land(Given &&given);
 
     EditData edit_;

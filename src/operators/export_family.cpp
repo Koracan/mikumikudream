@@ -598,6 +598,14 @@ std::string name_without_extension(const std::string &path) {
     return dot != std::string::npos && (slash == std::string::npos || dot > slash) ? path.substr(0, dot) : path;
 }
 
+std::string bake_rules(const op::export_baked_vmd &params) {
+    if (params.paths->count > params.paths->value.size())
+        return "export_baked_vmd: refusing: paths carries at most 32 entries; nothing was written";
+    if (params.models && params.models->count > params.models->value.size())
+        return "export_baked_vmd: refusing: models carries at most 32 entries; nothing was written";
+    return {};
+}
+
 Answer progress_of_export(const op::export_progress &, ReportTo<ExportProgress> output, const EditData &,
                           const session::View &, const session::EditStack &, State &state) {
     Answer answer;
@@ -908,7 +916,7 @@ MMDM_BIND(cancel_export, cancel_the_export, nullptr, declare_report<Report>,
           " free for another export right away. With no export running there is nothing to cancel, and the"
           " call is refused by name")
 
-MMDM_BIND(export_baked_vmd, bake_to_vmd, nullptr, declare_report<Report>,
+MMDM_BIND(export_baked_vmd, bake_to_vmd, bake_rules, declare_report<Report>,
           "bake the models this call names, each with the motion it has in this scene, and write one VMD per model with"
           " the manifest that says what it was baked from beside it: the"
           " world the bake walks is the whole scene's and it is walked ONCE, so the other models' rigid bodies collide"

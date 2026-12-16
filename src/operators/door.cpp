@@ -3,7 +3,6 @@
 #include "core/text_builder.h"
 #include "operators/derived_store.h"
 #include "operators/scope.h"
-#include "operators/state.h"
 #include "operators/table.h"
 #include "session/landing.h"
 
@@ -231,19 +230,11 @@ CallStatus OperatorDoor::dynamic_call(Target target, const std::string &name, co
             return CallStatus::UnknownOperator;
         }
         std::string why = validate_params(*op, params);
-        if (why.empty() && op->rules_of_call)
-            why = op->rules_of_call(params);
         if (!why.empty()) {
             out.refuse(why);
             return CallStatus::InvalidParams;
         }
-        if (op->adapter_)
-            return op->adapter_(*op, params, session, sink, out);
-        if (!op->writes().empty())
-            scope_->it_is_about_to_land();
-        out = op->implementation_(params, session, state(), OperatorData(sink));
-        out.data = OperatorData(sink);
-        return CallStatus::Ran;
+        return op->adapter_(*op, params, session, sink, out);
     });
 }
 
@@ -260,11 +251,6 @@ CallStatus OperatorDoor::call(const Binding &binding, const Params &params, sess
 CallStatus OperatorDoor::call(const std::string &name, const Params &params, session::Session &session,
                               OperatorResult &out, io::DataSink *sink) {
     return dynamic_call(Target(session), name, OperatorTable::instance().find(name), params, out, *sink);
-}
-
-CallStatus OperatorDoor::call_in_script(const std::string &name, const Params &params, OperatorResult &out,
-                                        io::DataSink *sink) {
-    return dynamic_call(Target::script(), name, OperatorTable::instance().find(name), params, out, *sink);
 }
 
 }

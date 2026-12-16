@@ -1,5 +1,3 @@
-#include "operators/table_internal.h"
-
 #include "operators/table.h"
 #include "operators/calls.h"
 

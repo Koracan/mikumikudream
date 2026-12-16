@@ -84,11 +84,6 @@ class OperatorDoor {
     CallStatus call(const std::string &name, const Params &params, session::Session &session, OperatorResult &out,
                     io::DataSink *sink = &io::null_sink());
 
-    //   One call made from inside a script: what it runs on is the session of the scope that is open there. Outside
-    //   one there is nothing to run on, and that is answered rather than guessed.
-    CallStatus call_in_script(const std::string &name, const Params &params, OperatorResult &out,
-                              io::DataSink *sink = &io::null_sink());
-
     class Binding {
       public:
         explicit operator bool() const { return op_ != nullptr; }
