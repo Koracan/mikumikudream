@@ -9,9 +9,7 @@
 #include "core/text_builder.h"
 #include "io/data_sink_text.h"
 #include "operators/answer.h"
-#include "operators/operator.h"
-#include "operators/param.h"
-#include "operators/table.h"
+#include "operators/calls.h"
 
 #include <QtCore/QStringList>
 #include <QtCore/QVariantMap>
@@ -126,12 +124,7 @@ QString MainWindow::showHelpPage(const QString &page) {
                                           .literal("); nothing was done")
                                           .take());
     (void)show_help(text);
-    const std::string panel = "help";
-    operators::Params params;
-    operators::put_param(params, "switch_panel", operators::kPanel, panel);
-    operators::put_param(params, "switch_panel", operators::kOn, true);
-    operators::OperatorResult answer;
-    call("switch_panel", params, answer);
+    (void)call(operators::op::switch_panel{.panel = "help", .on = true});
     return QString();
 }
 

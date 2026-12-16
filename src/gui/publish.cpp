@@ -2,9 +2,9 @@
 
 #include "gui/curve_section.h"
 #include "gui/language.h"
-#include "gui/reading_text.h"
 
 #include "io/data_sink_text.h"
+#include "operators/calls.h"
 #include "operators/row_model.h"
 #include "operators/values.h"
 
@@ -150,17 +150,16 @@ TheProjection MainWindow::projection_now() {
     //   The status line is the session's readings and nothing else: what this window has to say is a row of its own stack.
     now.status = status_text();
 
-    operators::OperatorResult state;
-    operators::OperatorResult selection;
     io::TextSink state_sink;
     io::TextSink properties_sink;
-    if (host_.call("state", operators::Params(), state, &state_sink) == operators::CallStatus::Ran)
+    const auto state = host_.call(operators::op::state{}, state_sink);
+    if (state.status == operators::CallStatus::Ran)
         now.state_reading = state_sink.take();
-    if (host_.call("properties", operators::Params(), selection, &properties_sink) == operators::CallStatus::Ran)
+    const bool dirty = state.status == operators::CallStatus::Ran && state.report && state.report->cells.dirty;
+    const auto selection = host_.call(operators::op::properties{}, properties_sink);
+    if (selection.status == operators::CallStatus::Ran)
         now.properties_reading = properties_sink.take();
-    now.title = (mmdm::gui::tr("window.title") +
-                 (Reading(now.state_reading).truth_cell("dirty") ? QString::fromUtf8(" *") : QString()))
-                    .toStdString();
+    now.title = (mmdm::gui::tr("window.title") + (dirty ? QString::fromUtf8(" *") : QString())).toStdString();
     return now;
 }
 

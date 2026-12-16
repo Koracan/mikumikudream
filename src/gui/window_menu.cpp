@@ -6,8 +6,7 @@
 #include "core/model_asset.h"
 #include "core/text_builder.h"
 
-#include "operators/param.h"
-#include "operators/table.h"
+#include "operators/calls.h"
 #include "operators/values.h"
 
 #include <cstdio>
@@ -79,11 +78,8 @@ std::string MainWindow::run_row_menu_item(const std::string &name, const values:
         const Model *model = host_.session().edit().model_at(static_cast<std::size_t>(row.index));
         if (model == nullptr)
             return std::string();
-        operators::Params params;
         const std::string identity = model_identity_text(model->model_identity());
-        operators::put_param(params, kDeleteModelName, operators::kModel, identity);
-        operators::OperatorResult answer;
-        call(kDeleteModelName, params, answer);
+        (void)call(operators::op::delete_model{.model = identity});
         return last_answer_command_;
     }
     return std::string();

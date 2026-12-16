@@ -4,8 +4,7 @@
 
 #include "session/view.h"
 #include "session/view_write.h"
-#include "operators/param.h"
-#include "operators/table.h"
+#include "operators/calls.h"
 
 #include <QtCore/QTimer>
 #include <QtQuick/QQuickItem>
@@ -75,11 +74,7 @@ void MainWindow::shut_panel(session::AppPanel panel) {
     const bool *cell = session::panel_cell(&host_.session().view().panels(), panel);
     if (cell == nullptr || !*cell)
         return;
-    operators::Params params;
-    operators::put_param(params, "switch_panel", operators::kPanel, session::app_panel_name(panel));
-    operators::put_param(params, "switch_panel", operators::kOn, false);
-    operators::OperatorResult answer;
-    call("switch_panel", params, answer);
+    (void)call(operators::op::switch_panel{.panel = session::app_panel_name(panel), .on = false});
 }
 
 bool MainWindow::dock_named(const std::string &name, session::AppPanel *out) {

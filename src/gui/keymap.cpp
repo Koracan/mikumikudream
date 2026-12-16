@@ -3,9 +3,7 @@
 #include "gui/window.h"
 
 #include "core/text_builder.h"
-#include "operators/operator.h"
-#include "operators/param.h"
-#include "operators/table.h"
+#include "operators/calls.h"
 
 #include <QtCore/QKeyCombination>
 #include <QtCore/QObject>
@@ -281,27 +279,33 @@ bool keyboard_is_in_a_text_input(const QQuickWindow *window) {
 //   A key that lands on a menu row runs that row itself, by the stable name a click on it gives: the scene's own Action,
 //   which is the one object both roads trigger.
 void run_key_row(MainWindow &window, const KeyRow &row) {
-    if (row.landing == KeyLanding::MenuRow) {
+    switch (row.landing) {
+    case KeyLanding::MenuRow:
         window.run_menu_row(row.target);
         return;
-    }
-    const std::string name = landing_name(row);
-    operators::Params params;
-    //   A key of the viewport stands on what the widget last saw: the drag a g or r key opens begins on the pixel the
-    //   pointer was at, and the handles it grabs are laid out for that canvas.
-    if (row.landing == KeyLanding::DragKey) {
-        operators::put_param(params, name, operators::kKey, row.key);
+    case KeyLanding::DragKey: {
+        //   A key of the viewport stands on what the widget last saw: the drag a g or r key opens begins on the pixel
+        //   the pointer was at, and the handles it grabs are laid out for that canvas.
         const Viewport *viewport = window.viewport();
-        if (viewport != nullptr) {
-            const QSize canvas = viewport->canvas();
-            operators::put_param(params, name, operators::kX, viewport->last_pointer().x);
-            operators::put_param(params, name, operators::kY, viewport->last_pointer().y);
-            operators::put_param(params, name, operators::kWidth, static_cast<long long>(canvas.width()));
-            operators::put_param(params, name, operators::kHeight, static_cast<long long>(canvas.height()));
+        if (viewport == nullptr) {
+            (void)window.call(operators::op::_drag_key{.key = row.key});
+            return;
         }
+        const QSize canvas = viewport->canvas();
+        const PointerEvent &pointer = viewport->last_pointer();
+        (void)window.call(operators::op::_drag_key{
+            .key = row.key,
+            .x = pointer.x,
+            .y = pointer.y,
+            .width = static_cast<long long>(canvas.width()),
+            .height = static_cast<long long>(canvas.height()),
+        });
+        return;
     }
-    operators::OperatorResult answer;
-    (void)window.call(name, params, answer);
+    case KeyLanding::Call:
+        (void)window.call(operators::op::_delete_key{});
+        return;
+    }
 }
 
 bool key_is_taken_before_focus(MainWindow &window, QObject *watched, QEvent *event) {

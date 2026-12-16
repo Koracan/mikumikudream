@@ -2,11 +2,9 @@
 
 #include "gui/curve_section.h"
 #include "gui/panel_fields.h"
-#include "gui/reading_text.h"
 
 #include "core/text_builder.h"
-#include "operators/param.h"
-#include "operators/table.h"
+#include "operators/calls.h"
 
 #include <algorithm>
 #include <string>
@@ -21,73 +19,76 @@ namespace {
 constexpr double kTheWeightLow = 0.0;
 constexpr double kTheWeightHigh = 1.0;
 
+template <class Report> bool a_call_landed(const operators::Result<Report> &result, std::string *problem) {
+    if (result.status == operators::CallStatus::Ran && result.ok)
+        return true;
+    if (problem != nullptr)
+        *problem = result.error.empty() ? operators::call_status_text(result.status, result.ok) : result.error;
+    return false;
+}
+
 }
 
 //   The cells a pose confirm writes back: a rotation is one number in four cells, and making it unit (or projecting it
 //   onto the fixed axis) moves all four, so the whole quaternion the answer carries is shown and not only the cell that
 //   was typed. A translation cell is its own number and shows the one it landed.
 void show_confirmed_pose(PropertiesPanel &panel, const std::string &component, double typed,
-                         const std::string &answer) {
+                         const operators::PoseHeld *held) {
     PanelField field;
     const bool a_rotation = panel_field_from(component, &field) && field.kind == PanelFieldKind::Pose &&
                             pose_component_is_a_rotation(field.pose);
-    const std::vector<double> rotation = a_rotation ? Reading(answer).numbers_cell("rotation") : std::vector<double>();
-    if (rotation.size() != 4) {
+    if (!a_rotation || held == nullptr) {
         panel.show_confirmed(component, typed);
         return;
     }
-    panel.show_confirmed(pose_component_name(PoseComponent::Rx), rotation[0]);
-    panel.show_confirmed(pose_component_name(PoseComponent::Ry), rotation[1]);
-    panel.show_confirmed(pose_component_name(PoseComponent::Rz), rotation[2]);
-    panel.show_confirmed(pose_component_name(PoseComponent::Rw), rotation[3]);
+    panel.show_confirmed(pose_component_name(PoseComponent::Rx), held->rotation.x);
+    panel.show_confirmed(pose_component_name(PoseComponent::Ry), held->rotation.y);
+    panel.show_confirmed(pose_component_name(PoseComponent::Rz), held->rotation.z);
+    panel.show_confirmed(pose_component_name(PoseComponent::Rw), held->rotation.w);
 }
 
 bool MainWindow::land_a_field(const std::string &component, double value, EditPhase phase, std::string *problem) {
     const bool typing = phase == EditPhase::Typing;
-    operators::Params params;
-    const char *entry = "_hold_pose";
-    double confirmed = value;
-    bool show_it = false;
-    bool a_pose_held = false;
-    //   A parameter's text is a view of what this call wrote, so the text below has to outlive the call itself.
-    std::string morph;
     if (component == PropertiesPanel::morph_component()) {
-        entry = "_edit_morph";
-        morph = properties_ != nullptr ? properties_->selected_morph() : std::string();
-        operators::put_param(params, entry, operators::kMorph, morph);
-        confirmed = std::clamp(value, kTheWeightLow, kTheWeightHigh);
-        operators::put_param(params, entry, operators::kWeight, confirmed);
-        show_it = !typing;
-    } else if (PropertiesPanel::is_a_camera_component(component)) {
-        entry = "_edit_camera";
-        show_it = !typing;
-        operators::put_param(params, entry, operators::kComponent, component);
-        operators::put_param(params, entry, operators::kValue, PropertiesPanel::as_stored(component, confirmed));
-    } else {
-        if (properties_ == nullptr) {
-            if (problem != nullptr)
-                *problem = "this run has no properties panel, so there are no pose cells to hold";
+        const std::string morph = properties_ != nullptr ? properties_->selected_morph() : std::string();
+        const double confirmed = std::clamp(value, kTheWeightLow, kTheWeightHigh);
+        const auto result = call(operators::op::_edit_morph{.morph = morph, .weight = confirmed});
+        if (!a_call_landed(result, problem))
             return false;
-        }
-        const auto cells = properties_->pose_cell_numbers();
-        for (std::size_t at = 0; at < cells.size(); at++)
-            operators::put_param(params, entry, pose_component_name(static_cast<PoseComponent>(at)), cells[at]);
-        const bool confirming = phase == EditPhase::Commit || phase == EditPhase::Blur;
-        operators::put_param(params, entry, operators::kConfirming, confirming);
-        a_pose_held = confirming;
+        if (!typing && properties_ != nullptr)
+            properties_->show_confirmed(component, confirmed);
+        return true;
     }
-    operators::OperatorResult answer;
-    std::string answer_text;
-    const operators::CallStatus status = call(entry, params, answer, &answer_text);
-    if (status != operators::CallStatus::Ran || !answer.ok) {
+    if (PropertiesPanel::is_a_camera_component(component)) {
+        const auto result = call(
+            operators::op::_edit_camera{.component = component, .value = PropertiesPanel::as_stored(component, value)});
+        if (!a_call_landed(result, problem))
+            return false;
+        if (!typing && properties_ != nullptr)
+            properties_->show_confirmed(component, value);
+        return true;
+    }
+    if (properties_ == nullptr) {
         if (problem != nullptr)
-            *problem = answer.error.empty() ? operators::call_status_text(status, answer.ok) : answer.error;
+            *problem = "this run has no properties panel, so there are no pose cells to hold";
         return false;
     }
-    if (a_pose_held && properties_ != nullptr)
-        show_confirmed_pose(*properties_, component, value, answer_text);
-    else if (show_it && properties_ != nullptr)
-        properties_->show_confirmed(component, confirmed);
+    const auto cells = properties_->pose_cell_numbers();
+    const bool confirming = phase == EditPhase::Commit || phase == EditPhase::Blur;
+    const auto result = call(operators::op::_hold_pose{
+        .px = cells[static_cast<std::size_t>(PoseComponent::Px)],
+        .py = cells[static_cast<std::size_t>(PoseComponent::Py)],
+        .pz = cells[static_cast<std::size_t>(PoseComponent::Pz)],
+        .rx = cells[static_cast<std::size_t>(PoseComponent::Rx)],
+        .ry = cells[static_cast<std::size_t>(PoseComponent::Ry)],
+        .rz = cells[static_cast<std::size_t>(PoseComponent::Rz)],
+        .rw = cells[static_cast<std::size_t>(PoseComponent::Rw)],
+        .confirming = confirming,
+    });
+    if (!a_call_landed(result, problem))
+        return false;
+    if (confirming)
+        show_confirmed_pose(*properties_, component, value, result.report ? &*result.report : nullptr);
     return true;
 }
 

@@ -4,8 +4,7 @@
 
 #include "core/model_asset.h"
 
-#include "operators/param.h"
-#include "operators/table.h"
+#include "operators/calls.h"
 #include "operators/viewport_steps.h"
 
 #include <QtCore/QTimer>
@@ -22,10 +21,6 @@ namespace {
 //   one it follows, so a beat whose work overruns drops the beats it missed instead of stretching the period.
 constexpr std::int64_t kTheBeatPeriodNs = 1000000000LL / kTimelineFPS;
 constexpr std::int64_t kTheBeatNsPerMs = 1000000LL;
-
-//   The call this window's clock makes, and the name it asks the table for before it makes it: the beat of the
-//   picture.
-const char *const kThePictureCallName = "beat";
 
 std::int64_t time_now_ns() {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
@@ -79,18 +74,17 @@ void MainWindow::beat_once() {
     ++beats_;
     const bool beat_was_running = in_beat_;
     in_beat_ = true;
-    //   The clock's one call is the picture's, and the picture's operator arrives with the viewport's own ticket: a
-    //   build that carries no such name has nothing to hand over, and the clock does not turn that absence into a
-    //   refusal line thirty times a second.
+    //   The clock's one call is the picture's: beat is in the viewport's own catalog, so the clock calls it directly
+    //   and never looks it up.
     Viewport *widget = viewport();
-    if (widget != nullptr && operators::OperatorTable::instance().find(kThePictureCallName) != nullptr) {
+    if (widget != nullptr) {
         const QSize canvas = widget->canvas();
-        operators::Params params;
-        operators::put_param(params, kThePictureCallName, operators::kWidth, static_cast<long long>(canvas.width()));
-        operators::put_param(params, kThePictureCallName, operators::kHeight, static_cast<long long>(canvas.height()));
-        operators::put_param(params, kThePictureCallName, operators::kHeldBatch, widget->batch_key());
-        operators::OperatorResult answer;
-        call(kThePictureCallName, params, answer);
+        const std::string held = widget->batch_key();
+        (void)call(operators::op::beat{
+            .width = static_cast<long long>(canvas.width()),
+            .height = static_cast<long long>(canvas.height()),
+            .held = held,
+        });
         //   The batch the beat assembled is the store's until this window takes it: a beat that found the picture it
         //   composes already in the item's hand assembled nothing, and then there is none to take.
         operators::BeatBatchSlot batch = operators::take_beat_batch();

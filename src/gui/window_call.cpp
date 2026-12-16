@@ -13,23 +13,6 @@
 namespace mmdm {
 namespace gui {
 
-//   One call of this window: the answer's typed values are written into a sink this scope owns, and what is left of
-//   them is the text the panels and the last answer hand on. The window learns no key of any answer that way.
-operators::CallStatus MainWindow::call(const std::string &name, const operators::Params &params,
-                                       operators::OperatorResult &answer) {
-    return call(name, params, answer, nullptr);
-}
-
-operators::CallStatus MainWindow::call(const std::string &name, const operators::Params &params,
-                                       operators::OperatorResult &answer, std::string *values) {
-    io::TextSink sink;
-    const operators::CallStatus status = host_.call(name, params, answer, &sink);
-    remember_call(name, answer, sink);
-    if (values != nullptr)
-        *values = last_answer_text_;
-    return status;
-}
-
 void MainWindow::remember_call(const std::string &name, const operators::Verdict &answer, io::TextSink &sink) {
     last_answer_command_ = name;
     last_answer_text_ = sink.take();

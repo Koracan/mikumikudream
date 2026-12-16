@@ -11,8 +11,7 @@
 
 #include "gpu_render/gpu_frame.h"
 #include "operators/values.h"
-#include "operators/param.h"
-#include "operators/table.h"
+#include "operators/calls.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QTimer>
@@ -34,15 +33,23 @@ namespace {
 
 MainWindow *g_window = nullptr;
 
-//   The call this window's pointer entry makes, and the name it asks the table for before it makes it: one phase
-//   of a pointer.
-const char *const kThePointerCallName = "_pointer_step";
-
 //   The application property this window hangs itself on, for the module a script reaches the window through.
 const char *const kTheBackendProperty = "mmdm_backend";
 
 //   How often one read of the export's progress is taken while the bake runs.
 constexpr int kTheExportPollMilliseconds = 100;
+
+operators::Optional<std::string_view> text_given(bool given, const char *text) {
+    if (!given)
+        return {};
+    return operators::Optional<std::string_view>(text);
+}
+
+operators::Optional<bool> switch_given(bool value) {
+    if (!value)
+        return {};
+    return operators::Optional<bool>(value);
+}
 
 //   Whether this run has a window on a display: the offscreen platform builds the same scene and shows it to nobody,
 //   so a session born for it is born the way a run with no window is.
@@ -133,12 +140,8 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
     time_view_->set_rows_model(rows_model_.get());
 
     console_->set_line_entered([this](const std::string &code) { this->run_console_line(code); });
-    time_view_->set_frame_move_callback([this](int frame) {
-        operators::Params params;
-        operators::put_param(params, "set_frame", operators::kFrame, frame);
-        operators::OperatorResult answer;
-        call("set_frame", params, answer);
-    });
+    time_view_->set_frame_move_callback(
+        [this](int frame) { (void)call(operators::op::set_frame{.frame = static_cast<long long>(frame)}); });
     time_view_->set_problem_callback([this](const std::string &text) {
         say(mmdm::gui::tr("toast.problem.time_view").arg(QString::fromStdString(text)).toStdString(),
             ToastKind::Failure);
@@ -146,12 +149,8 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
     time_view_->set_play_pause_callback([this] { this->run_menu_row("mmdm_action_play_pause"); });
     time_view_->set_gesture_callback([this] { emit time_gesture(); });
     structure_->set_row_clicked([this](const values::RowIdentity &row, values::SelectMode mode) {
-        operators::Params params;
         const std::string row_text = row.text();
-        operators::put_param(params, "select_row", operators::kRow, row_text);
-        operators::put_param(params, "select_row", operators::kMode, select_mode_name(mode));
-        operators::OperatorResult answer;
-        call("select_row", params, answer);
+        (void)call(operators::op::select_row{.row = row_text, .mode = select_mode_name(mode)});
     });
     structure_->set_row_menu(
         [this](const values::RowIdentity &row) { return this->menu_of_row(row); },
@@ -166,11 +165,8 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
     properties_->set_step_callback([this](const std::string &component, double notches, std::string *problem) {
         return this->step_a_field(component, notches, problem);
     });
-    properties_->set_cancel_callback([this](const std::string &) {
-        operators::Params params;
-        operators::OperatorResult answer;
-        call("discard_candidate_pose", params, answer);
-    });
+    properties_->set_cancel_callback(
+        [this](const std::string &) { (void)call(operators::op::discard_candidate_pose{}); });
     properties_->curve()->set_candidate_callback(
         [this](const std::string &channel, InterpolationCurve curve, bool all, CurvePhase phase, std::string *problem) {
             return this->hold_the_candidate_curve(phase, channel, curve, all, problem);
@@ -422,13 +418,12 @@ void MainWindow::pointer_arrived(const PointerEvent &event) {
     if (event.phase == ViewPointerPhase::Wheel) {
         widget->note_pointer(event);
         const QSize canvas = widget->canvas();
-        operators::Params params;
-        operators::put_param(params, "_move_view", operators::kGesture, "zoom");
-        operators::put_param(params, "_move_view", operators::kSteps, static_cast<long long>(event.steps));
-        operators::put_param(params, "_move_view", operators::kWidth, static_cast<long long>(canvas.width()));
-        operators::put_param(params, "_move_view", operators::kHeight, static_cast<long long>(canvas.height()));
-        operators::OperatorResult answer;
-        call("_move_view", params, answer);
+        (void)call(operators::op::_move_view{
+            .width = static_cast<long long>(canvas.width()),
+            .height = static_cast<long long>(canvas.height()),
+            .gesture = "zoom",
+            .steps = static_cast<long long>(event.steps),
+        });
         return;
     }
     const session::GizmoGesture &gesture = host_.session().view().gesture();
@@ -443,24 +438,20 @@ void MainWindow::pointer_arrived(const PointerEvent &event) {
         return;
     }
     const QSize canvas = widget->canvas();
-    operators::Params params;
-    operators::put_param(params, kThePointerCallName, operators::kPhase, view_pointer_phase_name(*event.phase));
-    operators::put_param(params, kThePointerCallName, operators::kX, event.x);
-    operators::put_param(params, kThePointerCallName, operators::kY, event.y);
-    operators::put_param(params, kThePointerCallName, operators::kWidth, static_cast<long long>(canvas.width()));
-    operators::put_param(params, kThePointerCallName, operators::kHeight, static_cast<long long>(canvas.height()));
-    if (event.button)
-        operators::put_param(params, kThePointerCallName, operators::kButton, view_pointer_button_name(*event.button));
-    //   A move says the button stays down whether or not one is named: the drag a g or r key runs is driven by
-    //   moves that carry no button at all.
-    if (event.phase == ViewPointerPhase::Move)
-        operators::put_param(params, kThePointerCallName, operators::kHeld, true);
-    if (event.ctrl)
-        operators::put_param(params, kThePointerCallName, operators::kCtrl, true);
-    if (event.shift)
-        operators::put_param(params, kThePointerCallName, operators::kShift, true);
-    operators::OperatorResult answer;
-    call(kThePointerCallName, params, answer);
+    (void)call(operators::op::_pointer_step{
+        .phase = view_pointer_phase_name(*event.phase),
+        .x = event.x,
+        .y = event.y,
+        .width = static_cast<long long>(canvas.width()),
+        .height = static_cast<long long>(canvas.height()),
+        .button =
+            text_given(static_cast<bool>(event.button), event.button ? view_pointer_button_name(*event.button) : ""),
+        //   A move says the button stays down whether or not one is named: the drag a g or r key runs is driven by
+        //   moves that carry no button at all.
+        .held = switch_given(event.phase == ViewPointerPhase::Move),
+        .ctrl = switch_given(event.ctrl),
+        .shift = switch_given(event.shift),
+    });
 }
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
@@ -481,11 +472,7 @@ void MainWindow::language_pressed() {
     retranslate();
 }
 
-void MainWindow::progress_cancel_pressed() {
-    operators::Params params;
-    operators::OperatorResult answer;
-    call("cancel_export", params, answer);
-}
+void MainWindow::progress_cancel_pressed() { (void)call(operators::op::cancel_export{}); }
 
 }
 }

@@ -195,13 +195,6 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     ConsolePanel *console() const { return console_.get(); }
 
     //   One call of this window: the door runs it and lands what it wrote, then the window catches up.
-    operators::CallStatus call(const std::string &name, const operators::Params &params,
-                               operators::OperatorResult &answer);
-    //   The same call for a caller that reads the answer's typed values: the text the window keeps of every answer is
-    //   handed back to it, because it is that answer's own writer that spelled them.
-    operators::CallStatus call(const std::string &name, const operators::Params &params,
-                               operators::OperatorResult &answer, std::string *values);
-
     template <class Args> auto call(const Args &args) {
         io::TextSink sink;
         auto result = host_.call(args, sink);
@@ -451,7 +444,6 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
         auto result = call(args);
         return say_call(Args::operator_name, result.status, result);
     }
-    std::string land_a_call(const std::string &name, const operators::Params &params);
     bool land_a_field(const std::string &component, double value, EditPhase phase, std::string *problem);
     //   A step of a cell: how many notches one arrow or one drag pixel went. A pose cell's step is the properties
     //   call's own (the number is held as the candidate there); a weight and a framing number are held through the

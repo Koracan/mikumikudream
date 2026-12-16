@@ -2,9 +2,7 @@
 
 #include "gui/language.h"
 #include "operators/answer.h"
-#include "operators/operator.h"
-#include "operators/param.h"
-#include "operators/table.h"
+#include "operators/calls.h"
 
 #include <QtCore/QString>
 
@@ -13,14 +11,6 @@
 
 namespace mmdm {
 namespace gui {
-//   One call landed as a menu row lands it: the answer's own text, and the line the scene shows when the call refused.
-//   A call that ran says the session's line, which is the one a refusal replaces.
-std::string MainWindow::land_a_call(const std::string &name, const operators::Params &params) {
-    operators::OperatorResult answer;
-    const operators::CallStatus status = call(name, params, answer);
-    return say_call(name, status, answer);
-}
-
 std::string MainWindow::say_call(const std::string &name, operators::CallStatus status,
                                  const operators::Verdict &answer) {
     std::string said = answer.ok ? last_answer_text_ : answer.error;
@@ -37,10 +27,7 @@ std::string MainWindow::say_call(const std::string &name, operators::CallStatus 
     return said;
 }
 
-void MainWindow::newProject() {
-    operators::Params params;
-    land_a_call("new_project", params);
-}
+void MainWindow::newProject() { (void)land_a_call(operators::op::new_project{}); }
 
 void MainWindow::undo() { land_a_call(operators::op::undo{}); }
 
@@ -48,60 +35,44 @@ void MainWindow::redo() { land_a_call(operators::op::redo{}); }
 
 //   The frame a key lands on is the one the cursor stands on: the call names it rather than leaving the door to read it.
 void MainWindow::keypose() {
-    operators::Params params;
-    operators::put_param(params, "keypose", operators::kFrame, static_cast<long long>(host_.session().view().cursor()));
-    land_a_call("keypose", params);
+    (void)land_a_call(operators::op::keypose{.frame = static_cast<long long>(host_.session().view().cursor())});
 }
 
 void MainWindow::stepFrame(int frames) {
-    operators::Params params;
-    operators::put_param(params, "step_frame", operators::kFrames, frames);
-    land_a_call("step_frame", params);
+    (void)land_a_call(operators::op::step_frame{.frames = static_cast<long long>(frames)});
 }
 
 void MainWindow::setPanel(const QString &name, bool on) {
-    operators::Params params;
     const std::string panel = name.toStdString();
-    operators::put_param(params, "switch_panel", operators::kPanel, panel);
-    operators::put_param(params, "switch_panel", operators::kOn, on);
-    land_a_call("switch_panel", params);
+    (void)land_a_call(operators::op::switch_panel{.panel = panel, .on = on});
 }
 
 void MainWindow::setDisplay(const QString &name, bool on) {
-    operators::Params params;
-    operators::put_param(params, "render_display", name.toStdString(), on);
-    land_a_call("render_display", params);
+    const std::string field = name.toStdString();
+    operators::op::render_display args{};
+    if (field == "gizmo")
+        args.gizmo = operators::Optional<bool>(on);
+    else if (field == "grid")
+        args.grid = operators::Optional<bool>(on);
+    else if (field == "axes")
+        args.axes = operators::Optional<bool>(on);
+    else if (field == "overlay")
+        args.overlay = operators::Optional<bool>(on);
+    (void)land_a_call(args);
 }
 
-void MainWindow::setPhysics(bool on) {
-    operators::Params params;
-    operators::put_param(params, "_switch_physics", operators::kOn, on);
-    land_a_call("_switch_physics", params);
-}
+void MainWindow::setPhysics(bool on) { (void)land_a_call(operators::op::_switch_physics{.on = on}); }
 
-void MainWindow::setAttached(bool on) {
-    operators::Params params;
-    operators::put_param(params, "attach_view", operators::kAttached, on);
-    land_a_call("attach_view", params);
-}
+void MainWindow::setAttached(bool on) { (void)land_a_call(operators::op::attach_view{.attached = on}); }
 
 void MainWindow::setPreview(const QString &name) {
-    operators::Params params;
     const std::string preview = name.toStdString();
-    operators::put_param(params, "set_preview", operators::kName, preview);
-    land_a_call("set_preview", params);
+    (void)land_a_call(operators::op::set_preview{.name = preview});
 }
 
-void MainWindow::setPlaying(bool on) {
-    operators::Params params;
-    operators::put_param(params, "play_pause", operators::kPlaying, on);
-    land_a_call("play_pause", params);
-}
+void MainWindow::setPlaying(bool on) { (void)land_a_call(operators::op::play_pause{.playing = on}); }
 
-void MainWindow::resetPhysics() {
-    operators::Params params;
-    land_a_call("reset_physics", params);
-}
+void MainWindow::resetPhysics() { (void)land_a_call(operators::op::reset_physics{}); }
 
 void MainWindow::helpUsage() {
     const QString refusal = showHelpPage(QStringLiteral("usage"));

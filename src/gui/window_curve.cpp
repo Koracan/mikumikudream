@@ -3,20 +3,18 @@
 #include "gui/curve_section.h"
 #include "gui/language.h"
 #include "gui/properties_panel.h"
-#include "gui/reading_text.h"
 
 #include "core/key_types.h"
 #include "eval/motion_edit.h"
-#include "io/data_sink_text.h"
 #include "operators/answer.h"
-#include "operators/operator.h"
-#include "operators/param.h"
+#include "operators/calls.h"
 #include "operators/row_model.h"
-#include "operators/table.h"
 #include "operators/values.h"
 
 #include <QtCore/QString>
 
+#include <algorithm>
+#include <array>
 #include <string>
 #include <vector>
 
@@ -47,32 +45,58 @@ int the_channel_slot(const CurveReading &reading, const std::string &channel) {
 }
 
 //   The channel map one gesture gives: the channel it is on, or every channel the key carries when All is on.
-void put_the_curves(operators::Params &params, const char *entry, const CurveReading &reading,
-                    const std::string &channel, const InterpolationCurve &curve, bool all) {
+template <class Curves>
+void give_the_curves(Curves &given, const CurveReading &reading, const std::string &channel,
+                     const InterpolationCurve &curve, bool all) {
     const int only = the_channel_slot(reading, channel);
-    operators::ChannelCurves given;
-    for (int at = 0; at < reading.channels; ++at) {
-        if (!all && at != only)
+    const std::size_t limit = std::min(static_cast<std::size_t>(reading.channels), given.channels.size());
+    for (std::size_t at = 0; at < limit; ++at) {
+        if (!all && static_cast<int>(at) != only)
             continue;
-        given.value[static_cast<std::size_t>(at)] = {static_cast<double>(curve.x1), static_cast<double>(curve.y1),
-                                                     static_cast<double>(curve.x2), static_cast<double>(curve.y2)};
-        given.given = static_cast<std::uint8_t>(given.given | (1u << at));
+        given.channels[at] = std::array<double, 4>{static_cast<double>(curve.x1), static_cast<double>(curve.y1),
+                                                   static_cast<double>(curve.x2), static_cast<double>(curve.y2)};
     }
-    operators::put_param(params, entry, operators::kInterpolation, given);
 }
 
-void read_the_channels(CurveReading *reading, const Reading &interpolation, bool bone) {
-    reading->channels = static_cast<int>(bone ? kBoneCurveChannelCount : kCameraCurveChannelCount);
-    for (int at = 0; at < reading->channels; ++at) {
-        CurveChannel &channel = reading->curves[static_cast<std::size_t>(at)];
-        channel.name = bone ? bone_curve_channel_name(static_cast<BoneCurveChannel>(at))
-                            : camera_curve_channel_name(static_cast<CameraCurveChannel>(at));
-        const std::vector<double> numbers = interpolation.numbers_cell(channel.name.c_str());
-        if (numbers.size() < 4)
-            continue;
-        channel.curve =
-            InterpolationCurve{static_cast<std::uint8_t>(numbers[0]), static_cast<std::uint8_t>(numbers[1]),
-                               static_cast<std::uint8_t>(numbers[2]), static_cast<std::uint8_t>(numbers[3])};
+operators::Optional<std::string_view> model_identity_optional(const std::string &identity) {
+    if (identity.empty())
+        return {};
+    return operators::Optional<std::string_view>(identity);
+}
+
+template <class Curves> operators::Optional<Curves> curves_optional(bool present, const Curves &curves) {
+    if (!present)
+        return {};
+    return operators::Optional<Curves>(curves);
+}
+
+template <class Report> bool a_curve_call_landed(const operators::Result<Report> &result, std::string *problem) {
+    if (result.status == operators::CallStatus::Ran && result.ok)
+        return true;
+    if (problem != nullptr)
+        *problem = result.error.empty() ? operators::call_status_text(result.status, result.ok) : result.error;
+    return false;
+}
+
+void read_bone_channels(CurveReading *reading, const BoneKeyframe *key) {
+    reading->channels = static_cast<int>(kBoneCurveChannelCount);
+    for (std::size_t at = 0; at < kBoneCurveChannelCount; ++at) {
+        const BoneCurveChannel channel = static_cast<BoneCurveChannel>(at);
+        CurveChannel &one = reading->curves[at];
+        one.name = bone_curve_channel_name(channel);
+        if (key != nullptr)
+            one.curve = bone_curve_of(*key, channel);
+    }
+}
+
+void read_camera_channels(CurveReading *reading, const CameraKeyframe *key) {
+    reading->channels = static_cast<int>(kCameraCurveChannelCount);
+    for (std::size_t at = 0; at < kCameraCurveChannelCount; ++at) {
+        const CameraCurveChannel channel = static_cast<CameraCurveChannel>(at);
+        CurveChannel &one = reading->curves[at];
+        one.name = camera_curve_channel_name(channel);
+        if (key != nullptr)
+            one.curve = camera_curve_of(*key, channel);
     }
 }
 
@@ -136,35 +160,48 @@ CurveReading MainWindow::curve_reading_now() {
                          mmdm::gui::tr("curve.multi").arg(reading.selected_keys))
                             .toStdString();
 
-    operators::Params params;
-    const char *entry = four_curves ? "motion_key" : "camera_key";
     if (four_curves) {
-        operators::put_param(params, entry, operators::kName, reading.name);
-        if (!reading.model_identity.empty())
-            operators::put_param(params, entry, operators::kModel, reading.model_identity);
+        const auto result = host_.call(operators::op::motion_key{
+            .name = reading.name,
+            .frame = static_cast<long long>(reading.key_frame),
+            .model = model_identity_optional(reading.model_identity),
+        });
+        if (!a_curve_call_landed(result, &reading.problem))
+            return reading;
+        if (!result.report) {
+            reading.problem = mmdm::gui::tr("curve.no_key").arg(reading.key_frame).toStdString();
+            return reading;
+        }
+        reading.records = static_cast<int>(result.report->records);
+        if (!result.report->found()) {
+            reading.problem = mmdm::gui::tr("curve.no_key").arg(reading.key_frame).toStdString();
+            return reading;
+        }
+        if (reading.records != 1) {
+            reading.problem = mmdm::gui::tr("curve.ambiguous").arg(reading.records).toStdString();
+            return reading;
+        }
+        read_bone_channels(&reading, result.report->key ? &*result.report->key : nullptr);
+        reading.from_file = result.report->interpolation_from_file();
+    } else {
+        const auto result = host_.call(operators::op::camera_key{.frame = static_cast<long long>(reading.key_frame)});
+        if (!a_curve_call_landed(result, &reading.problem))
+            return reading;
+        if (!result.report) {
+            reading.problem = mmdm::gui::tr("curve.no_key").arg(reading.key_frame).toStdString();
+            return reading;
+        }
+        reading.records = static_cast<int>(result.report->records);
+        if (!result.report->found()) {
+            reading.problem = mmdm::gui::tr("curve.no_key").arg(reading.key_frame).toStdString();
+            return reading;
+        }
+        if (reading.records != 1) {
+            reading.problem = mmdm::gui::tr("curve.ambiguous").arg(reading.records).toStdString();
+            return reading;
+        }
+        read_camera_channels(&reading, result.report->key ? &*result.report->key : nullptr);
     }
-    operators::put_param(params, entry, operators::kFrame, static_cast<long long>(reading.key_frame));
-
-    io::TextSink sink;
-    operators::OperatorResult answer;
-    const operators::CallStatus status = host_.call(entry, params, answer, &sink);
-    const std::string text = sink.take();
-    if (status != operators::CallStatus::Ran || !answer.ok) {
-        reading.problem = answer.error.empty() ? operators::call_status_text(status, answer.ok) : answer.error;
-        return reading;
-    }
-    const Reading read(text);
-    reading.records = static_cast<int>(read.integer_cell("records", 0));
-    if (!read.truth_cell("found")) {
-        reading.problem = mmdm::gui::tr("curve.no_key").arg(reading.key_frame).toStdString();
-        return reading;
-    }
-    if (reading.records != 1) {
-        reading.problem = mmdm::gui::tr("curve.ambiguous").arg(reading.records).toStdString();
-        return reading;
-    }
-    read_the_channels(&reading, read.section("interpolation"), four_curves);
-    reading.from_file = four_curves && read.truth_cell("interpolation_from_file");
     reading.editable = true;
     return reading;
 }
@@ -177,6 +214,7 @@ CurveSection *MainWindow::curve() const { return properties_ != nullptr ? proper
 bool MainWindow::hold_the_candidate_curve(CurvePhase phase, const std::string &channel, InterpolationCurve numbers,
                                           bool all, std::string *problem) {
     const bool hold = phase == CurvePhase::Hold;
+    const char *phase_name = operators::curve_phase_name(phase);
     const CurveSection *section = curve();
     if (section == nullptr) {
         if (problem != nullptr)
@@ -190,25 +228,28 @@ bool MainWindow::hold_the_candidate_curve(CurvePhase phase, const std::string &c
             *problem = "no key stands on this row, so there is no curve to hold";
         return false;
     }
-    const char *entry = four_curves ? "_hold_bone_curve" : "_hold_camera_curve";
-    operators::Params params;
-    operators::put_param(params, entry, operators::kPhase, operators::curve_phase_name(phase));
-    operators::put_param(params, entry, operators::kFrame, static_cast<long long>(reading.key_frame));
     if (four_curves) {
-        operators::put_param(params, entry, operators::kBone, reading.name);
-        if (!reading.model_identity.empty())
-            operators::put_param(params, entry, operators::kModel, reading.model_identity);
+        operators::BoneCurves given{};
+        if (hold)
+            give_the_curves(given, reading, channel, numbers, all);
+        const auto result = call(operators::op::_hold_bone_curve{
+            .phase = phase_name,
+            .frame = static_cast<long long>(reading.key_frame),
+            .bone = reading.name,
+            .model = model_identity_optional(reading.model_identity),
+            .interpolation = curves_optional(hold, given),
+        });
+        return a_curve_call_landed(result, problem);
     }
+    operators::CameraCurves given{};
     if (hold)
-        put_the_curves(params, entry, reading, channel, numbers, all);
-    operators::OperatorResult answer;
-    const operators::CallStatus status = call(entry, params, answer);
-    if (status != operators::CallStatus::Ran || !answer.ok) {
-        if (problem != nullptr)
-            *problem = answer.error.empty() ? operators::call_status_text(status, answer.ok) : answer.error;
-        return false;
-    }
-    return true;
+        give_the_curves(given, reading, channel, numbers, all);
+    const auto result = call(operators::op::_hold_camera_curve{
+        .phase = phase_name,
+        .frame = static_cast<long long>(reading.key_frame),
+        .interpolation = curves_optional(hold, given),
+    });
+    return a_curve_call_landed(result, problem);
 }
 
 //   The one key write a curve takes: the key's own two numbers beside the four it writes, and nothing else. A field
@@ -228,23 +269,24 @@ bool MainWindow::write_the_curve(const std::string &channel, InterpolationCurve 
             *problem = "no key stands on this row, so nothing was written";
         return false;
     }
-    const char *entry = four_curves ? "motion_set_key" : "camera_set_key";
-    operators::Params params;
-    operators::put_param(params, entry, operators::kFrame, static_cast<long long>(reading.key_frame));
     if (four_curves) {
-        operators::put_param(params, entry, operators::kName, reading.name);
-        if (!reading.model_identity.empty())
-            operators::put_param(params, entry, operators::kModel, reading.model_identity);
+        operators::BoneCurves given{};
+        give_the_curves(given, reading, channel, numbers, all);
+        const auto result = call(operators::op::motion_set_key{
+            .name = reading.name,
+            .frame = static_cast<long long>(reading.key_frame),
+            .interpolation = operators::Optional<operators::BoneCurves>(given),
+            .model = model_identity_optional(reading.model_identity),
+        });
+        return a_curve_call_landed(result, problem);
     }
-    put_the_curves(params, entry, reading, channel, numbers, all);
-    operators::OperatorResult answer;
-    const operators::CallStatus status = call(entry, params, answer);
-    if (status != operators::CallStatus::Ran || !answer.ok) {
-        if (problem != nullptr)
-            *problem = answer.error.empty() ? operators::call_status_text(status, answer.ok) : answer.error;
-        return false;
-    }
-    return true;
+    operators::CameraCurves given{};
+    give_the_curves(given, reading, channel, numbers, all);
+    const auto result = call(operators::op::camera_set_key{
+        .frame = static_cast<long long>(reading.key_frame),
+        .interpolation = operators::Optional<operators::CameraCurves>(given),
+    });
+    return a_curve_call_landed(result, problem);
 }
 
 //   A draft belongs to the key it was drafted on. The main key moving on is the moment to let it go, and the window

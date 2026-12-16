@@ -2,8 +2,7 @@
 
 #include "gui/language.h"
 
-#include "io/data_sink_text.h"
-#include "io/json_reader.h"
+#include "operators/calls.h"
 
 #include <QtCore/QString>
 #include <QtCore/QTimer>
@@ -13,13 +12,6 @@
 
 namespace mmdm {
 namespace gui {
-namespace {
-
-//   The export this window shows: the call that starts it, and the reading its popup is filled from.
-const char *const kTheExportCallName = "export_baked_vmd";
-const char *const kTheExportProgressCallName = "export_progress";
-
-}
 
 QVariantMap MainWindow::export_popup() const {
     QVariantMap popup;
@@ -61,7 +53,7 @@ void MainWindow::export_popup_pressed() {
 }
 
 bool MainWindow::reads_call(const std::string &name, const operators::Writes &, operators::CallStatus, int) const {
-    return name == kTheExportCallName;
+    return name == operators::op::export_baked_vmd::operator_name;
 }
 
 void MainWindow::note_call(const operators::OperatorCallEvent &call) {
@@ -79,49 +71,26 @@ void MainWindow::read_export_progress() {
     if (reading_export_progress_)
         return;
     reading_export_progress_ = true;
-    io::TextSink sink;
-    operators::OperatorResult answer;
-    const operators::CallStatus status = host_.call(kTheExportProgressCallName, operators::Params(), answer, &sink);
-    const std::string reading = sink.take();
+    const auto result = host_.call(operators::op::export_progress{});
     reading_export_progress_ = false;
-    if (status != operators::CallStatus::Ran || !answer.ok)
+    if (result.status != operators::CallStatus::Ran || !result.ok || !result.report)
         return;
-    json::Value fields;
-    std::string parse_problem;
-    if (!json::parse(reading, &fields, &parse_problem) || !fields.is_object())
-        return;
-    const auto field = [&fields](const char *name) -> const json::Value * { return fields.find(name); };
-    const auto truth_of = [&field](const char *name) {
-        const json::Value *one = field(name);
-        return one != nullptr && one->is_bool() && one->boolean;
-    };
-    const auto integer_of = [&field](const char *name) -> long long {
-        const json::Value *one = field(name);
-        return one != nullptr && one->is_number() ? one->integer : 0;
-    };
-    const auto text_of = [&field](const char *name) -> std::string {
-        const json::Value *one = field(name);
-        return one != nullptr && one->is_string() ? one->text : std::string();
-    };
-    const bool running = truth_of("running");
+    const operators::ExportProgress &progress = *result.report;
+    const bool running = progress.running();
     //   The first read is the one that decides whether this export is shown at all: a call the door refused never
     //   started a bake, and an export that had already ended before this read leaves no popup behind.
     if (!export_visible_ && !running)
         return;
     export_visible_ = true;
     export_running_ = running;
-    export_frames_ = integer_of("frames");
-    export_total_ = integer_of("frame_total");
-    export_landed_ = integer_of("products_landed");
-    export_wanted_ = integer_of("products_wanted");
+    export_frames_ = progress.frames;
+    export_total_ = progress.frame_total;
+    export_landed_ = progress.products_landed;
+    export_wanted_ = progress.products_wanted;
     export_bytes_ = 0;
-    if (const json::Value *products = field("products"); products != nullptr && products->is_array()) {
-        for (const json::Value &one : products->array) {
-            if (const json::Value *bytes = one.find("bytes"); bytes != nullptr && bytes->is_number())
-                export_bytes_ += bytes->integer;
-        }
-    }
-    export_problem_ = text_of("problem");
+    for (const operators::ExportProduct &product : progress.products)
+        export_bytes_ += product.bytes;
+    export_problem_ = progress.problem;
     emit export_popup_changed();
     if (running)
         export_poll_->start();
