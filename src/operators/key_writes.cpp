@@ -28,20 +28,15 @@ namespace operators {
 
 //   The key one delete took away: the name it was keyed under, the frame, and how many keys the track it left behind
 //   holds. A zero says both that this was the last key and that the track went with it.
-void write_deleted_key_data(OperatorData &data, const std::string &name, FrameIndex frame, std::size_t keys_left) {
+void DeletedKeyReport::write(OperatorData data) const {
     data.key("name").text(name);
     data.key("frame").integer(static_cast<long long>(frame));
     data.key("keys_left").integer(static_cast<long long>(keys_left));
 }
 
-void declare_deleted_key_data(io::DataSink &sink) {
-    OperatorData data(sink);
-    write_deleted_key_data(data, {}, 0, 0);
-}
-
 //   The rows one Return wrote, one small object each: which subject the row is, its name, the frame and whether the
 //   numbers written were the ones the gesture held.
-void write_pinned_rows_data(OperatorData &data, const std::vector<RowWritten> &rows, bool changed) {
+void PinnedRowsReport::write(OperatorData data) const {
     data.key("rows").begin_array();
     for (const RowWritten &row : data.each(rows)) {
         data.begin_object();
@@ -56,61 +51,52 @@ void write_pinned_rows_data(OperatorData &data, const std::vector<RowWritten> &r
     data.when(!changed).key("no_op").truth(true);
 }
 
-void declare_pinned_rows_data(io::DataSink &sink) {
-    OperatorData data(sink);
-    write_pinned_rows_data(data, {}, false);
-}
-
 //   The one number a set-wide delete answers with: how many keys the call took away. A set of a hundred thousand keys is
 //   a count and not a list - a list of them is bytes no caller reads, and writing it costs more than the deletion.
-void write_deleted_keys_data(OperatorData &data, std::size_t keys) {
-    data.key("keys").integer(static_cast<long long>(keys));
-}
-
-void declare_deleted_keys_data(io::DataSink &sink) {
-    OperatorData data(sink);
-    write_deleted_keys_data(data, 0);
-}
+void DeletedKeysReport::write(OperatorData data) const { data.key("keys").integer(static_cast<long long>(keys)); }
 
 //   ---- one key of one name: set, delete and the pose the motion's own sampling says ----------------------------
-AnswerWith<EditData> named_key_set(const Params &params, OperatorData data, const EditData &edit,
-                                   const session::View &view, const session::EditStack &) {
+AnswerWith<EditData> named_key_set(const op::motion_set_key &params, ReportTo<KeySetReport> output,
+                                   const EditData &edit, const session::View &view, const session::EditStack &) {
     const std::string op = "motion_set_key";
     ModelCells cells;
     std::string why;
-    if (!model_of_this_call(params, edit, view, &cells, &why))
+    if (!model_of_this_call(params.model, edit, view, &cells, &why))
         return keep_edit_data(AnswerWith<EditData>{}, edit, TextBuilder().literal(model_refused(op, why)));
-    const NumbersView translation_numbers = kTranslation(params);
-    const NumbersView rotation_numbers = kRotation(params);
     BoneKeyNumbers numbers;
-    numbers.has_translation = !translation_numbers.empty();
-    numbers.has_rotation = !rotation_numbers.empty();
-    numbers.translation = Vec3{static_cast<float>(translation_numbers[0]), static_cast<float>(translation_numbers[1]),
-                               static_cast<float>(translation_numbers[2])};
-    numbers.rotation = Vec4{static_cast<float>(rotation_numbers[0]), static_cast<float>(rotation_numbers[1]),
-                            static_cast<float>(rotation_numbers[2]), static_cast<float>(rotation_numbers[3])};
-    if (const ChannelCurves *curves = kInterpolation(params); curves != nullptr)
-        numbers.curves = *curves;
-    const long long frame = kFrame(params);
-    const std::string name{kName(params)};
+    if (params.translation) {
+        const Triple &given = *params.translation;
+        numbers.has_translation = true;
+        numbers.translation =
+            Vec3{static_cast<float>(given[0]), static_cast<float>(given[1]), static_cast<float>(given[2])};
+    }
+    if (params.rotation) {
+        const Quad &given = *params.rotation;
+        numbers.has_rotation = true;
+        numbers.rotation = Vec4{static_cast<float>(given[0]), static_cast<float>(given[1]),
+                                static_cast<float>(given[2]), static_cast<float>(given[3])};
+    }
+    if (params.interpolation)
+        numbers.curves = channel_curves_of(*params.interpolation);
+    const long long frame = *params.frame;
+    const std::string name{*params.name};
     const BoneKeyOutcome outcome =
         motion_key_written(edit, cells, op, BoneKeyEditKind::Set, name, static_cast<FrameIndex>(frame), numbers);
     if (!outcome.ok)
         return keep_edit_data(AnswerWith<EditData>{}, edit, TextBuilder().literal(outcome.refusal));
-    if (data.writing())
-        write_key_set_data(data, name, outcome);
+    output(KeySetReport{name, outcome.key, outcome.changed, outcome.inserted});
     return an_answer(std::move(*outcome.value));
 }
 
-AnswerWith<EditData> named_key_deleted(const Params &params, OperatorData data, const EditData &edit,
-                                       const session::View &view, const session::EditStack &) {
+AnswerWith<EditData> named_key_deleted(const op::motion_delete_key &params, ReportTo<DeletedKeyReport> output,
+                                       const EditData &edit, const session::View &view, const session::EditStack &) {
     const std::string op = "motion_delete_key";
     ModelCells cells;
     std::string why;
-    if (!model_of_this_call(params, edit, view, &cells, &why))
+    if (!model_of_this_call(Optional<std::string_view>{}, edit, view, &cells, &why))
         return keep_edit_data(AnswerWith<EditData>{}, edit, TextBuilder().literal(model_refused(op, why)));
-    const long long frame = kFrame(params);
-    const std::string name{kName(params)};
+    const long long frame = *params.frame;
+    const std::string name{*params.name};
     BoneKeyOutcome outcome = motion_key_written(edit, cells, op, BoneKeyEditKind::Delete, name,
                                                 static_cast<FrameIndex>(frame), BoneKeyNumbers{});
     if (!outcome.ok)
@@ -121,7 +107,7 @@ AnswerWith<EditData> named_key_deleted(const Params &params, OperatorData data, 
     const std::size_t left = bone_track != nullptr
                                  ? bone_track->keyframes.size()
                                  : (controller_track == nullptr ? 0 : controller_track->keyframes.size());
-    write_deleted_key_data(data, name, static_cast<FrameIndex>(frame), left);
+    output(DeletedKeyReport{name, static_cast<FrameIndex>(frame), left});
     return an_answer(std::move(*outcome.value));
 }
 
@@ -156,8 +142,9 @@ AnswerWith<EditData, session::View> both_as_they_came(EditData edit, session::Vi
 //   gesture candidate holds is written as the numbers the candidate shows, and a row it does not hold as the motion's own
 //   sampling at that frame. Three subjects, three writers: a bone key, a morph key, and the scene camera's own key when
 //   the camera row is the selection.
-AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorData data, const EditData &edit,
-                                                const session::View &view, const session::EditStack &) {
+AnswerWith<EditData, session::View> pose_pinned(const op::keypose &params, ReportTo<PinnedRowsReport> output,
+                                                const EditData &edit, const session::View &view,
+                                                const session::EditStack &) {
     const std::string op = "keypose";
     const auto refused = [&](const TextBuilder &why) {
         return keep_both(AnswerWith<EditData, session::View>{}, edit, view, why);
@@ -167,12 +154,12 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
             ": refusing: the PLAYBACK is RUNNING - the frame a key would land on is whichever frame the playback has"
             " walked to by then, so it is not the frame you picked (stop the playback first); NOTHING was written and"
             " the undo stack did not move"));
-    const long long frame = kFrame(params);
+    const long long frame = *params.frame;
     const FrameIndex at =
         frame < 0 ? static_cast<FrameIndex>(display_frame(edit, view)) : static_cast<FrameIndex>(frame);
     //   Which rows this Return writes: the one bone the call names, or every row the selection stands on. The camera is
     //   one per scene and never stands beside a bone, so it is a row of its own.
-    std::string named{kBone(params)};
+    const std::string named = params.bone ? std::string(*params.bone) : std::string();
     const session::Selection &selection = view.selection();
     EditData landing = edit;
     std::vector<RowWritten> rows;
@@ -200,7 +187,7 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
                 " selection)"));
         ModelCells cells;
         std::string why;
-        if (!model_of_this_call(params, edit, view, &cells, &why))
+        if (!model_of_this_call(Optional<std::string_view>{}, edit, view, &cells, &why))
             return refused(TextBuilder().literal(model_refused(op, why)));
         std::vector<std::string> bones;
         if (!named.empty()) {
@@ -325,7 +312,7 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
                 landing = std::move(*outcome.value);
         }
     }
-    write_pinned_rows_data(data, rows, changed);
+    output(PinnedRowsReport{std::move(rows), changed});
     if (!changed)
         return both_as_they_came(edit, view);
     //   The candidate these keys now carry is gone: what the picture shows is what the keys say, and a Return is the one
@@ -340,8 +327,8 @@ AnswerWith<EditData, session::View> pose_pinned(const Params &params, OperatorDa
 //   The frames are gathered per row before the first one is written and the row is rewritten once: a key deleted on its
 //   own copies and hashes the track it stands in, which is what a set of a hundred thousand keys pays for and a set of
 //   one does not. The rows keep the order their first key was picked in, which is the order the answer lists them in.
-AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, const EditData &edit,
-                                          const session::View &view, const session::EditStack &) {
+AnswerWith<EditData> selected_key_deleted(const op::_delete_key &, ReportTo<DeletedKeysReport> output,
+                                          const EditData &edit, const session::View &view, const session::EditStack &) {
     const std::string op = "_delete_key";
     const auto refused = [&](const TextBuilder &why) { return keep_edit_data(AnswerWith<EditData>{}, edit, why); };
     const std::vector<session::SelectedKey> selected = view.selection().keys.keys.to_a_sequence();
@@ -538,8 +525,39 @@ AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData data, con
         landing = std::move(*outcome.value);
     }
 
-    write_deleted_keys_data(data, selected.size());
+    output(DeletedKeysReport{selected.size()});
     return an_answer(std::move(landing));
 }
+
+MMDM_BIND(
+    motion_set_key, named_key_set, nullptr, declare_report<Report>,
+    "insert or replace one key at (name, frame), leaving every other key untouched: a name that is a bone of"
+    " the model writes that bone's key, and a name the model's chain plan names writes that controller's own key -"
+    " one record either way, with the same four curves. This call writes the key's translation, its rotation and any"
+    " number of its channel curves, and a part it leaves out keeps what the key already reads - a frame with no key"
+    " reads the motion's own sampling there, curves included. A curve that really differs from the key's own drops"
+    " the VMD interpolation block the file gave it. A name that is neither is refused with both readings named. Its"
+    " data is the key as it now reads, plus action (inserted or replaced); no_op means the key already read exactly"
+    " these numbers and curves, so nothing was written")
+
+MMDM_BIND(motion_delete_key, named_key_deleted, nullptr, declare_report<Report>,
+          "delete one key at (name, frame), leaving every other key untouched: a name that is a"
+          " bone of the model deletes that bone's key, a name the model's chain plan names deletes"
+          " that controller's own key, and deleting the last key of a track takes the track with it")
+
+MMDM_BIND(keypose, pose_pinned, nullptr, declare_report<Report>,
+          "write this frame's keys for every row the selection holds. A row the gesture"
+          " candidate holds is written as the numbers that candidate shows, and a row it does not hold as the"
+          " motion's (or the camera track's) own value at that frame; a bone, a morph and the scene camera are"
+          " the three subjects, and the candidate the keys now carry is dropped; no_op means every row"
+          " already carried exactly the numbers that Return would write, so nothing was written")
+
+MMDM_BIND(_delete_key, selected_key_deleted, nullptr, declare_report<Report>,
+          "delete every key this session has selected, and nothing else: each row goes through its own"
+          " writer - a bone key through motion_delete_key, a morph key through"
+          " motion_delete_morph_key and a camera key of the scene's track through"
+          " camera_delete_key. The view is not written: the selected"
+          " keys and the rest of the selection stay where they are. Its data is one number: how many keys"
+          " the call took away, never the keys themselves: _delete_key")
 }
 }

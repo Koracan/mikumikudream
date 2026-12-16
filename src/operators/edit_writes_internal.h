@@ -48,6 +48,7 @@ std::string curve_problem(std::string_view channel, const std::array<double, kCu
 std::string curve_range_text();
 std::string frame_refused(const std::string &op, FrameIndex frame);
 Vec4 vec4(const Quat &rotation);
+ChannelCurves channel_curves_of(const BoneCurves &given);
 
 //   The answer of a call that wrote the edit data: the value and the one line it says.
 AnswerWith<EditData> an_answer(EditData landing);
@@ -63,6 +64,8 @@ struct ModelCells {
 };
 bool model_of_this_call(const Params &params, const EditData &edit, const session::View &view, ModelCells *cells,
                         std::string *refusal);
+bool model_of_this_call(const Optional<std::string_view> &model, const EditData &edit, const session::View &view,
+                        ModelCells *cells, std::string *refusal);
 std::string model_refused(const std::string &op, const std::string &why);
 
 //   Where one name stands in one model: the place locate_controller answers, which is the one judge of whether a name
@@ -87,8 +90,8 @@ struct BoneKeyOutcome {
 //   One key written or found: its own fields as they now read, and what the call did to it - the action that wrote it,
 //   or that it wrote nothing because the key already read exactly these numbers and curves. A bone's key and a
 //   controller's key are one record, so one function answers both. The declaring sink runs this same function.
-void write_key_set_data(OperatorData &data, const std::string &name, const BoneKeyOutcome &outcome);
-void declare_key_set_data(io::DataSink &sink);
+void write_key_set_data(OperatorData &data, const std::string &name, const BoneKeyframe &key, bool changed,
+                        bool inserted);
 //   The fields of one key, and of one camera key, written once for every answer that carries them: the readings declare
 //   and answer them with this function, and the writes that carry them name the same fields through it.
 void write_key_facts(OperatorData &data, const std::string &name, const BoneKeyframe &key);
@@ -157,89 +160,6 @@ struct MorphKeyOutcome {
 };
 MorphKeyOutcome morph_key_written(const EditData &edit, const ModelCells &cells, const std::string &morph,
                                   long long frame, double weight);
-
-//   The eleven doors, one per name they are registered under. Each takes the sink the front end supplied and writes
-//   the facts of its answer into it: no door builds a sentence.
-AnswerWith<EditData> named_key_set(const Params &, OperatorData, const EditData &, const session::View &,
-                                   const session::EditStack &);
-AnswerWith<EditData> named_key_deleted(const Params &, OperatorData, const EditData &, const session::View &,
-                                       const session::EditStack &);
-AnswerWith<EditData, session::View> pose_pinned(const Params &, OperatorData, const EditData &, const session::View &,
-                                                const session::EditStack &);
-AnswerWith<EditData> selected_key_deleted(const Params &, OperatorData, const EditData &, const session::View &,
-                                          const session::EditStack &);
-AnswerWith<EditData> morph_key_set(const Params &, OperatorData, const EditData &, const session::View &,
-                                   const session::EditStack &);
-AnswerWith<EditData> morph_key_deleted(const Params &, OperatorData, const EditData &, const session::View &,
-                                       const session::EditStack &);
-AnswerWith<EditData> camera_key_deleted(const Params &, OperatorData, const EditData &, const session::View &,
-                                        const session::EditStack &);
-//   The one door a chain's cells are written through: its switch and its goal. A row of the row model that stands for
-//   one of those cells calls this door with the row's chain, so a row write and a direct call write the same value.
-AnswerWith<EditData> ik_key_written(const Params &, OperatorData, const EditData &, const session::View &,
-                                    const session::EditStack &);
-AnswerWith<EditData> profile_put(const Params &, OperatorData, const EditData &, const session::View &,
-                                 const session::EditStack &);
-AnswerWith<EditData> physics_switched(const Params &, OperatorData, const EditData &, const session::View &,
-                                      const session::EditStack &);
-AnswerWith<EditData> preroll_written(const Params &, OperatorData, const EditData &, const session::View &,
-                                     const session::EditStack &);
-AnswerWith<EditData> preroll_reset(const Params &, OperatorData, const EditData &, const session::View &,
-                                   const session::EditStack &);
-
-//   One row of a call that writes a set of rows: which subject it is (a bone, a morph or the scene camera), its name,
-//   the frame, and whether the numbers it landed were the ones the gesture held. A call that writes a set answers with an
-//   array of them, so the facts are the rows and not a sentence about them.
-struct RowWritten {
-    std::string kind;
-    std::string name;
-    FrameIndex frame = -1;
-    bool held = false;
-};
-
-//   The writers of the facts of the twelve answers registered beside motion_set_key: the answers call them, and so does
-//   each operator's declaring sink, so what a caller is told the answer carries is what the answer writes.
-void write_deleted_key_data(OperatorData &data, const std::string &name, FrameIndex frame, std::size_t keys_left);
-void write_deleted_morph_key_data(OperatorData &data, const std::string &morph, FrameIndex frame,
-                                  std::size_t keys_left);
-void write_pinned_rows_data(OperatorData &data, const std::vector<RowWritten> &rows, bool changed);
-//   The answer of a delete over a whole set: one number, how many keys it took away.
-void write_deleted_keys_data(OperatorData &data, std::size_t keys);
-void write_morph_key_data(OperatorData &data, const std::string &morph, FrameIndex frame, double weight, bool changed,
-                          bool inserted);
-void write_deleted_camera_key_data(OperatorData &data, FrameIndex frame, std::size_t keys_left);
-void declare_deleted_key_data(io::DataSink &sink);
-void declare_deleted_morph_key_data(io::DataSink &sink);
-void declare_pinned_rows_data(io::DataSink &sink);
-void declare_deleted_keys_data(io::DataSink &sink);
-void declare_morph_key_data(io::DataSink &sink);
-void declare_deleted_camera_key_data(io::DataSink &sink);
-void write_profile_data(OperatorData &data, const std::string &profile, bool stepper, int substeps, bool changed);
-void write_physics_data(OperatorData &data, bool on, const std::string &profile, int substeps, bool changed);
-void write_preroll_data(OperatorData &data, const ResolvedPreroll &preroll, bool changed);
-void declare_profile_data(io::DataSink &sink);
-void declare_physics_data(io::DataSink &sink);
-void declare_preroll_data(io::DataSink &sink);
-
-//   What one fold of repeated records wrote: how many frames each of the five lists folded, and how many records went.
-struct FoldCounts {
-    std::size_t bone_frames = 0;
-    std::size_t morph_frames = 0;
-    std::size_t ik_frames = 0;
-    std::size_t controller_frames = 0;
-    std::size_t camera_frames = 0;
-    std::size_t records_removed = 0;
-
-    bool folded() const { return bone_frames + morph_frames + ik_frames + controller_frames + camera_frames != 0; }
-};
-
-void write_folded_records_data(OperatorData &data, const FoldCounts &counts);
-void declare_folded_records_data(io::DataSink &sink);
-
-//   Every frame of this session's action and camera track that carries more than one record folded onto its first
-//   record, which is the one the evaluator reads there, so no frame evaluates any differently.
-AnswerWith<EditData> fold_records(const Params &, OperatorData, const EditData &, const session::View &,
-                                  const session::EditStack &);
 
 }
 }

@@ -67,17 +67,12 @@ std::vector<Operator> assembled() {
     add(writing_operators());
     add(loaders_operators());
     add(scene_operators());
-    add(edit_writes_operators());
-    add(key_reads_operators());
     add(curve_plot_operators());
     add(frame_operators());
     add(view_writes_operators());
     add(view_reads_operators());
     add(picture_operators());
-    add(gesture_writes_operators());
     add(pose_cells_operators());
-    add(ik_writes_operators());
-    add(external_parents_operators());
     add(ik_snapshot_operators());
     add(ik_solve_operators());
     add(export_operators());

@@ -196,9 +196,11 @@ class TheSignatureIsASignature(unittest.TestCase):
         self.assertEqual(self.facts["functions_whose_hints_do_not_resolve"], [],
                          "these functions cannot name their own types: %r"
                          % (self.facts["functions_whose_hints_do_not_resolve"],))
-        self.assertEqual(self.facts["names_that_are_not_python_functions"], ["_call"],
-                         "the module carries something other than Python functions and the one _call: %r"
-                         % (self.facts["names_that_are_not_python_functions"],))
+        not_functions = [name for name in self.facts["names_that_are_not_python_functions"]
+                         if not name.startswith("_invoke_")]
+        self.assertEqual(not_functions, ["_call"],
+                         "the module carries something other than Python functions, the native adapters and the one"
+                         " _call: %r" % (self.facts["names_that_are_not_python_functions"],))
         self.assertEqual(self.facts["all_are_functions"], [],
                          "__all__ promises a name that is not a function: %r" % (self.facts["all_are_functions"],))
         self.assertEqual(self.facts["all_count"], 63,
