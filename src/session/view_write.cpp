@@ -98,10 +98,36 @@ PersistentVector<T, Bytes> one_gone(const PersistentVector<T, Bytes> &values, st
     return at == values.size() ? values : values.erase(at);
 }
 
-//   Whether one key is in the block: the block's row and a frame inside its range, told by the range's own order.
-bool in_the_block(const SelectedKey &key, const values::RowIdentity &row, const std::vector<FrameIndex> &frames) {
-    return key.row == row && std::binary_search(frames.begin(), frames.end(), key.frame);
-}
+//   A key stream of one row that arrives in frame order is one walk of the block's frames; one that steps backwards
+//   falls back to a search of the range for the rest of the stream.
+class BlockFrames {
+  public:
+    explicit BlockFrames(const std::vector<FrameIndex> &frames) : frames_(frames) {}
+
+    bool holds(const SelectedKey &key, const values::RowIdentity &row) {
+        if (key.row != row)
+            return false;
+        if (ordered_) {
+            if (seen_ && key.frame < last_) {
+                ordered_ = false;
+            } else {
+                seen_ = true;
+                last_ = key.frame;
+                while (at_ < frames_.size() && frames_[at_] < key.frame)
+                    at_++;
+                return at_ < frames_.size() && frames_[at_] == key.frame;
+            }
+        }
+        return std::binary_search(frames_.begin(), frames_.end(), key.frame);
+    }
+
+  private:
+    const std::vector<FrameIndex> &frames_;
+    std::size_t at_ = 0;
+    FrameIndex last_ = 0;
+    bool seen_ = false;
+    bool ordered_ = true;
+};
 
 }
 
@@ -146,10 +172,13 @@ Selection selection_after_a_key_block(const Selection &old, const values::RowIde
         return next;
     }
     std::size_t held_in_block = 0;
-    old.keys.keys.for_each([&](const SelectedKey &key) {
-        if (in_the_block(key, row, frames))
-            held_in_block++;
-    });
+    {
+        BlockFrames in_block(frames);
+        old.keys.keys.for_each([&](const SelectedKey &key) {
+            if (in_block.holds(key, row))
+                held_in_block++;
+        });
+    }
     //   A block the set holds nothing of is the tail of the set and the nodes under it are shared, so this is the one
     //   path that writes the keys already selected not at all - a fresh selection walks it for every row it adds.
     if (held_in_block == 0) {
@@ -159,8 +188,9 @@ Selection selection_after_a_key_block(const Selection &old, const values::RowIde
     }
     std::vector<SelectedKey> kept;
     kept.reserve(old.keys.keys.size() - held_in_block);
+    BlockFrames in_block(frames);
     old.keys.keys.for_each([&](const SelectedKey &key) {
-        if (!in_the_block(key, row, frames))
+        if (!in_block.holds(key, row))
             kept.push_back(key);
     });
     if (mode == values::SelectMode::Add)

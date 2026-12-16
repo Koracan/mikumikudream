@@ -479,8 +479,11 @@ PersistentKeyMap<T, Bytes> PersistentKeyMap<T, Bytes>::erase_all(std::vector<Fra
     }
     std::vector<T> kept;
     kept.reserve(size_);
+    std::size_t at = 0;
     for_each([&](const T &record) {
-        if (!std::binary_search(frames.begin(), frames.end(), record.frame))
+        while (at < frames.size() && frames[at] < record.frame)
+            at++;
+        if (at == frames.size() || frames[at] != record.frame)
             kept.push_back(record);
     });
     //   The survivors arrive in canonical order and the sort is by frame alone, so the records of one frame stay in the

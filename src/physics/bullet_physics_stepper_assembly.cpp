@@ -1,5 +1,6 @@
 #include "physics/physics_stepper_impl.h"
 
+#include "core/sorted_lookup.h"
 #include "core/text_builder.h"
 #include "physics/math.h"
 #include "physics/physics_feasibility.h"
@@ -217,7 +218,7 @@ bool BulletPhysicsStepper::Impl::is_a_host_bone(std::size_t model, std::size_t b
     if (model >= host_bones.size())
         return false;
     const std::vector<BoneIndex> &bones = host_bones[model];
-    return std::binary_search(bones.begin(), bones.end(), static_cast<BoneIndex>(bone));
+    return sorted_contains(bones.data(), bones.size(), static_cast<BoneIndex>(bone));
 }
 
 void BulletPhysicsStepper::Impl::build_body(const std::vector<PhysicsModelSource> &models,

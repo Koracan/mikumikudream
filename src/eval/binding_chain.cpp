@@ -3,6 +3,7 @@
 #include "core/bone_hierarchy.h"
 #include "core/edit_values.h"
 #include "core/external_parent.h"
+#include "core/sorted_lookup.h"
 #include "eval/append_source.h"
 #include "eval/motion_edit.h"
 
@@ -590,8 +591,7 @@ BindingChain::BonePlace BindingChain::bone_of_node(std::size_t node) const {
     BonePlace out;
     if (bone_base_.empty() || node >= node_count_)
         return out;
-    const std::size_t model =
-        static_cast<std::size_t>(std::upper_bound(bone_base_.begin(), bone_base_.end(), node) - bone_base_.begin()) - 1;
+    const std::size_t model = sorted_upper_bound(bone_base_.data(), bone_base_.size(), node) - 1;
     if (model >= rows_.size())
         return out;
     const std::size_t bone = node - bone_base_[model];
