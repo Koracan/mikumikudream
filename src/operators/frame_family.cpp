@@ -1,8 +1,7 @@
 #include "core/project_value.h"
 #include "operators/answer.h"
+#include "operators/door_internal.h"
 #include "operators/operator.h"
-#include "operators/param.h"
-#include "operators/table_internal.h"
 #include "operators/values.h"
 #include "operators/world.h"
 #include "operators/write_gates.h"
@@ -52,11 +51,6 @@ void write_move_data(OperatorData &data, FrameIndex frame, FrameIndex start, Fra
     data.when(!moved).key("no_op").truth(true);
 }
 
-void declare_move_data(io::DataSink &sink) {
-    OperatorData data(sink);
-    write_move_data(data, 0, 0, 0, false, WorldRead{}, WorldAccount{});
-}
-
 //   A relative move beside the absolute one: the frame it started from, the frame it asked for, and whether the
 //   start frame clamped that request.
 void write_step_data(OperatorData &data, FrameIndex from, long long asked, bool clamped, FrameIndex frame,
@@ -68,11 +62,6 @@ void write_step_data(OperatorData &data, FrameIndex from, long long asked, bool 
     write_move_data(data, frame, start, max_key, moved, read, account);
 }
 
-void declare_step_data(io::DataSink &sink) {
-    OperatorData data(sink);
-    write_step_data(data, 0, 0, false, 0, 0, 0, false, WorldRead{}, WorldAccount{});
-}
-
 //   The start frame's own answer: the frame the timeline now begins at, the frame the cursor stands on afterwards (a
 //   cursor that stood before the new start frame is brought along), and whether this call moved anything.
 void write_start_frame_data(OperatorData &data, FrameIndex start, FrameIndex frame, bool moved) {
@@ -82,18 +71,14 @@ void write_start_frame_data(OperatorData &data, FrameIndex start, FrameIndex fra
     data.when(!moved).key("no_op").truth(true);
 }
 
-void declare_start_frame_data(io::DataSink &sink) {
-    OperatorData data(sink);
-    write_start_frame_data(data, 0, 0, false);
-}
-
 //   The one writable end of the timeline. The edit data's own cell is written, and the cursor is brought along in the
 //   same write when it stood before the new start frame: the view is moved so that the session never stands on a frame
 //   its timeline no longer begins at. The undo step this makes carries the edit data and not the cursor.
-AnswerWith<EditData, session::View> start_frame_written(const Params &params, OperatorData data, const EditData &edit,
+AnswerWith<EditData, session::View> start_frame_written(const op::set_start_frame &params,
+                                                        ReportTo<StartFrameReport> output, const EditData &edit,
                                                         const session::View &view, const session::EditStack &) {
     const std::string op = "set_start_frame";
-    const long long asked = kFrame(params);
+    const long long asked = *params.frame;
     const long long most = static_cast<long long>(std::numeric_limits<FrameIndex>::max());
     if (asked < 0 || asked > most) {
         AnswerWith<EditData, session::View> answer;
@@ -116,7 +101,7 @@ AnswerWith<EditData, session::View> start_frame_written(const Params &params, Op
     answer.edit() = edit;
     answer.view() = view;
     if (start == timeline.start_frame()) {
-        write_start_frame_data(data, start, standing, false);
+        output({start, standing, false});
         return answer;
     }
     WrittenEdit written =
@@ -126,15 +111,16 @@ AnswerWith<EditData, session::View> start_frame_written(const Params &params, Op
         answer.view() = session::write_cursor(view, start);
         world_stands_on_frame(answer.edit(), answer.view(), start);
     }
-    write_start_frame_data(data, start, standing < start ? start : standing, true);
+    output({start, standing < start ? start : standing, true});
     return answer;
 }
 
 //   One move of the frame cursor, and the world brought to the frame it lands on. The world is a cache: it changes what
 //   the next read costs and nothing this answer carries.
-AnswerWith<session::View> cursor_stands_on_frame(const Params &params, OperatorData data, const EditData &edit,
-                                                 const session::View &view, const session::EditStack &) {
-    const long long asked = kFrame(params);
+AnswerWith<session::View> cursor_stands_on_frame(const op::set_frame &params, ReportTo<FrameMoveReport> output,
+                                                 const EditData &edit, const session::View &view,
+                                                 const session::EditStack &) {
+    const long long asked = *params.frame;
     const FrameIndex frame = static_cast<FrameIndex>(asked);
     const FrameIndex start = edit.start_frame();
     const FrameIndex max_key = max_key_frame(edit);
@@ -154,16 +140,16 @@ AnswerWith<session::View> cursor_stands_on_frame(const Params &params, OperatorD
     AnswerWith<session::View> answer;
     answer.view() = view_standing_on(view, frame, moved);
     const WorldRead read = world_stands_on_frame(edit, answer.view(), frame);
-    write_move_data(data, frame, start, max_key, moved, read, world_account());
+    output({frame, start, max_key, moved, read, world_account()});
     return answer;
 }
 
 //   The same move by a relative number of frames: the target is clamped into the timeline's own segment and the answer
 //   says so, because a step past the end is a step that stopped at the end and never a silent wrap.
-AnswerWith<session::View> cursor_steps_from_where_it_stands(const Params &params, OperatorData data,
-                                                            const EditData &edit, const session::View &view,
-                                                            const session::EditStack &) {
-    const long long frames = kFrames(params);
+AnswerWith<session::View> cursor_steps_from_where_it_stands(const op::step_frame &params,
+                                                            ReportTo<FrameStepReport> output, const EditData &edit,
+                                                            const session::View &view, const session::EditStack &) {
+    const long long frames = *params.frames;
     if (frames == 0) {
         AnswerWith<session::View> answer;
         answer.view() = view;
@@ -183,57 +169,50 @@ AnswerWith<session::View> cursor_steps_from_where_it_stands(const Params &params
     AnswerWith<session::View> answer;
     answer.view() = view_standing_on(view, frame, moved);
     const WorldRead read = world_stands_on_frame(edit, answer.view(), frame);
-    write_step_data(data, before, asked, clamped, frame, start, max_key, moved, read, world_account());
+    output({before, asked, clamped, {frame, start, max_key, moved, read, world_account()}});
     return answer;
 }
 
 }
 
-std::vector<Operator> frame_operators() {
-    std::vector<Operator> table;
-    Operator set_frame{"set_frame", cursor_stands_on_frame};
-    set_frame.summary =
-        "scrub the session to a frame. It writes the view (where the cursor stands, and the candidate"
-        " pose a cursor move drops) and brings the world to that frame; the start frame is the only bound, so a frame"
-        " past the last key is a legal frame, and a frame before the start frame is refused by name rather than silently"
-        " clamped. Its data answers the frame, the start frame, the last frame the keys reach, whether the view moved"
-        " (written, or no_op when it already stood there) and what the world read cost: hit, substeps, world_builds,"
-        " came_from_frame and walked_frames";
-    set_frame.params = {kFrame.required("the frame to scrub to, as a whole number")};
-    set_frame.declares_data = declare_move_data;
-    table.push_back(std::move(set_frame));
-
-    Operator step_frame{"step_frame", cursor_steps_from_where_it_stands};
-    step_frame.summary =
-        "move the cursor by a relative number of frames. The start frame is the only end a step is"
-        " clamped to: a step back before it lands on it and the answer says so (clamped, with the frame it asked for),"
-        " a step past the last key is not clamped at all, and zero is refused by name. It brings the world to the frame"
-        " it lands on, writes the view and nothing else, and answers the same frame and world cells set_frame answers,"
-        " written when the cursor moved and no_op when it already stood on the frame the step lands on, which is what a"
-        " step clamped at the start frame does";
-    step_frame.params = {
-        kFrames.required("how many frames to move the cursor by, as a whole number (negative moves back);"
-                         " a step back past the start frame is clamped to it and says so, and zero is"
-                         " refused by name")};
-    step_frame.declares_data = declare_step_data;
-    table.push_back(std::move(step_frame));
-
-    Operator set_start_frame{"set_start_frame", start_frame_written};
-    set_start_frame.summary =
-        "move the one writable end of the timeline. It writes the edit data's own start frame (the"
-        " project file carries it), and a cursor that stood before the new start frame is brought to"
-        " it in the same write, so the session never stands on a frame its timeline no longer begins at. The range is 0"
-        " to the largest frame number: anything else is refused by name and neither the start frame nor the cursor"
-        " moves. Keys before the new start frame stay in the motion (they are hidden, not deleted). Its data answers the"
-        " start frame, the frame the cursor stands on afterwards and whether this call moved anything (written, or no_op"
-        " when the timeline already began there)";
-    set_start_frame.params = {kFrame.required(
-        "the frame this session begins at, as a whole number from 0 to the largest frame number (a frame"
-        " outside that range is refused rather than clamped)")};
-    set_start_frame.declares_data = declare_start_frame_data;
-    table.push_back(std::move(set_start_frame));
-    return table;
+void FrameMoveReport::write(OperatorData data) const {
+    write_move_data(data, frame, start_frame, max_key_frame, moved, read, account);
 }
+
+void FrameStepReport::write(OperatorData data) const {
+    write_step_data(data, from_frame, asked_frame, clamped, move.frame, move.start_frame, move.max_key_frame,
+                    move.moved, move.read, move.account);
+}
+
+void StartFrameReport::write(OperatorData data) const { write_start_frame_data(data, start_frame, frame, moved); }
+
+MMDM_BIND(
+    set_frame, cursor_stands_on_frame, nullptr, declare_report<Report>,
+    "scrub the session to a frame. It writes the view (where the cursor stands, and the candidate"
+    " pose a cursor move drops) and brings the world to that frame; the start frame is the only bound, so a frame"
+    " past the last key is a legal frame, and a frame before the start frame is refused by name rather than silently"
+    " clamped. Its data answers the frame, the start frame, the last frame the keys reach, whether the view moved"
+    " (written, or no_op when it already stood there) and what the world read cost: hit, substeps, world_builds,"
+    " came_from_frame and walked_frames")
+
+MMDM_BIND(
+    step_frame, cursor_steps_from_where_it_stands, nullptr, declare_report<Report>,
+    "move the cursor by a relative number of frames. The start frame is the only end a step is"
+    " clamped to: a step back before it lands on it and the answer says so (clamped, with the frame it asked for),"
+    " a step past the last key is not clamped at all, and zero is refused by name. It brings the world to the frame"
+    " it lands on, writes the view and nothing else, and answers the same frame and world cells set_frame answers,"
+    " written when the cursor moved and no_op when it already stood on the frame the step lands on, which is what a"
+    " step clamped at the start frame does")
+
+MMDM_BIND(
+    set_start_frame, start_frame_written, nullptr, declare_report<Report>,
+    "move the one writable end of the timeline. It writes the edit data's own start frame (the"
+    " project file carries it), and a cursor that stood before the new start frame is brought to"
+    " it in the same write, so the session never stands on a frame its timeline no longer begins at. The range is 0"
+    " to the largest frame number: anything else is refused by name and neither the start frame nor the cursor"
+    " moves. Keys before the new start frame stay in the motion (they are hidden, not deleted). Its data answers the"
+    " start frame, the frame the cursor stands on afterwards and whether this call moved anything (written, or no_op"
+    " when the timeline already began there)")
 
 }
 }

@@ -1,5 +1,5 @@
+#include "operators/door_internal.h"
 #include "operators/operator.h"
-#include "operators/table_internal.h"
 #include "operators/values.h"
 
 #include <string>
@@ -36,7 +36,7 @@ void declare_playback_data(io::DataSink &sink) {
     write_playback_data(data, false, 0);
 }
 
-Answer switches_read(const Params &, OperatorData data, const EditData &, const View &view,
+Answer switches_read(const op::_display_switches &, OperatorData data, const EditData &, const View &view,
                      const session::EditStack &) {
     Answer answer;
     const cpu_render::DisplayOptions &display = view.display();
@@ -58,13 +58,14 @@ void declare_panel_switches(io::DataSink &sink) {
     write_panel_switches(data, session::AppViewFlags{});
 }
 
-Answer panels_read(const Params &, OperatorData data, const EditData &, const View &view, const session::EditStack &) {
+Answer panels_read(const op::_panel_switches &, OperatorData data, const EditData &, const View &view,
+                   const session::EditStack &) {
     Answer answer;
     write_panel_switches(data, view.panels());
     return answer;
 }
 
-Answer playback_read(const Params &, OperatorData data, const EditData &edit, const View &view,
+Answer playback_read(const op::playback &, OperatorData data, const EditData &edit, const View &view,
                      const session::EditStack &) {
     Answer answer;
     write_playback_data(data, view.playing(), display_frame(edit, view));
@@ -73,28 +74,13 @@ Answer playback_read(const Params &, OperatorData data, const EditData &edit, co
 
 }
 
-std::vector<Operator> view_reads_operators() {
-    std::vector<Operator> table;
-    Operator switches{"_display_switches", switches_read};
-    switches.summary =
-        "the display switches this viewport is drawn with: the handles, the grid, the axes and the bone overlay";
-    switches.params = {};
-    switches.declares_data = declare_display_switches;
-    table.push_back(std::move(switches));
+MMDM_BIND(_display_switches, switches_read, nullptr, declare_display_switches,
+          "the display switches this viewport is drawn with: the handles, the grid, the axes and the bone overlay")
 
-    Operator panels{"_panel_switches", panels_read};
-    panels.summary = "which of the panels this window shows";
-    panels.params = {};
-    panels.declares_data = declare_panel_switches;
-    table.push_back(std::move(panels));
+MMDM_BIND(_panel_switches, panels_read, nullptr, declare_panel_switches, "which of the panels this window shows")
 
-    Operator playback{"playback", playback_read};
-    playback.summary = "how the playback stands: whether it runs, the frame it stands on and the speed it runs at";
-    playback.params = {};
-    playback.declares_data = declare_playback_data;
-    table.push_back(std::move(playback));
-    return table;
-}
+MMDM_BIND(playback, playback_read, nullptr, declare_playback_data,
+          "how the playback stands: whether it runs, the frame it stands on and the speed it runs at")
 
 }
 }

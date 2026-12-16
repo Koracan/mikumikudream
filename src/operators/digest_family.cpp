@@ -1,11 +1,10 @@
 #include "core/switch.h"
 #include "core/text_builder.h"
 #include "operators/answer.h"
-#include "operators/table_internal.h"
+#include "operators/door_internal.h"
 #include "operators/text_lists.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"
-#include "operators/param.h"
 #include "operators/values.h"
 
 #include <cstddef>
@@ -95,19 +94,10 @@ bool scope_this_call_names(const std::string &name, ScopeReport *scope) {
 
 //   A text parameter this call pinned: one that is there and says something. An empty value and the reserved word for
 //   "nothing" both mean the call left the pin out, and then the session's own cell is what the answer is about.
-bool a_pinned_text(const Params &params, Param<std::string_view> pinned, std::string *out) {
-    const std::string_view text = pinned(params);
+bool a_pinned_text(std::string_view text, std::string *out) {
     if (text.empty() || text == reserved_none_text())
         return false;
     *out = text;
-    return true;
-}
-
-//   A number this call pinned: naming it at all is the pin, because a number has no word for "nothing".
-bool a_pinned_number(const Params &params, Param<long long> pinned, long long *out) {
-    if (!pinned.named(params))
-        return false;
-    *out = pinned(params);
     return true;
 }
 
@@ -205,11 +195,11 @@ struct DigestOfACall {
     std::string refusal;
 };
 
-DigestOfACall digest_of_a_call(const Params &params, const EditData &edit, const session::View &view) {
+DigestOfACall digest_of_a_call(const op::digest &params, const EditData &edit, const session::View &view) {
     DigestOfACall out;
     const std::string op = "digest";
     std::string named;
-    if (!a_pinned_text(params, kScope, &named)) {
+    if (!a_pinned_text(*params.scope, &named)) {
         out.ok = false;
         out.refusal = TextBuilder()
                           .literal(op)
@@ -233,8 +223,8 @@ DigestOfACall digest_of_a_call(const Params &params, const EditData &edit, const
         return out;
     }
     const int standing = display_frame(edit, view);
-    long long pin = 0;
-    if (a_pinned_number(params, kFrame, &pin) && pin != standing) {
+    if (params.frame && *params.frame != standing) {
+        const long long pin = *params.frame;
         TextBuilder why;
         why.literal(op).literal(": refusing: frame says ").integer(pin).literal(" but this session says ");
         if (standing < 0)
@@ -245,7 +235,8 @@ DigestOfACall digest_of_a_call(const Params &params, const EditData &edit, const
         out.refusal = pin_refused(why).take();
         return out;
     }
-    if (a_pinned_number(params, kStartFrame, &pin) && pin != static_cast<long long>(edit.start_frame())) {
+    if (params.start_frame && *params.start_frame != static_cast<long long>(edit.start_frame())) {
+        const long long pin = *params.start_frame;
         TextBuilder why;
         why.literal(op)
             .literal(": refusing: start_frame says ")
@@ -256,7 +247,7 @@ DigestOfACall digest_of_a_call(const Params &params, const EditData &edit, const
         out.refusal = pin_refused(why).take();
         return out;
     }
-    const std::string_view pinned_preview = kPreview(params);
+    const std::string_view pinned_preview = params.preview.value_or(std::string_view{});
     if (!a_pinned_preview_is_this_sessions(view, pinned_preview)) {
         TextBuilder why;
         why.literal(op)
@@ -316,16 +307,16 @@ Answer an_answer_of_digest(const DigestOfACall &computed, OperatorData data) {
 }
 
 //   The reading-shaped face of the content digest: the scope, the value and the frame of it.
-Answer digest(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
-              const session::EditStack &) {
+Answer digest_of_session(const op::digest &params, OperatorData data, const EditData &edit, const session::View &view,
+                         const session::EditStack &) {
     return an_answer_of_digest(digest_of_a_call(params, edit, view), data);
 }
 
 //   The timeline itself: the start frame and the frame rate the edit data's own cell carries, the last frame the keys
 //   of every motion and of the camera track reach, and the track beside it. Nothing here assembles a picture or moves
 //   the cursor.
-Answer timeline(const Params &, OperatorData data, const EditData &edit, const session::View &,
-                const session::EditStack &) {
+Answer timeline_of_session(const op::timeline &, OperatorData data, const EditData &edit, const session::View &,
+                           const session::EditStack &) {
     const TimelineValue &timeline_value = edit.project().timeline();
     TimelineCells cells;
     cells.start_frame = static_cast<int>(timeline_value.start_frame());
@@ -338,53 +329,26 @@ Answer timeline(const Params &, OperatorData data, const EditData &edit, const s
     return answer;
 }
 
-//   The digest declares four parameters: the scope, and the three cells a request may pin the answer to.
-std::vector<OperatorParam> params_of_a_digest() {
-    std::vector<OperatorParam> params;
-    params.push_back(kScope.required(help_of_scopes(), names_of_scopes()));
-    params.push_back(
-        kFrame.optional("the frame this digest is about, as a whole number, or left out for the frame this"
-                        " session stands on. It is a pin: a frame this session does not stand on is"
-                        " refused by name (a digest is always the digest of the bytes this session is on)"));
-    params.push_back(
-        kStartFrame.optional("the start frame this digest is about, as a whole number, or left out for this"
-                             " session's own start frame. It is a pin: a different one is refused by name (a"
-                             " frame's world is replayed from the start frame, so the two are not the same"
-                             " bytes)"));
-    params.push_back(
-        kPreview.optional("the preview this digest is about, spelled the way this session spells it, or left"
-                          " out for the preview this session is in. It is a pin: the other one is refused by"
-                          " name (the two advance the world differently, so the bytes behind the digest"
-                          " differ)",
-                          param_values(kPreviewPinNames)));
-    return params;
 }
 
-}
+std::string digest_scope_help() { return help_of_scopes(); }
 
-std::vector<Operator> digest_operators() {
-    std::vector<Operator> table;
-    Operator digest_op{"digest", digest};
-    digest_op.summary =
-        "the digest of one scope of this session: the edit data, the batch of bytes the viewport would"
-        " upload, or one frame of it. Two of the scopes are content digests (sha256, 64 hex digits); the"
-        " edit-data scope answers this version's identity instead, 64 hex digits that are not sha256."
-        " The answer names the scope, the 64 hex digits and the frame it is about; a request that pins a"
-        " frame, a start frame or a preview to something this session is not on is refused by name";
-    digest_op.params = params_of_a_digest();
-    digest_op.declares_data = declare_digest_data;
-    table.push_back(std::move(digest_op));
+std::vector<std::string> digest_scope_names() { return names_of_scopes(); }
 
-    Operator timeline_op{"timeline", timeline};
-    timeline_op.summary =
-        "the timeline this session holds, read now: where it starts, how fast it runs, and the last frame"
-        " the keys reach (the right edge the time view is drawn to), beside the camera track (how many"
-        " keys it holds and where the last one stands). The last frame is derived from the keys of every"
-        " motion and of the camera track and is never earlier than the start frame";
-    timeline_op.declares_data = declare_timeline_data;
-    table.push_back(std::move(timeline_op));
-    return table;
-}
+std::vector<std::string> digest_preview_values() { return param_values(kPreviewPinNames); }
+
+MMDM_BIND(digest, digest_of_session, nullptr, declare_digest_data,
+          "the digest of one scope of this session: the edit data, the batch of bytes the viewport would"
+          " upload, or one frame of it. Two of the scopes are content digests (sha256, 64 hex digits); the"
+          " edit-data scope answers this version's identity instead, 64 hex digits that are not sha256."
+          " The answer names the scope, the 64 hex digits and the frame it is about; a request that pins a"
+          " frame, a start frame or a preview to something this session is not on is refused by name")
+
+MMDM_BIND(timeline, timeline_of_session, nullptr, declare_timeline_data,
+          "the timeline this session holds, read now: where it starts, how fast it runs, and the last frame"
+          " the keys reach (the right edge the time view is drawn to), beside the camera track (how many"
+          " keys it holds and where the last one stands). The last frame is derived from the keys of every"
+          " motion and of the camera track and is never earlier than the start frame")
 
 }
 }

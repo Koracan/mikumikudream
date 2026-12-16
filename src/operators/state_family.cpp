@@ -2,10 +2,9 @@
 #include "io/vmd_file.h"
 #include "operators/answer.h"
 #include "operators/derived_store.h"
+#include "operators/door_internal.h"
 #include "operators/frame_cells.h"
 #include "operators/operator.h"
-#include "operators/param.h"
-#include "operators/table_internal.h"
 #include "operators/values.h"
 #include "report/digest.h"
 #include "session/app_state.h"
@@ -20,6 +19,13 @@
 
 namespace mmdm {
 namespace operators {
+
+void StateReport::write(OperatorData data) const {
+    if (data.writing()) {
+        session::session_state_cells_into(session::SessionState{std::string_view(), cells}, *data.sink);
+    }
+    data.key("save_point").text(save_point.hex());
+}
 
 namespace {
 
@@ -121,13 +127,6 @@ values::AppState state_this_value_carries(const EditData &edit, const session::V
     return state;
 }
 
-//   The state's cells beside the save point this layer's own state carries: the value at which the edit data on disk
-//   stands, and what makes the answer dirty or not.
-struct StateCells {
-    values::AppState value;
-    Identity save_point;
-};
-
 //   The value as the cells the session layer names: which of them are written, under what name and in what order is
 //   that layer's business, so this is only the filling.
 session::SessionStateCells session_cells_of(const values::AppState &value) {
@@ -176,21 +175,6 @@ session::SessionStateCells session_cells_of(const values::AppState &value) {
     cells.gesture_morphs = value.gesture_morphs;
     cells.candidate_morphs = value.candidate_morphs;
     return cells;
-}
-
-//   The cells of a state, written by the layer that knows them, and the save point this layer's own state carries
-//   beside them. The surface names the caller and not this session, so it is empty here.
-void write_state_data(OperatorData &data, const StateCells &state) {
-    if (data.writing()) {
-        const session::SessionStateCells cells = session_cells_of(state.value);
-        session::session_state_cells_into(session::SessionState{std::string_view(), cells}, *data.sink);
-    }
-    data.key("save_point").text(state.save_point.hex());
-}
-
-void declare_state_data(io::DataSink &sink) {
-    OperatorData data(sink);
-    write_state_data(data, StateCells{});
 }
 
 //   One phase's cell: how many times it ran and how long it took in milliseconds.
@@ -344,22 +328,21 @@ EvidenceCells evidence_of(const EditData &edit, std::size_t model) {
 //   The state: the cells the three values decide, plus the three cells of this layer's own state (the save point, the
 //   project path, and whether the value moved since that save point). The state cells are read here and not kept in
 //   the snapshot, so the snapshot answers only what the three values decide.
-Answer state_of_session(const Params &, OperatorData data, const EditData &edit, const session::View &view,
-                        const session::EditStack &history, State &state) {
-    StateCells cells;
-    cells.value = state_this_value_carries(edit, view, history);
-    cells.save_point = state.save_point.identity;
-    cells.value.project_path = state.project_path;
-    cells.value.dirty = edit.identity() != state.save_point.identity;
-    write_state_data(data, cells);
-    Answer answer;
-    return answer;
+Answer state_of_session(const op::state &, ReportTo<StateReport> output, const EditData &edit,
+                        const session::View &view, const session::EditStack &history, State &state) {
+    StateReport report;
+    report.cells = session_cells_of(state_this_value_carries(edit, view, history));
+    report.cells.project_path = state.project_path;
+    report.cells.dirty = edit.identity() != state.save_point.identity;
+    report.save_point = state.save_point.identity;
+    output(std::move(report));
+    return Answer{};
 }
 
-Answer phase_ledger(const Params &params, OperatorData data, const EditData &, const session::View &,
+Answer phase_ledger(const op::_phases &params, OperatorData data, const EditData &, const session::View &,
                     const session::EditStack &) {
     Answer answer;
-    const long long samples = kSamples(params);
+    const long long samples = params.samples.value_or(0);
     if (samples < 0) {
         answer.refuse(
             TextBuilder().literal("_phases: refusing: 'samples' is how many of each phase's latest durations to answer"
@@ -370,19 +353,20 @@ Answer phase_ledger(const Params &params, OperatorData data, const EditData &, c
     return answer;
 }
 
-Answer picture(const Params &, OperatorData data, const EditData &edit, const session::View &view,
+Answer picture(const op::_appearance &, OperatorData data, const EditData &edit, const session::View &view,
                const session::EditStack &) {
     write_appearance_data(data, appearance_version(edit, view));
     Answer answer;
     return answer;
 }
 
-Answer product_of_one_model(const Params &params, OperatorData data, const EditData &edit, const session::View &view,
-                            const session::EditStack &) {
+Answer product_of_one_model(const op::evidence &params, OperatorData data, const EditData &edit,
+                            const session::View &view, const session::EditStack &) {
     Answer answer;
     std::size_t model = 0;
     std::string refusal;
-    if (!model_a_call_names(edit, view, kModel.named(params), kModel(params), &model, &refusal)) {
+    if (!model_a_call_names(edit, view, static_cast<bool>(params.model), params.model.value_or(std::string_view{}),
+                            &model, &refusal)) {
         answer.refuse(TextBuilder().literal("evidence: refusing: ").literal(refusal).literal("; nothing was read"));
         return answer;
     }
@@ -404,42 +388,25 @@ Answer product_of_one_model(const Params &params, OperatorData data, const EditD
 
 }
 
-std::vector<Operator> state_operators() {
-    std::vector<Operator> table;
-    Operator state{"state", state_of_session};
-    state.summary = "the live state of this session, read now: not a cached copy of a previous call. Its data carries"
-                    " the cells this session's three values decide, one key per cell, plus the save point this layer's"
-                    " own state holds beside them";
-    state.declares_data = declare_state_data;
-    table.push_back(std::move(state));
+MMDM_BIND(state, state_of_session, nullptr, declare_report<Report>,
+          "the live state of this session, read now: not a cached copy of a previous call. Its data carries"
+          " the cells this session's three values decide, one key per cell, plus the save point this layer's"
+          " own state holds beside them")
 
-    Operator phases{"_phases", phase_ledger};
-    phases.summary = "how long each phase of this session's work has taken so far, read off the one ledger every host"
-                     " keeps: one object per phase with calls and ms, plus samples_us - the last durations it was asked"
-                     " for through (samples), oldest first, which is what a median or a p95 is read from";
-    phases.params = {kSamples.optional("how many of each phase's latest durations to answer, oldest first (the"
-                                       " ledger caps them; left out answers none)")};
-    phases.declares_data = declare_phases_data;
-    table.push_back(std::move(phases));
+MMDM_BIND(_phases, phase_ledger, nullptr, declare_phases_data,
+          "how long each phase of this session's work has taken so far, read off the one ledger every host"
+          " keeps: one object per phase with calls and ms, plus samples_us - the last durations it was asked"
+          " for through (samples), oldest first, which is what a median or a p95 is read from")
 
-    Operator appearance{"_appearance", picture};
-    appearance.summary = "the picture in hand: the batch of bytes the last assembly handed over, with the frame it was"
-                         " assembled for and whether it is the version this session is at. This reading assembles"
-                         " nothing";
-    appearance.declares_data = declare_appearance_data;
-    table.push_back(std::move(appearance));
+MMDM_BIND(_appearance, picture, nullptr, declare_appearance_data,
+          "the picture in hand: the batch of bytes the last assembly handed over, with the frame it was"
+          " assembled for and whether it is the version this session is at. This reading assembles"
+          " nothing")
 
-    Operator evidence{"evidence", product_of_one_model};
-    evidence.summary = "the product the motion of the model this call names encodes to right now: which model it is,"
-                       " its byte count, the sha256 of those bytes, and how many bone / morph / camera keys are in"
-                       " them. One version of that motion is encoded once";
-    evidence.params = {kModel.optional("which model this call is about, by the identity the readings"
-                                       " report (#3); left out means the model the selection stands"
-                                       " on")};
-    evidence.declares_data = declare_evidence_data;
-    table.push_back(std::move(evidence));
-    return table;
-}
+MMDM_BIND(evidence, product_of_one_model, nullptr, declare_evidence_data,
+          "the product the motion of the model this call names encodes to right now: which model it is,"
+          " its byte count, the sha256 of those bytes, and how many bone / morph / camera keys are in"
+          " them. One version of that motion is encoded once")
 
 }
 }

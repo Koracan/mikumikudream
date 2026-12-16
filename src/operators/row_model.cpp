@@ -3,8 +3,8 @@
 #include "core/text_builder.h"
 #include "operators/answer.h"
 #include "operators/derived_store.h"
+#include "operators/door_internal.h"
 #include "operators/operator.h"
-#include "operators/table_internal.h"
 #include "session/phase_ledger.h"
 
 #include <algorithm>
@@ -363,7 +363,7 @@ void declare_rows_data(io::DataSink &sink) {
     write_rows_data(data, values::RowModel{});
 }
 
-Answer rows_this_value_shows(const Params &, OperatorData data, const EditData &edit, const session::View &,
+Answer rows_this_value_shows(const op::row_model &, OperatorData data, const EditData &edit, const session::View &,
                              const session::EditStack &) {
     write_rows_data(data, rows_of(edit));
     Answer answer;
@@ -372,27 +372,21 @@ Answer rows_this_value_shows(const Params &, OperatorData data, const EditData &
 
 }
 
-std::vector<Operator> row_model_operators() {
-    std::vector<Operator> table;
-    Operator rows{"row_model", rows_this_value_shows};
-    rows.summary =
-        "the row model of this session, read now: one row per model / display-frame group / ungrouped group / morph"
-        " category / morph / camera / controller (the controllers group holds every controller the plan names - a"
-        " chain's goal and its pole - one row each; a controller that is also a bone is only its bone row), each with its"
-        " stable identity,"
-        " its display name, its level and the frames it holds a key on. A group row stands only where it folds two rows"
-        " or more: the one row a group would fold takes that group's place and level. It renders every model of the"
-        " session and the"
-        " scene's own camera lane: the camera row and one row per model sit at the top level, and a later model's rows"
-        " carry its prefix (model:1/bone:3) while the first model's keep the spelling they always had (bone:3). A morph"
-        " category group is addressed by its category number (group:morph.2) and carries no name of its own; the window"
-        " names it. Rows"
-        " are addressed by identity, not by visible position, and each morph row answers, for its own kind, whether a"
-        " weight on it changes the picture";
-    rows.declares_data = declare_rows_data;
-    table.push_back(std::move(rows));
-    return table;
-}
+MMDM_BIND(
+    row_model, rows_this_value_shows, nullptr, declare_rows_data,
+    "the row model of this session, read now: one row per model / display-frame group / ungrouped group / morph"
+    " category / morph / camera / controller (the controllers group holds every controller the plan names - a"
+    " chain's goal and its pole - one row each; a controller that is also a bone is only its bone row), each with its"
+    " stable identity,"
+    " its display name, its level and the frames it holds a key on. A group row stands only where it folds two rows"
+    " or more: the one row a group would fold takes that group's place and level. It renders every model of the"
+    " session and the"
+    " scene's own camera lane: the camera row and one row per model sit at the top level, and a later model's rows"
+    " carry its prefix (model:1/bone:3) while the first model's keep the spelling they always had (bone:3). A morph"
+    " category group is addressed by its category number (group:morph.2) and carries no name of its own; the window"
+    " names it. Rows"
+    " are addressed by identity, not by visible position, and each morph row answers, for its own kind, whether a"
+    " weight on it changes the picture")
 
 }
 }
