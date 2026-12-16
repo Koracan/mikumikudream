@@ -16,16 +16,15 @@ class OperatorDoor::Frame {
     std::optional<Scope> own_scope_;
 };
 
-template <class Args, class Run>
-CallStatus OperatorDoor::dispatch(Target target, const std::string &name, const Args &args, Writes writes,
-                                  OperatorResult &out, Run run) {
+template <class Run>
+CallStatus OperatorDoor::dispatch(Target target, const std::string &name, Writes writes, OperatorResult &out, Run run) {
     auto *session = context(target, name, out);
     if (!session)
         return CallStatus::ContextRefused;
     Frame frame(*this, *session);
     try {
         const CallStatus status = run(*session);
-        complete(name, writes, status, out, CallParameters(std::in_place_type<const Args *>, &args));
+        complete(name, writes, status, out);
         return status;
     } catch (...) {
         poison();
@@ -96,62 +95,17 @@ CallStatus OperatorDoor::execute(session::Session &session, const Args &args, io
     return CallStatus::Ran;
 }
 
-inline bool holds_well_formed(const Numbers &value, const OperatorParam &field) {
-    return value.count == field.count && value.count <= value.value.size();
-}
-
-inline bool holds_well_formed(const Texts &value, const OperatorParam &) { return value.count <= value.value.size(); }
-
-inline bool holds_well_formed(const TextGroups &value, const OperatorParam &) {
-    return bounded_groups(value.ends, value.groups, value.count, value.names.size(), false);
-}
-
-inline bool holds_well_formed(const PoseGroups &value, const OperatorParam &) {
-    return bounded_groups(value.ends, value.groups, value.count, value.turns.size(), true);
-}
-
-inline bool holds_well_formed(const ChannelCurves &value, const OperatorParam &field) {
-    const std::size_t channels = field.values.empty() ? kChannelCurvesAtMost : field.values.size();
-    if (channels > kChannelCurvesAtMost)
-        return false;
-    const unsigned mask = (1u << channels) - 1u;
-    return (static_cast<unsigned>(value.given) & ~mask) == 0;
-}
-
-template <class T> inline bool holds_well_formed(const T &, const OperatorParam &) { return true; }
-
 template <auto Body, auto Rule, class Args, class... Keys>
 Result<typename Args::Report> OperatorDoor::invoke(Target target, const Args &args, io::DataSink &sink, Keys...) {
     Result<typename Args::Report> result;
     OperatorResult out;
-    result.status = dispatch(
-        target, Args::operator_name, args, authority<Body, Args, Keys...>(), out,
-        [&](session::Session &session) { return execute<Body, Rule>(session, args, sink, out, result.report); });
+    result.status =
+        dispatch(target, Args::operator_name, authority<Body, Args, Keys...>(), out, [&](session::Session &session) {
+            return execute<Body, Rule>(session, args, sink, out, result.report);
+        });
     static_cast<Verdict &>(result) = std::move(static_cast<Verdict &>(out));
     return result;
 }
-
-struct DynamicArguments {
-    const Operator &op;
-    const Params &params;
-    std::size_t index = 0;
-    bool valid = true;
-
-    template <template <class> class Presence, class T> Presence<T> next() {
-        const auto &field = op.params[index++];
-        const auto *value = given_as<typename Input<T>::Stored>(params, field.name);
-        if (value) {
-            valid &= holds_well_formed(*value, field);
-            return Input<T>::convert(*value);
-        }
-        if (field.required || given_param(params, field.name))
-            valid = false;
-        if constexpr (std::same_as<Presence<T>, Required<T>>)
-            return T{};
-        else
-            return {};
-    }
-};
 
 template <class Args, auto Body, auto Rule, class... Keys>
 Operator OperatorDoor::describe(std::string summary, void (*declare)(io::DataSink &), Keys...) {
@@ -161,17 +115,6 @@ Operator OperatorDoor::describe(std::string summary, void (*declare)(io::DataSin
     op.params = Args::parameters();
     op.declares_data = declare;
     op.writes_ = authority<Body, Args, Keys...>();
-    op.adapter_ = [](const Operator &spec, const Params &params, session::Session &session, io::DataSink &sink,
-                     OperatorResult &out) {
-        DynamicArguments source{spec, params};
-        auto args = op::decode(std::type_identity<Args>{}, source);
-        if (!source.valid) {
-            out.refuse(TextBuilder().literal("invalid parameters for ").literal(spec.name));
-            return CallStatus::InvalidParams;
-        }
-        std::optional<typename Args::Report> report;
-        return instance().execute<Body, Rule>(session, args, sink, out, report);
-    };
     return op;
 }
 

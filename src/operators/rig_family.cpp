@@ -12,7 +12,6 @@
 #include "operators/external_parents.h"
 #include "operators/gizmo_machine_detail.h"
 #include "operators/operator.h"
-#include "operators/param.h"
 #include "operators/answer.h"
 #include "operators/reading_text.h"
 #include "operators/values.h"

@@ -3,11 +3,9 @@
 #include "core/text_builder.h"
 #include "operators/derived_store.h"
 #include "operators/scope.h"
-#include "operators/table.h"
 #include "session/landing.h"
 
 #include <exception>
-#include <optional>
 #include <string>
 #include <utility>
 
@@ -207,12 +205,11 @@ session::Session *OperatorDoor::context(Target target, const std::string &name, 
     return target.session_ ? target.session_ : &scope_->session_;
 }
 
-void OperatorDoor::complete(const std::string &name, Writes writes, CallStatus status, const OperatorResult &out,
-                            CallParameters params) {
+void OperatorDoor::complete(const std::string &name, Writes writes, CallStatus status, const OperatorResult &out) {
     if (status == CallStatus::Ran && out.ok && writes.edit_data)
         scope_->report_.last_write = name;
     if (a_listener_reads_call(listeners_, name, writes, status, call_depth_))
-        say_call({name, params, writes, call_depth_, status, out});
+        say_call({name, writes, call_depth_, status, out});
 }
 
 void OperatorDoor::poison() {
@@ -220,32 +217,6 @@ void OperatorDoor::poison() {
                           .literal("a call threw inside this layer: ")
                           .literal(what_a_throw_said(std::current_exception()))
                           .take());
-}
-
-CallStatus OperatorDoor::dynamic_call(Target target, const std::string &name, const Operator *op, const Params &params,
-                                      OperatorResult &out, io::DataSink &sink) {
-    return dispatch(target, name, params, op ? op->writes() : Writes{}, out, [&](session::Session &session) {
-        if (!op) {
-            out.refuse(TextBuilder().literal("unknown operator: ").literal(name));
-            return CallStatus::UnknownOperator;
-        }
-        std::string why = validate_params(*op, params);
-        if (!why.empty()) {
-            out.refuse(why);
-            return CallStatus::InvalidParams;
-        }
-        return op->adapter_(*op, params, session, sink, out);
-    });
-}
-
-OperatorDoor::Binding OperatorDoor::bind(std::string_view name) const {
-    return Binding(name, OperatorTable::instance().find(name));
-}
-
-CallStatus OperatorDoor::call(const Binding &binding, const Params &params, session::Session &session,
-                              OperatorResult &out, io::DataSink *sink) {
-    return dynamic_call(Target(session), binding.op_ ? binding.op_->name : binding.unknown_, binding.op_, params, out,
-                        *sink);
 }
 
 }

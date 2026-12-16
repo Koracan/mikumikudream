@@ -14,7 +14,6 @@
 #include "operators/values.h"
 #include "session/row_model.h"
 #include "session/view_write.h"
-#include "operators/param.h"
 
 #include <cmath>
 #include <cstddef>

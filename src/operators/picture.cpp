@@ -8,7 +8,6 @@
 #include "operators/door_internal.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"
-#include "operators/param.h"
 #include "operators/picture.h"
 #include "operators/values.h"
 #include "operators/viewport_scene.h"

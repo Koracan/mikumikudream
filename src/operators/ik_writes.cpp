@@ -6,7 +6,6 @@
 #include "operators/door_internal.h"
 #include "operators/gesture_writes.h"
 #include "operators/operator.h"
-#include "operators/param.h"
 #include "operators/values.h"
 
 #include <cstddef>

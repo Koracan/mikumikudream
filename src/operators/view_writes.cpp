@@ -9,7 +9,6 @@
 #include "operators/edit_writes_internal.h"
 #include "operators/gizmo_machine_detail.h"
 #include "operators/operator.h"
-#include "operators/param.h"
 #include "operators/picture.h"
 #include "operators/row_model.h"
 #include "operators/values.h"

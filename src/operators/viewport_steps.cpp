@@ -7,7 +7,6 @@
 #include "operators/gizmo_machine.h"
 #include "operators/gizmo_machine_detail.h"
 #include "operators/operator.h"
-#include "operators/param.h"
 #include "operators/picture.h"
 #include "operators/reading_text.h"
 #include "operators/rig_family.h"

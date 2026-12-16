@@ -3,7 +3,6 @@
 #include "operators/operator.h"
 
 #include <concepts>
-#include <cstdint>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -11,21 +10,7 @@
 namespace mmdm {
 namespace operators {
 
-//   The value a call gave a parameter, or nullptr when it gave none: the one lookup every typed read stands on.
-inline const ParamValue *given_param(const Params &params, std::string_view param_name) {
-    for (std::uint8_t at = 0; at < params.count; at++) {
-        if (params.entries[at].name == param_name)
-            return &params.entries[at].value;
-    }
-    return nullptr;
-}
-
-template <class Value> const Value *given_as(const Params &params, std::string_view param_name) {
-    const ParamValue *value = given_param(params, param_name);
-    return value == nullptr ? nullptr : std::get_if<Value>(value);
-}
-
-//   The type a declaration names for the alternative a call carries.
+//   The type a declaration names for the stored value of a typed parameter.
 template <class Stored> struct ParamTypeOf;
 template <> struct ParamTypeOf<std::string_view> {
     static constexpr ParamType type = ParamType::Text;

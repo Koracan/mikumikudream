@@ -9,7 +9,6 @@
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"
-#include "operators/param.h"
 #include "operators/values.h"
 #include "core/text_builder.h"
 

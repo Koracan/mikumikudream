@@ -3,9 +3,7 @@
 #include "host/python_script.h"
 
 #include "io/data_sink.h"
-#include "operators/answer.h"
 #include "operators/door.h"
-#include "operators/operator.h"
 #include "operators/scope.h"
 #include "session/session.h"
 

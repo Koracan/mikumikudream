@@ -7,7 +7,6 @@
 #include "operators/scene_camera.h"
 #include "operators/door_internal.h"
 #include "operators/values.h"
-#include "operators/param.h"
 
 #include <cmath>
 #include <cstddef>

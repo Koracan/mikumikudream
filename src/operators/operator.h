@@ -15,7 +15,6 @@
 #include <string_view>
 #include <type_traits>
 #include <utility>
-#include <variant>
 #include <vector>
 
 namespace mmdm {
@@ -140,35 +139,6 @@ inline bool bounded_groups(const std::array<std::uint8_t, N> &ends, std::size_t 
     return previous == count;
 }
 
-//   One parameter's value, in the alternative its declaration names: monostate is "not given". Text is a view into what
-//   the caller handed the boundary, so it is valid only while the call runs, and for the synchronous listener event the
-//   door says inside that call; a reader that keeps it past the call copies it into a std::string.
-using ParamValue = std::variant<std::monostate, std::string_view, long long, double, bool, Numbers, ChannelCurves,
-                                Texts, TextGroups, PoseGroups>;
-
-//   What one call gave one parameter: the name it was resolved to (a view into the operator's own declaration, which
-//   lives for the process) and the value the declaration says it is.
-struct GivenParam {
-    std::string_view name;
-    ParamValue value;
-};
-
-//   The table's widest declaration is nine parameters, and a call cannot carry more than this: a declaration that
-//   outgrows it never reaches the table, and the door refuses nothing on account of it.
-inline constexpr std::uint8_t kParamsAtMost = 12;
-
-//   One call's parameters: no key is owned here (a name is a view, and a text value is a view), so a copy of this
-//   allocates nothing and copies no text. An entry the call never filled is never read either, so the twelve are left
-//   unset: zeroing them is the one fixed cost a call pays whatever alternative it carries, and it outweighs them all.
-struct Params {
-    std::array<GivenParam, kParamsAtMost> entries;
-    std::uint8_t count = 0;
-};
-
-static_assert(std::is_trivially_copyable_v<ParamValue>,
-              "every alternative is trivial, so a copied call is a copy of plain bytes");
-static_assert(std::is_trivially_copyable_v<Params>);
-
 //   The entries a text list parameter carries, as the call gave them: a view into that value, valid while the call's
 //   parameters are. A list the call did not give is empty.
 struct TextsView {
@@ -179,25 +149,6 @@ struct TextsView {
     bool empty() const { return count == 0; }
     std::string_view operator[](std::size_t at) const { return at < count ? value[at] : std::string_view(); }
 };
-
-//   The one way a front fills a call: the name is resolved against the declaration (so the key is the declaration's own
-//   name and outlives nothing), and the value is stored as the alternative the declaration names. A name the declaration
-//   does not carry is not carried, and neither is a value whose kind it does not take.
-void put_param(Params &params, const Operator &op, std::string_view param_name, std::string_view value);
-void put_param(Params &params, const Operator &op, std::string_view param_name, const char *value);
-void put_param(Params &params, const Operator &op, std::string_view param_name, const std::string &value);
-//   A text is a view, so the text it names has to outlive the call: a temporary is refused here, at the point that
-//   wrote it, instead of dangling into the operator.
-void put_param(Params &params, const Operator &op, std::string_view param_name, std::string &&value) = delete;
-void put_param(Params &params, const Operator &op, std::string_view param_name, long long value);
-void put_param(Params &params, const Operator &op, std::string_view param_name, int value);
-void put_param(Params &params, const Operator &op, std::string_view param_name, double value);
-void put_param(Params &params, const Operator &op, std::string_view param_name, bool value);
-void put_param(Params &params, const Operator &op, std::string_view param_name, const Numbers &value);
-void put_param(Params &params, const Operator &op, std::string_view param_name, const Texts &value);
-void put_param(Params &params, const Operator &op, std::string_view param_name, const TextGroups &value);
-void put_param(Params &params, const Operator &op, std::string_view param_name, const ChannelCurves &value);
-void put_param(Params &params, const Operator &op, std::string_view param_name, const PoseGroups &value);
 
 struct OperatorParam {
     OperatorParam(std::string param_name, bool param_required, std::string param_help, ParamType param_type,
@@ -221,8 +172,8 @@ struct OperatorParam {
 
 bool is_a_promised_name(std::string_view name);
 
-//   One operator: the parameters it declares, the answer shape it declares, the typed adapter the door runs, and the
-//   face its typed implementation writes. Only the door builds one.
+//   One operator: the parameters it declares, the answer shape it declares, and the face its typed implementation
+//   writes. Only the door builds one.
 struct Operator {
     Writes writes() const { return writes_; }
 
@@ -238,13 +189,8 @@ struct Operator {
     friend class OperatorDoor;
 
     Operator() = default;
-    using Adapter = CallStatus (*)(const Operator &, const Params &, session::Session &, io::DataSink &,
-                                   OperatorResult &);
-    Adapter adapter_ = nullptr;
     Writes writes_;
 };
-
-std::string validate_params(const Operator &op, const Params &params);
 
 }
 }

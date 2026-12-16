@@ -12,19 +12,10 @@ namespace operators {
 
 class Scope;
 
-//   What one call leaves behind for the listeners: its name, its parameters, the face it declared, how deep it ran,
-//   and the answer the door handed back.
-using CallParameters = std::variant<const Params *
-#define MMDM_CALL(id, payload, fields) , const op::id *
-#include "operators/catalog.inc"
-#undef MMDM_CALL
-                                    >;
-
+//   What one call leaves behind for the listeners: its name, the face it declared, how deep it ran, and the answer the
+//   door handed back.
 struct OperatorCallEvent {
     std::string name;
-    //   The parameters of the call as the door ran it: a view of them, because the text of a call is valid only while
-    //   the call runs and a listener hears about it inside that call.
-    CallParameters params;
     Writes writes;
     int depth = 0;
     CallStatus status = CallStatus::Ran;
@@ -52,9 +43,9 @@ class OperatorCallListener {
   public:
     virtual ~OperatorCallListener() = default;
 
-    //   Whether this listener reads this call at all: the door copies the parameters and the whole answer into the
-    //   event only for a call one listener says it reads, and a listener that reads none of them never sees one, so
-    //   such a listener leaves note_call out.
+    //   Whether this listener reads this call at all: the door builds the event with the whole answer only for a call
+    //   one listener says it reads, and a listener that reads none of them never sees one, so such a listener leaves
+    //   note_call out.
     virtual bool reads_call(const std::string &, const Writes &, CallStatus, int) const { return false; }
 
     virtual void note_call(const OperatorCallEvent &) {}
@@ -76,27 +67,6 @@ class OperatorDoor {
     //   instead of making a second.
     bool a_scope_is_open() const { return scope_ != nullptr; }
 
-    class Binding {
-      public:
-        explicit operator bool() const { return op_ != nullptr; }
-        const Operator *descriptor() const { return op_; }
-
-      private:
-        friend class OperatorDoor;
-        Binding(std::string_view name, const Operator *op) : op_(op), unknown_(op ? std::string_view{} : name) {}
-        const Operator *op_;
-        std::string unknown_;
-    };
-
-    Binding bind(std::string_view name) const;
-    //   One call: it runs the implementation the binding names on the three values, lands what the answer wrote, and
-    //   hands the answer back. The session it ran on is the one it lands on. A call made outside every scope opens one
-    //   of its own, so one call is one layer exactly as a script is.
-    //   The sink is the consumer's: it exists before the call, the implementation writes its typed values into it, and the
-    //   door appends its own keys after the answer lands. A call whose answer nobody reads passes none.
-    CallStatus call(const Binding &binding, const Params &params, session::Session &session, OperatorResult &out,
-                    io::DataSink *sink = &io::null_sink());
-
   private:
     OperatorDoor() = default;
     OperatorDoor(const OperatorDoor &) = delete;
@@ -108,9 +78,8 @@ class OperatorDoor {
 #undef MMDM_CALL
 
     class Frame;
-    template <class Args, class Run>
-    CallStatus dispatch(Target target, const std::string &name, const Args &args, Writes writes, OperatorResult &out,
-                        Run run);
+    template <class Run>
+    CallStatus dispatch(Target target, const std::string &name, Writes writes, OperatorResult &out, Run run);
 
     template <class Args, auto Body, auto Rule, class... Keys>
     static Operator describe(std::string summary, void (*declare)(io::DataSink &), Keys...);
@@ -120,11 +89,8 @@ class OperatorDoor {
     CallStatus execute(session::Session &session, const Args &args, io::DataSink &sink, OperatorResult &out,
                        std::optional<typename Args::Report> &report);
 
-    CallStatus dynamic_call(Target target, const std::string &name, const Operator *op, const Params &params,
-                            OperatorResult &out, io::DataSink &sink);
     session::Session *context(Target target, const std::string &name, OperatorResult &out);
-    void complete(const std::string &name, Writes writes, CallStatus status, const OperatorResult &out,
-                  CallParameters params);
+    void complete(const std::string &name, Writes writes, CallStatus status, const OperatorResult &out);
     void poison();
     //   A scope registers itself here when it is made and closes here when it is let go; the door is the only writer
     //   of what a scope reports.

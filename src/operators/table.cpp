@@ -13,9 +13,9 @@ namespace operators {
 
 namespace {
 
-//   One operator as it enters the table: a name, a summary a caller is told, and the data its answer holds, and no
-//   more parameters or channels than a call can carry. A table that dropped one of these would answer a name it cannot
-//   describe, so this layer throws instead of carrying on.
+//   One operator as it enters the table: a name, a summary a caller is told, the data its answer holds, and no channel
+//   map wider than its value. A table that dropped one of these would answer a name it cannot describe, so this layer
+//   throws instead of carrying on.
 void check_one(const Operator &op) {
     if (op.name.empty())
         throw std::logic_error("an operator entered the table without a name");
@@ -30,12 +30,6 @@ void check_one(const Operator &op) {
                                    .literal("operator '")
                                    .literal(op.name)
                                    .literal("' entered the table without declaring its data")
-                                   .take());
-    if (op.params.size() > kParamsAtMost)
-        throw std::logic_error(TextBuilder()
-                                   .literal("operator '")
-                                   .literal(op.name)
-                                   .literal("' declares more parameters than a call can carry")
                                    .take());
     for (const OperatorParam &param : op.params) {
         if (param.type == ParamType::ChannelCurves && param.values.size() > kChannelCurvesAtMost)

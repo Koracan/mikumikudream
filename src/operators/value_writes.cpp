@@ -10,7 +10,6 @@
 #include "operators/values.h"
 #include "physics/physics_profile_load.h"
 #include "io/text_spelling.h"
-#include "operators/param.h"
 
 #include <array>
 #include <cmath>
