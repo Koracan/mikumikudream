@@ -200,7 +200,8 @@ class StaleBinaryGuardTest(unittest.TestCase):
                          "the exclusion set may only be this wide: one notch wider could let a build input through")
         # .py 驱动脚本不进图，保守档算输入；.qml 界面描述进产物，两档都算输入；
         # .vert / .frag 烘进 mmdm_gui 的资源，改一个字节就让 exe 陈旧。
-        known = {".cpp", ".h", ".txt", ".md", ".cmake", ".gitattributes", ".py", ".qml", ".vert", ".frag"}
+        # .inc 是被 #include 进编译单元的 C++ 片段，同样按构建输入处理。
+        known = {".cpp", ".h", ".txt", ".md", ".cmake", ".gitattributes", ".py", ".qml", ".vert", ".frag", ".inc"}
         unknown = {}
         for dirpath, _dirnames, filenames in os.walk(os.path.join(ROOT, "src")):
             for name in filenames:
