@@ -127,9 +127,15 @@ def source_stdlib(source):
     return os.path.join(source, "lib", python_embed.stdlib_dir_name(source))
 
 
+def link_or_copy(source, dest):
+    try:
+        os.link(source, dest)
+    except OSError:
+        shutil.copyfile(source, dest)
+
+
 def copy_the_program(source, dest):
-    """把那个程序复制过去：copyfile 只搬内容不搬模式，本平台还得给上执行位（内核按它决定能不能起）。"""
-    shutil.copyfile(source, dest)
+    link_or_copy(source, dest)
     if not IS_WINDOWS:
         os.chmod(dest, 0o755)
 
@@ -145,7 +151,7 @@ def stage_prefix(dest, source, shared_stdlib=None):
             if os.path.isfile(path):
                 shutil.copyfile(path, os.path.join(dest, name))
         junction(os.path.join(dest, "Lib"), shared)
-        shutil.copytree(os.path.join(source, "DLLs"), os.path.join(dest, "DLLs"))
+        junction(os.path.join(dest, "DLLs"), os.path.join(source, "DLLs"))
         return dest
     library = runtime_library(source)
     if not library:

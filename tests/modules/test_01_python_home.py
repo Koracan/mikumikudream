@@ -14,7 +14,7 @@ if ROOT not in sys.path:
 from tools.runtime import python_embed                # noqa: E402
 from tools.runtime import verify_python_pin as pin  # noqa: E402
 from python_runtime_support import (                   # noqa: E402
-    RUNTIME_ENV, copy_the_program, find_runtime, junction, missing_reason, norm,
+    RUNTIME_ENV, copy_the_program, find_runtime, junction, link_or_copy, missing_reason, norm,
     prefix_only_env, run, runtime_library, source_stdlib, stage_partial_prefix,
     stage_prefix, unset_mmdm_env,
 )
@@ -30,6 +30,8 @@ TMP = tmp_root.tmp_dir("python-home")
 SHARED_LIB_ROOT = tmp_root.tmp_dir("python-home-shared")
 #: 几个用例共用的那棵标准库：Windows 是 Lib/，本平台是 lib/pythonX.Y/。
 SHARED_LIB = os.path.join(SHARED_LIB_ROOT, "Lib")
+STDLIB_SKIP = ("site-packages", "__pycache__", "idlelib", "tkinter", "turtledemo",
+               "ensurepip", "pydoc_data", "test", "tests")
 
 
 def baked_home(root):
@@ -46,7 +48,8 @@ def stage_shared_lib(source):
     """把标准库摆一份共用的：几个暂存的运行时都指向它，这个类只复制一次。"""
     shutil.rmtree(SHARED_LIB_ROOT, ignore_errors=True)
     os.makedirs(SHARED_LIB_ROOT, exist_ok=True)
-    shutil.copytree(source_stdlib(source), SHARED_LIB)
+    shutil.copytree(source_stdlib(source), SHARED_LIB,
+                    ignore=shutil.ignore_patterns(*STDLIB_SKIP))
     return SHARED_LIB
 
 
@@ -88,7 +91,7 @@ def stage_runtime(dest, source, make_pth=True, private_lib=False):
 
 
 def stage_prefix_copy(dest, source):
-    """在另一个目录摆一份独立前缀（顶层文件复制，Lib 共用，DLLs 复制），只靠 PATH 提供库时用它。"""
+    """在另一个目录摆一份独立前缀（顶层文件复制，Lib 与 DLLs 共用），只靠 PATH 提供库时用它。"""
     return stage_prefix(dest, source, shared_lib())
 
 
@@ -101,6 +104,8 @@ class PythonHomeIsRelativeToTheExeTest(unittest.TestCase):
         cls.explicit = os.environ.get(RUNTIME_ENV, "")
         if cls.source is None and not cls.explicit:
             raise unittest.SkipTest(missing_reason(cls.lines))
+        cls.addClassCleanup(shutil.rmtree, TMP, ignore_errors=True)
+        cls.addClassCleanup(shutil.rmtree, SHARED_LIB_ROOT, ignore_errors=True)
         shutil.rmtree(TMP, ignore_errors=True)
         os.makedirs(TMP, exist_ok=True)
         stage_shared_lib(cls.source)
@@ -110,6 +115,9 @@ class PythonHomeIsRelativeToTheExeTest(unittest.TestCase):
             self.fail("$%s points at an incomplete CPython prefix => red (it does not fall back to the automatic candidates):\n%s"
                       % (RUNTIME_ENV, "\n".join(self.lines)))
 
+    def tearDown(self):
+        shutil.rmtree(TMP, ignore_errors=True)
+
     def stage(self, name, private_lib=False):
         root = os.path.join(TMP, name)
         shutil.rmtree(root, ignore_errors=True)
@@ -117,7 +125,7 @@ class PythonHomeIsRelativeToTheExeTest(unittest.TestCase):
         for item in os.listdir(os.path.dirname(MMDM)):
             low = item.lower()
             if low.startswith("python3") and low.endswith(".dll"):
-                shutil.copyfile(os.path.join(os.path.dirname(MMDM), item), os.path.join(root, item))
+                link_or_copy(os.path.join(os.path.dirname(MMDM), item), os.path.join(root, item))
         copy_the_program(MMDM, os.path.join(root, EXE_NAME))
         shutil.copytree(os.path.join(os.path.dirname(MMDM), "python_scripts"), os.path.join(root, "python_scripts"))
         stage_runtime(os.path.join(root, "python"), self.source, private_lib=private_lib)
@@ -206,7 +214,7 @@ class PythonHomeIsRelativeToTheExeTest(unittest.TestCase):
         for item in os.listdir(os.path.dirname(MMDM)):
             low = item.lower()
             if low.startswith("python3") and low.endswith(".dll"):
-                shutil.copyfile(os.path.join(os.path.dirname(MMDM), item), os.path.join(root, item))
+                link_or_copy(os.path.join(os.path.dirname(MMDM), item), os.path.join(root, item))
         copy_the_program(MMDM, os.path.join(root, EXE_NAME))
         proc = run([os.path.join(root, EXE_NAME), "--python-info"], cwd=root, env=unset_mmdm_env())
         blob = proc.stdout + proc.stderr

@@ -156,7 +156,14 @@ def prepare_handoff(exe_dir=None, dist=None):
     return {PACKAGE_ARCHIVE_ENV: archive, PACKAGE_ROOT_ENV: root}, [archive, root]
 
 
+def reset_dist(dist=None):
+    dist = dist or DIST
+    if os.path.isdir(dist):
+        shutil.rmtree(dist, ignore_errors=True)
+
+
 def run_pack(exe_dir=None, dist=None, extra=()):
+    reset_dist(dist)
     argv = pack_argv(exe_dir, dist, extra)
     try:
         proc = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, encoding="utf-8",

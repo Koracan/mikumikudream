@@ -80,6 +80,7 @@ def pre_stage(modules):
         if not ok:
             return {"ran": False, "fatal": False, "command": None, "rc": None, "output": "",
                     "why": why, "env": {}}
+        support.reset_dist()
         argv = support.pack_argv()
     except Exception as exc:      # noqa: BLE001
         return {"ran": False, "fatal": False, "command": None, "rc": None, "output": "",

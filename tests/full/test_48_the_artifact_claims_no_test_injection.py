@@ -3,13 +3,11 @@ import os
 import re
 import unittest
 
-import tmp_root
 import portable_support as support  # noqa: E402
 from tools.package_docs import package_names  # noqa: E402
 
 TESTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.path.dirname(TESTS)
-TMP = tmp_root.tmp_dir("t379-the-artifact-claim")
 
 CLAIM = b"TEST INJECTION"
 ALLOWED = b"this export reads its own progress (a simulation of an outside world, not a normal path)"
@@ -130,23 +128,12 @@ def artifacts():
     return [(path, artifact_bytes(path)) for path in artifact_paths()]
 
 
-def a_copy_with(data, splice, at, tag):
-    os.makedirs(TMP, exist_ok=True)
-    path = os.path.join(TMP, "mmdm-%s-at-%d.exe" % (tag, at))
-    with open(path, "wb") as handle:
-        handle.write(data[:at] + splice + data[at:])
-    return path
+def a_copy_with(data, splice, at):
+    return data[:at] + splice + data[at:]
 
 
 def shifted(original, at, splice):
     return sorted(hit + len(splice) if hit >= at else hit for hit in original)
-
-
-def spliced_readings(data, splice, at, tag):
-    path = a_copy_with(data, splice, at, tag)
-    with open(path, "rb") as handle:
-        copy = handle.read()
-    return path, copy, offsets_of(copy)
 
 
 class TheDeliveredArtifactsTest(unittest.TestCase):
@@ -183,19 +170,13 @@ class TheCounterProofTest(unittest.TestCase):
     def setUpClass(cls):
         cls.artifacts = artifacts()
 
-    def each_artifact(self):
+    def test_a_spliced_claim_turns_the_rule_red_and_names_file_and_offset(self):
         for path, data in self.artifacts:
             at = max(1, len(data) // 2)
-            claimed_path, claimed, claimed_offsets = spliced_readings(data, CLAIM, at, "claim")
-            allowed_path, allowed, allowed_offsets = spliced_readings(data, ALLOWED, at, "allowed")
-            yield (path, data, at, claimed_path, claimed, claimed_offsets,
-                   allowed_path, allowed, allowed_offsets)
-
-    def test_a_spliced_claim_turns_the_rule_red_and_names_file_and_offset(self):
-        for (path, data, at, claimed_path, claimed, claimed_offsets,
-             _allowed_path, _allowed, _allowed_offsets) in self.each_artifact():
+            claimed = a_copy_with(data, CLAIM, at)
+            claimed_offsets = offsets_of(claimed)
             with self.subTest(artifact=os.path.basename(path)):
-                problems = claim_problems(claimed, "the doctored copy %s" % os.path.basename(claimed_path))
+                problems = claim_problems(claimed, "the doctored copy %s" % os.path.basename(path))
                 self.assertTrue(problems, "a copy of %s with %r spliced in at offset %d stayed green: the rule"
                                           " does not read the bytes it says it reads" % (path, CLAIM, at))
                 joined = "\n".join(problems)
@@ -208,11 +189,13 @@ class TheCounterProofTest(unittest.TestCase):
                                  " offset the splice names (%d); the artifact's own hits are at %r"
                                  % (path, at, offsets_of(data)))
                 print("[T379] B: %s (%d bytes) -> %s"
-                      % (os.path.basename(claimed_path), len(claimed), problems[0][:240]))
+                      % (os.path.basename(path), len(claimed), problems[0][:240]))
 
     def test_the_same_offset_carrying_another_wording_stays_green(self):
-        for (path, data, at, _claimed_path, _claimed, _claimed_offsets,
-             allowed_path, allowed, allowed_offsets) in self.each_artifact():
+        for path, data in self.artifacts:
+            at = max(1, len(data) // 2)
+            allowed = a_copy_with(data, ALLOWED, at)
+            allowed_offsets = offsets_of(allowed)
             with self.subTest(artifact=os.path.basename(path)):
                 self.assertEqual(allowed_offsets, shifted(offsets_of(data), at, ALLOWED),
                                  "a copy of %s whose offset %d carries an allowed wording changed the verdict: the"
@@ -221,7 +204,7 @@ class TheCounterProofTest(unittest.TestCase):
                 self.assertEqual(allowed[:at], data[:at])
                 self.assertEqual(allowed[at + len(ALLOWED):], data[at:])
                 print("[T379] C: %s, the same offset %d carrying %r adds no hit (%d hit(s) before, %d after)"
-                      % (os.path.basename(allowed_path), at, ALLOWED[:32].decode("ascii"),
+                      % (os.path.basename(path), at, ALLOWED[:32].decode("ascii"),
                          len(offsets_of(data)), len(allowed_offsets)))
 
     def test_every_judged_switch_name_spliced_in_turns_the_rule_red_and_names_it(self):
@@ -229,8 +212,8 @@ class TheCounterProofTest(unittest.TestCase):
             at = max(1, len(data) // 2)
             for name in INJECTION_NAMES:
                 with self.subTest(artifact=os.path.basename(path), switch=name.decode("ascii")):
-                    claimed_path, claimed = spliced_readings(data, name, at, "name-" + name.decode("ascii").lower())[:2]
-                    problems = name_problems(claimed, "the doctored copy %s" % os.path.basename(claimed_path))
+                    claimed = a_copy_with(data, name, at)
+                    problems = name_problems(claimed, "the doctored copy %s" % os.path.basename(path))
                     self.assertTrue(problems,
                                     "a copy of %s with %s spliced in at offset %d stayed green: the rule does not"
                                     " read the names it says it reads"
@@ -244,24 +227,22 @@ class TheCounterProofTest(unittest.TestCase):
                     self.assertEqual(offsets_of(claimed, name), [at],
                                      "the doctored copy of %s does not carry %s exactly once, at the offset the"
                                      " splice names (%d)" % (path, name.decode("ascii"), at))
-                    print("[T379] B2: %s -> %s" % (os.path.basename(claimed_path), problems[0][:200]))
+                    print("[T379] B2: %s -> %s" % (os.path.basename(path), problems[0][:200]))
 
     def test_the_same_offset_carrying_a_kept_switch_name_stays_green(self):
         for path, data in self.artifacts:
             at = max(1, len(data) // 2)
-            kept_path = a_copy_with(data, KEPT_SWITCH, at, "kept-switch")
-            with open(kept_path, "rb") as handle:
-                kept = handle.read()
+            kept = a_copy_with(data, KEPT_SWITCH, at)
             self.assertEqual(kept.count(KEPT_SWITCH), data.count(KEPT_SWITCH) + 1,
                              "the doctored copy of %s does not carry the kept switch name %s one more time than the"
                              " artifact does" % (path, KEPT_SWITCH.decode("ascii")))
-            problems = name_problems(kept, "the doctored copy %s" % os.path.basename(kept_path))
+            problems = name_problems(kept, "the doctored copy %s" % os.path.basename(path))
             self.assertEqual(problems, [],
                              "a copy of %s whose offset %d carries a kept switch name went red: the rule judges more"
                              " than the judged names, so a product with a legitimate knob would go red:\n%s"
                              % (path, at, "\n".join(problems)))
             print("[T379] C2: %s, the same offset %d carrying %s adds no hit"
-                  % (os.path.basename(kept_path), at, KEPT_SWITCH.decode("ascii")))
+                  % (os.path.basename(path), at, KEPT_SWITCH.decode("ascii")))
 
 
 if __name__ == "__main__":
