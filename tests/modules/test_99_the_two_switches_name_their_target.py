@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 这一整个模块只判一扇真窗口：两个开关的菜单行、P 键、时间视图的按钮。
 """play_pause 与 attach_view 说目标，不翻转；界面三处仍是一次调用，也不多出撤销项。
 
 Each gesture is its own request on the one control port, because the window publishes when a request ends: a tick is

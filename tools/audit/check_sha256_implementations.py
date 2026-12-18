@@ -43,13 +43,6 @@ EXEMPTIONS = [
                " the PMX came out byte for byte the same, and no operator answers a file's digest for a path a script"
                " can name. The harness side hashes nothing here.",
     ),
-    dict(
-        path="tests/run_all_plan.py",
-        count=1,
-        reason="the digest of a **declared** block partition (the module name and the declared shape), built on the spot in memory: it is not"
-               " the digest of any recorded file, and the planner has to stay importable in the fake repos the runner"
-               "'s own criteria build (those trees hold no tools/ at all, so it cannot reach the one implementation).",
-    ),
 ]
 
 SURFACES = (

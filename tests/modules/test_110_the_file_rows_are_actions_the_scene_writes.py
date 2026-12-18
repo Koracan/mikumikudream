@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: the File rows are that window's own scene, so every reading here is one window's tree.
 """The File menu is the scene's own: every row is found by its object name, and the one translation pass gives the
 rows and the menu their words in either language without a restart."""
 import json

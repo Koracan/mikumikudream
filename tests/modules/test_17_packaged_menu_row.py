@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: every arm starts a window program of its own -- the packaged one, the dev one it is compared with, and the offscreen one.
 """The packaged menu row asks through the dialog helper, and what it leaves behind is the dev build's own result."""
 import json
 import os

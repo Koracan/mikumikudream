@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块只起一扇窗口（离屏平台）：Linear、Copy/Paste、All 与步进箭头都是那扇窗口面板里的手。
 """票 07：曲线编辑的其余手势。
 
 Linear 把当前通道写成 MMD 的线性曲线；Copy/Paste 在两条键之间搬四个数；All 一次写这条键的全部通道；步进箭头每按一次

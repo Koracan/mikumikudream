@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: every reading here is one window's own structure view and the menu its camera row opens.
 """The camera row's context menu holds the attach row the scene writes: its label comes from the catalog in either
 language, choosing it turns the view's own cell, the View menu's row ticks the same cell, and no other row carries it."""
 import json

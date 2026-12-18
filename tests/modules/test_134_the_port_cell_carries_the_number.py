@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: it starts the window program and reads the port cell it drew, through the same handle a script uses.
 """The status line's second cell carries the control port's number and nothing else: a run that opened the port
 shows the same number its own startup line reported, a run that opened none shows an empty cell, the number is
 the one the window was handed, and the two catalog keys the old shape needed are gone."""

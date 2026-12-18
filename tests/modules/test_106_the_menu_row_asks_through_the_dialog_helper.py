@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: every arm starts the window program, because the menu row it triggers is that window's own.
 """The start frame's menu row asks through the shared dialog helper, and only an answer writes."""
 import os
 import sys

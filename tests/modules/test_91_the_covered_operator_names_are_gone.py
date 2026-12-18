@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 它问的是窗口程序自己的算子表与它自己的 Python 入口，两次各起一次窗口。
 """被完全覆盖的算子从表里消失：同一个名字在这里与一个从不存在的名字分不开，留下的几条声明不动。"""
 import json
 import os

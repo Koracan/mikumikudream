@@ -3,80 +3,18 @@ import contextlib
 import io
 import json
 import os
-import subprocess
 import sys
 import unittest
 
-from run_all_collect import (COLD_START_COMMAND_SAMPLE, DEFAULT_PATTERN, FOREIGN_ENV,
-                             TimedTextResult, WINDOW_BINARY_NAMES, case_name, guarded_suite,
-                             class_id, holder_cases, iter_cases, module_names, module_suite,
-                             subtest_of, tier_modules, transcript_of)
+from run_all_collect import (TimedTextResult, case_name, guarded_suite, class_id,
+                             holder_cases, iter_cases, module_suite, subtest_of,
+                             transcript_of)
 import src_read_audit
-from run_all_plan import (declaration_of, partition_digest, partition_problems, sources_digest)
 from run_all_report import flat_reason, reason_first_line
-from run_all_subtree import subtree_line, this_block_is_held
+from run_all_subtree import subtree_line, this_module_is_held
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-
-
-
-
-class ForeignBinaryWatch(object):
-
-    def __init__(self, binaries):
-        self.binaries = [os.path.normcase(os.path.abspath(path)) for path in binaries]
-        self.hits = []
-
-    def note(self, argv):
-        if isinstance(argv, (list, tuple)):
-            if not argv or not isinstance(argv[0], str):
-                return
-            squashed = os.path.normcase(os.path.abspath(argv[0]))
-        else:
-            squashed = os.path.normcase(str(argv).strip().strip('"'))
-        for path in self.binaries:
-            if path not in self.hits and (squashed == path or path in squashed):
-                self.hits.append(path)
-
-    def install(self):
-        # 换上的必须还是个类：标准库里有人 subclass subprocess.Popen（例如 asyncio），换成函数会让那些 import TypeError
-        real = subprocess.Popen
-        watch = self
-
-        class Watched(real):
-            def __init__(self, *args, **kwargs):
-                watch.note(args[0] if args else kwargs.get("args"))
-                super().__init__(*args, **kwargs)
-
-        subprocess.Popen = Watched
-
-
-class WindowColdStartCounter(object):
-
-    def __init__(self):
-        self.count = 0
-        self.commands = []
-
-    def note(self, argv):
-        if not isinstance(argv, (list, tuple)) or not argv or not isinstance(argv[0], str):
-            return
-        if os.path.basename(argv[0]) not in WINDOW_BINARY_NAMES:
-            return
-        self.count += 1
-        if len(self.commands) < COLD_START_COMMAND_SAMPLE:
-            self.commands.append(" ".join(str(a) for a in argv))
-
-    def install(self):
-        real = subprocess.Popen
-        watch = self
-
-        class Counted(real):
-            def __init__(self, *args, **kwargs):
-                watch.note(args[0] if args else kwargs.get("args"))
-                super().__init__(*args, **kwargs)
-
-        subprocess.Popen = Counted
 
 
 def write_report(path, payload):
@@ -161,7 +99,7 @@ class SceneWriter(object):
             write_report(self.report_path, dict(self.base, **fields))
             return True
         except OSError as exc:
-            self._note_problem("the block scene (%s)" % self.report_path, exc)
+            self._note_problem("the worker scene (%s)" % self.report_path, exc)
             return False
 
     def _note_problem(self, what, exc):
@@ -194,7 +132,7 @@ class SceneWriter(object):
             self._handle = open(self.transcript_path, "w", encoding="utf-8", newline="\n")
         except OSError as exc:
             self._handle = None
-            self._note_problem("the block transcript (%s)" % self.transcript_path, exc)
+            self._note_problem("the worker transcript (%s)" % self.transcript_path, exc)
 
 
 def scene_result(scene):
@@ -230,47 +168,7 @@ def verdict_list(items, reason_of, cases):
             for record in verdict_records(item, reason_of(payload), cases)]
 
 
-def parse_shard(text):
-    parts = (text or "").split("/")
-    if len(parts) != 2:
-        return None, None
-    try:
-        return int(parts[0]), int(parts[1])
-    except ValueError:
-        return None, None
-
-
-WHOLE_MODULE_BLOCK = "whole-module"
-
-
-def plan_items(base, plans):
-    items = []
-    for name in base:
-        plan = plans.get(name) or {"items": [], "problems": [], "declared": False}
-        if plan["declared"]:
-            for entry in plan["items"]:
-                items.append({"module": name, "block": entry["name"], "cases": list(entry["cases"]),
-                              "declared": True})
-        else:
-            items.append({"module": name, "block": WHOLE_MODULE_BLOCK, "cases": None,
-                          "declared": False})
-    return items
-
-
-def partition_drift(module_name, expected, outcome):
-    mine = partition_digest(module_name, outcome["blocks"])
-    if expected and mine != expected:
-        return ["%s: the parent and this worker disagree about the block partition"
-                " (parent digest %s, this worker %s): the declaration has to be pure and"
-                " independent of run order, otherwise \"which cases this block runs\" is a coin flip"
-                % (module_name, expected[:12], mine[:12])]
-    problems = partition_problems(module_name, outcome["blocks"], outcome["cases"])
-    return ["%s: this worker computed an unusable partition (%s)" % (module_name, problem)
-            for problem in problems]
-
-
 def audited_scene(scene, audit):
-    """这一块跑的每一条用例都先报到审计钩子那里：被吞掉的红要能落到它当时在跑的那一条上。"""
     noted = scene.note_case
 
     def note_case(name):
@@ -282,7 +180,6 @@ def audited_scene(scene, audit):
 
 
 def swallowed_source_reads(audit, text, ran):
-    """读源码的红若被读它的人自己吞了（没进这一块的文字），这里补一条失败，落在当时那条用例上。"""
     records = []
     for item in audit.violations():
         if item["message"] in (text or ""):
@@ -296,99 +193,41 @@ def swallowed_source_reads(audit, text, ran):
 
 def worker_main(args):
     audit = src_read_audit.install(ROOT)
-
-    index, total = parse_shard(args._shard)
-    if index is None or total is None or index < 1 or total < 1:
-        print("[FAIL] --_shard has the shape i/n (i-th of n): %r" % (args._shard,), file=sys.stderr)
-        return 2
-    # 块自己那份现场要在下面任何一处可能死的地方之前开出来：死得看得见要的正是死之前已经写下的东西
     scene = audited_scene(SceneWriter(args._report, args._run), audit)
     scene.begin()
-    pattern = args.pattern or DEFAULT_PATTERN
-    base = module_names(pattern) if args._pattern_override else tier_modules(pattern, args.tier)
-    if total < index:
-        print("[FAIL] --_shard %d/%d is out of range (the parent handed out %d block(s))"
-              % (index, total, total), file=sys.stderr)
+    name = (args._module or "").strip()
+    if not name:
+        print("[FAIL] this worker was not told what to run (--_module %r): the parent names it"
+              % (args._module,), file=sys.stderr)
         return 2
-    name, block_name = (args._module or "").strip(), (args._block or "").strip()
-    if not name or not block_name:
-        print("[FAIL] this block was not told what to run (--_module %r, --_block %r): the parent names"
-              " the item, the worker only checks it" % (args._module, args._block), file=sys.stderr)
-        return 2
-    if name not in base:
-        print("[FAIL] --_module %s is not one of the %d module(s) this run collects"
-              % (name, len(base)), file=sys.stderr)
-        return 2
-    sources = sources_digest(base)
-    if sources != (args._sources or ""):
-        print("[FAIL] the sources changed while the run was going: the plan the parent made came from %s,"
-              " these sources are %s (somebody changed the modules in tests/modules/ while the run was in"
-              " progress, so \"which cases this block runs\" is a coin flip)"
-              % ((args._sources or "-")[:12], sources[:12]), file=sys.stderr)
-        return 2
-    declared = args._declared == "1"
-    drift = []
-    wanted = None
-    if declared:
-        outcome = declaration_of(name)
-        drift = partition_drift(name, args._fp, outcome)
-        mine = [entry for entry in outcome["blocks"] if entry["name"] == block_name]
-        if not mine:
-            drift.append("%s: the parent says this block is %r, and this worker's own declaration of that"
-                         " module has no block with that name (blocks: %s)"
-                         % (name, block_name, ", ".join(repr(entry["name"]) for entry in outcome["blocks"])
-                            or "none"))
-        else:
-            wanted = set(mine[0]["cases"])
-    foreign = [part for part in os.environ.get(FOREIGN_ENV, "").split(os.pathsep) if part]
-
     suite = module_suite(name)
-    # 用例名要在跑之前取：unittest 跑完会把 suite 清成 [None, None, ...]，之后再遍历拿不到名字
     everything = list(iter_cases(suite))
-    collected = [case_name(case) for case in everything]
-    if wanted is not None:
-        ran = [case for case in collected if case in wanted]
-    else:
-        ran = collected
-    if drift:
-        scene.start({"status": "drift", "drift": drift, "foreign": foreign,
-                     "block": block_name, "module": name, "pid": os.getpid()})
-        for problem in drift:
-            print("[FAIL] %s" % problem, file=sys.stderr)
-        return 2
+    ran = [case_name(case) for case in everything]
     classes_of = {case_name(case): class_id(case) for case in everything}
-    block_cases = [(case, classes_of.get(case, "")) for case in ran]
-    payload = {"module": name, "block": block_name, "pid": os.getpid(), "status": "running",
-               "cases": list(ran), "foreign": foreign}
-    scene.start(payload)
-
-    watch = ForeignBinaryWatch(foreign)
-    if foreign:
-        watch.install()
-    cold = WindowColdStartCounter()
-    cold.install()
+    module_cases = [(case, classes_of.get(case, "")) for case in ran]
+    scene.start({"module": name, "pid": os.getpid(), "status": "running", "cases": list(ran)})
     stream = scene.stream()
     with contextlib.redirect_stdout(stream), contextlib.redirect_stderr(stream):
-        state, held_why = this_block_is_held()
+        state, held_why = this_module_is_held()
         print(subtree_line(state, held_why), flush=True)
         result = unittest.TextTestRunner(verbosity=2, stream=stream,
                                          resultclass=scene_result(scene)).run(guarded_suite([suite_of(ran, suite)]))
-    payload.update({
+    payload = {
+        "module": name,
+        "pid": os.getpid(),
         "status": "done",
+        "cases": list(ran),
         "run": result.testsRun,
         "ok": result.wasSuccessful(),
-        "failures": verdict_list(result.failures, reason_first_line, block_cases),
-        "errors": verdict_list(result.errors, reason_first_line, block_cases),
-        "skipped": verdict_list(result.skipped, flat_reason, block_cases),
+        "failures": verdict_list(result.failures, reason_first_line, module_cases),
+        "errors": verdict_list(result.errors, reason_first_line, module_cases),
+        "skipped": verdict_list(result.skipped, flat_reason, module_cases),
         "not_judged": [record for test, exc in result.not_judged
-                       for record in verdict_records(test, flat_reason(str(exc)), block_cases)],
+                       for record in verdict_records(test, flat_reason(str(exc)), module_cases)],
         "case_times": [[case, result.elapsed_of(case)] for case in ran],
-        "window_cold_starts": cold.count,
-        "window_commands": list(cold.commands),
-        "foreign_hits": list(watch.hits),
         "text": stream.getvalue(),
         "scene_problems": list(scene.problems),
-    })
+    }
     payload["failures"] = payload["failures"] + swallowed_source_reads(audit, payload["text"], ran)
     scene.finish(payload)
     scene.close()
@@ -406,31 +245,3 @@ def suite_of(case_names, suite):
         elif case_name(item) in wanted:
             kept.addTest(item)
     return kept
-
-
-def count_main(names):
-    counts = {}
-    for name in names:
-        try:
-            counts[name] = len(list(iter_cases(module_suite(name))))
-        except Exception as exc:      # noqa: BLE001
-            counts[name] = None
-            print("[WARN] cannot collect %s: %s" % (name, exc), file=sys.stderr)
-    print("[COUNTS] " + json.dumps(counts, ensure_ascii=False))
-    return 0
-
-
-def count_worker(names):
-    argv = [sys.executable, os.path.join(HERE, "run_all.py"), "--_count"] + list(names)
-    try:
-        proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
-                              errors="replace", cwd=ROOT)
-    except (OSError, subprocess.SubprocessError) as exc:
-        return {}, "cannot be counted (%s)" % exc
-    for line in (proc.stdout or "").splitlines():
-        if line.startswith("[COUNTS] "):
-            try:
-                return json.loads(line[len("[COUNTS] "):]), None
-            except ValueError as exc:
-                return {}, "cannot be counted (%s)" % exc
-    return {}, "cannot be counted (rc=%s)" % proc.returncode

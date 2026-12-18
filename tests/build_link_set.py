@@ -13,7 +13,7 @@ for _path in (HERE, ROOT):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import run_all_graph  # noqa: E402
+import build_graph  # noqa: E402
 
 BUILD_DIR = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 GRAPH = os.path.join(BUILD_DIR, "build.ninja")
@@ -274,7 +274,7 @@ class LinkSet(object):
 
     def dependencies(self):
         if self._dependencies is None:
-            graph = run_all_graph.BuildGraph(self.build_dir)
+            graph = build_graph.BuildGraph(self.build_dir)
             table, note = graph.deps_map()
             if not table:
                 raise AssertionError("ninja could not hand over this build's dependency records (%s):"

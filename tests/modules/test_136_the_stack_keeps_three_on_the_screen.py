@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: it starts the window program and judges how many of its sentences stand at once through the control port.
 """The stack keeps three sentences on the screen and the rest wait their turn: the fourth row is not drawn, the head
 of the queue takes a place the moment one is freed (by a click or by an informational row's own clock), closing a
 lower row moves the rows above it down, and a sentence the window already has is not added twice - the call is handed

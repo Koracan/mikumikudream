@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: every reading here is one window's own View menu - the rows, the cells their ticks follow and the
-# session those clicks move.
 """The View menu is the scene's own rows: every row found by object name, the checkable ones ticking the cell they
 hold and handing the new state to the window's method, the steps moving the cursor and the pass filling their words."""
 import json

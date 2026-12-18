@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起真窗口，需要窗口冷启动预算。
 import ast
 import io
 import json

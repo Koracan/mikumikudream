@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: it starts the window program on a data root that holds the shipped plugin and judges what its run says.
 """What the shipped plugin says when it is done: nothing at all when the whole project landed, the summary that names
 and counts what was left out, each family of left-out things with its own count, and only the families the file has."""
 import json

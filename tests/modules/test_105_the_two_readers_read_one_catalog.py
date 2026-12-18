@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 只判一件事：同一份 catalog 下，C++ 与 Python 两份读取器对同一个 key 给出同一句文本，且切换语言后下一次请求用新语言。
 """The two readers answer the same key with the same text, and a switch is what the next request speaks.
 
 The window's own reader is asked through the answers the window already publishes: the menu titles a switch answers

@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 这一整个模块只判一件事：x / y 换轴时，骨骼从上一次左键留下的状态起拖，而不是回到键里写的姿态。
 """左键只暂存候选；换轴键把这一拖带回它开始的那份状态，于是上一次左键留下的姿态还在。"""
 import json
 import os

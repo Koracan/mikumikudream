@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: it starts the window program and judges one export through the control port.
 """One export's progress has a popup of its own: it stands in the middle of the window, it is modal while it is up,
 its numbers are the export's own progress reading, a cancel stops the bake and leaves the frame it stopped on, a
 finished export keeps the popup until it is closed, and a rejected export never shows one. The reading a script gets

@@ -3,7 +3,7 @@
 """按档构建并跑整跑：只接 runner 参数，构建参数一条也不接；参数全部在建之前判完。
 
 --tier fast / self-test 只建开发版；--tier full 额外建便携版；--no-build 不 configure；
---mmdm 隐含 --no-build；--allow-stale-binary 连陈旧守卫也放行。
+--mmdm 隐含 --no-build。
 
 退出码：0 绿 / 1 pinned CPython 不在 / 2 构建失败 / 3 测出产品红（runner 拒跑也记这个码）/
         4 pin 不符 / 5 pin 校验器不在 / 6 参数被点名拒绝 / 7 这一次没有判定（有未判定而无 fail、
@@ -36,7 +36,7 @@ EXE_NAME = "mmdm.exe" if os.name == "nt" else "mmdm"
 #: 本入口自己消费、不交给 runner 的参数。
 TASK_FLAGS = ("--no-build",)
 RUNNER_FLAGS_WITH_VALUE = ("--tier", "--jobs", "-j", "--pattern", "--mmdm", "--mmdm_gui")
-RUNNER_FLAGS = ("--verbose", "--allow-stale-binary", "--list")
+RUNNER_FLAGS = ("--verbose", "--list")
 HELP_FLAGS = ("-h", "--help", "/?")
 TIERS = ("fast", "full", "self-test")
 FAST_TIER = "fast"
@@ -58,13 +58,11 @@ EXIT_NO_VERDICT = 7
 
 BUILD_HINT = "mise run build -- -DNAME=VALUE"
 RUNNER_FLAG_LIST = ("--tier fast|full|self-test  --jobs N  -j N  --pattern GLOB  --mmdm EXE"
-                    "  --mmdm_gui EXE  --verbose  --allow-stale-binary  --list")
+                    "  --mmdm_gui EXE  --verbose  --list")
 
 USAGE = """usage: mise run test [task argument]... [runner argument]...
   task arguments (this script consumes them; they never reach the runner):
     --no-build            build nothing at all and test the exe already on disk
-                          (the runner's stale guard still applies -- only --allow-stale-binary
-                          lets a stale one through)
   runner arguments (the whole line goes to tests/run_all.py):
     --tier fast|full|self-test
                           fast (default) = the fast tier; full = the full tier (release /
@@ -78,7 +76,6 @@ USAGE = """usage: mise run test [task argument]... [runner argument]...
     --mmdm_gui EXE        the window executable the modules that open a real window start
                           (default build/mmdm_gui.exe, the product one; only those modules are redirected)
     --verbose             transcribe each module's verbosity to stdout
-    --allow-stale-binary  run even a stale exe (orthogonal to --no-build)
     --list                list the collected modules and exit
   build arguments are refused by name -- this task decides *whether* to build, it never takes
   configure arguments (mise strips the `--` separator, so `mise run test -- -DNAME=VALUE`
@@ -174,13 +171,9 @@ def build_plan(task_flags, runner_args):
     tier = flag_value(runner_args, "--tier") or FAST_TIER
     if own_exe is not None:
         return ["--mmdm %s: you gave your own exe, so this run builds nothing (--no-build"
-                " implied)" % own_exe,
-                "  the runner's stale guard and its cross-config ruling still apply to that exe"
-                " (only --allow-stale-binary lets a stale one through)"], []
+                " implied)" % own_exe], []
     if "--no-build" in task_flags:
-        return ["--no-build: no configure, no build; the tests run on the exe already on disk",
-                "  the runner's stale guard still applies (only --allow-stale-binary lets a"
-                " stale one through)"], []
+        return ["--no-build: no configure, no build; the tests run on the exe already on disk"], []
     if tier == FULL_TIER:
         return ["tier full: the full tier measures build/%s and packs the real archive from the"
                 " portable variant, so this run builds both" % EXE_NAME,

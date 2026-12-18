@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: it opens a native modal dialog on the window program and judges the request the control port serves beside it.
 """A dialog standing on the window belongs to the person in front of it, not to the port: a request that arrives while
 a native modal is up is taken and answered, and the queue never waits for the dialog to close."""
 import json

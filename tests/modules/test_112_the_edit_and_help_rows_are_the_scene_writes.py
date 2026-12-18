@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: every reading here is one window's own tree - its Edit and Help rows, the history they move and the
-# one translation pass that writes their words.
 """The Edit and Help menus are the scene's own rows: found by object name, greyed by the history, and moved by a click,
 a key and the pass that fills their words in either language."""
 import json

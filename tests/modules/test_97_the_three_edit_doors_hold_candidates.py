@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 一个臂判窗口里的属性面板那一格：打字只举候选，视口的回车才落键。
 """三条 edit 算子只举候选：编辑数据不动、撤销不动，落键只有 keypose；拒绝语只报自己的名字。"""
 import json
 import os

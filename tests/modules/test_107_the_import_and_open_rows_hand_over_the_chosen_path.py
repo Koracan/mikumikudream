@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: every arm starts the window program, because the menu rows it triggers are that window's own.
 """The import and open rows ask for one path through the shared dialog helper and hand it to their own
 operator; the VMD row sends it to open_camera while the scene camera is the selection."""
 import os

@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: one window is what the question stands on: the rows the time view shows are that scene's own
-# filter, the keys are that session's, and the key that selects them is the keymap's own door.
 """Ctrl+A selects every key on every frame of the rows the time view shows: the three filters decide which rows
 those are, and the keys they hold are what the selection ends with, whether or not they were selected before."""
 import json

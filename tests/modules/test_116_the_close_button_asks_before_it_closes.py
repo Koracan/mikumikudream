@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: every arm starts the window program and closes that window, because its close is the program's own.
 """The title bar's close asks the quit row's question, and only an answer closes the window."""
 import json
 import os

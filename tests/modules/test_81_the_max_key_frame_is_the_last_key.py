@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起一扇真显示窗口（播放那一臂）与一台无窗口宿主（其余各臂）。
 """票 01：末尾帧退场，最大有键帧由叶子身份算出。八条判据各自读一次算子调用口的答案。"""
 import json
 import os

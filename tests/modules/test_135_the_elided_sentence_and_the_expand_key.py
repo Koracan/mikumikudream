@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: it starts the window program and judges the elided sentence and the expand key it draws through the control port.
 """A sentence that does not fit on one line is drawn elided with an expand key at its right end; opening it gives the
 row the width and height its words need, the rows above it make way, and only one row is open at a time. An open
 informational row does not run down - its clock starts again when it is put back to one line - one click on the body of

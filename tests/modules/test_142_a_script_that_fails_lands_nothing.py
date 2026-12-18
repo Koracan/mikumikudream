@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-# WINDOW-MODULE: one window serves every arm of this module: a console line answers only inside one, and the
-#                 window's own control port is where its run is judged against the command line's host.
 """A run that does not finish lands nothing, and a front end that joined somebody else's layer decides nothing.
 
 Each arm is one run sent to a front end over its control port and read back through the 'state' operator: the whole

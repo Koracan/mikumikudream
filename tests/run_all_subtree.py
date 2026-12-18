@@ -14,10 +14,10 @@ TOOLS = os.path.join(ROOT, "tools")
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-BLOCK_JOB_ENV = "MMDM_TEST_BLOCK_JOB"
-BLOCK_PIPE_ENV = "MMDM_TEST_BLOCK_PIPE"
+MODULE_JOB_ENV = "MMDM_TEST_MODULE_JOB"
+MODULE_PIPE_ENV = "MMDM_TEST_MODULE_PIPE"
 
-NO_JOB_HOST = "this host has no job objects, so a block's subtree cannot be held against an abrupt kill"
+NO_JOB_HOST = "this host has no job objects, so a module's subtree cannot be held against an abrupt kill"
 
 SUBTREE_LINE = "[SUBTREE]"
 
@@ -232,60 +232,60 @@ def by_hand_line(root_pid, why, ending):
     return "%s by hand (pid %d): %s; %s" % (SUBTREE_LINE, root_pid, why, ending)
 
 
-def this_block_is_held():
-    """这一块此刻是不是被整跑拿住 -> (True / False / None, 理由)；拿住了就当场把那条路挂上。"""
+def this_module_is_held():
+    """这一个模块此刻是不是被整跑拿住 -> (True / False / None, 理由)；拿住了就当场把那条路挂上。"""
     if _IS_POSIX:
         return _held_by_a_session()
     return _held_by_a_job()
 
 
 def _held_by_a_job():
-    name = os.environ.get(BLOCK_JOB_ENV)
+    name = os.environ.get(MODULE_JOB_ENV)
     if _kernel32 is None:
         return None, NO_JOB_HOST
     if not name:
-        return None, ("$%s was not given, so this block cannot check whether the run holds its"
-                      " subtree" % BLOCK_JOB_ENV)
+        return None, ("$%s was not given, so this module cannot check whether the run holds its"
+                      " subtree" % MODULE_JOB_ENV)
     job = _open_job(name)
     if not job:
-        return False, ("the job object the run made for this block is not on this machine any more:"
-                       " this block's subtree is not held, so a window it starts could outlive the run")
+        return False, ("the job object the run made for this module is not on this machine any more:"
+                       " this module's subtree is not held, so a window it starts could outlive the run")
     try:
         state = _in_job(job, _kernel32.GetCurrentProcess())
     finally:
         _kernel32.CloseHandle(job)
     if state:
-        return True, ("this block's subtree is held by the run (a job object the run made, with"
+        return True, ("this module's subtree is held by the run (a job object the run made, with"
                       " KILL_ON_JOB_CLOSE set)")
-    return False, ("this block is not in the job the run made for it: a window it starts could outlive"
+    return False, ("this module is not in the job the run made for it: a window it starts could outlive"
                    " the run")
 
 
 def _held_by_a_session():
-    given = os.environ.get(BLOCK_PIPE_ENV)
+    given = os.environ.get(MODULE_PIPE_ENV)
     if not given:
-        return None, ("$%s was not given, so this block has nothing that would end it with the run"
-                      % BLOCK_PIPE_ENV)
+        return None, ("$%s was not given, so this module has nothing that would end it with the run"
+                      % MODULE_PIPE_ENV)
     try:
         handle = int(given)
         mode = os.fstat(handle).st_mode
     except (TypeError, ValueError):
-        return None, ("$%s holds %r, which is not a number, so this block has nothing that would end it"
-                      " with the run" % (BLOCK_PIPE_ENV, given))
+        return None, ("$%s holds %r, which is not a number, so this module has nothing that would end it"
+                      " with the run" % (MODULE_PIPE_ENV, given))
     except OSError:
-        return False, ("the pipe the run made for this block is not open here any more: this block's"
+        return False, ("the pipe the run made for this module is not open here any more: this module's"
                        " subtree is not held, so a window it starts could outlive the run")
     if not stat.S_ISFIFO(mode):
-        return False, ("$%s names something that is not the pipe the run made for this block: this"
-                       " block's subtree is not held, so a window it starts could outlive the run"
-                       % BLOCK_PIPE_ENV)
+        return False, ("$%s names something that is not the pipe the run made for this module: this"
+                       " module's subtree is not held, so a window it starts could outlive the run"
+                       % MODULE_PIPE_ENV)
     session = os.getsid(0)
     if session != os.getpid():
-        return False, ("this block does not lead its own session (session %d does), so ending that session"
-                       " would end more than this block: this block's subtree is not held, so a window it"
+        return False, ("this module does not lead its own session (session %d does), so ending that session"
+                       " would end more than this module: this module's subtree is not held, so a window it"
                        " starts could outlive the run" % session)
     end_with_the_run(handle)
-    return True, ("this block leads its own session, and the run holds the only open writing end of the"
+    return True, ("this module leads its own session, and the run holds the only open writing end of the"
                   " pipe that ends it (the kernel closes that end when the run dies, whoever kills it)")
 
 
@@ -293,7 +293,7 @@ _WATCHING = []
 
 
 def end_with_the_run(handle):
-    """整跑那一头一关（它被硬杀也一样），这一个会话统统收掉：块起的窗口不该留在机器上。"""
+    """整跑那一头一关（它被硬杀也一样），这一个会话统统收掉：模块起的窗口不该留在机器上。"""
     if _WATCHING:
         return
 
@@ -314,8 +314,8 @@ def end_with_the_run(handle):
     _WATCHING.append(thread)
 
 
-def end_the_block(process):
-    """结束一个块，连同它起的那些：Windows 上它们挂在同一个作业对象上，POSIX 上它们是同一个会话。"""
+def end_the_module(process):
+    """结束一个模块，连同它起的那些：Windows 上它们挂在同一个作业对象上，POSIX 上它们是同一个会话。"""
     pid = getattr(process, "pid", None)
     if _kernel32 is None and pid is not None:
         try:
@@ -334,13 +334,12 @@ def subtree_line(state, why):
     return "%s cannot check: %s" % (SUBTREE_LINE, why)
 
 
-class BlockSubtree(object):
+class ModuleSubtree(object):
 
-    def __init__(self, slot, name, block, token):
-        self.job_name = "Local\\mmdm-tree-%s-%d-%s" % (token, int(slot), block)
+    def __init__(self, slot, name, token):
+        self.job_name = "Local\\mmdm-tree-%s-%d-%s" % (token, int(slot), name)
         self.slot = slot
         self.name = name
-        self.block = block
         self.job = None
         self.death_read = None
         self.death_write = None
@@ -350,16 +349,16 @@ class BlockSubtree(object):
         self.why = ""
 
     def prepare(self, env):
-        """建块之前把「这一块怎么被拿住」交出去：块的环境与 Popen 的那几项。-> (环境, 项)"""
+        """启动模块之前把「这一个模块怎么被拿住」交出去：模块的环境与 Popen 的那几项。-> (环境, 项)"""
         if _kernel32 is not None:
-            env[BLOCK_JOB_ENV] = self.job_name
+            env[MODULE_JOB_ENV] = self.job_name
             return env, {}
         self.death_read, self.death_write = os.pipe()
-        env[BLOCK_PIPE_ENV] = str(self.death_read)
+        env[MODULE_PIPE_ENV] = str(self.death_read)
         return env, {"pass_fds": (self.death_read,), "start_new_session": True}
 
     def spawned(self):
-        """块已经起来了：管子的读端已在它那里，这一边只留写端（那一端一关就是「整跑没了」）。"""
+        """模块已经起来了：管子的读端已在它那里，这一边只留写端（那一端一关就是「整跑没了」）。"""
         if self.death_read is not None:
             os.close(self.death_read)
             self.death_read = None
@@ -373,7 +372,7 @@ class BlockSubtree(object):
             return False
         self.job = _make_job(self.job_name)
         if not self.job:
-            self.why = ("the run could not make a job object (%s), so this block's subtree is not held"
+            self.why = ("the run could not make a job object (%s), so this module's subtree is not held"
                         % _last_error())
             return False
         handle = _kernel32.OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE
@@ -388,7 +387,7 @@ class BlockSubtree(object):
             _kernel32.CloseHandle(handle)
         if not assigned or state is not True:
             self.why = ("pid %d is not in the run's job (%s; the assignment returned %s), so this"
-                        " block's subtree is not held" % (self.pid, _last_error(), assigned))
+                        " module's subtree is not held" % (self.pid, _last_error(), assigned))
             _kernel32.CloseHandle(self.job)
             self.job = None
             return False
@@ -396,11 +395,11 @@ class BlockSubtree(object):
         return True
 
     def _hold_the_session(self):
-        """块是它自己那个会话的头，这一边只拿着管子写端；谁杀了整跑，内核都替它关掉那一端。"""
+        """模块是它自己那个会话的头，这一边只拿着管子写端；谁杀了整跑，内核都替它关掉那一端。"""
         if self.death_write is None:
-            self.why = "the run made no pipe for this block, so nothing could end its subtree with it"
+            self.why = "the run made no pipe for this module, so nothing could end its subtree with it"
             return False
-        #   先把号钉住再看它在哪个会话：之后读到的那一份一定还是这个块，收尾那一下也打不到别人身上。
+        #   先把号钉住再看它在哪个会话：之后读到的那一份一定还是这个模块，收尾那一下也打不到别人身上。
         try:
             self.pin = os.pidfd_open(self.pid)
         except ProcessLookupError:
@@ -408,18 +407,18 @@ class BlockSubtree(object):
                         " subtree with the run" % self.pid)
             return False
         except OSError as exc:
-            self.why = ("pid %d could not be pinned (%s), so the sweep that ends this block's subtree"
+            self.why = ("pid %d could not be pinned (%s), so the sweep that ends this module's subtree"
                         " could land on a number that was reused" % (self.pid, exc))
             return False
         try:
             leader = os.getsid(self.pid)
         except OSError as exc:
-            self.why = ("pid %d could not be asked which session it is in (%s), so this block's subtree"
+            self.why = ("pid %d could not be asked which session it is in (%s), so this module's subtree"
                         " is not held" % (self.pid, exc))
             return False
         if leader != self.pid:
             self.why = ("pid %d does not lead its own session (%d does), so ending that session would end"
-                        " more than this block: this block's subtree is not held" % (self.pid, leader))
+                        " more than this module: this module's subtree is not held" % (self.pid, leader))
             return False
         self.held = True
         return True
@@ -434,10 +433,10 @@ class BlockSubtree(object):
                 return []
         if self.pid is None:
             return []
-        return self._by_hand("the run never got this block's subtree under a job")
+        return self._by_hand("the run never got this module's subtree under a job")
 
     def _release_the_session(self):
-        """放掉这一块：管子写端一关，块自己那一下就把会话收掉；这一边再补一下，它已经来不及时不至于留下人来。"""
+        """放掉这一个模块：管子写端一关，模块自己那一下就把会话收掉；这一边再补一下，它已经来不及时不至于留下人来。"""
         if self.death_write is not None:
             try:
                 os.close(self.death_write)
@@ -454,7 +453,7 @@ class BlockSubtree(object):
             self._unpin()
             return []
         self._unpin()
-        return self._by_hand("the run never got this block's subtree under a session of its own")
+        return self._by_hand("the run never got this module's subtree under a session of its own")
 
     def _unpin(self):
         if self.pin is not None:

@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: it starts the window program on a data root that holds the shipped plugin and judges its row.
 """The File menu appends the shipped PMM plugin, translates it and opens the project chosen through its action."""
 import json
 import os

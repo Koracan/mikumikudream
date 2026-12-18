@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: every arm starts the window program, because the quit row and the window it closes are that program's own.
 """The quit row asks save / discard / cancel on an unsaved session, and only an answer closes the window."""
 import os
 import sys

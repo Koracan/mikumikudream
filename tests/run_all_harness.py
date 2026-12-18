@@ -10,7 +10,7 @@ import sys
 
 import fake_program
 import tmp_root
-from window_ledger import MODULES
+from run_all_collect import MODULES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -45,53 +45,6 @@ def trivial_module(cases=1, pid=False, sleep=0.0):
             body.append('        print("[PID] %d" % os.getpid())')
         body.append("        self.assertTrue(True)")
     return MODULE_HEAD + "\n".join(body) + "\n"
-
-
-BLOCK_MARK = "# BLOCK-MODULE: block_partition"
-
-def blocked_module(blocks=((0, 1), (2,)), cases=3, pid=False, sleep=0.0, head="", body_extra="",
-                  declaration=None, mark=True, function_name="block_partition", whole=False,
-                  imports=()):
-    body = [BLOCK_MARK if mark else "", "", "", head, "", "",
-            "class ProbeTest(unittest.TestCase):"]
-    if pid:
-        body.append("    def test_prints_its_pid(self):")
-        body.append('        print("[PID] %d" % os.getpid())')
-        body.append("        self.assertTrue(True)")
-    for index in range(cases):
-        body.append("    def test_case_%d(self):" % index)
-        if sleep:
-            body.append("        import time")
-            body.append("        time.sleep(%s)" % sleep)
-        body.append("        self.assertTrue(True)")
-    if declaration is None:
-        declaration = _default_declaration(blocks)
-    body.append("")
-    body.append("")
-    if whole:
-        body.extend(declaration)
-    else:
-        body.append("def %s():" % function_name)
-        body.append('    """这三块的产物路径互不相交，也不共享可变状态。"""')
-        for line in declaration:
-            body.append("    " + line)
-    body.append(body_extra)
-    header = "import os\nimport unittest\n\nfrom run_all import block\n"
-    for extra_import in imports:
-        header += extra_import + "\n"
-    return header + "\n\n" + "\n".join(line for line in body if line is not None) + "\n"
-
-
-def _default_declaration(blocks):
-    lines = ["return ("]
-    entries = []
-    for item in blocks:
-        name, why = item[0], item[1]
-        members = ", ".join("ProbeTest.test_case_%d" % index for index in item[2:]) or "None"
-        entries.append('        block(%r, %r, %s),' % (name, why, members))
-    lines += entries
-    lines.append("    )")
-    return lines
 
 
 def local_imports(text, module_level_only=False):
@@ -144,8 +97,7 @@ def uncopied_imports(repo, dirs=("tests", "tests/modules", "tools")):
     return problems
 
 
-REGISTRY_TABLES = ("FULL_TIER_ONLY", "SELF_TEST_ONLY", "PACKAGE_CONSUMERS", "WINDOW_COLD_START_BUDGETS",
-                   "WINDOWLESS_HOST_MODULES", "WINDOW_HOST_REASONS", "WINDOW_HOST_CLASSES")
+REGISTRY_TABLES = ("FULL_TIER_ONLY", "SELF_TEST_ONLY", "PACKAGE_CONSUMERS")
 
 
 def without_registries(text):
@@ -210,9 +162,9 @@ def apply_registry(text, table, mapping):
     return text.replace(body, filled, 1)
 
 
-RUNNER_PARTS = ("run_all.py", "run_all_graph.py", "run_all_collect.py", "run_all_plan.py",
-                "run_all_worker.py", "run_all_report.py", "run_all_lock.py", "tmp_root.py",
-                "not_judged.py", "run_all_subtree.py", "window_ledger.py", "src_read_audit.py")
+RUNNER_PARTS = ("run_all.py", "run_all_collect.py", "run_all_worker.py", "run_all_report.py",
+                "run_all_lock.py", "tmp_root.py", "not_judged.py", "run_all_subtree.py",
+                "src_read_audit.py")
 
 
 #: runner 那一族自己 import 的 tools 模块：假树里没有它，一个 import 就让整块红。

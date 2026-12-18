@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 # SELF-TEST-MODULE: tests/run_all.py -- a killed run takes the subtree it started with it
 """整跑被杀后它起的子树跟着走；判的是事件，不是某一刻的进程表。"""
-# WINDOW-MODULE: 本模块起一扇真窗口充当被块交下来的进程。
 """整跑被杀之后，它起的子树跟着走。判的是事件，不是某一刻的进程表。
 
 射程：判"整跑被杀之后，它起的窗口还在不在"。两件可判事件：判据在窗口还活着的时候拿住它自己的
@@ -174,7 +173,7 @@ def a_window_that_came_up():
         if "@@WINDOW_IS_UP@@" in line:
             came_up = True
             break
-    seen = process_identity.of(window.pid, witness="the window this block started")
+    seen = process_identity.of(window.pid, witness="the window this module started")
     report("[ARM] window=%d created=%s came-up=%s window-command=%s"
            % (window.pid, -1 if seen is None else seen.created, came_up,
               subprocess.list2cmdline(WINDOW_ARGV)))
@@ -196,20 +195,20 @@ def the_run_is_gone(pid):
 
 def still_there(pid):
     """那个窗口此刻还在吗：读它**自己的句柄**（进程表那一刻写着什么是别人看见的，不是它自己）。"""
-    return process_identity.of(pid, witness="the window this block started") is not None
+    return process_identity.of(pid, witness="the window this module started") is not None
 
 
 def testify(run_pid, window_pid):
     the_run_is_gone(run_pid)
     window = "window=%d window-command=%s" % (window_pid, subprocess.list2cmdline(WINDOW_ARGV)) \
         if still_there(window_pid) else "window=gone"
-    report("[SURVIVED] block=%d block-command=%s %s"
+    report("[SURVIVED] module=%d module-command=%s %s"
            % (os.getpid(), subprocess.list2cmdline([sys.executable] + sys.argv), window))
 
 
 class TheArmTest(unittest.TestCase):
     def test_the_arm_opens_a_window(self):
-        state, why = run_all_subtree.this_block_is_held()
+        state, why = run_all_subtree.this_module_is_held()
         report("[HELD] %s %s" % (state, why))
         window = a_window_that_came_up()
         import threading
@@ -265,7 +264,7 @@ class TheOutcome(object):
         if self.survived:
             parts.append("it said so itself: %s" % self.survived)
         if self.held is False:
-            parts.append("that block said its own subtree was NOT held (the run never got it under a"
+            parts.append("that module said its own subtree was NOT held (the run never got it under a"
                          " hold), so nothing could take it with the run")
         if self.window_pid is not None and self.left:
             parts.append("pid %d (%s) was still running after the run was gone"
@@ -286,7 +285,7 @@ def still_running(outcome, watch, watched):
             "pid %d (%s) was named by the arm while it was up, but this host would not let this"
             " criterion hold a handle on it (it read as %r), so nothing here can say whether it"
             " ended" % (outcome.window_pid, outcome.window_command, watched))
-    print("[T15] waiting for pid %d (%s) to end; the hold the run took on this block is what ends it"
+    print("[T15] waiting for pid %d (%s) to end; the hold the run took on this module is what ends it"
           % (outcome.window_pid, outcome.window_command), flush=True)
     run_all_subtree.wait_for_the_end(watch)
     print("[T15] pid %d ended" % outcome.window_pid, flush=True)
@@ -356,7 +355,7 @@ def killed_run(name, label, inject=False):
 def collect_the_survivors(outcome):
     taken = []
     for chunk in outcome.survived.split():
-        if chunk.startswith(("block=", "window=")) and chunk.split("=", 1)[1].isdigit():
+        if chunk.startswith(("module=", "window=")) and chunk.split("=", 1)[1].isdigit():
             pid = int(chunk.split("=", 1)[1])
             verdict, _reason = collect_by_identity(pid, "a process this criterion's own killed run started")
             taken.append("pid %d %s" % (pid, verdict))
@@ -413,7 +412,7 @@ class AKilledRunLeavesNoWindowTest(unittest.TestCase):
         outcome = killed_run("holds", "holds")
         self.assertTrue(outcome.lines, "the arm said nothing at all: %r" % (outcome.lines,))
         self.assertIs(outcome.held, True,
-                      "the run did not get this block's subtree under a hold, so this criterion would"
+                      "the run did not get this module's subtree under a hold, so this criterion would"
                       " have been vacuous: %s" % outcome.message())
         self.assertIsNotNone(outcome.window_pid, "the arm did not say which window it opened: %r"
                              % (outcome.lines,))
@@ -435,8 +434,8 @@ class TheReverseProofTest(unittest.TestCase):
                       "the injection has to show up as 'not held': %s" % outcome.message())
         self.assertTrue(outcome.survived, "nothing said it had survived: %r" % (outcome.lines,))
         message = outcome.message()
-        self.assertIn("block=", outcome.survived, message)
-        self.assertIn("block-command=", outcome.survived, message)
+        self.assertIn("module=", outcome.survived, message)
+        self.assertIn("module-command=", outcome.survived, message)
         self.assertIn("window=", outcome.survived, message)
         self.assertIn("window-command=", outcome.survived, message)
         self.assertTrue(outcome.left, message)
@@ -501,7 +500,7 @@ class ABlockThatEndsTest(unittest.TestCase):
                 came_up = line.split("came-up=", 1)[1].split(" ", 1)[0] == "True"
         return proc, blob, body, window, created, came_up
 
-    def test_the_window_goes_when_the_block_that_started_it_ends(self):
+    def test_the_window_goes_when_the_module_that_started_it_ends(self):
         proc, blob, body, window, created, came_up = self._an_ending_run("ends", "ends", inject=False)
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIsNotNone(window, "the arm did not open a window: %s" % body)
@@ -509,7 +508,7 @@ class ABlockThatEndsTest(unittest.TestCase):
         self.assertIn("[SUBTREE] held:", body,
                       "the hold has to be in place for this arm to mean anything: %s" % body)
         self.assertTrue(its_end(window, created),
-                        "the window outlived the block that started it: pid %d" % window)
+                        "the window outlived the module that started it: pid %d" % window)
 
 
 if __name__ == "__main__":

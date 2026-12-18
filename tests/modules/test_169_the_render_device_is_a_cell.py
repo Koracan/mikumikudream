@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 两扇窗口：离屏那扇（出生时那一格）与真窗口那扇（有绘制设备，gpu 那一格才有对象可问）。
 """渲染设备是会话的一格，不是 render_frame 的一个参数缺省。
 
 真窗口那一臂：改成 gpu 之后 state 读回 gpu，而不点名 device 的 render_frame 画出的字节与点名 gpu 的那一次逐位相同、

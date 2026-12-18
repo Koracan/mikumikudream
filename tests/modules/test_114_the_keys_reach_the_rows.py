@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: every reading here is one window's own key entry - the Actions its combinations land on and the
-# session those presses move.
 """The keyboard reaches the very Action a click reaches: every menu-row combination found by object name, a greyed row
 doing nothing on either road, the four rows that work on the key clipboard moving the session on either road, and the
 one pass after the scene loads naming a target the scene never wrote."""

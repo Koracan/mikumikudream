@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 它要窗口程序自己的那一份 --api-json，包内 SKILL.md 的算子清单正是从那一份渲染的。
 """可见性一次翻完：一批转 visible、一批转 internal，其余一个字不动。"""
 import json
 import os

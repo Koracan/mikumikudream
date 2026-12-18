@@ -13,8 +13,6 @@ if TESTS not in sys.path:
 import run_all                              # noqa: E402
 import run_all_harness as harness           # noqa: E402
 from not_judged import NotJudged            # noqa: E402
-from run_all_collect import TimedTextResult  # noqa: E402
-from run_all_report import block_case_verdicts  # noqa: E402
 
 REASON = ("this run's premise came back short: --help report -> rc=0, 0 character(s) came back"
           " / the rows the exit declares are missing: --stamp, --verify")

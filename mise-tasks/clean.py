@@ -141,8 +141,7 @@ BUILD_KEEP_FILES = {
 #: 下面三张名字表只认距构建根一层以内的条目，避免假 build/ 因里面有个 exe 就半棵留下。
 BUILD_KEEP_SUFFIXES = {
     ".exe":
-        "build products: mmdm.exe / mmdm_gui.exe and the per-target test exes (the stale guard judges"
-        " exactly build/*.exe)",
+        "build products: mmdm.exe / mmdm_gui.exe and the per-target test exes",
     ".dll":
         "build products: the shipped python3*.dll and anything else the build links",
     ".pdb":

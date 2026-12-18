@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: it starts the window program on an empty session and judges the first step of its history.
 """The document a window is born with is a cell of its history: the first scope that writes lands a step above it, so
 undo comes back to that document and redo to what the scope wrote, in one step each."""
 import json

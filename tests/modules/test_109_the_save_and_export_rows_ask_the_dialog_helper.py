@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: every arm starts the window program, because the menu rows it triggers are that window's own.
 """The save and export rows ask the shared dialog helper, and only an answer writes a file."""
 import os
 import sys

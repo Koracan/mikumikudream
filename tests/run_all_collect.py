@@ -15,53 +15,10 @@ from not_judged import NotJudged  # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
-from window_ledger import (  # noqa: E402,F401
-    COLD_START_COMMAND_SAMPLE,
-    MODULES,
-    WINDOW_BINARY_NAME,
-    WINDOW_BINARY_NAMES,
-    WINDOW_COLD_START_BUDGETS,
-    WINDOW_HOST_CLASSES,
-    WINDOW_HOST_REASONS,
-    WINDOWLESS_HOST_MODULES,
-    WINDOW_MODULE_MARK,
-    declared_window_modules,
-    host_distribution_problems,
-)
+MODULES = os.path.join(HERE, "modules")
 
 if MODULES not in sys.path:
     sys.path.insert(0, MODULES)
-
-
-def declared_perf_target(tier):
-    target = PERF_TARGETS_BY_TIER.get(tier)
-    return float(min(PERF_TARGETS_BY_TIER.values()) if target is None else target)
-
-
-def perf_override():
-    raw = os.environ.get(PERF_TARGET_ENV)
-    if not raw:
-        return None
-    try:
-        given = float(raw)
-    except (TypeError, ValueError):
-        return None
-    return given if given > 0.0 else None
-
-
-def perf_target(tier):
-    override = perf_override()
-    return override if override is not None else declared_perf_target(tier)
-
-
-def perf_target_note():
-    return None if perf_override() is None else PERF_TARGET_ENV
-
-
-def perf_target_text(tier):
-    if perf_target_note() is None:
-        return "%gs" % perf_target(tier)
-    return "%gs (overridden by $%s)" % (perf_target(tier), PERF_TARGET_ENV)
 
 
 ENV_VALUE_PREVIEW = 120
@@ -449,20 +406,12 @@ def stall_timeout_text():
         return "%gs (overridden by $%s)" % (stall_timeout(), STALL_TIMEOUT_ENV)
     return "%gs" % stall_timeout()
 
-PERF_TARGET_ENV = "MMDM_TEST_PERF_TARGET"
-PERF_TARGETS_BY_TIER = {
-    TIER_FAST: 60.0,
-    TIER_FULL: 120.0,
-    TIER_SELF: 120.0,
-}
-
 RUN_EXIT_OK = 0
 RUN_EXIT_PRODUCT_RED = 1
 RUN_EXIT_REFUSED = 2
 RUN_EXIT_NO_VERDICT = 3
 
 
-FOREIGN_ENV = "MMDM_TEST_FOREIGN_BINARIES"
 PACK_COMMAND_ENV = "MMDM_TEST_PACK"
 PACKAGE_ARCHIVE_ENV = "MMDM_TEST_PACKAGE_ARCHIVE"
 PACKAGE_ROOT_ENV = "MMDM_TEST_PACKAGE_ROOT"
@@ -472,60 +421,6 @@ RUN_LOCK_ENV = "MMDM_TEST_RUN_LOCK"
 
 RESULTS_DIRNAME = os.path.join("build", "test-results")
 STAGE_MARK = "[STAGE]"
-
-COMPARE_CONTRACT = {
-    "ignore": {
-        "header": True,
-        "elapsed": ["run", "block", "case"],
-        "block_rows": True,
-        "skip_census_lines": True,
-        "ran_lines": True,
-    },
-    "equivalent": {"how": "line-for-line equivalent", "order": "sorted by module name"},
-}
-
-COMPARE_MARKS = {"run": "RUN", "block": "BLOCK", "case": "CASE"}
-
-
-def compare_note(contract=None, equivalent=None):
-    contract = COMPARE_CONTRACT if contract is None else contract
-    ignore = contract.get("ignore") or {}
-    clauses = []
-    if ignore.get("header"):
-        clauses.append("the [HEADER] section")
-    if ignore.get("elapsed"):
-        clauses.append("the elapsed fields on the %s lines"
-                       % " / ".join("[%s]" % COMPARE_MARKS.get(kind, str(kind).upper())
-                                    for kind in ignore["elapsed"]))
-    marks = (["BLOCK"] if ignore.get("block_rows") else []) + \
-            (["SKIP-CENSUS"] if ignore.get("skip_census_lines") else [])
-    if marks:
-        clauses.append("each module's %s lines" % " / ".join("[%s]" % mark for mark in marks))
-    if ignore.get("ran_lines"):
-        clauses.append('the "Ran N tests in ...s" lines inside the module transcripts')
-    if not clauses:
-        return "nothing is ignored: the two result files have to match line for line"
-    if len(clauses) == 1:
-        apart = clauses[0]
-    else:
-        apart = ", ".join(clauses[:-1]) + ", and " + clauses[-1]
-    if equivalent is None:
-        clause = contract.get("equivalent") or {}
-        equivalent = clause.get("how") or "equivalent"
-        if clause.get("order"):
-            equivalent += " once " + str(clause["order"])
-    return "apart from %s, the two result files are %s" % (apart, equivalent)
-
-
-def compare_cell(contract=None):
-    contract = COMPARE_CONTRACT if contract is None else contract
-    body = dict(contract)
-    body["note"] = compare_note(contract)
-    return json.dumps(body, ensure_ascii=False, separators=(",", ":"))
-
-
-COMPARE_NOTE = compare_note(COMPARE_CONTRACT)
-COMPARE_CELL = compare_cell(COMPARE_CONTRACT)
 
 SCENE_DIRNAME = "run-all"
 
@@ -544,9 +439,9 @@ def transcript_of(scene_path):
     return os.path.splitext(scene_path)[0] + ".transcript.txt"
 
 
-def block_scene_paths(index, module, block, token):
-    scene = os.path.join(scene_dir(), "%03d-%s-%s-%s.json"
-                         % (index, scene_token(module), scene_token(block), scene_token(token)))
+def module_scene_paths(slot, module, token):
+    scene = os.path.join(scene_dir(), "%03d-%s-%s.json"
+                         % (slot, scene_token(module), scene_token(token)))
     return scene, transcript_of(scene)
 
 
@@ -554,8 +449,6 @@ OUTPUT_TAIL_LINES = 20
 OUTPUT_TAIL_CHARS = 1200
 DEAD_TRANSCRIPT_LINES = 60
 DEAD_TRANSCRIPT_CHARS = 8000
-BLOCK_LOG_TAIL_LINES = 12
-BLOCK_LOG_TAIL_CHARS = 600
 
 
 def tail_lines(text, lines=OUTPUT_TAIL_LINES):
@@ -675,7 +568,6 @@ def self_test_registry_problems():
                             " mise run test / mise run build)" % (name, SELF_TEST_MODULE_MARK))
     problems.extend(full_tier_class_problems())
     problems.extend(portable_tier_problems())
-    problems.extend(window_budget_problems())
     problems.extend(tier_partition_problems())
     return problems
 
@@ -701,11 +593,6 @@ PORTABLE_ABSENCE_JUDGES = {
     "test_69_run_all_skip_path": "it points the portable locator at a directory that does not exist and judges the skip"
         " contract: what it needs is the absence of those products, not the products",
 }
-
-# 起窗口程序的那三个起手：直接或经一层函数调用到就算开了一扇窗口。
-WINDOW_PROGRAM_STARTERS = ("Port", "PackagedPort", "gui_environment", "run_in_the_package",
-                          "packaged_api_exit")
-
 
 def module_sources():
     """看模块级 AST 的调用图，而不是文本。"""
@@ -779,23 +666,6 @@ def called_definitions(sources, module, definition):
     return found
 
 
-def window_starter_of(sources, module):
-    """模块叫到的窗口起手 → 名字；没叫到 None。"""
-    seen = set()
-    pending = [(module, None)]
-    while pending:
-        item = pending.pop()
-        if item in seen:
-            continue
-        seen.add(item)
-        for call in module_calls(module_body(sources, item[0], item[1])):
-            name = call[1] if call[0] == "name" else call[2]
-            if name in WINDOW_PROGRAM_STARTERS:
-                return name
-        pending.extend(called_definitions(sources, item[0], item[1]))
-    return None
-
-
 def portable_helpers_of(sources, module):
     """模块叫到的、需要真产物的助手名列表。"""
     _tree, _definitions, imported = sources[module]
@@ -855,24 +725,6 @@ def portable_tier_problems():
         if full_tier_class(module) == "portable" and module not in needs:
             problems.append("%s: its FULL_TIER_ONLY reason says [portable], but no call in its source needs a"
                             " portable-build product (the tag has to be the fact, not the habit)" % module)
-    return problems
-
-
-def window_budget_problems():
-    """不变量四：开真窗口的模块必须在 WINDOW_COLD_START_BUDGETS 里占一条（预算 + 理由）。"""
-    problems = []
-    sources = module_sources()
-    for module in module_names(DEFAULT_PATTERN):
-        if module not in sources:
-            continue
-        starter = window_starter_of(sources, module)
-        if starter is None:
-            continue
-        if module not in WINDOW_COLD_START_BUDGETS:
-            problems.append("%s: it starts the window program through %s() and registers no window cold-start budget"
-                            " (every module that opens a window has to occupy one row in WINDOW_COLD_START_BUDGETS,"
-                            " with the number of cold starts it may spend and the reason for that number)"
-                            % (module, starter))
     return problems
 
 
@@ -948,12 +800,12 @@ def uncollected_buckets(pattern, tier):
     return buckets
 
 
-def buckets_text(pattern, tier, counts, with_modules=False):
+def buckets_text(pattern, tier, with_modules=False):
     parts = []
     for name, modules, hint in uncollected_buckets(pattern, tier):
         where = " (modules: %s)" % ", ".join(modules) if with_modules and modules else ""
-        cases = sum(counts.get(module) or 0 for module in modules)
-        parts.append("%s tier %s%s (run them with: %s)" % (name, case_count(cases), where, hint))
+        parts.append("%s tier (%d module(s)%s; run them with: %s)"
+                     % (name, len(modules), where, hint))
     return "; ".join(parts)
 
 

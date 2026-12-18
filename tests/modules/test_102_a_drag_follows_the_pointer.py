@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 这一整个模块只判一件事：按下之后，那些移动跟不跟手（g 的拖拽与中键的转场）。
 """按下之后来的第二、第三下移动必须继续起作用：g 的拖拽靠没有按键的那些移动推进，中键那一路靠按住的那些。"""
 import json
 import os

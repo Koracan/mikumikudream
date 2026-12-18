@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: Run clipboard actions in a single session and check undo between requests.
 import json
 import os
 import sys

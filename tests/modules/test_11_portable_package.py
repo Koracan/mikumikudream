@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# WINDOW-MODULE: every arm starts a copy of the packaged window program, need windows cold start budget.
 import json
 import os
 import re

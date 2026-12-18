@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: it starts the window program and judges the sentences it says through the control port.
 """What the window has to say stands at the lower left of the picture and is read back through the same handle a
 script writes it with: a failure keeps its row until a double click closes it, an informational row leaves on the
 window's own clock, a new row stands below the row before it, the two kinds are drawn with different borders and wear

@@ -290,7 +290,7 @@ class OneWholeRunPerCheckoutTest(unittest.TestCase):
 
 class TheHoldersDescendantsAreLetThroughTest(unittest.TestCase):
 
-    def test_a_nested_whole_run_from_a_block_worker_is_not_refused(self):
+    def test_a_nested_whole_run_from_a_module_worker_is_not_refused(self):
         repo = harness.make_repo("lock-nested", {
             "test_nested_target.py": harness.trivial_module(cases=2),
             "test_zzz_nesting.py": NESTING_MODULE,

@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: it starts the window program on a data root that holds the shipped plugin and answers its question.
 """A dirty session asks before a .pmm replaces it: cancel keeps it, discard replaces it, save writes it first and only
 then replaces it, a save that fails replaces nothing, and a clean session is not asked at all."""
 import json

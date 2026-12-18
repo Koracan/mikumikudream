@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: two arms, each one start of the packaged window program (one unpacked copy outside the repository).
 """The package carries the plugins next to the exe, the unpacked window loads their row, and user mode -- whose data root
 is another directory -- still reads the copy beside the exe."""
 import json

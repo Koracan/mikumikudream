@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块只起一扇窗口（离屏平台），因为时间视图的右端与游标竖线只活在窗口里。
 """票 02：时间视图报最大有键帧。两条判据读同一串窗口读数。"""
 import json
 import os
