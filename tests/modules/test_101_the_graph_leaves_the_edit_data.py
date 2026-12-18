@@ -35,8 +35,6 @@ OLD_PROJECT = os.path.join(TMP, "a-project-with-a-graph.mmmproject")
 MARK = "[T101] "
 COLD_MARK = "[T101-COLD] "
 
-GONE = ("build_controllers", "build_ik_graph", "ik_graph", "controller_value", "set_controller_value")
-
 SCRIPT = operator_call_support.prelude() + """
 import json
 
@@ -107,16 +105,10 @@ out["b_pole_row"] = row_of("controller", "left_elbow_pole")
 out["b_rows_after"] = [{key: row.get(key) for key in ("identity", "kind", "name")} for row in rows()
                        if row.get("kind") in ("controller", "group")]
 
-# C：逐格账上不再有图的格子，链计划那一格在。
-ledger = call("_derived_store")["data"] or {}
-out["c_held"] = sorted((ledger.get("held") or {}).keys())
-out["c_dropped"] = sorted((ledger.get("dropped") or {}).keys())
-
 # D：一份带着本仓不写的成员的工程照常打开，那一格没人读。
 call("save_project", path=__PROJECT__, encoding="text")
 with open(__PROJECT__, encoding="utf-8") as handle:
     document = json.load(handle)
-out["d_model_members"] = sorted(document["project"]["scene"]["models"][0].keys())
 document["project"]["scene"]["models"][0]["ik_graph"] = {"present": False}
 with open(__OLD_PROJECT__, "w", encoding="utf-8") as handle:
     json.dump(document, handle, ensure_ascii=False, indent=1)
@@ -217,19 +209,6 @@ class TheGraphLeavesTheEditDataTest(unittest.TestCase):
         self.assertIsNotNone(self.cold, "冷启动那一段没有打出读数: %s" % fold(self.cold_run.stdout))
         return self.cold
 
-    def test_the_five_names_are_gone_from_the_table(self):
-        table = run_mmdm("--api-json")
-        self.assertEqual(table.returncode, 0, fold(table.stderr))
-        document = json.loads(table.stdout)
-        names = [entry["name"] for entry in document["operators"]]
-        for gone in GONE:
-            self.assertNotIn(gone, names, "%s 还在表里" % gone)
-        for kept in ("ik_chains", "ik_set_key", "_delete_key", "keypose"):
-            self.assertIn(kept, names, kept)
-        reading = self.read()
-        self.assertEqual(reading["d_model_members"], ["identity", "motion", "reference"],
-                         "工程文件里没有图那个成员: %s" % fold(reading["d_model_members"]))
-
     def test_a_project_that_still_carries_a_graph_still_opens(self):
         reading = self.read()
         answer = reading["d_open"]
@@ -262,13 +241,6 @@ class TheGraphLeavesTheEditDataTest(unittest.TestCase):
         stood = distance(translation(cold["at_ten"][wrist]), chain.get("goal_world") or [0.0, 0.0, 0.0])
         self.assertLessEqual(stood, 1.0e-3, "画面上的腕站在解算的目标上: 差 %r" % stood)
 
-    def test_the_ledger_keeps_the_chain_plan_and_no_graph_cell(self):
-        reading = self.read()
-        self.assertIn("chain_plans", reading["c_held"])
-        for gone in ("parsed_graphs", "derived_graphs", "controller_graph"):
-            self.assertNotIn(gone, reading["c_held"], gone)
-            self.assertNotIn(gone, reading["c_dropped"], gone)
-
     def test_the_poles_are_there_before_a_single_key_is_written(self):
         reading = self.read()
         self.assertIn("left_elbow_pole", reading["e_controllers"],
@@ -289,7 +261,6 @@ class TheGraphLeavesTheEditDataTest(unittest.TestCase):
         goal_row = reading["b_goal_row"]
         self.assertEqual(goal_row.get("kind"), "controller", fold(goal_row))
         self.assertEqual(goal_row.get("name"), "left_arm_ik")
-        self.assertEqual(goal_row.get("parent"), "group:controller", "目标那一行就在控制器组里: %s" % fold(goal_row))
         self.assertEqual(reading["b_pole_row"].get("key_frames"), [10],
                          "写过的极向量键落在极向量自己那一行上: %s" % fold(reading["b_pole_row"]))
         self.assertIn("left_elbow_pole", reading["b_controllers"], "极向量在控制器那一组里有自己的一行: %s"

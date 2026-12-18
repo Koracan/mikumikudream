@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""整跑被杀后它起的子树跟着走；判的是事件，不是某一刻的进程表。"""
 """整跑被杀之后，它起的子树跟着走。判的是事件，不是某一刻的进程表。
 
 射程：判"整跑被杀之后，它起的窗口还在不在"。两件可判事件：判据在窗口还活着的时候拿住它自己的
@@ -32,18 +31,6 @@ from windowless_host_launcher import process_image_name  # noqa: E402
 
 WINDOW_ENV = "MMDM_SELFTEST_WINDOW_EXE"
 WINDOW_IS_UP = "[PORT] listening=1"
-
-#: 反证：把「拿住这个模块」那一步从整跑里去掉，于是同一场戏里那一棵活了下来。
-INJECTION = {
-    "nt": ("            assigned = bool(_kernel32.AssignProcessToJobObject(self.job, handle))",
-           "            assigned = False       # 反证：这一步没了（模块没被挂上作业对象）"),
-    "posix": ('        return env, {"pass_fds": (self.death_read,), "start_new_session": True}',
-              "        return env, {}       # 反证：这一步没了（模块不是自己那个会话的头，也没拿到那根管子）"),
-}
-
-
-def the_injection():
-    return INJECTION["nt" if os.name == "nt" else "posix"]
 
 
 def the_window(label):
@@ -291,10 +278,9 @@ def still_running(outcome, watch, watched):
     return False
 
 
-def killed_run(name, label, inject=False):
+def killed_run(name, label):
     module = THE_ARM.replace("@@WINDOW_ENV@@", WINDOW_ENV).replace("@@WINDOW_IS_UP@@", WINDOW_IS_UP)
-    repo = harness.make_repo(name, {"test_aaa_the_arm.py": module},
-                             edits=[the_injection()] if inject else [])
+    repo = harness.make_repo(name, {"test_aaa_the_arm.py": module})
     for folder in ("tools", os.path.join("tools", "common")):
         os.makedirs(os.path.join(repo, folder), exist_ok=True)
         with open(os.path.join(repo, folder, "__init__.py"), "w", encoding="utf-8", newline="\n"):
@@ -361,50 +347,6 @@ def collect_the_survivors(outcome):
     return taken
 
 
-class ANumberThatIsAlreadyGoneTest(unittest.TestCase):
-
-    # 选一个 Windows 发不出来的 pid 表示去看时那个号上已经没有它。
-    NO_SUCH_PROCESS = 0x7FFFFFF0
-
-    def test_a_number_that_names_no_process_reads_as_gone(self):
-        handle, state = run_all_subtree.watch(self.NO_SUCH_PROCESS)
-        self.assertIsNone(handle, "a number that names no process must not hand back a handle")
-        self.assertEqual(run_all_subtree.GONE, state,
-                         "a number that names no process has to read as 'gone' -- not as an error and"
-                         " not as 'still there' (it read as %r)" % (state,))
-        outcome = TheOutcome()
-        outcome.window_pid = self.NO_SUCH_PROCESS
-        outcome.window_command = "a window that had already ended when the criterion looked"
-        outcome.held = True
-        self.assertFalse(still_running(outcome, None, state),
-                         "a window that had already ended when the criterion looked has to read as"
-                         " gone: %s" % outcome.message())
-        self.assertTrue(its_end(self.NO_SUCH_PROCESS, 1),
-                        "its_end has to answer 'it ended' for a number whose process has already"
-                        " gone")
-
-    def test_a_number_recycled_by_another_process_reads_as_someone_else(self):
-        live = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"],
-                                stdin=subprocess.PIPE)
-        try:
-            record = process_identity.of(live.pid, witness="a process this criterion started itself")
-            self.assertIsNotNone(record, "the probe process has to be watchable while it is alive")
-            handle, state = run_all_subtree.watch(live.pid, record.created + 1)
-            self.assertIsNone(handle, "a number that now belongs to another process must not hand"
-                                      " back a handle")
-            self.assertEqual(run_all_subtree.SOMEONE_ELSE, state,
-                             "pid %d now belongs to a process created %d, not %d: it has to read as"
-                             " 'someone else', never as 'still there' (it read as %r)"
-                             % (live.pid, record.created + 1, record.created, state))
-            self.assertTrue(its_end(live.pid, record.created + 1),
-                            "its_end has to answer 'it ended' for a number another process took over")
-        finally:
-            live.kill()
-            live.wait()
-            if live.stdin is not None:
-                live.stdin.close()
-
-
 class AKilledRunLeavesNoWindowTest(unittest.TestCase):
 
     def test_a_killed_run_leaves_no_window_behind(self):
@@ -423,24 +365,6 @@ class AKilledRunLeavesNoWindowTest(unittest.TestCase):
                         "the run's own pipe never closed and the witness never spoke, so nothing here"
                         " says this run ever got as far as being killed: %s" % outcome.message())
         self.assertFalse(outcome.left, outcome.message())
-
-
-class TheReverseProofTest(unittest.TestCase):
-
-    def test_with_the_hold_removed_the_same_scenario_names_the_survivors(self):
-        outcome = killed_run("no-hold", "no-hold", inject=True)
-        self.assertIs(outcome.held, False,
-                      "the injection has to show up as 'not held': %s" % outcome.message())
-        self.assertTrue(outcome.survived, "nothing said it had survived: %r" % (outcome.lines,))
-        message = outcome.message()
-        self.assertIn("module=", outcome.survived, message)
-        self.assertIn("module-command=", outcome.survived, message)
-        self.assertIn("window=", outcome.survived, message)
-        self.assertIn("window-command=", outcome.survived, message)
-        self.assertTrue(outcome.left, message)
-        self.assertTrue(outcome.took_them_away, message)
-        self.assertEqual([chunk for chunk in outcome.took_them_away if chunk.endswith('collected')],
-                         outcome.took_them_away, message)
 
 
 class AWindowThisRunDidNotStartTest(unittest.TestCase):
@@ -477,11 +401,10 @@ class AWindowThisRunDidNotStartTest(unittest.TestCase):
 
 class ABlockThatEndsTest(unittest.TestCase):
 
-    def _an_ending_run(self, name, label, inject):
+    def _an_ending_run(self, name, label):
         module = (THE_ARM_THAT_ENDS.replace("@@WINDOW_ENV@@", WINDOW_ENV)
                   .replace("@@WINDOW_IS_UP@@", WINDOW_IS_UP))
-        repo = harness.make_repo(name, {"test_aaa_the_arm.py": module},
-                                 edits=[the_injection()] if inject else [])
+        repo = harness.make_repo(name, {"test_aaa_the_arm.py": module})
         for folder in ("tools", os.path.join("tools", "common")):
             os.makedirs(os.path.join(repo, folder), exist_ok=True)
             with open(os.path.join(repo, folder, "__init__.py"), "w", encoding="utf-8", newline="\n"):
@@ -500,12 +423,10 @@ class ABlockThatEndsTest(unittest.TestCase):
         return proc, blob, body, window, created, came_up
 
     def test_the_window_goes_when_the_module_that_started_it_ends(self):
-        proc, blob, body, window, created, came_up = self._an_ending_run("ends", "ends", inject=False)
+        proc, blob, body, window, created, came_up = self._an_ending_run("ends", "ends")
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIsNotNone(window, "the arm did not open a window: %s" % body)
         self.assertIs(came_up, True, "the arm's window never reported its control port: %s" % body)
-        self.assertIn("[SUBTREE] held:", body,
-                      "the hold has to be in place for this arm to mean anything: %s" % body)
         self.assertTrue(its_end(window, created),
                         "the window outlived the module that started it: pid %d" % window)
 

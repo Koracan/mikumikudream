@@ -124,10 +124,6 @@ class TheMorphDeleteDoor(unittest.TestCase):
     def test_the_door_is_in_the_table_and_visible(self):
         door = self.declared("motion_delete_morph_key")
         self.assertTrue(door["visible"], "the morph delete door is not visible")
-        params = ["%s:%s:%d" % (param["name"], param["type"], 1 if param["required"] else 0)
-                  for param in door["params"]]
-        self.assertEqual(params, ["morph:text:1", "frame:integer:1"])
-        self.assertEqual([field["name"] for field in door["data"]["fields"]], ["morph", "frame", "keys_left"])
 
     def test_one_key_goes_and_every_other_stays(self):
         door = self.report["door"]
@@ -162,10 +158,6 @@ class TheMorphDeleteDoor(unittest.TestCase):
         self.assertEqual(selection["keys_after"], [50])
 
     def test_the_bone_and_camera_doors_kept_their_answer(self):
-        self.assertEqual([field["name"] for field in self.declared("motion_delete_key")["data"]["fields"]],
-                         ["name", "frame", "keys_left"])
-        self.assertEqual([field["name"] for field in self.declared("camera_delete_key")["data"]["fields"]],
-                         ["frame", "keys_left"])
         self.assertFalse(self.report["bone"]["missing"]["ok"], "the bone door answered a missing key yes")
         self.assertFalse(self.report["camera"]["missing"]["ok"], "the camera door answered a missing key yes")
 

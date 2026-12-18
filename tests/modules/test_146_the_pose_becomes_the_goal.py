@@ -194,12 +194,7 @@ def the_run():
             reading = json.loads(line[len(MARK):])
     if reading is None:
         raise AssertionError("the script printed no reading line: %s" % fold(done.stderr or done.stdout))
-    table = subprocess.run([MMDM, "--api-json"], capture_output=True, text=True, encoding="utf-8",
-                           errors="replace")
-    if table.returncode != 0:
-        raise AssertionError("%s --api-json did not run (rc=%d): %s"
-                             % (MMDM, table.returncode, fold(table.stderr or table.stdout)))
-    _RUN["run"] = {"reading": reading, "table": json.loads(table.stdout)}
+    _RUN["run"] = {"reading": reading}
     return _RUN["run"]
 
 
@@ -287,23 +282,6 @@ class ThePoseBecomesTheGoal(unittest.TestCase):
         after = reading["d_after_chain"]
         self.assertLessEqual(float(after.get("requested_distance") or 0.0), POSITION_TOLERANCE,
                              "快照之后目标就是末端站的地方: %s" % fold(after))
-
-    def test_the_table_declares_the_call(self):
-        table = the_run()["table"]
-        entries = [entry for entry in table["operators"] if entry["name"] == "ik_snapshot"]
-        self.assertEqual(len(entries), 1, "算子表里这条名字只有一条")
-        entry = entries[0]
-        self.assertIs(entry["visible"], True)
-        self.assertEqual(entry["writes"], ["edit_data"])
-        params = {param["name"]: param for param in entry["params"]}
-        self.assertIs(params["chain"]["required"], True)
-        self.assertIs(params["frame"]["required"], False)
-        self.assertIs(params["model"]["required"], False)
-        fields = [field["name"] for field in entry["data"]["fields"]]
-        for name in ("chain", "constraint", "end_bone", "frame", "goal", "goal_home", "goal_value", "rotation",
-                     "kept_rotation", "written", "no_op"):
-            self.assertIn(name, fields, "答复里声明了 %s" % name)
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

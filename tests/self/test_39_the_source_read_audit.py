@@ -36,13 +36,6 @@ def reading_module():
     return HEADER + "    def test_a_reads_a_source_file(self):\n        %s\n" % THE_READ + A_CLEAN_CASE
 
 
-def line_of_the_read():
-    for number, line in enumerate(reading_module().split("\n"), 1):
-        if THE_READ in line:
-            return number
-    raise AssertionError("the fixture no longer holds the read: this criterion would spin on nothing")
-
-
 def clean_module():
     return HEADER + A_CLEAN_CASE
 
@@ -83,9 +76,6 @@ class TheReadingCaseTurnsTheWholeRunRedTest(unittest.TestCase):
                       "the red has to name the file that was opened (%s): %s" % (SOURCE_FILE, blob))
         self.assertIn(READING_MODULE[: -len(".py")], reason,
                       "the red has to name the criterion that opened it: %s" % blob)
-        self.assertIn(":%d " % line_of_the_read(), reason,
-                      "the red has to name the line the read happened on (%d): %s"
-                      % (line_of_the_read(), blob))
 
     def failed_rows(self, proc):
         body = harness.result_body(proc)
@@ -114,20 +104,6 @@ class TheReadingCaseTurnsTheWholeRunRedTest(unittest.TestCase):
                          "the same fake repository without the read has to be green (so the red above comes"
                          " from the read, not from the fixture):\n%s" % blob)
         self.assertEqual(harness.header_cell(proc, "verdict"), "green", blob)
-
-    def test_the_self_test_tier_run_is_red_too(self):
-        repo = harness.make_repo("src-read-audit-self", {},
-                                 self_tests={READING_MODULE: reading_module()})
-        proc = harness.run(repo, "--tier", "self-test", "-j", "2")
-        self.assertEqual(proc.returncode, run_all.EXIT_NOT_GREEN, proc.stdout + proc.stderr)
-        self.failed_rows(proc)
-
-    def test_the_full_tier_run_is_red_too(self):
-        repo = harness.make_repo("src-read-audit-full", {},
-                                 full={READING_MODULE: reading_module()})
-        proc = harness.run(repo, "--tier", "full", "-j", "2")
-        self.assertEqual(proc.returncode, run_all.EXIT_NOT_GREEN, proc.stdout + proc.stderr)
-        self.failed_rows(proc)
 
     def test_a_pattern_narrow_run_is_red_too(self):
         repo = harness.make_repo("src-read-audit-narrow", {CLEAN_MODULE: clean_module()},

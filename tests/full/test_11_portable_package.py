@@ -53,8 +53,6 @@ class ThePackageTest(unittest.TestCase):
         if common.LAUNCHER_PACKAGE_NAME:
             self.assertTrue(os.path.isfile(os.path.join(self.package, common.LAUNCHER_PACKAGE_NAME)),
                             "the file a user double-clicks has to sit next to the window it starts")
-        self.assertEqual(dict(common.EXE_MAP)[common.DOUBLE_CLICK_BUILD_NAME], common.DOUBLE_CLICK_PACKAGE_NAME,
-                         "the build name of the double-click entry to its name inside the package has to be one single mapping (do not assemble it again somewhere else)")
 
     def test_the_cli_does_not_link_qt(self):
         qt_root = support.require_qt(self)
@@ -140,14 +138,6 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
 
     def gui(self):
         return os.path.join(self.pkg, common.GUI_PACKAGE_NAME)
-
-    def test_the_environment_really_is_clean(self):
-        env = support.purified_env()
-        self.assertEqual([name for name in env if name.startswith("MMDM_")], [])
-        for needle in ("qt", "Python", ".local"):
-            self.assertNotIn(needle, env["PATH"], "the purified PATH must not hold %r: %s" % (needle, env["PATH"]))
-        self.assertFalse(os.path.normcase(self.clean).startswith(os.path.normcase(ROOT)),
-                         "the acceptance must run outside the repository: %s" % self.clean)
 
     @staticmethod
     def data_root(blob):

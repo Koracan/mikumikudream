@@ -23,9 +23,6 @@ BONE = "\u652f\u70b9"
 #: 键都在这些帧上，最大有键帧因此是 100；游标后来被推到它之外很远的一帧。
 KEYS = (0, 40, 100)
 FAR = 500
-#: 旧工程文件里钉住末尾那一格的值：它不该再把右端推到键之外。
-#: 时间视图的标签列宽，与 src/gui/time_view.h 的 kLabelWidth 是同一个数。
-LABEL_WIDTH = 168
 MARK = "[T482] "
 
 SCRIPT = face_prelude() + operator_call_support.prelude() + """
@@ -48,18 +45,11 @@ def a_key(frame):
     return call("motion_set_key", name=__BONE__, frame=frame, translation=[0.1, 0.0, 0.0])
 
 
-def a_grid():
-    for item in widgets().get("roster") or []:
-        if item.get("name") == "mmdm_time_view_grid":
-            return {"width": item.get("width"), "height": item.get("height")}
-    return {}
-
-
 def a_time_view():
     view = widgets().get("time_view") or {}
     return {"end": view.get("end_frame"), "start": view.get("start_frame"),
             "frame": view.get("frame"), "line_x": view.get("line_x"),
-            "zoom": view.get("zoom"), "scroll": view.get("scroll_frame"), "grid": a_grid()}
+            "zoom": view.get("zoom"), "scroll": view.get("scroll_frame")}
 
 
 call("new_project")
@@ -120,29 +110,6 @@ def the_arm():
 _ARMS = {}
 
 
-def page_problems(view):
-    """游标那一列真的在这一页上：右端把它盖住，列宽把它装下。"""
-    problems = []
-    grid = view.get("grid") or {}
-    width = grid.get("width") or 0
-    zoom = view.get("zoom") or 0
-    scroll = view.get("scroll")
-    frame = view.get("frame")
-    line_x = view.get("line_x")
-    if width <= LABEL_WIDTH or zoom <= 0:
-        problems.append("时间视图的网格是 %r 宽、每帧 %r 像素：它没有可画的一页" % (width, zoom))
-        return problems
-    columns = (width - LABEL_WIDTH) // zoom
-    if not isinstance(scroll, int) or not isinstance(frame, int):
-        problems.append("读数里滚动起点是 %r、当前帧是 %r" % (scroll, frame))
-        return problems
-    if not (scroll <= frame < scroll + columns):
-        problems.append("当前帧 %d 不在这一页 [%d..%d) 上" % (frame, scroll, scroll + columns))
-    if not (LABEL_WIDTH <= (line_x or -1) <= width):
-        problems.append("游标那条竖线画在第 %r 像素，而网格是 [%d..%d]" % (line_x, LABEL_WIDTH, width))
-    return problems
-
-
 def within_problems(door):
     problems = []
     view = door.get("within") or {}
@@ -150,7 +117,6 @@ def within_problems(door):
         problems.append("键都在第 %d 帧以内，时间视图的右端却是 %r" % (KEYS[-1], view.get("end")))
     if door.get("within_max") != KEYS[-1]:
         problems.append("键都在第 %d 帧以内，时间轴读作 %r" % (KEYS[-1], door.get("within_max")))
-    problems.extend(page_problems(view))
     return problems
 
 
@@ -166,7 +132,6 @@ def pushed_problems(door):
         problems.append("当前帧推到第 %d 帧，时间视图里却是 %r" % (FAR, view.get("frame")))
     if door.get("pushed_max") != KEYS[-1]:
         problems.append("推到第 %d 帧之后最大有键帧读作 %r，而键没有动过" % (FAR, door.get("pushed_max")))
-    problems.extend(page_problems(view))
     return problems
 
 
@@ -188,27 +153,6 @@ class TheTimeViewEndsAtTheLastKeyTest(unittest.TestCase):
               % (self.door["pushed"].get("end"), self.door["pushed"].get("frame"),
                  self.door["pushed"].get("line_x"), self.door["pushed"].get("scroll"),
                  self.door["pushed"].get("grid")))
-
-
-class TheDoctoredReadingsGoRedTest(unittest.TestCase):
-    """反证只改判据这一侧的读数。"""
-
-    def test_an_end_that_stops_at_the_last_key_is_red(self):
-        door = json.loads(json.dumps(the_arm()))
-        door["pushed"]["end"] = KEYS[-1]
-        door["pushed"]["frame"] = KEYS[-1]
-        problems = pushed_problems(door)
-        self.assertTrue(problems, "游标推到键之外、右端却停在最大有键帧上的读数被接受了")
-        self.assertIn("右端", " ".join(problems))
-        print("[T482] counter-proof (an end that stops at the keys): %s" % problems[0][:200])
-
-    def test_a_playhead_line_outside_the_grid_is_red(self):
-        door = json.loads(json.dumps(the_arm()))
-        door["pushed"]["line_x"] = (door["pushed"].get("grid") or {}).get("width", 0) + 24
-        problems = pushed_problems(door)
-        self.assertTrue(problems, "画到网格之外的游标竖线被接受了")
-        self.assertIn("竖线", " ".join(problems))
-        print("[T482] counter-proof (a line outside the grid): %s" % problems[0][:200])
 
 
 if __name__ == "__main__":

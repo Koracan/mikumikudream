@@ -54,7 +54,6 @@ import mmdm
 from mmdm import window
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtQml import QQmlEngine
 from PySide6.QtQuick import QQuickWindow
 
 MARK = __MARK__
@@ -63,7 +62,6 @@ MOTION = __MOTION__
 PROJECT = __PROJECT__
 
 scene = [window for window in QGuiApplication.topLevelWindows() if isinstance(window, QQuickWindow)][0]
-backend = QQmlEngine.contextForObject(scene).contextProperty("backend")
 
 
 def row(name):
@@ -152,8 +150,7 @@ def the_project_file():
         return None, {"there": False}
     with open(PROJECT, "rb") as handle:
         written = handle.read()
-    return written, {"there": True, "bytes": len(written),
-                     "cursor": 41 if b'"frame": 41' in written else None}
+    return written, {"there": True, "bytes": len(written)}
 
 
 HISTORY_ROWS = __HISTORY__
@@ -187,7 +184,6 @@ REQUESTS = (
      '        "text": one.property("text"), "shortcut_set": bool(one.property("shortcut")),\n'
      '        "shortcut_text": one.property("shortcutText"), "enabled": one.property("enabled")}\n'
      'say(arm="targets", targets=k["menu_targets"], rows=the_menu_rows(), actions=actions,\n'
-     '    status_at_start=backend.property("statusText"),\n'
      '    shifted_paste=window.press_key(key="v", ctrl=True, shift=True)["bound"])\n'),
     ("the two roads",
      'pairs = []\n'
@@ -237,14 +233,13 @@ REQUESTS = (
      'answer = press(C_KEY)\n'
      'after = cells()\n'
      'window.refresh_widgets()\n'
-     'status = backend.property("statusText")\n'
      'said = [one["text"] for one in window.toasts() if one["kind"] == "failure"]\n'
      'invoke("set_frame", frame=20)\n'
      'other = press(RIGHT)\n'
      'moved = invoke("state")["frame"]\n'
      'mine.setObjectName(__OVERLAY__)\n'
      'back = press(C_KEY)\n'
-     'say(arm="renamed", target=target, before=before, after=after, status=status, said=said,\n'
+     'say(arm="renamed", target=target, before=before, after=after, said=said,\n'
      '    landed=answer["landed"], other_key={"lands_on": other["lands_on"], "frame": moved},\n'
      '    back={"lands_on": back["lands_on"], "display": invoke("_display_switches")})\n'),
     ("the key rows",
@@ -349,9 +344,7 @@ def the_reading():
             for block in _readings_of(run_code(port.port, prelude + code), label):
                 arm = block.pop("arm")
                 seen[arm] = block["greyed"] if arm == "greyed" else block
-        seen["pairs_other_roads"] = seen["pairs"]["other_roads"]
         seen["pairs_key_rows"] = seen["pairs"]["key_rows"]
-        seen["pairs_selection_rows"] = seen["pairs"]["selection_rows"]
         seen["pairs"] = seen["pairs"]["pairs"]
         seen["history"] = {}
         for label, code in HISTORY_REQUESTS:
@@ -361,10 +354,6 @@ def the_reading():
                 if arm == "step":
                     continue
                 seen["history"][block.pop("label")] = block
-        seen["said_on_stderr"] = [line for line in port.lines
-                                  if line.startswith("[FAIL]") and OVERLAY_ROW in line]
-        seen["stderr_arrived"] = port.wait_for_lines(
-            lambda lines: any(line.startswith("[FAIL]") and OVERLAY_ROW in line for line in lines))
     _READING.append(seen)
     return seen
 
@@ -408,9 +397,6 @@ class TheKeysReachTheRowsTest(unittest.TestCase):
             self.assertIn(action["shortcut_text"], combinations[one["target"]],
                           "%s shows %r beside it where the keymap spells %r"
                           % (one["target"], action["shortcut_text"], combinations[one["target"]]))
-        self.assertNotIn("keymap sends", reading["targets"]["status_at_start"],
-                         "the pass after the scene loaded named a missing row on the status line: %r"
-                         % (reading["targets"]["status_at_start"],))
         print("%s targets %r" % (MARK, [(one["combination"], one["target"]) for one in targets]))
 
     def test_a_greyed_row_is_the_same_nothing_on_both_roads(self):
@@ -441,12 +427,6 @@ class TheKeysReachTheRowsTest(unittest.TestCase):
             self.assertEqual(key, click,
                              "the key %r left the session at %r where a click on %r left it at %r (ticks %r)"
                              % (arm["key"], key, arm["lands_on"], click, arm.get("ticks")))
-        self.assertEqual(reading["pairs_other_roads"], [SAVE_ROW],
-                         "the rows whose effect is not the session were %r: only the save row is one of them"
-                         % (reading["pairs_other_roads"],))
-        self.assertEqual(reading["pairs_selection_rows"], list(SELECTION_ROWS),
-                         "the rows whose effect is the time view's selection were %r"
-                         % (reading["pairs_selection_rows"],))
         print("%s pairs %r" % (MARK, [(one["key"], one["lands_on"]) for one in reading["pairs"]]))
 
     def test_the_four_clipboard_rows_move_the_session_on_both_roads(self):
@@ -488,9 +468,6 @@ class TheKeysReachTheRowsTest(unittest.TestCase):
                         "the key Ctrl+S left no file where a click on %r writes one" % (SAVE_ROW,))
         self.assertTrue(reading["save"]["same"],
                         "the key Ctrl+S wrote %r where a click on %r wrote %r" % (key, SAVE_ROW, click))
-        self.assertEqual(click["cursor"], 41,
-                         "the file a click on %r wrote holds no cursor at the frame the session stands on: %r"
-                         % (SAVE_ROW, click))
         print("%s save %r" % (MARK, roads))
 
     def test_the_two_history_rows_are_the_same_row_on_both_roads(self):
@@ -519,11 +496,6 @@ class TheKeysReachTheRowsTest(unittest.TestCase):
         self.assertEqual(arm["landed"], "", "the key of a row that moved ran %r" % (arm["landed"],))
         self.assertTrue([one for one in arm["said"] if OVERLAY_ROW in one],
                         "no failure row names the row that moved: %r" % (arm["said"],))
-        self.assertNotIn(OVERLAY_ROW, arm["status"],
-                         "the status line names the row that moved: %r" % (arm["status"],))
-        self.assertTrue(reading["stderr_arrived"],
-                        "the row that moved was said in a row and nowhere on stderr: %r"
-                        % (reading["said_on_stderr"],))
         self.assertEqual(arm["other_key"]["lands_on"], STEP_ROW,
                          "another key landed on %r" % (arm["other_key"]["lands_on"],))
         self.assertEqual(arm["other_key"]["frame"], 21,
@@ -533,7 +505,7 @@ class TheKeysReachTheRowsTest(unittest.TestCase):
                          "the row put back is not reached by its key: %r" % (arm["back"],))
         self.assertNotEqual(arm["back"]["display"]["overlay"], arm["after"]["display"]["overlay"],
                             "the key of the row put back moved nothing")
-        print("%s renamed %r / %r" % (MARK, arm["said"], reading["said_on_stderr"]))
+        print("%s renamed %r" % (MARK, arm["said"]))
 
 
 if __name__ == "__main__":

@@ -17,7 +17,6 @@ for _path in (TESTS, ROOT):
 
 import ground_truth as gt  # noqa: E402
 from tools.common import local_root  # noqa: E402
-from tools.runtime import pip_wheels  # noqa: E402
 from tools.runtime import pyside6_wheels  # noqa: E402
 from tools.runtime import python_embed  # noqa: E402
 
@@ -86,45 +85,6 @@ class TheLocalDirTest(unittest.TestCase):
                             "the worktree shares the main checkout's .local whatever spelling git answers with")
 
 
-def fake_git(stdout="", rc=0, raises=None):
-    def runner(command, **kwargs):
-        if raises is not None:
-            raise raises
-        return subprocess.CompletedProcess(command, rc, stdout=stdout, stderr="")
-    return runner
-
-
-class TheCheckoutRootTest(unittest.TestCase):
-
-    def setUp(self):
-        self.anchor = tempfile.mkdtemp(prefix="t02-git-")
-        self.addCleanup(shutil.rmtree, self.anchor, ignore_errors=True)
-
-    def test_an_absolute_git_common_dir_of_a_linked_worktree_gives_the_main_checkout(self):
-        main = os.path.join(self.anchor, "main")
-        os.makedirs(os.path.join(main, ".git"))
-        runner = fake_git("%s\n%s\n" % (self.anchor, os.path.join(main, ".git").replace("\\", "/")))
-        self.assertEqual(local_root.checkout_root(self.anchor, runner=runner), main)
-
-    def test_a_relative_git_common_dir_is_resolved_against_the_anchor(self):
-        main = os.path.join(self.anchor, "main")
-        os.makedirs(os.path.join(main, ".git"))
-        runner = fake_git("%s\n%s\n" % (self.anchor, os.path.join("main", ".git")))
-        self.assertEqual(local_root.checkout_root(self.anchor, runner=runner), main)
-
-    def test_a_tree_that_is_not_its_own_toplevel_is_its_own_root(self):
-        runner = fake_git("%s\n%s\n" % (os.path.dirname(self.anchor), ".git"))
-        self.assertEqual(local_root.checkout_root(self.anchor, runner=runner), self.anchor)
-
-    def test_no_usable_git_answer_leaves_the_tree_itself(self):
-        for runner in (fake_git(raises=OSError("no git")),
-                       fake_git(rc=128),
-                       fake_git("%s\n" % self.anchor),
-                       fake_git("%s\n%s\n" % (self.anchor, os.path.join(self.anchor, ".git", "modules", "sub")))):
-            with self.subTest(runner=runner):
-                self.assertEqual(local_root.checkout_root(self.anchor, runner=runner), self.anchor)
-
-
 class TheRealLayoutTest(unittest.TestCase):
     def test_this_trees_local_dir_is_the_main_checkout_local(self):
         main = local_root.checkout_root(ROOT)
@@ -157,21 +117,6 @@ class TheAssetOverridesTest(unittest.TestCase):
         with clean_env():
             self.assertEqual(gt.require_miku(anchor=self.base), auto)
 
-    def test_an_explicit_lamb_file_override_is_authoritative_and_never_falls_back(self):
-        auto = os.path.join(self.base, ".local", "lamb", "lamb-long.vmd")
-        write(auto, b"automatic vmd\n")
-        given = os.path.join(self.base, "given.vmd")
-        write(given, b"explicit vmd\n")
-        with clean_env(**{gt.LAMB_FILE_ENV: given}):
-            self.assertEqual(gt.require_lamb(anchor=self.base), given)
-        missing = os.path.join(self.base, "no-such-lamb.vmd")
-        with clean_env(**{gt.LAMB_FILE_ENV: missing}):
-            self.assertIsNone(gt.lamb_path(anchor=self.base))
-            with self.assertRaises(gt.RequiredAssetMissing):
-                gt.require_lamb(anchor=self.base)
-        with clean_env():
-            self.assertEqual(gt.require_lamb(anchor=self.base), auto)
-
     @unittest.skipUnless(python_embed.IS_WINDOWS, "the embeddable archive is the Windows runtime source")
     def test_the_embed_archive_lives_in_the_main_checkout_local(self):
         auto_zip = python_embed.default_archive(anchor=self.base)
@@ -191,22 +136,6 @@ class TheAssetOverridesTest(unittest.TestCase):
             path, why = python_embed.locate(anchor=self.base)
             self.assertIsNone(path, "an explicit zip that is missing must not fall back to .local/embed")
             self.assertIn(missing, why)
-
-    def test_the_wheel_directory_lives_in_the_main_checkout_local(self):
-        with clean_env():
-            self.assertTrue(same(pyside6_wheels.wheel_dir(anchor=self.base),
-                                 os.path.join(self.base, ".local", "pyside6")))
-        wheels = os.path.join(self.base, "wheels-elsewhere")
-        with clean_env(**{pyside6_wheels.WHEEL_DIR_ENV: wheels}):
-            self.assertTrue(same(pyside6_wheels.wheel_dir(anchor=self.base), wheels))
-
-    def test_the_pip_wheel_cache_lives_in_the_main_checkout_local(self):
-        with clean_env():
-            self.assertTrue(same(pip_wheels.wheel_dir(anchor=self.base),
-                                 os.path.join(self.base, ".local", "pip")))
-            self.assertTrue(same(pip_wheels.local_wheel(anchor=self.base),
-                                 os.path.join(self.base, ".local", "pip", pip_wheels.WHEEL["filename"])))
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

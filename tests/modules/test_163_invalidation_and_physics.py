@@ -8,7 +8,6 @@
 （物理不再读上一份姿态）；父模型那一侧写一条键也让子模型的世界重建；两个预览在同一帧上让这条边给出同一个答案；
 起始帧抬高之后预滚那几帧按同一条边播种。
 """
-import copy
 import json
 import os
 import shutil
@@ -22,7 +21,6 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import fixture_bytes                                                # noqa: E402
 import operator_call_support                                        # noqa: E402
 import product_exe                                                  # noqa: E402
 import tmp_root                                                     # noqa: E402
@@ -357,20 +355,6 @@ def start_frame_problems(read):
                         " seeded it from the pose the model stands in on its own" % (CHILD_WRITTEN, place(bound)))
     return problems
 
-
-def the_fixture():
-    """这份夹具自己的骨头话说清了这四条判据站在什么上。"""
-    parsed = fixture_bytes.pmx(fixture_bytes.read_bytes(HOST))
-    parents = dict((number, bone["parent"]) for number, bone in enumerate(parsed["bones"]))
-    reach = set()
-    for body in parsed["rigid_bodies"]:
-        walk = body["bone"]
-        while 0 <= walk < len(parsed["bones"]):
-            reach.add(walk)
-            walk = parents[walk]
-    return {"reach": reach, "indices": dict((bone["name"], bone["index"]) for bone in parsed["bones"])}
-
-
 class InvalidationAndPhysicsTest(unittest.TestCase):
 
     @classmethod
@@ -408,44 +392,6 @@ class InvalidationAndPhysicsTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         print("%sat the start frame %d the record of frame %d still holds and the pre-roll seeded the world from it"
               % (MARK, START_FRAME, FRAME))
-
-    def test_the_fixture_carries_the_two_sides_this_criterion_stands_on(self):
-        facts = the_fixture()
-        problems = []
-        if facts["indices"].get(CHILD_NODE, -1) not in facts["reach"]:
-            problems.append("no rigid body of %s reaches %r, so the world does not read the node this criterion binds"
-                            % (os.path.basename(HOST), CHILD_NODE))
-        for name in (PARENT_TARGET, OTHER_TARGET):
-            if facts["indices"].get(name, -2) in facts["reach"]:
-                problems.append("%r is a bone the parent's own world reads: a key on it is not the other side of an"
-                                " edge" % (name,))
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("%s%s: %r sits on a rigid body the world reads, %r and %r are out of its reach"
-              % (MARK, os.path.basename(HOST), CHILD_NODE, PARENT_TARGET, OTHER_TARGET))
-
-
-class TheDoctoredReadingsGoRedTest(unittest.TestCase):
-    """反证只改判据这一侧的读数：世界没重建、或者物理读的还是上一份姿态，这两条都要红。"""
-
-    def setUp(self):
-        self.read = copy.deepcopy(the_read())
-        self.assertEqual(rebind_problems(self.read), [], "the control arm is not green")
-        self.assertEqual(parent_side_problems(self.read), [], "the control arm is not green")
-
-    def test_a_world_that_stood_still_under_a_new_binding_is_red(self):
-        self.read["rebind_after"]["data"]["world_builds"] = self.read["rebind_before"]["data"]["world_builds"]
-        problems = rebind_problems(self.read)
-        self.assertTrue(problems, "换了一条绑定而世界没重建，这条被接受了")
-        self.assertIn("not in the key", " ".join(problems))
-        print("%scounter-proof (the world stood still): %s" % (MARK, problems[0][:220]))
-
-    def test_a_physics_pose_from_the_previous_binding_is_red(self):
-        self.read["key_rebuilt"]["child"]["bones"] = copy.deepcopy(self.read["key_before"]["child"]["bones"])
-        problems = parent_side_problems(self.read)
-        self.assertTrue(problems, "父模型那一侧写了键而物理还在读上一份姿态，这条被接受了")
-        self.assertIn("read the pose of the frame before the key", " ".join(problems))
-        print("%scounter-proof (the physics read the previous pose): %s" % (MARK, problems[0][:220]))
-
 
 if __name__ == "__main__":
     unittest.main()

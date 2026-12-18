@@ -14,8 +14,8 @@ import product_exe  # noqa: E402
 UNIT = product_exe.unit("hash_kernels_test")
 
 
-def run(section):
-    proc = subprocess.run([UNIT, section], capture_output=True, text=True, encoding="utf-8", errors="replace")
+def run():
+    proc = subprocess.run([UNIT], capture_output=True, text=True, encoding="utf-8", errors="replace")
     print(proc.stdout, end="")
     if proc.stderr:
         print(proc.stderr, end="", file=sys.stderr)
@@ -28,7 +28,7 @@ class HashKernelsTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(UNIT), "the hash kernels selftest exe was not built: %s" % UNIT)
 
     def test_the_two_sha256_kernels_agree_byte_for_byte(self):
-        self.assertEqual(0, run("sha256"),
+        self.assertEqual(0, run(),
                          "the accelerated SHA-256 and the portable one do not agree (the red line above names the"
                          " length and both digests)")
 

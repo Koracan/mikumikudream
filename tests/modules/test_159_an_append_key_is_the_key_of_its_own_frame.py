@@ -8,7 +8,6 @@ first and the parent's key of the frame is the one the child has to read. One pr
 and reads the export preview of four frames of the window; every bone of every product has to stand where the
 export preview of that frame stands, and the two bakes of one input have to be the same bytes.
 """
-import copy
 import json
 import os
 import shutil
@@ -325,21 +324,6 @@ class AnAppendKeyIsTheKeyOfItsOwnFrameTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T157] both bakes of one input: %s"
               % the_digest_of_one_product(self.read["answer"]["bakes"]["bake-1"]["progress"]))
-
-
-class TheDoctoredReadingsGoRedTest(unittest.TestCase):
-    """反证：把一帧里的一根骨挪开，判据必须红并点名那一根。"""
-
-    def test_a_product_that_moved_one_bone_is_red_and_names_it(self):
-        read = copy.deepcopy(the_read())
-        frame = FRAMES[1]
-        bone = sorted(read["baked"][1][frame])[1]
-        read["baked"][1][frame][bone] = [value + 1.0 for value in read["baked"][1][frame][bone]]
-        problems = collapse_problems(read)
-        self.assertTrue(problems, "一帧里挪开了一根骨的产物被接受了")
-        self.assertIn(bone, " ".join(problems))
-        print("[T157] counter-proof (one bone moved in the product): %s" % problems[0][:200])
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

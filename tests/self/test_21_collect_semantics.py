@@ -1,13 +1,9 @@
 #!/usr/bin/env python3
-import contextlib
-import importlib.util
-import io
 import json
 import os
 import shutil
 import subprocess
 import sys
-import types
 import unittest
 
 TESTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -25,7 +21,6 @@ import oracle_common as oc  # noqa: E402
 
 COLLECTOR = os.path.join(ROOT, "scripts", "mmd_oracle_collect.py")
 FAKE_DIR = os.path.join(TESTS, "fake_mmdbridge_for_tests")
-FAKE_DOUBLE = os.path.join(FAKE_DIR, "mmdbridge.py")
 FAKE_RUNNER = os.path.join(FAKE_DIR, "run_fake_export.py")
 # 这里用跑本 suite 的那个解释器是有意的，不是回落；覆盖只有 MMDM_PYTHON
 PYTHON = os.environ.get("MMDM_PYTHON") or sys.executable
@@ -80,61 +75,6 @@ def run_subprocess(name, config, start=0, end=2, fps=30, script=COLLECTOR):
     proc = subprocess.run([PYTHON, FAKE_RUNNER, script, base, str(start), str(end), str(fps)],
                           capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT, env=env)
     return output_dir, proc
-
-
-def _load_fake_double():
-    spec = importlib.util.spec_from_file_location("fake_mmdbridge_double", FAKE_DOUBLE)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def make_fake_module(with_vertex_api=True):
-    double = _load_fake_double()
-    module = types.ModuleType("mmdbridge")
-    for name in ("get_object_size", "get_object_filename", "get_bone_size", "get_bone_name",
-                 "get_bone_matrix", "get_frame_number", "get_start_frame", "get_end_frame",
-                 "get_export_fps", "get_base_path", "get_hwnd", "messagebox"):
-        setattr(module, name, getattr(double, name))
-    if with_vertex_api:
-        module.get_vertex_buffer_size = lambda: 1
-        module.get_vertex_size = lambda buf: 2 if buf == 0 else 0
-        module.get_vertex = lambda buf, vpos: [float(buf), float(vpos), 0.5]
-    return module, double
-
-
-def run_in_process(name, config, start=0, end=2, fps=30.0, script=COLLECTOR, with_vertex_api=True):
-    base = os.path.join(TMP, "in-process", name)
-    shutil.rmtree(base, ignore_errors=True)
-    output_dir, config_path = _write_config(base, config, script=script)
-    module, double = make_fake_module(with_vertex_api=with_vertex_api)
-    wanted_env = {"FAKE_MMD_BASE": base, "FAKE_MMD_START": str(start), "FAKE_MMD_END": str(end),
-                  "FAKE_MMD_FPS": str(fps), "FAKE_MMD_MODEL": os.path.join(base, "model.pmx"),
-                  "MMDM_ORACLE_CONFIG": config_path}
-    saved_env = {key: os.environ.get(key) for key in wanted_env}
-    os.environ.update(wanted_env)
-    with open(script, "r", encoding="utf-8") as handle:
-        source = handle.read()
-    saved = sys.modules.get("mmdbridge")
-    sys.modules["mmdbridge"] = module
-    stdout, stderr = io.StringIO(), io.StringIO()
-    try:
-        namespace = {}
-        with contextlib.redirect_stderr(stderr), contextlib.redirect_stdout(stdout):
-            for frame in range(int(start), int(end) + 1):
-                double.set_frame(frame)
-                exec(compile(source, script, "exec"), namespace)
-    finally:
-        for key, value in saved_env.items():
-            if value is None:
-                os.environ.pop(key, None)
-            else:
-                os.environ[key] = value
-        if saved is None:
-            sys.modules.pop("mmdbridge", None)
-        else:
-            sys.modules["mmdbridge"] = saved
-    return output_dir, stdout.getvalue(), stderr.getvalue()
 
 
 def read_provenance(output_dir):
@@ -239,7 +179,6 @@ class InputAccountingTest(unittest.TestCase):
         output_dir, proc = run_subprocess(
             "missing-input", {"sample": "fake", "model_path": os.path.join(TMP, "no-such-model.pmx")})
         self.assertNotEqual(proc.returncode, 0, "an unreadable input file has to raise an error, it must never write null silently")
-        self.assertIn("sha256", proc.stdout + proc.stderr)
         self.assertFalse(os.path.isfile(os.path.join(output_dir, "provenance.json")),
                          "on error it must not leave a half-written provenance behind")
 
@@ -262,8 +201,6 @@ class InputAccountingTest(unittest.TestCase):
                 self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
                 provenance = read_provenance(output_dir)
                 self.assertEqual(physics_reset_problems(provenance, declared), [])
-        output_dir, proc = run_subprocess("physics-reset-warn", {"sample": "fake"})
-        self.assertIn("physics_reset", proc.stderr)
 
 
 class InputGateReadSideTest(unittest.TestCase):

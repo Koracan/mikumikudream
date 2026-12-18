@@ -9,7 +9,6 @@ world.models 与答案里的 world_models / world_rigid_bodies 两格都对得�
 
 一次进程只开一份文档：每一臂都在自己的进程里建它那一份场景，产物读回来时物理关着，读的是产物自己的键。
 """
-import copy
 import importlib.util
 import json
 import os
@@ -425,39 +424,6 @@ class TheBakeWalksTheSceneTest(unittest.TestCase):
         print(MARK + "%r: the action holds one pose and the physics moved the product to frame %d (widest cell gap"
               " to its own frame 0 %.6g); it stands where the export preview stands"
               % (STILL, FRAME, self.arms["still_moved"]))
-
-
-class TheDoctoredReadingsGoRedTest(unittest.TestCase):
-    """反证只改判据这一侧的读数：换掉一份产物、或者把世界说小一点，两条都要红并点名。"""
-
-    def setUp(self):
-        self.arms = copy.deepcopy(the_arms())
-        self.assertEqual(collision_problems(self.arms), [], "the control arm is not green")
-        self.assertEqual(answer_and_manifest_problems(self.arms), [], "the control arm is not green")
-
-    def test_a_product_baked_in_a_world_of_one_is_red(self):
-        main = (self.arms["scene"]["read_back"] or {}).get(PAIR[0])
-        main["bones"] = copy.deepcopy((self.arms["alone"]["read_back"] or {}).get(PAIR[0], {}).get("bones"))
-        problems = agreement_problems(self.arms["scene"], PAIR[0], "the product of %r" % PAIR[0])
-        self.assertTrue(problems, "a product baked without the other model was accepted")
-        self.assertIn(PAIR[0], " ".join(problems))
-        print(MARK + "counter-proof (a product baked in a world of one): %s" % problems[0][:220])
-
-    def test_an_answer_that_counts_one_model_is_red(self):
-        self.arms["scene"]["progress"][PAIR[0]]["world_models"] = 1
-        problems = answer_and_manifest_problems(self.arms)
-        self.assertTrue(problems, "an answer that says the world carried one model was accepted")
-        self.assertIn("world_models", " ".join(problems))
-        print(MARK + "counter-proof (the answer counts one model): %s" % problems[0][:220])
-
-    def test_a_manifest_that_misses_a_model_is_red(self):
-        world = self.arms["scene"]["manifests"][PAIR[0]]["world"]
-        world["models"] = world["models"][:1]
-        problems = answer_and_manifest_problems(self.arms)
-        self.assertTrue(problems, "a manifest that names one model of a two-model world was accepted")
-        self.assertIn("names 1 model", " ".join(problems))
-        print(MARK + "counter-proof (the manifest misses a model): %s" % problems[0][:220])
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

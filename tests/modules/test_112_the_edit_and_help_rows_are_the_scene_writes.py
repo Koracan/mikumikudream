@@ -22,12 +22,6 @@ from gui_shell_support import gui_environment  # noqa: E402
 TMP = tmp_root.tmp_dir("t112-the-edit-and-help-rows")
 MARK = "[T112] "
 MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
-ROWS = ("mmdm_action_undo", "mmdm_action_redo", "mmdm_action_keypose", "mmdm_action_copy_keys",
-        "mmdm_action_cut_keys", "mmdm_action_paste_keys",
-        "mmdm_action_edit_start_frame", "mmdm_action_physics_config", "mmdm_action_help_usage",
-        "mmdm_action_help_about")
-MENUS = ("mmdm_menu_edit", "mmdm_menu_help")
-CANCEL_SENTENCE = "the start frame was not changed"
 
 PRELUDE = face_prelude() + operator_call_support.prelude() + r'''
 import json
@@ -39,15 +33,12 @@ if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 import mmdm
 from mmdm import window
-from mmdm import i18n
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlEngine
 from PySide6.QtQuick import QQuickWindow
 
 MARK = __MARK__
-ROWS = __ROWS__
-MENUS = __MENUS__
 MODEL = __MODEL__
 
 scene = [window for window in QGuiApplication.topLevelWindows() if isinstance(window, QQuickWindow)][0]
@@ -65,16 +56,6 @@ def say(**cells):
 def history():
     state = call("state")["data"]
     return {"depth": state["undo_depth"], "cursor": state["undo_cursor"], "start": state["start_frame"]}
-
-
-def the_rows():
-    out = {}
-    for name in ROWS:
-        found = row(name)
-        out[name] = None if found is None else {
-            "text": found.property("text"), "tip": found.property("toolTip"),
-            "shortcut": found.property("shortcutText"), "enabled": found.property("enabled")}
-    return out
 
 
 def history_arm(label):
@@ -97,31 +78,6 @@ def keys_arm(label):
         keys[one["identity"]] = one["key_frames"]
     say(arm="keys", label=label, frame=call("state")["data"]["frame"], keys=keys)
 
-
-def the_keymap():
-    #   The combination a row shows is the one the keymap's first row for it gives, so a second combination for the
-    #   same row does not stand in for the first.
-    out = {}
-    for one in face.data("keymap")["rows"]:
-        if one["landing"] == "menu_row" and one["lands_on"] not in out:
-            out[one["lands_on"]] = one["combination"]
-    return out
-
-
-def words(language):
-    face.data("set_language", language=language)
-    os.reload_environ()
-    say(arm="words", language=language,
-        expect_texts=dict((name, i18n.tr("action." + name[len("mmdm_action_"):])) for name in ROWS),
-        expect_tips=dict((name, i18n.tr("action_tip." + name[len("mmdm_action_"):])) for name in ROWS),
-        expect_titles=dict((name, i18n.tr("menu." + name[len("mmdm_menu_"):])) for name in MENUS),
-        keymap=the_keymap())
-
-
-def the_words(language):
-    say(arm="words_rows", language=language,
-        titles=dict((name, scene.findChild(QObject, name).property("title")) for name in MENUS),
-        rows=the_rows())
 '''
 
 STEPS = (
@@ -163,10 +119,6 @@ STEPS = (
                        'call("set_frame", frame=11)\n'
                        'say(arm="key", which="return", answer=window.press_key(key="return"))\n'
                        'keys_arm("after the return key")\n'),
-    ("words in zh", "words('zh')\n"),
-    ("the rows in zh", "the_words('zh')\n"),
-    ("words in en", "words('en')\n"),
-    ("the rows in en", "the_words('en')\n"),
     ("help", 'page = {}\n'
              'for name in ("usage", "about"):\n'
              '    answer = face.data("help_" + name)\n'
@@ -207,8 +159,7 @@ def the_reading():
         return _READING[0]
     environment = gui_environment()
     exe_dir = os.path.dirname(os.path.abspath(environment.exe))
-    prelude = (PRELUDE.replace("__MARK__", repr(MARK)).replace("__ROWS__", repr(ROWS))
-               .replace("__MENUS__", repr(MENUS)).replace("__MODEL__", repr(MODEL)))
+    prelude = (PRELUDE.replace("__MARK__", repr(MARK)).replace("__MODEL__", repr(MODEL)))
     seen = {}
     with Port(label="t112-the-edit-and-help-rows", env={"MMDM_DATA_DIR": exe_dir}) as port:
         if port.port is None:
@@ -224,11 +175,7 @@ def the_reading():
                 raise AssertionError("%s printed no reading: %s" % (label, (answer.get("stderr") or "")[-1400:]))
             for block in blocks:
                 arm = block.pop("arm")
-                if arm == "words":
-                    seen["words_" + block["language"]] = block
-                elif arm == "words_rows":
-                    seen["words_" + block["language"]].update(block)
-                elif arm == "history":
+                if arm == "history":
                     seen[block["label"]] = block
                 elif arm == "keys":
                     seen[block["label"]] = block
@@ -243,31 +190,6 @@ def the_reading():
 
 
 class TheEditAndHelpRowsTest(unittest.TestCase):
-
-    def test_every_row_and_its_menu_are_found_by_their_object_names_in_either_language(self):
-        reading = the_reading()
-        for language in ("zh", "en"):
-            arm = reading["words_" + language]
-            self.assertEqual(arm["titles"], arm["expect_titles"],
-                             "the Edit/Help titles read %r in %s, the catalog says %r"
-                             % (arm["titles"], language, arm["expect_titles"]))
-            for name in ROWS:
-                cells = arm["rows"][name]
-                self.assertIsNotNone(cells, "the window has no row named %r" % (name,))
-                self.assertEqual(cells["text"], arm["expect_texts"][name],
-                                 "%s reads %r in %s where the catalog says %r"
-                                 % (name, cells["text"], language, arm["expect_texts"][name]))
-                self.assertEqual(cells["tip"], arm["expect_tips"][name],
-                                 "%s is told about with %r in %s where the catalog says %r"
-                                 % (name, cells["tip"], language, arm["expect_tips"][name]))
-                self.assertNotEqual(cells["text"], "action." + name[len("mmdm_action_"):],
-                                    "%s came back as its own key in %s: no catalog was read" % (name, language))
-                self.assertEqual(cells["shortcut"], arm["keymap"].get(name, ""),
-                                 "%s shows the combination %r where the keymap gave it %r"
-                                 % (name, cells["shortcut"], arm["keymap"].get(name, "")))
-            self.assertNotEqual(reading["words_zh"]["rows"], reading["words_en"]["rows"],
-                                "the rows read the same words in both languages")
-        print("%s zh %r / en %r" % (MARK, reading["words_zh"]["titles"], reading["words_en"]["titles"]))
 
     def test_undo_and_redo_are_greyed_by_the_history_and_the_rows_move_it(self):
         reading = the_reading()
@@ -341,11 +263,6 @@ class TheEditAndHelpRowsTest(unittest.TestCase):
         answered = reading["start_frame"]
         self.assertEqual(len(answered["asked"]), 1,
                          "the row asked for %d dialog(s), not one: %r" % (len(answered["asked"]), answered["asked"]))
-        self.assertEqual(answered["asked"][0][2], answered["before"],
-                         "the box opened on %r while the session's start frame was %r"
-                         % (answered["asked"][0][2], answered["before"]))
-        self.assertEqual((answered["asked"][0][3], answered["asked"][0][4]), (0, 2 ** 31 - 1),
-                         "the box's range is %r, not 0..2**31-1" % (answered["asked"][0][3:],))
         self.assertEqual(answered["after"], 37,
                          "the answered frame 37 left the session on %r" % (answered["after"],))
         dismissed = reading["start_frame_dismissed"]

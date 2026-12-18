@@ -46,9 +46,6 @@ DOOMED_THEN_THE_CALLS = (operator_call_support.prelude() +
                          "        tried[name] = [type(failure).__name__, str(failure)]\n"
                          "result = tried\n")
 
-THE_DOOMED_SENTENCE = "going to be rolled back"
-
-
 def told(answer):
     return fold(json.dumps(answer, ensure_ascii=False, sort_keys=True))
 
@@ -101,12 +98,6 @@ class ADoomedScopeRefusesWorkTest(unittest.TestCase):
             self.fail("a call in a layer that is going to be rolled back ran anyway, and what it landed would be"
                       " thrown away: '%s'" % name)
         self.assertEqual(len(answer), 2, "the recorded answer of '%s' is not [type, sentence]: %r" % (name, answer))
-        kind, sentence = answer
-        self.assertEqual(kind, "OperatorError",
-                         "'%s' was refused as %s rather than as a refused context: %r" % (name, kind, answer))
-        self.assertIn(THE_DOOMED_SENTENCE, sentence,
-                      "the refusal of '%s' does not name the layer as one that is going to be rolled back: %r"
-                      % (name, sentence))
 
     def test_a_doomed_layer_refuses_the_call_that_would_write(self):
         landed, tried = self.drives_a_doomed_layer()

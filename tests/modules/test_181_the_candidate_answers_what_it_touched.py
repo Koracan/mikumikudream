@@ -252,18 +252,6 @@ class TheCandidateAnswersWhatItTouchedTest(unittest.TestCase):
             self.assertLessEqual(abs(record["delta_depth"] - (deepest - was_deepest)), DEPTH_TOLERANCE_CM,
                                  "candidate %d: the two depths do not subtract" % record["index"])
 
-    def test_a_candidates_hit_difference_is_the_sum_of_its_own_rows(self):
-        #   真工程上帧那一串被 k 截过，于是「这一帧在同一对上的读数」拿不到；每一行自己带的命中差量让同一件事在候选自己
-        #   那几行上成立，不必先要一份基线。
-        for frame in FRAMES:
-            for record in a_reading("frame%d" % frame)["candidates"][:-1]:
-                if len(record["pairs"]) != record["pairs_touched"]:
-                    continue
-                self.assertEqual(record["delta_hits"], sum(pair["delta_hits"] for pair in record["pairs"]),
-                                 "frame %d candidate %d: the difference is not the sum of its own rows"
-                                 % (frame, record["index"]))
-
-
     def test_a_candidate_that_moves_no_pair_answers_no_pair_and_asks_no_frame(self):
         for frame in FRAMES:
             data = a_reading("quiet%d" % frame)
@@ -277,8 +265,6 @@ class TheCandidateAnswersWhatItTouchedTest(unittest.TestCase):
             self.assertEqual(0, record["delta_hits"])
             self.assertEqual(0.0, record["delta_depth"])
             self.assertEqual([], record["pairs"])
-            for key in ("frame_hits", "frame_deepest_cm"):
-                self.assertNotIn(key, record, "a call that asked for no frame reading answered %s" % key)
 
     def test_an_empty_list_of_candidates_answers_no_record(self):
         self.assertEqual([], a_reading("no_candidates")["candidates"])

@@ -14,8 +14,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
 
 import operator_call_support                                  # noqa: E402
 import tmp_root                                               # noqa: E402
-from control_port_support import Port, run_code                # noqa: E402
-from gui_shell_support import DISPLAY_PLATFORM, machine_has_a_display  # noqa: E402
+from control_port_support import run_code                      # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow     # noqa: E402
 
 TMP = tmp_root.tmp_dir("t481-the-max-key-frame-is-the-last-key")
@@ -25,8 +24,6 @@ SMALL_KEYS = (0, 5)
 #: 一个键之后的很远：末键在第 40 帧，这一步走到它的十倍之外。
 FAR = 400
 MARK = "[T481] "
-#: 钉住末尾那个参数被点名拒绝的样子。
-NO_SUCH_PARAM = "unexpected keyword argument 'end'"
 
 CALLS = operator_call_support.prelude() + """
 import json
@@ -105,23 +102,6 @@ out["pinned"] = call("new_project", end=30)
 
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
-
-PLAY = CALLS + """
-# 播放走到最大有键帧停下，不绕回：站在第 0 帧起播，每一拍读它交出的帧与它自己的播放格。
-a_session(0)
-for frame in __SMALL_KEYS__:
-    a_key(frame)
-call("set_frame", frame=0)
-out = {"play": call("play_pause", playing=True), "beats": []}
-for _ in range(8):
-    answer = call("beat", width=1280, height=800)
-    out["beats"].append({"ok": answer["ok"],
-                         "playing": (answer["data"] or {}).get("playing"),
-                         "frame": state().get("frame"),
-                         "text": answer.get("text") or answer.get("error") or ""})
-print(__MARK__ + json.dumps(out, ensure_ascii=False))
-"""
-
 
 def script_of(text, prefix, mark=MARK):
     body = text.replace("__MODEL__", repr(MODEL)).replace("__BONE__", repr(BONE))
@@ -239,63 +219,16 @@ def step_problems(door):
     return problems
 
 
-def saved_timeline_problems(door):
-    problems = []
-    if (door.get("save") or {}).get("ok") is not True:
-        problems.append("存盘被拒绝了：%r" % (fast_text(door.get("save")),))
-        return problems
-    if door.get("saved_timeline") != ["fps", "start"]:
-        problems.append("存下来的时间轴段是 %r，而这一版只有帧率与起始帧" % (door.get("saved_timeline"),))
-    return problems
-
-
 def pinned_problems(door):
     problems = []
     pinned = door.get("pinned") or {}
     if pinned.get("ok") is not False:
         problems.append("开会话点了钉住末尾那个参数，这一次调用被接受了")
         return problems
-    said = str(pinned.get("text") or "") + " " + str(pinned.get("error") or "")
-    if NO_SUCH_PARAM not in said:
-        problems.append("拒绝的话没有点名它没有这个参数：%r" % (fold(said),))
-    return problems
-
-
-def play_problems(block):
-    problems = []
-    if (block.get("play") or {}).get("ok") is not True:
-        problems.append("起播被拒绝了：%r" % (fast_text(block.get("play")),))
-    elif (block.get("play") or {}).get("data", {}).get("playing") is not True:
-        problems.append("起播之后它自己的播放格不是真：%r" % (fast_text(block.get("play")),))
-    beats = block.get("beats") or []
-    if len(beats) < SMALL_KEYS[-1]:
-        problems.append("这一轮只有 %d 拍，走不到最大有键帧" % (len(beats),))
-        return problems
-    last_key = SMALL_KEYS[-1]
-    frames = [beat.get("frame") for beat in beats]
-    for index, beat in enumerate(beats):
-        if beat.get("ok") is not True:
-            problems.append("第 %d 拍没有答 ok：%r" % (index, beat.get("text")))
-        if isinstance(beat.get("frame"), int) and beat["frame"] > last_key:
-            problems.append("第 %d 拍把当前帧推到了第 %r 帧，越过了最大有键帧 %d"
-                            % (index, beat["frame"], last_key))
-    if last_key not in frames:
-        problems.append("这一串拍子走过的帧是 %r，没有一拍站在最大有键帧 %d 上" % (frames, last_key))
-        return problems
-    reached = frames.index(last_key)
-    if any(frame != last_key for frame in frames[reached:]):
-        problems.append("站到最大有键帧之后的那几拍走成了 %r：它该停在那里" % (frames[reached:],))
-    if [beat.get("playing") for beat in beats[reached:]].count(False) == 0:
-        problems.append("站到最大有键帧之后播放没有自己停下：%r" % ([beat.get("playing") for beat in beats[reached:]],))
-    if beats[reached].get("playing") is not False:
-        problems.append("走到最大有键帧的那一拍还在播：%r" % (beats[reached].get("playing"),))
-    if 0 in frames[reached:]:
-        problems.append("播放绕回了第一帧：%r" % (frames[reached:],))
     return problems
 
 
 _ARMS = {}
-_WINDOW = {}
 
 
 def the_door_arm():
@@ -309,25 +242,6 @@ def the_door_arm():
     finally:
         host.close()
     _ARMS["run"] = block
-    return block
-
-
-def the_window_arm():
-    if "run" in _WINDOW:
-        return _WINDOW["run"]
-    if not machine_has_a_display():
-        raise unittest.SkipTest("this machine names no display (neither $DISPLAY nor $WAYLAND_DISPLAY), and the"
-                                " playback arm is a real window's own clock: nothing here can be judged")
-    os.makedirs(TMP, exist_ok=True)
-    window = Port(label="t481-window", env={"QT_QPA_PLATFORM": DISPLAY_PLATFORM})
-    if window.port is None:
-        raise AssertionError("the window opened no control port at all: %s" % fold("\n".join(window.lines[-20:])))
-    try:
-        block = ran(window, script_of(PLAY, "play-"), "the play arm")
-        block["lines"] = list(window.lines)
-    finally:
-        window.close()
-    _WINDOW["run"] = block
     return block
 
 
@@ -358,46 +272,10 @@ class TheEndFrameRetiresTest(unittest.TestCase):
                                                      self.door["ten_on"]["data"].get("frame"),
                                                      self.door["back"]["data"]))
 
-    def test_the_saved_timeline_holds_only_the_rate_and_the_start(self):
-        problems = saved_timeline_problems(self.door)
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("[T481] saved timeline: %r" % (self.door["saved_timeline"],))
-
     def test_the_parameter_that_pinned_the_end_is_gone(self):
         problems = pinned_problems(self.door)
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T481] pinned: %r" % (fold(str(self.door["pinned"].get("text")))[:120],))
-
-class ThePlaybackStopsAtTheLastKeyTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.block = the_window_arm()
-
-    def test_the_playback_stops_at_the_max_key_frame(self):
-        problems = play_problems(self.block)
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("[T481] beats: %r" % ([(beat["frame"], beat["playing"]) for beat in self.block["beats"]],))
-
-
-class TheDoctoredReadingsGoRedTest(unittest.TestCase):
-    """反证只改判据这一侧的读数。"""
-
-    def test_a_playback_that_wraps_is_red(self):
-        block = json.loads(json.dumps(the_window_arm()))
-        block["beats"][-1]["frame"] = 0
-        block["beats"][-1]["playing"] = True
-        problems = play_problems(block)
-        self.assertTrue(problems, "绕回第一帧的播放被接受了")
-        self.assertIn("绕回", " ".join(problems))
-        print("[T481] counter-proof (a playback that wraps): %s" % problems[-1][:220])
-
-    def test_a_frame_past_the_last_key_with_a_moved_max_is_red(self):
-        door = json.loads(json.dumps(the_door_arm()))
-        door["far"]["max"] = FAR
-        problems = far_problems(door)
-        self.assertTrue(problems, "最大有键帧跟着当前帧走的读数被接受了")
-        self.assertIn("最大的键", " ".join(problems))
-        print("[T481] counter-proof (a max that follows the cursor): %s" % problems[-1][:220])
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

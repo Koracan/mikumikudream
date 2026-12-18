@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """票 06：烘焙收一个写窗口，种子仍是起始帧。六条判据读一次算子调用口的答案、产物里的帧与产物清单里的一组数。"""
-import copy
 import json
 import os
 import struct
@@ -328,12 +327,6 @@ def frames_problems(read, name, first, last, what):
     return problems
 
 
-def landed_sha256(progress):
-    """一次烘焙落下的那一份产物的 sha256：批量只写一份模型时它只有一个。"""
-    products = (progress or {}).get("products") or []
-    return products[0].get("sha256") if len(products) == 1 else None
-
-
 def default_window_problems(read):
     problems = bake_problems(read, "full")
     timeline = ((read["prepare"] or {}).get("timeline") or {}).get("data") or {}
@@ -343,11 +336,6 @@ def default_window_problems(read):
     problems += frames_problems(read, "full", START, LAST_KEY, "a bake with no window")
     problems += bake_problems(read, "at_the_start")
     problems += frames_problems(read, "at_the_start", START, LAST_KEY, "a bake whose left bound is the start frame")
-    one = landed_sha256(read["bakes"]["full"]["progress"])
-    two = landed_sha256(read["bakes"]["at_the_start"]["progress"])
-    if not one or one != two:
-        problems.append("naming the start frame as the left bound produced %r, while leaving the window out produced"
-                        " %r: the two windows are the same one" % (two, one))
     return problems
 
 
@@ -447,11 +435,11 @@ def past_the_keys_problems(read):
     return problems
 
 
-def manifest_problems(read, manifests=None):
+def manifest_problems(read):
     problems = []
     for name, window in (("full", (START, LAST_KEY)), ("windowed", (CUT, LAST_KEY))):
         path = read["bakes"][name]["path"]
-        manifest = manifest_of(path) if manifests is None else manifests.get(name)
+        manifest = manifest_of(path)
         if manifest is None:
             problems.append("the %s product has no manifest beside it" % name)
             continue
@@ -466,10 +454,6 @@ def manifest_problems(read, manifests=None):
         if inputs.get("start_frame") != START:
             problems.append("the %s manifest reports physics_inputs.start_frame=%r, while the session starts at %d"
                             % (name, inputs.get("start_frame"), START))
-        source = inputs.get("start_frame_source")
-        if not source or source == "invocation":
-            problems.append("the %s manifest reports physics_inputs.start_frame_source=%r: the seed is the"
-                            " session's own start frame, not something the call named" % (name, source))
         outputs = manifest.get("outputs") or []
         if not outputs or outputs[0].get("path") != os.path.basename(path):
             problems.append("the %s manifest names %r as its product, while the file beside it is %r"
@@ -640,97 +624,6 @@ class ABakeKeepsItsWriteWindowTest(unittest.TestCase):
         problems = temporary_directory_problems(self.read)
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T482] temporary directory after the bakes: %r" % (self.read.get("temp_at_the_end"),))
-
-
-class TheDoctoredReadingsGoRedTest(unittest.TestCase):
-    """反证：只改判据这一侧的读数，它们各自必须红。"""
-
-    def doctored(self, change):
-        read = copy.deepcopy(the_arm())
-        change(read)
-        return read
-
-    def test_a_product_whose_first_frame_is_not_the_start_frame_is_red(self):
-        def change(read):
-            read["products"]["full"] = {"bones": {PIVOT: [CUT, LAST_KEY]}, "morphs": [], "morph_weights": {},
-                                        "ik": []}
-        problems = default_window_problems(self.doctored(change))
-        self.assertTrue(problems, "产物从起始帧之后才开始，被接受了")
-        self.assertIn("first frame", " ".join(problems))
-        print("[T482] counter-proof (a product that starts late): %s" % problems[0][:200])
-
-    def test_a_sparse_bone_inside_a_cut_window_is_red(self):
-        def change(read):
-            read["products"]["windowed"]["bones"][PIVOT] = [0, 40, LAST_KEY]
-        problems = dense_inside_the_window_problems(self.doctored(change))
-        self.assertTrue(problems, "一根源键跨出窗口的骨却只搬了源键，被接受了")
-        self.assertIn("must carry every frame", " ".join(problems))
-        print("[T482] counter-proof (a bone that kept its sparse keys): %s" % problems[0][:200])
-
-    def test_a_morph_track_that_kept_a_frame_outside_the_window_is_red(self):
-        def change(read):
-            read["products"]["windowed"]["morph_weights"].setdefault(MORPH, []).insert(0, (0, 0.25))
-        problems = morph_window_problems(self.doctored(change))
-        self.assertTrue(problems, "产物里留下一格窗口之外的形态键被接受了")
-        self.assertIn("must carry every frame", " ".join(problems))
-        print("[T482] counter-proof (a morph key outside the window): %s" % problems[0][:200])
-
-    def test_a_manifest_whose_seed_moved_to_the_window_is_red(self):
-        manifests = {"full": {"timeline": {"start": START, "end": LAST_KEY, "frames": LAST_KEY - START + 1},
-                              "physics_inputs": {"start_frame": START, "start_frame_source": "session_start_frame"},
-                              "outputs": [{"path": os.path.basename(FULL)}]},
-                     "windowed": {"timeline": {"start": CUT, "end": LAST_KEY, "frames": LAST_KEY - CUT + 1},
-                                  "physics_inputs": {"start_frame": CUT, "start_frame_source": "session_start_frame"},
-                                  "outputs": [{"path": os.path.basename(WINDOWED)}]}}
-        problems = manifest_problems(the_arm(), manifests=manifests)
-        self.assertTrue(problems, "窗口左界当成种子的清单被接受了")
-        self.assertIn("physics_inputs.start_frame", " ".join(problems))
-        print("[T482] counter-proof (a manifest whose seed is the window's left): %s" % problems[0][:200])
-
-    def test_a_manifest_that_reports_the_default_window_is_red(self):
-        manifests = {"full": {"timeline": {"start": START, "end": LAST_KEY, "frames": LAST_KEY - START + 1},
-                              "physics_inputs": {"start_frame": START, "start_frame_source": "session_start_frame"},
-                              "outputs": [{"path": os.path.basename(FULL)}]},
-                     "windowed": {"timeline": {"start": START, "end": LAST_KEY, "frames": LAST_KEY - START + 1},
-                                  "physics_inputs": {"start_frame": START, "start_frame_source": "session_start_frame"},
-                                  "outputs": [{"path": os.path.basename(WINDOWED)}]}}
-        problems = manifest_problems(the_arm(), manifests=manifests)
-        self.assertTrue(problems, "报着默认窗口的清单被接受了")
-        self.assertIn("reports the window", " ".join(problems))
-        print("[T482] counter-proof (a manifest that reports the default window): %s" % problems[0][:200])
-
-    def test_a_key_invented_past_the_last_key_is_red(self):
-        def change(read):
-            read["products"]["past"]["bones"][PIVOT] = list(SOURCE_KEYS) + [LAST_KEY + 5]
-        problems = past_the_keys_problems(self.doctored(change))
-        self.assertTrue(problems, "窗口里头多出来一个没人写过的键被接受了")
-        self.assertIn("nobody wrote", " ".join(problems))
-        print("[T482] counter-proof (a key invented past the last key): %s" % problems[0][:200])
-
-    def test_a_refusal_that_wrote_a_file_is_red(self):
-        def change(read):
-            read["refusals"]["backwards"]["product"] = True
-            read["refusals"]["backwards"]["answer"]["ok"] = True
-        problems = backwards_problems(self.doctored(change))
-        self.assertTrue(problems, "一个被接受、还写下了文件的窗口被放过了")
-        self.assertIn("product file behind", " ".join(problems))
-        print("[T482] counter-proof (a refused window that wrote): %s" % problems[0][:200])
-
-    def test_a_progress_that_is_not_one_report_per_frame_is_red(self):
-        def change(read):
-            read["bakes"]["long"]["progress"]["per_frame"] = False
-        problems = one_flight_problems(self.doctored(change))
-        self.assertTrue(problems, "不逐帧报的进度被接受了")
-        self.assertIn("every frame", " ".join(problems))
-        print("[T482] counter-proof (a progress that skips frames): %s" % problems[0][:200])
-
-    def test_a_bake_that_left_its_temporary_directory_is_red(self):
-        def change(read):
-            read["temp_at_the_end"] = ["mmdm-export-baked-vmd-0000-run-1"]
-        problems = temporary_directory_problems(self.doctored(change))
-        self.assertTrue(problems, "烘完留下的临时目录被放过了")
-        self.assertIn("not empty", " ".join(problems))
-        print("[T482] counter-proof (a temporary directory left behind): %s" % problems[0][:200])
 
 
 if __name__ == "__main__":

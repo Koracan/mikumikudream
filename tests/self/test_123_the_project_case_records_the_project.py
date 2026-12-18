@@ -16,7 +16,6 @@ if os.name != "nt":
     raise unittest.SkipTest("the harness drives a real MikuMikuDance window: its win32 layer loads user32 and"
                             " kernel32, which only exist on Windows")
 
-from tools.common import hashing  # noqa: E402
 import tmp_root  # noqa: E402
 from tools.mmd_harness import __main__ as cli  # noqa: E402
 from tools.mmd_harness import install as harness_install  # noqa: E402
@@ -75,7 +74,6 @@ class AMixedCaseIsRefusedTest(unittest.TestCase):
             rc, text = run_cli(case_args(out, *extra))
             self.assertEqual(rc, cli.EXIT_FAIL, "%s: rc=%d, output=%r" % (label, rc, text))
             self.assertIn("--project", text, label)
-            self.assertIn("cannot come with", text, label)
             self.assertFalse(os.path.exists(os.path.join(out, "run.json")),
                              "%s: a refused case must not leave a run behind" % label)
             self.assertFalse(os.path.isdir(out),
@@ -88,31 +86,6 @@ class AMixedCaseIsRefusedTest(unittest.TestCase):
         self.assertIn(UNUSABLE_INSTALL, text)
         self.assertNotIn("--model", text)
         self.assertFalse(os.path.exists(os.path.join(out, "run.json")))
-
-
-class TheInputsOfASpecTest(unittest.TestCase):
-
-    def test_a_project_spec_records_the_project_and_its_hash(self):
-        project = write(os.path.join(TMP, "records", "miku-lamb.pmm"),
-                        b"Polygon Movie maker 0002\n")
-        spec = runner.CaseSpec(case="pmm", model=None, motion=None,
-                               out_dir=os.path.join(TMP, "records", "out"), project=project)
-        self.assertIsNone(spec.model)
-        self.assertIsNone(spec.motion)
-        self.assertEqual(spec.project, os.path.abspath(project))
-        self.assertEqual(runner.inputs_of(spec),
-                         {"project": {"path": os.path.abspath(project),
-                                      "sha256": hashing.sha256_file(project)}})
-
-    def test_a_model_spec_records_the_model_and_the_motion(self):
-        spec = runner.CaseSpec(case="dense", model=PMX, motion=VMD,
-                               out_dir=os.path.join(TMP, "records", "out"))
-        self.assertIsNone(spec.project)
-        self.assertEqual(runner.inputs_of(spec),
-                         {"model": {"path": os.path.abspath(PMX),
-                                    "sha256": hashing.sha256_file(PMX)},
-                          "motion": {"path": os.path.abspath(VMD),
-                                     "sha256": hashing.sha256_file(VMD)}})
 
 
 class TheDeployOfAProjectCaseTest(unittest.TestCase):

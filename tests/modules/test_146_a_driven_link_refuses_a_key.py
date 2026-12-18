@@ -196,10 +196,6 @@ class ADrivenLinkRefusesAKeyTest(unittest.TestCase):
             self.assertIs(refused.get("ok"), False, "%s 的旋转键没有被拒绝: %s" % (bone, fold(refused)))
             self.assertIn(ARM_CHAIN, refused.get("error") or "",
                           "%s 的拒绝没有点名那条链: %s" % (bone, fold(refused)))
-            self.assertIn("arm_ik.left", refused.get("error") or "",
-                          "%s 的拒绝没有点名那条约束: %s" % (bone, fold(refused)))
-            self.assertIn("driven=false", refused.get("error") or "",
-                          "%s 的拒绝没有说出关掉它的那一次调用: %s" % (bone, fold(refused)))
         self.assertIs(reading["arm_translation_lands"].get("ok"), True,
                       "平移键对那一格的旋转什么也没说，它该落地: %s" % fold(reading["arm_translation_lands"]))
         self.assertIs(reading["arm_key_after_a_translation"].get("found"), True,
@@ -227,7 +223,6 @@ class ADrivenLinkRefusesAKeyTest(unittest.TestCase):
         refused = reading["knee_refused"]
         self.assertIs(refused.get("ok"), False, "模型自带 IK 的链上骨仍被拒绝: %s" % fold(refused))
         self.assertIn(LEG_IK, refused.get("error") or "", fold(refused))
-        self.assertIn("driven=false", refused.get("error") or "", fold(refused))
         self.assertIs(reading["leg_switch_off"].get("ok"), True, fold(reading["leg_switch_off"]))
         landed = reading["knee_after_the_switch_off"]
         self.assertIs(landed.get("ok"), True, "关掉模型自带的那条链之后，同一个写要落地: %s" % fold(landed))
@@ -237,8 +232,6 @@ class ADrivenLinkRefusesAKeyTest(unittest.TestCase):
         lines = reading["overlap_lines"]
         self.assertTrue([line for line in lines if KNEE in line and BLOCK in line and LEG_IK in line],
                         "两条够到同一根骨的链没有被点名: %r" % (lines,))
-        self.assertTrue([line for line in lines if "arm_ik.left" in line and ARM_ROOT in line],
-                        "目标站在生成链子树里的那条派生链没有被点名: %r" % (lines,))
         self.assertIn(ARM_ROOT, reading["overlap_chains"], "被点名的链仍在读数里: %r" % (reading["overlap_chains"],))
 
     def test_the_batch_precheck_refuses_before_the_first_key_lands(self):

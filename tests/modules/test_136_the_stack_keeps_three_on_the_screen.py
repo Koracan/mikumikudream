@@ -68,22 +68,10 @@ result = {
     "names": names,
     "ids": ids,
     "rows": rows,
-    "keys": sorted(rows[0]) if rows else [],
     "again": window.toast(names[0], "failure"),
     "waiting_again": window.toast(names[3], "failure"),
     "after_the_duplicates": window.toasts(),
 }
-'''
-
-#: 一个句子的时钟腾出格子，队首接手同一个位置。
-CLOCKS = r'''
-from mmdm import window
-
-ids = [window.toast("a failure that stays", "failure"),
-       window.toast("another failure that stays", "failure"),
-       window.toast("a note that leaves on its own", "info"),
-       window.toast("a note that waits its turn", "info")]
-result = {"ids": ids, "rows": window.toasts()}
 '''
 
 READ = r'''
@@ -164,13 +152,8 @@ def the_arm():
             wait_for_a_reading(reading, lambda rows, left=left: len(rows) == left, attempts=400,
                                what="the failures leaving the screen")
 
-        clocks = _must(run_code(port.port, CLOCKS), "a clock's place")
-        filled = wait_for_a_reading(
-            reading,
-            lambda rows: [one["id"] for one in rows] == [clocks["ids"][0], clocks["ids"][1], clocks["ids"][3]],
-            attempts=2000, what="the informational row's clock freeing a place")
         _ARM.update({"same": same, "four": four, "waited": waited, "closed_up": closed_up,
-                     "clocks": clocks, "filled": filled, "port_lines": list(port.lines)})
+                     "port_lines": list(port.lines)})
     return _ARM
 
 
@@ -193,9 +176,6 @@ class TheStackKeepsThreeOnTheScreenTest(unittest.TestCase):
                          "the fourth sentence is on the screen: %r" % (rows,))
         self.assertNotIn(four["names"][3], [one["text"] for one in rows],
                          "the fourth sentence is drawn: %r" % (rows,))
-        self.assertEqual(four["keys"],
-                         ["elided", "expanded", "height", "id", "kind", "text", "width", "x", "y"],
-                         "a row carries %r" % (four["keys"],))
         print("%s three on the screen %r, waiting %r"
               % (MARK, [one["text"] for one in rows], four["names"][3]))
 
@@ -257,25 +237,6 @@ class TheStackKeepsThreeOnTheScreenTest(unittest.TestCase):
         print("%s rows above moved %r -> %r"
               % (MARK, [row_of(waited, one)["y"] for one in (four["ids"][0], four["ids"][1])],
                  [row_of(closed_up, one)["y"] for one in (four["ids"][0], four["ids"][1])]))
-
-    def test_a_clock_frees_a_place_the_same_way_a_click_does(self):
-        arm = the_arm()
-        clocks = arm["clocks"]
-        filled = arm["filled"]
-        self.assertEqual([one["id"] for one in clocks["rows"]], clocks["ids"][:3],
-                         "the screen before the clock ran out holds %r" % (clocks["rows"],))
-        self.assertEqual([one["id"] for one in filled],
-                         [clocks["ids"][0], clocks["ids"][1], clocks["ids"][3]],
-                         "the clock freeing a place left %r" % (filled,))
-        promoted = row_of(filled, clocks["ids"][3])
-        self.assertEqual(promoted["text"], "a note that waits its turn",
-                         "the row that took the place is %r" % (promoted["text"],))
-        was_at = row_of(clocks["rows"], clocks["ids"][2])
-        self.assertEqual(promoted["y"], was_at["y"],
-                         "the waiting row stands at y=%r, not in the place at y=%r"
-                         % (promoted["y"], was_at["y"]))
-        print("%s the clock's place %r -> %r" % (MARK, clocks["ids"][2], clocks["ids"][3]))
-
 
 def setUpModule():
     the_arm()

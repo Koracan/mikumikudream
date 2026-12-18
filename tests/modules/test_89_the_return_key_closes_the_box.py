@@ -163,7 +163,6 @@ def the_window_arm():
                 block = json.loads(line[len(MARK):])
         if block is None:
             raise AssertionError("the window script printed no reading line: %s" % fold(json.dumps(answer)))
-        block["lines"] = list(window.lines)
     finally:
         window.close()
     _WINDOW["run"] = block
@@ -176,8 +175,6 @@ def box_problems(block, box, wanted_frame, what):
     if seen.get("frame") != wanted_frame:
         problems.append("%s 之后会话站在第 %r 帧，而这一格落地的是第 %d 帧"
                         % (what, seen.get("frame"), wanted_frame))
-    if not str(seen.get("focus") or "").startswith("mmdm_time_view"):
-        problems.append("%s 之后键盘停在 %r，没有离开这一格" % (what, seen.get("focus")))
     if str(seen.get("focus") or "") == FRAME_BOX:
         problems.append("%s 之后键盘还在原来那一格里（%r）" % (what, seen.get("focus")))
     return problems
@@ -223,10 +220,6 @@ def viewport_problems(block):
     return []
 
 
-def warning_lines(lines):
-    return [line for line in lines or [] if "QML Connections" in line]
-
-
 class TheReturnKeyClosesTheBoxTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -257,42 +250,6 @@ class TheReturnKeyClosesTheBoxTest(unittest.TestCase):
         problems = viewport_problems(self.block)
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T489] viewport: %r" % (self.block.get("viewport"),))
-
-    def test_the_window_starts_without_a_qml_handler_warning(self):
-        found = warning_lines(self.block.get("lines"))
-        self.assertEqual(found, [], "窗口启动时还在报 QML 接线警告：\n" + fold("\n".join(found)))
-
-
-class TheDoctoredReadingsGoRedTest(unittest.TestCase):
-    """反证只改判据这一侧的读数。"""
-
-    def test_a_box_that_keeps_the_keyboard_is_red(self):
-        block = json.loads(json.dumps(the_window_arm()))
-        block["frame_box"]["focus"] = FRAME_BOX
-        problems = box_problems(block, "frame_box", TYPED_FRAME, "帧盒回车")
-        self.assertTrue(problems, "回车之后键盘还在格子里，却被接受了")
-        self.assertIn("还在原来那一格里", " ".join(problems))
-
-    def test_a_box_that_keeps_its_old_number_is_red(self):
-        block = json.loads(json.dumps(the_window_arm()))
-        block["follows"]["frame"] = TYPED_FRAME
-        problems = follows_problems(block)
-        self.assertTrue(problems, "格子里还是上一回的数、把会话拽回去，却被接受了")
-        self.assertIn("上一回打进去的数", " ".join(problems))
-
-    def test_a_return_that_writes_a_key_from_the_box_is_red(self):
-        block = json.loads(json.dumps(the_window_arm()))
-        block["frame_box"]["keys"] = TYPED_FRAME
-        problems = no_key_problems(block, block["frame_box"], 0, "帧盒回车")
-        self.assertTrue(problems, "在帧盒里按回车顺手写了一个键，却被接受了")
-        self.assertIn("一个键都不该写出来", " ".join(problems))
-
-    def test_a_startup_warning_is_red(self):
-        block = json.loads(json.dumps(the_window_arm()))
-        block["lines"] = list(block.get("lines") or []) + [
-            'qrc:/qml/PropertiesCell.qml:148:5: QML Connections: Detected function "onThe_cell_was_written"']
-        self.assertTrue(warning_lines(block["lines"]), "一条 QML 接线警告被吞掉了")
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

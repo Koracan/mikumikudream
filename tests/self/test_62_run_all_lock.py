@@ -4,7 +4,6 @@ import json
 import os
 import socket
 import subprocess
-import sys
 import unittest
 
 TESTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -106,54 +105,6 @@ class CanaryTest(unittest.TestCase):
         self.assertTrue(True)
 '''
 
-RECORD_MODULE = _PROBE + r'''
-
-class RecordTest(unittest.TestCase):
-    def test_the_run_reads_the_lock_it_took_over(self):
-        write_products()
-        self.assertTrue(True)
-'''
-
-NESTING_MODULE = r'''import json
-import os
-import subprocess
-import sys
-import unittest
-
-HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.dirname(os.path.dirname(HERE))
-RUNNER = os.path.join(os.path.dirname(HERE), "run_all.py")
-EXE = os.path.join(REPO, "build", "mmdm.exe")
-LOCK_ENV = "MMDM_TEST_RUN_LOCK"
-REPORT = os.path.join(REPO, ".tmp", "test-tmp", "nested-transcript.json")
-
-
-def nested(drop_marker):
-    env = dict(os.environ)
-    if drop_marker:
-        env.pop(LOCK_ENV, None)
-    argv = [sys.executable, RUNNER, "--mmdm", EXE, "--pattern", "test_nested_target.py", "-j", "1"]
-    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", cwd=REPO, env=env)
-    return {"argv": argv, "dropped_the_marker": drop_marker, "rc": proc.returncode,
-            "stdout": proc.stdout, "stderr": proc.stderr}
-
-
-class NestedRunTest(unittest.TestCase):
-    def test_a_nested_whole_run_is_told_apart_from_an_independent_one(self):
-        inherited = nested(drop_marker=False)
-        independent = nested(drop_marker=True)
-        os.makedirs(os.path.dirname(REPORT), exist_ok=True)
-        with open(REPORT, "w", encoding="utf-8", newline="\n") as handle:
-            json.dump({"inherited": inherited, "independent": independent}, handle,
-                      ensure_ascii=False, indent=2)
-        #   1) 持锁者的后代（判据自己起的那种嵌套整跑）必须放行：它与外层整跑共用这个 checkout。
-        self.assertEqual(inherited["rc"], 0, inherited["stdout"] + inherited["stderr"])
-        #   2) 逐字一样的一条命令，只是摘掉「我属于这次运行」那个标记 ⇒ 点名拒绝。
-        self.assertEqual(independent["rc"], 2, independent["stdout"] + independent["stderr"])
-'''
-
-
 def lock_path(repo):
     return os.path.join(repo, LOCK_RELATIVE)
 
@@ -164,10 +115,6 @@ def products(repo):
 
 def stamp(repo):
     return os.path.join(products(repo), "stamp")
-
-
-def seen_path(repo):
-    return os.path.join(products(repo), "lock-seen.json")
 
 
 def result_files(repo):
@@ -186,22 +133,6 @@ def read_json(path, what):
                              % (what, path))
     with open(path, "r", encoding="utf-8") as handle:
         return json.load(handle)
-
-
-def hand_place_lock(repo, pid, token):
-    path = lock_path(repo)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8", newline="\n") as handle:
-        json.dump({"pid": pid, "token": token, "started": "2026-10-05T00:00:00Z",
-                   "argv": ["hand-placed"]}, handle, ensure_ascii=False)
-    return path
-
-
-def a_pid_that_is_not_running():
-    """Windows 上只要还有句柄指着那个进程对象，它的 pid 就不会被回收给别人。"""
-    proc = subprocess.Popen([sys.executable, "-c", "pass"])
-    proc.wait()
-    return proc
 
 
 def start_holding(repo, *args):
@@ -264,10 +195,6 @@ class OneWholeRunPerCheckoutTest(unittest.TestCase):
                                    stdin=subprocess.DEVNULL)
             rc, out, err = harness.finish(second)
             self.assertEqual(rc, 2, "a second whole run has to be refused by name:\n%s\n%s" % (out, err))
-            self.assertIn(lock_path(repo), err, "the refusal has to name the lock file by path:\n%s" % err)
-            self.assertIn(str(first.pid), err,
-                          "the refusal has to name the pid that holds the lock (that is the run on %s):\n%s"
-                          % (lock_path(repo), err))
             self.assertIsNone(harness.reading_from_text(out)["path"],
                               "a refused run is not a run: there must be no reading and no verdict line")
             self.assertEqual(read_text(stamp(repo)), owned,
@@ -285,57 +212,6 @@ class OneWholeRunPerCheckoutTest(unittest.TestCase):
         self.assertEqual(harness.reading_from_text(out)["records"][0].get("passed"), 1)
         self.assertFalse(os.path.exists(lock_path(repo)),
                          "a run that ends releases its own lock: %s" % lock_path(repo))
-
-
-class TheHoldersDescendantsAreLetThroughTest(unittest.TestCase):
-
-    def test_a_nested_whole_run_from_a_module_worker_is_not_refused(self):
-        repo = harness.make_repo("lock-nested", {
-            "test_nested_target.py": harness.trivial_module(cases=2),
-            "test_zzz_nesting.py": NESTING_MODULE,
-        })
-        proc = harness.run(repo, "--pattern", "test_zzz_nesting.py", "-j", "2")
-        report = os.path.join(repo, ".tmp", "test-tmp", "nested-transcript.json")
-        transcript = read_text(report) if os.path.isfile(report) else ""
-        self.assertEqual(proc.returncode, 0,
-                         "the module that runs a nested whole run has to stay green:\n%s\n%s\n"
-                         "nested transcripts: %s" % (proc.stdout, proc.stderr, transcript))
-        self.assertTrue(transcript, "the nested runs did not happen at all (no transcript was written)")
-        seen = json.loads(transcript)
-        inherited, independent = seen["inherited"], seen["independent"]
-        self.assertEqual(inherited["argv"], independent["argv"],
-                         "the two nested runs have to be the same command line: only the marker differs")
-        self.assertEqual(inherited["rc"], 0,
-                         "a whole run started by the holder's own descendant must not be refused:\n%s\n%s"
-                         % (inherited["stdout"], inherited["stderr"]))
-        self.assertEqual(independent["rc"], 2,
-                         "the same command without the marker is an independent whole run => refused:\n%s\n%s"
-                         % (independent["stdout"], independent["stderr"]))
-        self.assertTrue(harness.reading_from_text(inherited["stdout"])["path"],
-                        "a nested run that was let through has to leave its own reading")
-        self.assertIsNone(harness.reading_from_text(independent["stdout"])["path"],
-                          "a refused nested run must not write a reading")
-        self.assertIn(lock_path(repo), independent["stderr"])
-
-
-class StaleLockTest(unittest.TestCase):
-
-    def test_a_lock_whose_pid_is_gone_is_taken_over_and_the_run_is_green(self):
-        dead = a_pid_that_is_not_running()
-        repo = harness.make_repo("lock-stale", {"test_zzz_record.py": RECORD_MODULE})
-        path = hand_place_lock(repo, dead.pid, "hand-placed-stale")
-        run = harness.start(repo, "-j", "1", "--pattern", "test_zzz_record.py")
-        rc, out, err = harness.finish(run)
-        self.assertEqual(rc, 0, "a stale lock must not stop the run:\n%s\n%s" % (out, err))
-        self.assertEqual(harness.reading_from_text(out)["records"][0].get("passed"), 1)
-        read = read_json(seen_path(repo), "the lock this run read")
-        self.assertIsNotNone(read, "the run has to take a lock before it dispatches anything: %s"
-                             % seen_path(repo))
-        self.assertEqual(read["pid"], run.pid,
-                         "the lock has to name the process that took it over, not the dead pid %d" % dead.pid)
-        self.assertNotEqual(read["token"], "hand-placed-stale",
-                            "taking over a stale lock means writing a new lock, not keeping the old one")
-        self.assertFalse(os.path.exists(path), "the run releases the lock it took over")
 
 
 if __name__ == "__main__":

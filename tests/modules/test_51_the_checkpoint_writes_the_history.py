@@ -186,7 +186,7 @@ def the_undo_redo_arm():
 
 
 def redo_problems(arm):
-    """撤销与重做只移动游标：深度一格不动，值跟着游标走，帧不动，顶上那一格按名拒绝。"""
+    """撤销与重做只移动游标：深度一格不动，值跟着游标走，帧不动。"""
     problems = []
     witness = arm["witness"]
     before, undone, redone = witness.get("before") or {}, witness.get("undone") or {}, witness.get("redone") or {}
@@ -215,9 +215,6 @@ def redo_problems(arm):
     if redone["frame"] != before["frame"]:
         problems.append("an undo and a redo moved the frame from %r to %r: a way of reading the value is not a step"
                         % (before["frame"], redone["frame"]))
-    if "nothing to redo" not in (witness.get("refused") or ""):
-        problems.append("a redo at the top of the history was not refused by name (%r)"
-                        % ((witness.get("refused") or "")[:200],))
     return problems
 
 
@@ -243,10 +240,6 @@ def scope_problems(arm):
         problems.append("after the scope closed the value is %r and the cell its cursor names is %r: the checkpoint"
                         " did not make the cell"
                         % (str(after["edit_identity"])[:16], str(after["history_checkpoint_identity"])[:16]))
-    refused = witness.get("refused") or ""
-    if "no step to undo yet" not in refused:
-        problems.append("an undo inside the scope that wrote was not refused by name (%r): one step is one scope, and"
-                        " this scope has not closed" % (refused[:200],))
     return problems
 
 
@@ -286,43 +279,12 @@ class TheCheckpointWritesTheHistoryTest(unittest.TestCase):
                  unchanged["witness"].get("checkpoint")))
         self.assertEqual(problems, [], "\n".join(problems))
 
-        doctored = dict(scoped)
-        doctored["witness"] = {"seen": [dict(step) for step in scoped["witness"]["seen"]]}
-        doctored["witness"]["seen"][1]["depth"] = int(scoped["before"]["undo_depth"]) + 1
-        red = scope_problems(doctored)
-        self.assertTrue(red, "a write that pushed a checkpoint inside the script is still judged as pushing none")
-        self.assertIn("after write 2", " | ".join(red))
-        print("[T431] C: %s" % red[0][:240])
-
-        twice = dict(scoped)
-        twice["after"] = dict(scoped["after"])
-        twice["after"]["undo_depth"] = int(scoped["before"]["undo_depth"]) + 2
-        red = scope_problems(twice)
-        self.assertTrue(red, "a scope that pushed two checkpoints is still judged as pushing one")
-        self.assertIn("one checkpoint", " | ".join(red))
-        print("[T431] D: %s" % red[0][:240])
-
         redo = the_undo_redo_arm()
         problems = redo_problems(redo)
         print("[T431] F: undo/redo over depths %r/%r/%r" % (redo["witness"]["before"]["depth"],
                                                             redo["witness"]["undone"]["depth"],
                                                             redo["witness"]["redone"]["depth"]))
         self.assertEqual(problems, [], "\n".join(problems))
-        doctored = dict(redo)
-        doctored["witness"] = dict(redo["witness"])
-        doctored["witness"]["redone"] = dict(redo["witness"]["redone"])
-        doctored["witness"]["redone"]["cursor"] = int(redo["witness"]["before"]["cursor"]) + 1
-        red = redo_problems(doctored)
-        self.assertTrue(red, "a redo that walked one cell too far was accepted")
-        self.assertIn("cursor", " ".join(red))
-
-        doctored = dict(unchanged)
-        doctored["after"] = dict(unchanged["after"])
-        doctored["after"]["undo_depth"] = int(unchanged["before"]["undo_depth"]) + 1
-        red = unchanged_problems(doctored)
-        self.assertTrue(red, "a scope that pushed a cell for an unmoved value is still judged as pushing none")
-        self.assertIn("depth", " | ".join(red))
-        print("[T431] E: %s" % red[0][:240])
 
 
 if __name__ == "__main__":

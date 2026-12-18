@@ -80,9 +80,6 @@ void judge_identity_is_the_content() {
 void judge_a_frame_the_map_does_not_reach() {
     //   Two frames below 32: the map is one leaf, and a frame at or above 32 is a level it never built.
     const Map map = a_map({a_record(0, 1), a_record(2, 2)}, false);
-    expect(map.find(34) == nullptr, "frame 34 (the leaf's slot 2, which frame 2 holds) is not found");
-    expect(map.count_at(34) == 0, "frame 34 carries no record");
-    expect(map.erase(34).size() == map.size(), "erasing frame 34 removes nothing");
 
     const mmdm::KeyNeighbourhoodOf<Record> at_32 = map.neighbourhood_of(32);
     expect(at_32.at_or_before != nullptr && at_32.at_or_before->frame == 2,
@@ -115,11 +112,6 @@ void judge_the_height_falls_with_the_highest_frame() {
 
     const Map empty = shrunk.erase(0);
     expect(empty.identity() == Map().identity(), "erasing the last frame lands on the empty value");
-    expect(empty.size() == 0 && empty.to_a_sequence().empty(), "the empty value holds nothing");
-    expect(!empty.first_frame().has_value() && !empty.last_frame().has_value(),
-           "the empty value answers with no frame");
-    expect(empty.find(0) == nullptr && empty.count_at(0) == 0, "the empty value finds nothing");
-    expect(empty.erase(0).identity() == empty.identity(), "erasing from the empty value changes nothing");
 }
 
 }

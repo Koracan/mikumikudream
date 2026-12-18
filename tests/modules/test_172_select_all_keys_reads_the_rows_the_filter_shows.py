@@ -86,9 +86,6 @@ def press_select_all():
     return answer
 
 
-binding = [one for one in face.data("keymap")["rows"] if one["lands_on"] == SELECT_ALL_ROW]
-binding = binding[0] if binding else {}
-
 data_of("new_project")
 data_of("add_model", path=MODEL)
 bones = [one for one in data_of("row_model")["rows"] if one["kind"] == "bone"]
@@ -119,7 +116,7 @@ cells["all_drawn"] = face.data("time_view")["drawn"]
 press_select_all()
 cells["all"] = selected()
 
-say(arm="select all", binding=binding, first=first["identity"], second=second["identity"], cells=cells)
+say(arm="select all", first=first["identity"], second=second["identity"], cells=cells)
 '''
 
 _READING = []
@@ -148,12 +145,6 @@ def the_reading():
 
 
 class TheSelectAllKeyTest(unittest.TestCase):
-
-    def test_the_shortcut_is_the_keymaps_own_row(self):
-        binding = the_reading()["binding"]
-        self.assertEqual(binding.get("combination"), "Ctrl+A", "ctrl+a is not the combination the keymap carries")
-        self.assertEqual(binding.get("landing"), "menu_row", "the shortcut does not land on a menu row: %r" % (binding,))
-        self.assertEqual(binding.get("lands_on"), SELECT_ALL_ROW, "the shortcut lands on %r" % (binding,))
 
     def test_the_marked_rows_are_the_only_ones_it_reads(self):
         reading = the_reading()

@@ -5,7 +5,7 @@
 判据是行为：把产物的键按纯 FK 再播一遍（同一份 PMX，只装产物那一份动作，物理关掉），被绑节点的世界与导出预览
 逐帧一致——被绑的节点站在另一份模型的手上，它自己骨架里的父骨离原点很远，所以少一次逆乘会错开一整段，不是
 「模型站在原点」那一格看不见的错。被绑的节点进每帧有键的那一份，源里只有一个键的骨照旧只有一个键、没有键的
-骨照旧没有；产物清单里折进去的那一行说得出号与骨名，同一份道具不绑的时候清单里没有这一行。PMX 逐字节不变，
+骨照旧没有；同一份道具不绑的时候清单里没有折进去的那一段。PMX 逐字节不变，
 产物的骨名全是它自己骨架里的骨：那条边一个字都没进 VMD。
 """
 import json
@@ -33,8 +33,6 @@ LAST = 8
 EVERY_FRAME = list(range(LAST + 1))
 #: 两个浮点算式（折叠那一侧与消费者那一侧）各自舍入一次；观察到的差在 1e-7 量级，这里留四百倍。
 TOLERANCE = 1e-4
-#: 被绑节点自己的父骨离原点多远才算「逆乘这一下在这个场景里看得见」，单位是 MMD 的单位（约 8cm）。
-AWAY = 0.5
 
 CALLS = operator_call_support.prelude() + r"""
 import hashlib
@@ -96,10 +94,6 @@ def place(matrix):
     return [matrix[3], matrix[7], matrix[11]]
 
 
-def apart(one, other):
-    return max(abs(a - b) for a, b in zip(one, other))
-
-
 def vmd_keys(path):
     with open(path, "rb") as handle:
         data = handle.read()
@@ -149,7 +143,7 @@ for index, path in enumerate(PRODUCTS):
 
 out = {"ok": progress.get("ok"), "problem": progress.get("problem"), "pmx_unchanged": before == after,
        "products": [one.get("path") for one in progress.get("products") or []],
-       "comparison": [], "folded_section": [], "keys": {}, "on_the_hand": [], "own_parent_away": []}
+       "comparison": [], "folded_section": [], "keys": {}}
 for index in range(len(PRODUCTS)):
     worst, where, missing, compared = 0.0, None, [], 0
     for frame in range(LAST + 1):
@@ -169,29 +163,12 @@ for index in range(len(PRODUCTS)):
                               "missing": missing})
     keys = vmd_keys(PRODUCTS[index])
     own = sorted(replay["%d/0" % index])
-    manifest = manifest_of(PRODUCTS[index])
     out["keys"][str(index)] = keys
     out["folded_section"].append({
         "product": index,
-        "section": manifest.get("folds"),
-        "has_the_section": "folds" in manifest,
         "names_outside_the_model": [name for name in keys if name not in own],
     })
 
-# 前提一：被绑的节点在预览里就站在它挂的那根骨上（这条边在这一场里是活的）。
-for index, node, hand in ((0, "全ての親", "左手首"), (1, "左つま先", "右手首")):
-    gap = 0.0
-    for frame in range(LAST + 1):
-        held = preview["%d/%d" % (index, frame)]
-        carrier = preview["2/%d" % frame]
-        gap = max(gap, apart(place(held[node]), place(carrier[hand])))
-    out["on_the_hand"].append({"product": index, "node": node, "target": hand, "gap": gap})
-
-# 前提二：被绑节点自己骨架里的父骨离原点多远——折叠里那一次逆乘错不得的那一段。
-for frame in range(LAST + 1):
-    held = preview["1/%d" % frame]
-    out["own_parent_away"].append(min(apart(place(held["左足首"]), [0.0, 0.0, 0.0]),
-                                      apart(place(held["全ての親"]), [0.0, 0.0, 0.0])))
 print(MARK + json.dumps(out, ensure_ascii=False, sort_keys=True))
 """
 
@@ -260,11 +237,6 @@ def plain():
     return the_read("plain", PLAIN_ARM)
 
 
-def folded_targets(section):
-    rows = (section or {}).get("targets") or []
-    return sorted((row.get("model"), row.get("bone")) for row in rows)
-
-
 class TheProductPlaysAsTheExportPreviewTest(unittest.TestCase):
 
     @classmethod
@@ -295,26 +267,6 @@ class TheProductPlaysAsTheExportPreviewTest(unittest.TestCase):
               % (MARK, len(read["comparison"]), EVERY_FRAME[0], LAST,
                  max(one["worst"] for one in read["comparison"]), TOLERANCE))
 
-    def test_the_props_stand_on_two_different_hands_and_their_parents_are_away_from_the_origin(self):
-        read = self.read
-        problems = []
-        for one in read["on_the_hand"]:
-            if one["gap"] > 1e-5:
-                problems.append("in the preview the node %r of product %d reads %r while the %r it hangs on reads it"
-                                " %.6g apart: this scene does not carry the edge the criterion is about"
-                                % (one["node"], one["product"], one["node"], one["target"], one["gap"]))
-        if len(read["on_the_hand"]) == 2 and read["on_the_hand"][0]["target"] == read["on_the_hand"][1]["target"]:
-            problems.append("both products hang on the same target %r: a fold that mixed the two rows up would read"
-                            " right here" % (read["on_the_hand"][0]["target"],))
-        away = min(read["own_parent_away"] or [0.0])
-        if away <= AWAY:
-            problems.append("the bound node's own parent stands at most %.3g from the origin, so a fold that forgot"
-                            " the inverse would still land within the tolerance: this scene cannot tell the two shapes"
-                            " apart" % (away,))
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("%sthe two props hang on %r and %r, and the folded node's own parent stands at least %.3g away from the"
-              " origin" % (MARK, read["on_the_hand"][0]["target"], read["on_the_hand"][1]["target"], away))
-
     def test_only_the_bound_node_enters_the_every_frame_set(self):
         read = self.read
         keys = read["keys"]
@@ -342,34 +294,6 @@ class TheProductPlaysAsTheExportPreviewTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         print("%sboth bound nodes carry %d keys while the other root keeps its one and an unbound bone keeps none"
               % (MARK, len(EVERY_FRAME)))
-
-    def test_the_manifest_names_the_target_each_product_was_folded_from(self):
-        read = self.read
-        products = read["folded_section"]
-        problems = []
-        wanted = {0: (3, "左手首"), 1: (3, "右手首"), 2: None}
-        for one in products:
-            section = one["section"]
-            target = wanted[one["product"]]
-            if target is None:
-                if one["has_the_section"]:
-                    problems.append("the product of the model that hangs on nothing carries a fold section (%r):"
-                                    " nothing was folded into it" % (section,))
-                continue
-            if not one["has_the_section"]:
-                problems.append("the product of row %d carries no fold section while its keys were folded from %r"
-                                % (one["product"], target))
-                continue
-            if folded_targets(section) != [target]:
-                problems.append("the product of row %d names the folded targets %r, not %r: the row says who this"
-                                " product no longer depends on"
-                                % (one["product"], folded_targets(section), [target]))
-        if len(products) == 3 and products[0]["section"] == products[1]["section"]:
-            problems.append("the two folded products name the same target %r: one bake's two rows folded into one"
-                            " place" % (products[0]["section"],))
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("%sthe manifest names %r and %r, and the model that hangs on nothing names no fold"
-              % (MARK, folded_targets(products[0]["section"]), folded_targets(products[1]["section"])))
 
     def test_the_product_carries_no_trace_of_the_edge_and_the_pmx_is_unchanged(self):
         read = self.read

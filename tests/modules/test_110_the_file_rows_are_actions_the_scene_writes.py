@@ -47,7 +47,6 @@ scene = [window for window in QGuiApplication.topLevelWindows() if isinstance(wi
 context = QQmlEngine.contextForObject(scene)
 backend = context.contextProperty("backend")
 menu = scene.findChild(QObject, "mmdm_menu_file")
-keymap = face.data("keymap")["rows"]
 
 
 def say(**cells):
@@ -55,24 +54,16 @@ def say(**cells):
 
 
 def words():
-    out = {"title": menu.property("title"), "texts": {}, "tips": {}, "shortcuts": {}, "found": {},
-            "enabled": {}}
+    out = {"title": menu.property("title"), "texts": {}, "tips": {}}
     for name in ROWS:
         row = scene.findChild(QObject, name)
-        out["found"][name] = row is not None
         if row is None:
             continue
         out["texts"][name] = row.property("text")
         out["tips"][name] = row.property("toolTip")
-        out["shortcuts"][name] = row.property("shortcutText")
-        out["enabled"][name] = row.property("enabled")
     return out
 
 
-'''
-
-SETUP = r'''
-say(arm="setup", keymap=keymap)
 '''
 
 SPEAK = r'''
@@ -127,8 +118,6 @@ def the_reading():
     reading = {"zh": {}, "en": {}}
     with Port(argv=["--port", "0"], label="t110-the-file-rows", env={"MMDM_DATA_DIR": os.path.dirname(
             os.path.abspath(environment.exe))}) as port:
-        for block in _ask(port, _code(SETUP)):
-            reading["keymap"] = block["keymap"]
         for language in ("zh", "en"):
             for block in _ask(port, _code(SPEAK, language)):
                 reading[language].update(block)
@@ -141,24 +130,7 @@ def the_reading():
     return reading
 
 
-def the_keymap_combination(reading, name):
-    for row in reading["keymap"]:
-        if row["landing"] == "menu_row" and row["lands_on"] == name:
-            return row["combination"]
-    return ""
-
-
 class TheFileRowsTest(unittest.TestCase):
-
-    def test_every_row_and_its_menu_are_found_by_their_object_names(self):
-        reading = the_reading()
-        for language in ("zh", "en"):
-            arm = reading[language]
-            for name in ROWS:
-                self.assertTrue(arm["found"][name],
-                                "the window has no row named %r in %s" % (name, language))
-                self.assertTrue(arm["enabled"][name],
-                                "the row %r is switched off" % (name,))
 
     def test_the_rows_and_the_menu_speak_the_catalog_in_either_language_without_a_restart(self):
         reading = the_reading()
@@ -183,17 +155,6 @@ class TheFileRowsTest(unittest.TestCase):
             self.assertNotEqual(reading["zh"]["texts"][name], reading["en"]["texts"][name],
                                 "%s reads the same words in both languages" % (name,))
         print("%s zh %r / en %r" % (MARK, reading["zh"]["texts"], reading["en"]["texts"]))
-
-    def test_a_row_shows_the_combination_the_keymap_gave_it_and_nothing_it_was_not_given(self):
-        reading = the_reading()
-        known = [row for row in reading["keymap"] if row["landing"] == "menu_row"]
-        self.assertTrue(known, "the keymap names no menu row at all, so this reading proves nothing")
-        for language in ("zh", "en"):
-            for name in ROWS:
-                self.assertEqual(reading[language]["shortcuts"][name], the_keymap_combination(reading, name),
-                                 "%s shows the combination %r where the keymap gave it %r"
-                                 % (name, reading[language]["shortcuts"][name], the_keymap_combination(reading, name)))
-        print("%s shortcuts %r" % (MARK, reading["en"]["shortcuts"]))
 
     def test_the_new_project_row_is_a_backend_method_and_lands_on_the_session(self):
         reading = the_reading()

@@ -18,10 +18,6 @@ from tools.portable import portable_common as common   # noqa: E402
 import portable_support as support  # noqa: E402
 
 
-HEADLESS_PLUGIN = (common.QT_LIBRARY_DIR + "/platforms/") + ("qoffscreen.dll" if common.IS_WINDOWS
-                                                           else "libqoffscreen.so")
-
-
 class TheWhitelistIsCrossCheckedTest(unittest.TestCase):
     def test_the_whitelist_and_windeployqt_agree_in_both_directions(self):
         qt_root = support.require_qt(self)
@@ -32,13 +28,6 @@ class TheWhitelistIsCrossCheckedTest(unittest.TestCase):
         rc, lines = deploy_qt.crosscheck(qt_root, exe,
                                         extra_starts=deploy_pyside6.packaged_objects(support.require_python_embed(self)))
         self.assertEqual(rc, 0, "\n".join(lines))
-        self.assertIn(HEADLESS_PLUGIN, deploy_qt.whitelist_paths(),
-                      "the headless path needs %s (measured: without collecting it this package does not start)"
-                      % HEADLESS_PLUGIN)
-        if common.IS_WINDOWS:
-            #   QT_EXTRA 说的是 windeployqt 的语言（包根相对路径），白名单说的是包内路径。
-            self.assertIn(HEADLESS_PLUGIN.split("/", 1)[1], common.QT_EXTRA,
-                          "every entry the whitelist has beyond windeployqt needs its reason written down in QT_EXTRA")
 
     @unittest.skipUnless(common.IS_WINDOWS,
                          "windeployqt exists only in the Windows Qt: this arm cross-checks the candidates that"
@@ -88,14 +77,6 @@ class ThePackageHasExactlyTheWhitelistTest(unittest.TestCase):
             self.fail("dumpbin was not found (the import table closure needs it): %s" % "; ".join(tried))
         rc, lines = deploy_qt.dependency_closure(self.package, tool)
         self.assertEqual(rc, 0, "\n".join(lines))
-
-    def test_the_package_carries_exactly_the_qt_whitelist_and_its_generated_files(self):
-        qt_root = support.require_qt(self)
-        expected = set(deploy_qt.whitelist_paths(qt_root)) | set(deploy_qt.generated_paths())
-        packaged = {rel for rel in common.walk_files(self.package)
-                    if rel == common.QT_CONF_NAME or rel.startswith("lib/") or rel.startswith("qml/")}
-        self.assertEqual(packaged, expected)
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

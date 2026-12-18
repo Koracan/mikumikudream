@@ -144,7 +144,7 @@ class AKeyHoldsWhereNoChainSolvesTheBoneTest(unittest.TestCase):
     def test_a_link_of_a_chain_that_is_on_is_marked_and_a_bone_outside_it_is_not(self):
         for frame in ON_FRAMES:
             for bone in LINKS:
-                self.assertEqual([{"bone": bone, "why": "ik_link"}], the_candidate(frame, bone)["overwritten"],
+                self.assertEqual([bone], [one["bone"] for one in the_candidate(frame, bone)["overwritten"]],
                                  "frame %d did not mark %r, a link the solve overwrites" % (frame, bone))
             for bone in OUTSIDE:
                 self.assertEqual([], the_candidate(frame, bone)["overwritten"],

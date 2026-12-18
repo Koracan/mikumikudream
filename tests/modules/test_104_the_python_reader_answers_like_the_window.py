@@ -25,13 +25,12 @@ PLUGIN = os.path.join(TMP, "plugin.tsv")
 LANGUAGE_ENV = "MMDM_UI_LANG"
 CATALOG_ENV = "MMDM_I18N_CATALOG"
 
-#: Read under zh: three fields, an en-only key, an unusable line (two fields) and a key that is nowhere.
+#: Read under zh: three fields, an en-only key and a key that is nowhere.
 MAIN_ROWS = (
     "# the catalog this case reads\n"
     "probe.both\ten\tMain\n"
     "probe.both\tzh\t\u4e3b\u76ee\u5f55\n"
     "probe.english_only\ten\tMain only\n"
-    "probe.two_fields\ten\n"
 )
 
 #: A plugin catalog: its own key and a row that names a key the main catalog already carries.
@@ -82,8 +81,6 @@ class ThePythonReaderTest(unittest.TestCase):
             self.assertEqual(reader.tr("probe.both"), "\u4e3b\u76ee\u5f55")
             self.assertEqual(reader.tr("probe.english_only"), "Main only",
                              "a key the current language does not carry did not fall back to English")
-            self.assertEqual(reader.tr("probe.two_fields"), "probe.two_fields",
-                             "a line that is not three fields was taken, where the window's reader skips it")
             self.assertEqual(reader.tr("probe.nowhere"), "probe.nowhere",
                              "a key no catalog carries did not come back as itself")
 

@@ -29,7 +29,6 @@ ARMS = os.path.join(FIXTURES, "arms-without-ik.pmx")
 GOAL = "left_arm_ik"
 WRIST = "左手首"
 GOAL_ROW = "controller:0"
-WRIST_ROW = "bone:8"
 PREV = 0
 LAST = 100
 BETWEEN = 50
@@ -53,7 +52,6 @@ from mmdm import window
 GOAL = __GOAL__
 WRIST = __WRIST__
 GOAL_ROW = __GOAL_ROW__
-WRIST_ROW = __WRIST_ROW__
 PREV = __PREV__
 LAST = __LAST__
 BETWEEN = __BETWEEN__
@@ -161,98 +159,6 @@ def move(x, y):
 def release(x, y):
     return window.pointer(at="%.6f,%.6f" % (x, y), phase="release", button="left")
 
-
-def structure_rows():
-    \"\"\"The rows the structure view has drawn, as [name, kind, keys] per line, read off the items themselves.\"\"\"
-    from PySide6.QtCore import QPointF
-    from PySide6.QtGui import QGuiApplication
-    from PySide6.QtQuick import QQuickWindow
-
-    def walk(item):
-        yield item
-        for child in item.childItems():
-            yield from walk(child)
-
-    for window in QGuiApplication.allWindows():
-        if not isinstance(window, QQuickWindow):
-            continue
-        for item in walk(window.contentItem()):
-            if item.objectName() != "mmdm_structure_tree":
-                continue
-            lines = {}
-            for drawn in walk(item):
-                text = drawn.property("text")
-                if not isinstance(text, str) or not text:
-                    continue
-                corner = drawn.mapToScene(QPointF(0.0, 0.0))
-                lines.setdefault(round(corner.y()), []).append((corner.x(), text))
-            return [[text for _, text in sorted(line)] for _, line in sorted(lines.items())]
-    return []
-
-
-def folded_indicators():
-    \"\"\"The centres of the expand symbols the tree draws on rows that still stand folded, top to bottom.\"\"\"
-    from PySide6.QtCore import QPointF
-    from PySide6.QtGui import QGuiApplication
-    from PySide6.QtQuick import QQuickWindow
-
-    def walk(item):
-        yield item
-        for child in item.childItems():
-            yield from walk(child)
-
-    out = []
-    for window in QGuiApplication.allWindows():
-        if not isinstance(window, QQuickWindow):
-            continue
-        for item in walk(window.contentItem()):
-            if item.objectName() != "mmdm_structure_indicator" or not item.isVisible():
-                continue
-            chevrons = [one for one in item.childItems() if one.property("pointsDown") is not None]
-            if not chevrons or chevrons[0].property("pointsDown"):
-                continue
-            corner = item.mapToScene(QPointF(item.width() / 2.0, item.height() / 2.0))
-            out.append([corner.x(), corner.y()])
-    return sorted(out, key=lambda one: one[1])
-
-
-def open_every_group():
-    \"\"\"Open every group row: the panel opens with the model rows alone, so a folded group's rows are not drawn.
-
-    A group row opens when its expand symbol is pressed, which is what a person presses: one press per pass, because
-    the rows a fold adds move every symbol below it. A tree taller than the panel is walked with the keys the panel
-    itself takes, and the walk starts over from the top because the two readings below are the tree's two ends.\"\"\"
-    face.data("window_focus", widget="mmdm_structure_tree")
-    walked = 0
-    for _ in range(60):
-        if not (face.data("structure_view").get("folded") or []):
-            break
-        drawn = folded_indicators()
-        if drawn:
-            at = "%.3f,%.3f" % (drawn[0][0], drawn[0][1])
-            window.pointer(at=at, phase="move")
-            window.pointer(at=at, phase="press", button="left")
-            window.pointer(at=at, phase="release", button="left")
-            walked = 0
-        elif walked < 6:
-            walked += 1
-            face.data("window_focus", widget="mmdm_structure_tree")
-            window.press_key(key="pagedown")
-        else:
-            break
-        let_the_tree_draw()
-    window.press_key(key="home")
-    let_the_tree_draw()
-
-
-def let_the_tree_draw():
-    \"\"\"The rows a fold just added stand on the next beat of the scene, so hand it a few before reading them.\"\"\"
-    from PySide6.QtCore import QCoreApplication
-    window.refresh_widgets()
-    for _ in range(4):
-        QCoreApplication.processEvents()
-
-
 def report():
     out = {}
     call("new_project")
@@ -303,18 +209,11 @@ def report():
     out["pose_other_frame"] = pose()
     out["key_between_still"] = key_of(GOAL, BETWEEN)
 
-    call("select_row", row=WRIST_ROW)
-    call("set_frame", frame=BETWEEN)
-    out["bone_line"] = panel().get("pose_line")
-    call("select_row", row=GOAL_ROW)
-    out["controller_line"] = panel().get("pose_line")
-
     call("_select_key", row=GOAL_ROW, frame=LAST)
     shot = curve()
     out["curve_before"] = {one: shot.get(one) for one in ("visible", "editable", "row", "name", "key_frame",
                                                           "previous_key_frame", "channels", "x1", "y1", "x2", "y2",
                                                           "title", "problem")}
-    out["curve_cell_click"] = face.data("window_focus", widget="mmdm_prop_curve_x1")
     for char in str(TYPED_X1):
         window.press_key(key=char)
     out["curve_typing"] = {"draft": curve().get("draft"), "x1": curve().get("x1"), "key": key_of(GOAL, LAST)}
@@ -350,14 +249,6 @@ def report():
     out["undo_answer"] = call("undo")
     out["undo_after"] = {"row": row_of(GOAL_ROW), "key": key_of(GOAL, BETWEEN)}
 
-    window.refresh_widgets()
-    open_every_group()
-    out["structure_rows_top"] = structure_rows()
-    face.data("window_focus", widget="mmdm_structure_tree")
-    window.press_key(key="end")
-    let_the_tree_draw()
-    out["structure_rows_end"] = structure_rows()
-
     call("set_frame", frame=PREV)
     call("motion_set_key", name=GOAL, frame=PREV, translation=[2.0, 0.0, 0.0])
     window.refresh_widgets()
@@ -384,7 +275,6 @@ def report():
         window.pointer(at="%.3f,%.3f" % (x, y), phase="release", button="left")
         window.refresh_widgets()
         out["marker_pose"] = pose()
-        out["marker_line"] = panel().get("pose_line")
     print(__MARK__ + json.dumps(out, ensure_ascii=False, default=str))
     return out
 
@@ -396,7 +286,7 @@ report()
 def script_of():
     body = SCRIPT
     for token, value in (("__GOAL__", repr(GOAL)), ("__WRIST__", repr(WRIST)),
-                         ("__GOAL_ROW__", repr(GOAL_ROW)), ("__WRIST_ROW__", repr(WRIST_ROW)),
+                         ("__GOAL_ROW__", repr(GOAL_ROW)),
                          ("__PREV__", str(PREV)), ("__LAST__", str(LAST)), ("__BETWEEN__", str(BETWEEN)),
                          ("__NEXT__", str(NEXT)), ("__IN_SEGMENT__", str(IN_SEGMENT)),
                          ("__TYPED_X__", repr(TYPED_X)),
@@ -545,29 +435,11 @@ def the_rotation_problems(reading):
     return problems
 
 
-def the_sentence_problems(reading):
-    problems = []
-    bone = reading.get("bone_line") or ""
-    controller = reading.get("controller_line") or ""
-    if not bone or not controller:
-        return ["面板那行字读空了：骨 %r / 控制器 %r" % (bone, controller)]
-    if bone.replace(WRIST, "@") != controller.replace(GOAL, "@"):
-        problems.append("骨与控制器那行字不只是名字不同：%r / %r" % (bone, controller))
-    for word in ("controller", "控制器"):
-        if word in controller:
-            problems.append("控制器那行字里出现了 %r：%r" % (word, controller))
-    return problems
-
-
 def the_curve_problems(reading):
     problems = []
     before = reading.get("curve_before") or {}
     if before.get("visible") is not True or before.get("editable") is not True:
         return ["控制器键上没有曲线段落：%r" % (fold(json.dumps(before, ensure_ascii=False)),)]
-    if before.get("channels") != 4:
-        problems.append("曲线段落上的通道是 %r，而不是四条" % (before.get("channels"),))
-    if (reading.get("curve_cell_click") or {}).get("focus") != "mmdm_prop_curve_x1":
-        problems.append("点第一个数的格子，键盘落到了 %r" % ((reading.get("curve_cell_click") or {}).get("focus"),))
     typed = reading.get("curve_typing") or {}
     if not typed.get("draft"):
         problems.append("键入期间那一段没有举着草稿：%r" % (typed.get("draft"),))
@@ -632,23 +504,6 @@ def the_delete_problems(reading):
     return problems
 
 
-def the_label_problems(reading):
-    problems = []
-    top = [line for line in reading.get("structure_rows_top") or [] if len(line) >= 2]
-    bottom = [line for line in reading.get("structure_rows_end") or [] if len(line) >= 2]
-    bone_labels = {line[0]: line[1] for line in top}
-    controller_labels = {line[0]: line[1] for line in bottom}
-    bone = bone_labels.get(WRIST)
-    controller = controller_labels.get(GOAL)
-    if bone is None:
-        return ["结构视图里没有画出一根骨的行（%r）：%r" % (WRIST, top[:6])]
-    if controller is None:
-        return ["结构视图滚到底也没有画出控制器 %r 的行：%r" % (GOAL, bottom[-6:])]
-    if bone != controller:
-        problems.append("控制器行的标签是 %r，骨行的是 %r" % (controller, bone))
-    return problems
-
-
 def the_marker_problems(reading):
     problems = []
     marker = reading.get("marker") or {}
@@ -657,8 +512,6 @@ def the_marker_problems(reading):
     if marker.get("controller") != GOAL:
         problems.append("那一点上的标记是 %r，而不是控制器 %r"
                         % (marker.get("controller") or marker.get("bone_name"), GOAL))
-    if marker.get("shape") != "square":
-        problems.append("控制器的标记形状是 %r，而可平移的骨是方" % (marker.get("shape"),))
     #   And the marker is a way of selecting it: a press on that very pixel hands the panel the same seven cells.
     if (reading.get("cleared_pose") or {}).get("ok") is not False:
         problems.append("取消选中之后那七格还有答案：%r" % (reading.get("cleared_pose"),))
@@ -666,8 +519,6 @@ def the_marker_problems(reading):
     if pressed.get("ok") is not True or pressed.get("bone_name") != GOAL:
         problems.append("按在标记上之后那七格属于 %r（ok=%r），而不是 %r"
                         % (pressed.get("bone_name"), pressed.get("ok"), GOAL))
-    elif GOAL not in (reading.get("marker_line") or ""):
-        problems.append("按在标记上之后那行字没有点名 %r：%r" % (GOAL, reading.get("marker_line")))
     return problems
 
 

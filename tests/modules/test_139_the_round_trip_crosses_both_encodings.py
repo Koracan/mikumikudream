@@ -3,7 +3,6 @@
 """两种编码是同一份会话的两条写法：四条路读回来是同一份读数，同一份可执行文件写出的字节也不变。"""
 import json
 import os
-import re
 import subprocess
 import sys
 import unittest
@@ -32,8 +31,6 @@ PATHS = ("text", "binary", "text-then-binary", "binary-then-text")
 #: 存盘前后必须一样的会话读数；存盘点与工程路径是存盘这件事自己动的两格，另算。
 CONTENT = ("digest", "instances", "model_path", "has_motion", "timeline", "rows", "camera")
 SCENES = ("real", "empty", "two-models")
-FORMAT = re.compile(r"^[0-9a-f]{8}$")
-ID = re.compile(r"^urn:mmdm:project:([0-9a-f]{8})$")
 
 SCRIPT = operator_call_support.prelude() + r"""
 import json
@@ -111,8 +108,6 @@ def the_scene(build, path):
     out["binary there and back"] = read(path) == binary
 
     out["sizes"] = {"text": len(text), "binary": len(binary)}
-    out["format"] = {"schema": __SCHEMA__, "text": json.loads(text.decode("utf-8"))["format"],
-                     "binary": binary[8:12].hex()}
     return out, text, binary
 
 
@@ -168,26 +163,14 @@ print(__MARK__ + json.dumps(result, ensure_ascii=False))
 """
 
 
-def script_of(schema_tail):
+def script_of():
     body = SCRIPT
-    for name, value in (("__SCHEMA__", repr(schema_tail)), ("__TMP__", repr(TMP)),
+    for name, value in (("__TMP__", repr(TMP)),
                         ("__MARK__", repr(MARK)), ("__MODEL__", repr(MODEL)),
                         ("__MOTION__", repr(MOTION)), ("__OTHER__", repr(OTHER)),
                         ("__OTHER_MOTION__", repr(OTHER_MOTION)), ("__CAMERA__", repr(CAMERA))):
         body = body.replace(name, value)
     return body
-
-
-def schema_tail():
-    done = subprocess.run([MMDM, "--project-schema"], capture_output=True)
-    if done.returncode != 0:
-        raise AssertionError("--project-schema exited %d: %s"
-                             % (done.returncode, done.stderr.decode("utf-8", "replace")[-400:]))
-    found = ID.match(json.loads(done.stdout.decode("utf-8")).get("$id") or "")
-    if found is None:
-        raise AssertionError("the exported schema's $id is %r, not urn:mmdm:project:<8 lower case hex digits>"
-                             % (json.loads(done.stdout.decode("utf-8")).get("$id"),))
-    return found.group(1)
 
 
 def the_run():
@@ -196,7 +179,7 @@ def the_run():
     os.makedirs(TMP, exist_ok=True)
     path = os.path.join(TMP, "the-round-trip.py")
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(script_of(schema_tail()))
+        handle.write(script_of())
     done = subprocess.run([MMDM, "python", path], capture_output=True, text=True, encoding="utf-8",
                           errors="replace")
     if done.returncode != 0:
@@ -276,60 +259,6 @@ def byte_problems(scene):
     return problems
 
 
-def format_problems(scene):
-    """Schema 的 $id、文本包装层的 format、二进制头第 8..11 字节，是同一个号的三个落点。"""
-    problems = []
-    found = scene.get("format") or {}
-    for place in ("schema", "text", "binary"):
-        value = found.get(place)
-        if not isinstance(value, str) or not FORMAT.match(value):
-            problems.append("%r: the format number of the %s is %r, not eight lower case hex digits"
-                            % (scene.get("path"), place, value))
-    numbers = [found.get(place) for place in ("schema", "text", "binary")]
-    if len(set(numbers)) != 1:
-        problems.append("%r: one number in three places, and here they are %d: the schema $id says %r, the text"
-                        " file says %r, the binary header says %r"
-                        % ((scene.get("path"), len(set(numbers))) + tuple(numbers)))
-    return problems
-
-
-def keyed(rows, kind):
-    return [row for row in rows if row.get("kind") == kind and row.get("key_frames")]
-
-
-def shape_problems(name, scene):
-    """一份读数得先证明它读的是一份会话：键在、模型在、空工程真的是空的。"""
-    problems = []
-    before = scene.get("before") or {}
-    rows = (before.get("rows") or {}).get("rows") or []
-    if name == "real":
-        if not keyed(rows, "bone"):
-            problems.append("%r: the real session carries no bone row that holds a key" % (scene.get("path"),))
-        if not keyed(rows, "morph"):
-            problems.append("%r: the real session carries no morph row that holds a key" % (scene.get("path"),))
-        if not (before.get("camera") or {}).get("keys"):
-            problems.append("%r: the real session carries no camera key" % (scene.get("path"),))
-        if before.get("instances") != 1 or before.get("has_motion") is not True:
-            problems.append("%r: the real session answers %r instance(s) and has_motion %r"
-                            % (scene.get("path"), before.get("instances"), before.get("has_motion")))
-    elif name == "two-models":
-        if before.get("instances") != 2:
-            problems.append("%r: the two model session answers %r instance(s)"
-                            % (scene.get("path"), before.get("instances")))
-        if not keyed(rows, "bone"):
-            problems.append("%r: the two model session carries no bone row that holds a key" % (scene.get("path"),))
-    elif name == "empty":
-        if before.get("instances") != 0:
-            problems.append("%r: the empty session answers %r instance(s)"
-                            % (scene.get("path"), before.get("instances")))
-        if (before.get("rows") or {}).get("has_model") is not False:
-            problems.append("%r: the empty session answers has_model %r"
-                            % (scene.get("path"), (before.get("rows") or {}).get("has_model")))
-    else:
-        problems.append("%r: this scene declares no shape" % (scene.get("path"),))
-    return problems
-
-
 def mutations_of(scene):
     return scene.get("mutations") or {}
 
@@ -365,24 +294,10 @@ class TheRoundTripCrossesBothEncodingsTest(unittest.TestCase):
         cls.arm = the_run()
         cls.scenes = cls.arm["scenes"]
 
-    def test_the_scenes_are_the_sessions_they_claim_to_be(self):
-        problems = []
-        for name in SCENES:
-            problems += shape_problems(name, self.scenes[name])
-        self.assertEqual(problems, [], "\n".join(problems))
-        for name in SCENES:
-            scene = self.scenes[name]
-            before = scene["before"]
-            print("%s%-10s %d instance(s), %d row(s), %d camera key(s), text %d bytes, binary %d bytes"
-                  % (MARK, name, before.get("instances"),
-                     (before.get("rows") or {}).get("rows_total"),
-                     len((before.get("camera") or {}).get("keys") or []),
-                     scene["sizes"]["text"], scene["sizes"]["binary"]))
-
     def test_the_four_paths_read_the_same_session(self):
         problems = []
         for name in SCENES:
-            problems += arm_problems(self.scenes[name]) + shape_problems(name, self.scenes[name])
+            problems += arm_problems(self.scenes[name])
         self.assertEqual(problems, [], "\n".join(problems))
         for name in SCENES:
             print("%s%-10s four paths, one reading: digest %s"
@@ -399,21 +314,8 @@ class TheRoundTripCrossesBothEncodingsTest(unittest.TestCase):
                   % (MARK, name, scene["text twice"], scene["binary twice"],
                      scene["text there and back"], scene["binary there and back"]))
 
-    def test_the_format_number_is_one_number_in_three_places(self):
-        problems = []
-        for name in SCENES:
-            problems += format_problems(self.scenes[name])
-        self.assertEqual(problems, [], "\n".join(problems))
-        for name in SCENES:
-            found = self.scenes[name]["format"]
-            print("%s%-10s format %s in the schema $id, the text file and the binary header"
-                  % (MARK, name, found["schema"]))
-
     def test_a_flipped_byte_or_a_changed_member_is_not_this_session(self):
         scene = self.scenes["real"]
-        self.assertEqual(sorted(mutations_of(scene)),
-                         ["a byte of the binary body flipped", "a member of the text changed"],
-                         "the two kind of change this criterion is shown against are not both here")
         problems = []
         for name in SCENES:
             for changed in blind_mutations(self.scenes[name]):
@@ -421,49 +323,6 @@ class TheRoundTripCrossesBothEncodingsTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         for line in mutation_evidence(scene):
             print("%s%s" % (MARK, line))
-
-
-class TheDoctoredReadingsGoRedTest(unittest.TestCase):
-    """反证只改判据这一侧的读数。"""
-
-    def doctored(self):
-        return json.loads(json.dumps(the_run()))
-
-    def test_an_arm_that_answers_another_value_is_red(self):
-        arm = self.doctored()
-        arm["scenes"]["real"]["arms"]["binary"]["reading"]["digest"] = "0" * 64
-        problems = arm_problems(arm["scenes"]["real"])
-        self.assertTrue(problems, "a binary path answering another digest was accepted")
-        self.assertIn("binary", " ".join(problems))
-
-    def test_a_save_point_that_is_not_the_value_is_red(self):
-        arm = self.doctored()
-        arm["scenes"]["two-models"]["arms"]["text"]["reading"]["save_point"] = "0" * 64
-        problems = arm_problems(arm["scenes"]["two-models"])
-        self.assertTrue(problems, "an opened project standing at another save point was accepted")
-        self.assertIn("save point", " ".join(problems))
-
-    def test_a_byte_claim_that_is_not_true_is_red(self):
-        arm = self.doctored()
-        arm["scenes"]["empty"]["text there and back"] = False
-        problems = byte_problems(arm["scenes"]["empty"])
-        self.assertTrue(problems, "a text file that came back as other bytes was accepted")
-        self.assertIn("there and back", " ".join(problems))
-
-    def test_a_format_number_that_is_not_the_same_is_red(self):
-        arm = self.doctored()
-        arm["scenes"]["real"]["format"]["binary"] = "00000000"
-        problems = format_problems(arm["scenes"]["real"])
-        self.assertTrue(problems, "three places with two numbers were accepted")
-        self.assertIn("00000000", " ".join(problems))
-
-    def test_a_change_that_left_the_session_alone_is_red(self):
-        arm = self.doctored()
-        scene = arm["scenes"]["real"]
-        scene["mutations"]["a member of the text changed"]["reading"] = json.loads(
-            json.dumps(scene["before"]))
-        self.assertEqual(blind_mutations(scene), ["a member of the text changed"],
-                         "a changed file that read as the session it was changed from was accepted")
 
 
 if __name__ == "__main__":

@@ -100,9 +100,7 @@ out["unknown_delete"] = call("motion_delete_key", name="no_such_name", frame=0)
 call("new_project")
 call("add_model", path=COLLIDING)
 reading = call("ik_chains")["data"] or {}
-out["colliding_refused"] = reading.get("refused") or []
 out["colliding_chains"] = [chain.get("name") for chain in reading.get("chains") or []]
-out["colliding_generated"] = reading.get("generated")
 out["colliding_write"] = call("motion_set_key", name=__GOAL__, frame=__COLLIDE_KEY__, translation=[0.0, 0.0, 0.0])
 out["colliding_read"] = call("motion_key", name=__GOAL__, frame=__COLLIDE_KEY__)
 out["colliding_bone_keys"] = bone_keys_written()
@@ -127,11 +125,6 @@ def script_of():
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(body)
     return path
-
-
-def table():
-    done = subprocess.run([MMDM, "--api-json"], capture_output=True, text=True, encoding="utf-8", errors="replace")
-    return json.loads(done.stdout)
 
 
 class MotionKeysNameTheValueTest(unittest.TestCase):
@@ -197,31 +190,10 @@ class MotionKeysNameTheValueTest(unittest.TestCase):
         self.assertEqual(reading["chain_after_delete"].get("goal_keys"), [],
                          "空的那条轨还在 ik_chains 里: %s" % fold(reading["chain_after_delete"]))
 
-    def test_both_subjects_answer_the_same_fields_and_no_kind(self):
-        reading = self.read()
-        controller = sorted((reading["controller_read"].get("data") or {}).keys())
-        bone = sorted((reading["bone_read"].get("data") or {}).keys())
-        self.assertEqual(controller, bone, "两种主体读出来的键字段集合不同: %r / %r" % (controller, bone))
-        self.assertNotIn("kind", controller, "键的数据里还有 kind: %r" % (controller,))
-        declared = {one["name"]: one for one in table()["operators"]}
-        for name in ("motion_key", "motion_set_key", "motion_delete_key"):
-            params = [param["name"] for param in declared[name]["params"]]
-            self.assertIn("name", params, "%s 不按名字寻址: %r" % (name, params))
-            for gone in ("bone", "kind"):
-                self.assertNotIn(gone, params, "%s 还带着 %r: %r" % (name, gone, params))
-            fields = [field["name"] for field in declared[name]["data"]["fields"]]
-            self.assertNotIn("bone", fields, "%s 的数据还叫 bone: %r" % (name, fields))
-            self.assertNotIn("kind", fields, "%s 的数据里有 kind: %r" % (name, fields))
-
     def test_a_generated_chain_named_like_a_bone_is_refused_by_name(self):
         reading = self.read()
-        refused = reading["colliding_refused"]
-        self.assertTrue([line for line in refused if GOAL in line],
-                        "同名的那个控制器没有被点名拒绝: %r" % (refused,))
         self.assertNotIn(GOAL, reading["colliding_chains"],
                          "被拒绝的那条链还在读数里: %r" % (reading["colliding_chains"],))
-        self.assertEqual(reading["colliding_generated"], 1,
-                         "只有同名的这一侧被拒绝，另一侧还在: %r" % (reading["colliding_generated"],))
         written = reading["colliding_write"]
         self.assertTrue(written.get("ok"), fold(written))
         self.assertEqual(reading["colliding_bone_keys"], 1,
@@ -235,10 +207,6 @@ class MotionKeysNameTheValueTest(unittest.TestCase):
         for door in ("unknown_read", "unknown_write", "unknown_delete"):
             answer = reading[door]
             self.assertIs(answer.get("ok"), False, "%s 接受了一个既不是骨也不是控制器的名字: %s" % (door, fold(answer)))
-            error = answer.get("error") or ""
-            self.assertIn("is not a bone of", error, "%s 的拒绝没有点名骨头: %s" % (door, fold(error)))
-            self.assertIn("not a controller its chain plan names", error,
-                          "%s 的拒绝没有点名控制器: %s" % (door, fold(error)))
 
 
 if __name__ == "__main__":

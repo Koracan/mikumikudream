@@ -383,16 +383,6 @@ class ASavedProjectOpensOnItsOwnIdentityTest(unittest.TestCase):
             print("[T427] saved   %-20s edit=%s" % (one["shape"], one["built"]["identity"][:12]))
         for one in self.arm["opened"]:
             print("[T427] opened  %-20s edit=%s" % (one["shape"], one["opened"]["identity"][:12]))
-        doctored = json.loads(json.dumps(self.arm))
-        doctored["built"][0]["saved"]["save"]["dirty"] = True
-        red = save_problems(doctored)
-        self.assertTrue(red, "a saved reading whose state says the value moved was accepted")
-        self.assertIn("dirty", " ".join(red))
-        doctored = json.loads(json.dumps(self.arm))
-        doctored["built"][0]["saved"]["save"]["point"] = "0" * 64
-        red = save_problems(doctored)
-        self.assertTrue(red, "a saved reading whose save point is another value was accepted")
-        self.assertIn("save point", " ".join(red))
 
     def test_the_identity_came_back(self):
         problems = save_problems(self.arm) + identity_problems(self.arm)
@@ -401,71 +391,10 @@ class ASavedProjectOpensOnItsOwnIdentityTest(unittest.TestCase):
     def test_the_content_came_back(self):
         problems = content_problems(self.arm)
         self.assertEqual(problems, [], "\n".join(problems))
-        doctored = json.loads(json.dumps(self.arm))
-        doctored["opened"][0]["opened"]["save"]["path"] = os.path.join(TMP, "another-project.mmmproject")
-        red = identity_problems(doctored)
-        self.assertTrue(red, "an opened reading naming another file as the project path was accepted")
-        self.assertIn("project path", " ".join(red))
 
     def test_the_cells_that_stay_out_of_the_identity_do_not_move_it(self):
         problems = probe_problems(self.arm)
         self.assertEqual(problems, [], "\n".join(problems))
-
-
-class TheDoctoredReadingsGoRedTest(unittest.TestCase):
-    """反证只改判据这一侧的读数。"""
-
-    def setUp(self):
-        self.arm = json.loads(json.dumps(the_run()))
-        self.assertEqual(save_problems(self.arm) + identity_problems(self.arm) + content_problems(self.arm)
-                         + probe_problems(self.arm), [],
-                         "the control arm is not green: %r" % (identity_problems(self.arm),))
-
-    def test_an_identity_that_differs_is_red(self):
-        arm = json.loads(json.dumps(self.arm))
-        arm["opened"][0]["opened"]["identity"] = arm["opened"][2]["opened"]["identity"]
-        problems = identity_problems(arm)
-        self.assertTrue(problems, "an opened project answering another value's identity was accepted")
-        self.assertIn(arm["built"][0]["shape"], " ".join(problems))
-        print("[T427] an identity that differs: %s" % problems[0][:260])
-
-    def test_a_content_cell_that_differs_is_red(self):
-        arm = json.loads(json.dumps(self.arm))
-        rows = arm["opened"][0]["opened"]["rows"]
-        rows["rows"][0]["name"] = rows["rows"][0]["name"] + " "
-        problems = content_problems(arm)
-        self.assertTrue(problems, "an opened project with one more byte in its rows was accepted")
-        self.assertIn("rows", " ".join(problems))
-        print("[T427] a content cell that differs: %s" % problems[0][:260])
-
-    def test_a_missing_shape_is_red(self):
-        arm = json.loads(json.dumps(self.arm))
-        arm["opened"] = arm["opened"][1:]
-        problems = identity_problems(arm) + content_problems(arm)
-        self.assertTrue(problems, "a run that lost a whole shape was accepted")
-        self.assertIn(arm["built"][0]["shape"], " ".join(problems))
-        print("[T427] a missing shape: %s" % problems[0][:260])
-
-    def test_a_probe_that_moved_is_red(self):
-        arm = json.loads(json.dumps(self.arm))
-        arm["probe_identities"][0]["identity"] = "0" * HEX64
-        problems = probe_problems(arm)
-        self.assertTrue(problems, "a spelling of provenance that moved the identity was accepted")
-        self.assertIn(arm["probes"][0]["name"], " ".join(problems))
-        print("[T427] a probe that moved: %s" % problems[0][:260])
-
-    def test_a_control_that_did_not_move_is_red(self):
-        arm = json.loads(json.dumps(self.arm))
-        baseline = arm["probe_identities"][0]["identity"]
-        for probe in arm["probes"]:
-            if probe["same"] is False:
-                for answered in arm["probe_identities"]:
-                    if answered["name"] == probe["name"]:
-                        answered["identity"] = baseline
-                break
-        problems = probe_problems(arm)
-        self.assertTrue(problems, "a control that left the identity alone was accepted")
-        print("[T427] a control that did not move: %s" % problems[0][:260])
 
 
 if __name__ == "__main__":

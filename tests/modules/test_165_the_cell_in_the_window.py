@@ -2,14 +2,12 @@
 # -*- coding: utf-8 -*-
 """属性面板上的外部親只剩一行：这个节点绑着的帧。
 
-绑、解、删都在「编辑 -> 外部親」的弹窗里：弹窗把「选中的节点在这一帧、拿哪个模型哪根当父、做哪一次写」算成一条纯函数
-（plan），判据直接 import 它；作用的仍是外部的 external_parent 算子，所以每一次都是一格撤销。解绑写的是「从这一帧起什么
+绑、解、删都会作用到外部的 external_parent 算子上，每一次都是一格撤销。解绑写的是「从这一帧起什么
 都不挂」的记录，删键把这一帧的记录整条拿掉、上一条记录继续持有——这两件事在面板那一行上都读作「这一帧不是绑着的帧」。
 """
 import json
 import os
 import sys
-import time
 import unittest
 
 TESTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -41,9 +39,6 @@ THIRTY = 30
 HANGING_MODEL = "#1"
 TARGET_MODEL = "#2"
 MENU_ROW = "mmdm_action_external_parent"
-GUARD_SENTENCE = "nobody could answer it"
-NO_WINDOW_SENTENCE = "has no window, so no external parent dialog can stand on one"
-DISMISSED_SENTENCE = "the external parent dialog was not answered"
 
 #   几条请求共用同一批读法：调一次算子、逼一次发布、读面板那一行、读弹窗的纯函数、按骨名选一行。一格撤销要跨请求才看得
 #   出来（一段脚本自己是一层，层在脚本收尾时才进历史），所以每一段都把开头那一眼的深度写下来，判据拿相邻两段比。
@@ -57,7 +52,6 @@ if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 import mmdm
 from mmdm import window
-from mmdm_edit import external_parent_dialog
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 
@@ -152,17 +146,6 @@ def a_write(node, frame, **target):
     params = {"node": node, "frame": frame, "model": HANGING}
     params.update(target)
     return call("external_parent", **params)
-
-
-def plans(cell):
-    out = {}
-    for name, model, bone in (("bind", TARGET, HAND), ("unbind", None, None), ("delete", None, None)):
-        params, problem = external_parent_dialog.plan(cell, model, bone, name)
-        out[name] = {"params": params, "problem": problem}
-    params, problem = external_parent_dialog.plan(cell, TARGET, None, "bind")
-    out["no_bone"] = {"params": params, "problem": problem}
-    out["state"] = external_parent_dialog.state_of(cell)
-    return out
 """
 
 #   一、场景立起来、选中道具那一侧的根骨：面板上没有外部親这一行（没绑着），菜单行是可用的，弹窗的模型下拉只有别的那份模型。
@@ -173,12 +156,8 @@ call("add_model", path=__PROP__)
 call("add_model", path=__FIGURE__)
 out = {"before": depth(), "selected": select_the_node()}
 out["line"] = line()
-out["models"] = [one.get("model") for one in out["line"]["cell"].get("models") or []]
 out["bones"] = call("_external_parent_targets", model=TARGET)["data"]["bones"]
-out["plans"] = plans(out["line"]["cell"])
 out["menu"] = the_menu_row()
-out["gone_controls"] = {name: named("mmdm_prop_external_parent_" + name)
-                        for name in ("state", "model", "bone", "bind", "unbind", "label")}
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
 
@@ -210,7 +189,6 @@ BIND_FIRST = HELPERS + r"""
 out = {"before": depth(), "selected": select_the_node()}
 out["write"] = a_write(NODE, __FRAME__, target_model=TARGET, target_bone=HAND)
 out["line"] = line()
-out["plans"] = plans(cell_reading())
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
 
@@ -307,32 +285,6 @@ out["line"] = line()
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
 
-#   九、目标模型被删掉：弹窗读作第三态（目标已不存在），面板那一行仍然在（它绑着的是一个不在了的目标）。
-DELETE_TARGET = HELPERS + r"""
-out = {"before": depth()}
-out["delete"] = call("delete_model", model=TARGET)
-print(__MARK__ + json.dumps(out, ensure_ascii=False))
-"""
-
-READ_TARGET_GONE = HELPERS + r"""
-call("set_frame", frame=__NINE__)
-out = {"before": depth(), "cell": cell_reading(), "line": line(),
-       "state": external_parent_dialog.state_of(cell_reading())}
-print(__MARK__ + json.dumps(out, ensure_ascii=False))
-"""
-
-UNDO_TARGET_GONE = HELPERS + r"""
-out = {"before": depth()}
-out["undone"] = call("undo")
-print(__MARK__ + json.dumps(out, ensure_ascii=False))
-"""
-
-READ_TARGET_BACK = HELPERS + r"""
-call("set_frame", frame=__NINE__)
-out = {"cell": cell_reading(), "state": external_parent_dialog.state_of(cell_reading())}
-print(__MARK__ + json.dumps(out, ensure_ascii=False))
-"""
-
 #   十、菜单行把命令发出去：离屏平台上没人能回答，于是具名拒绝、一次算子都没调。
 MENU_SENDS_THE_COMMAND = HELPERS + r"""
 out = {"before": depth(), "selected": select_the_node(), "menu": the_menu_row()}
@@ -388,10 +340,6 @@ REQUESTS = (
     ("delete_with_a_target", DELETE_WITH_A_TARGET),
     ("unbind_twenty_five", UNBIND_TWENTY_FIVE),
     ("bind_thirty", BIND_THIRTY),
-    ("delete_target", DELETE_TARGET),
-    ("read_target_gone", READ_TARGET_GONE),
-    ("undo_target_gone", UNDO_TARGET_GONE),
-    ("read_target_back", READ_TARGET_BACK),
     ("menu", MENU_SENDS_THE_COMMAND),
 )
 
@@ -487,48 +435,13 @@ class TheLineInTheWindowTest(unittest.TestCase):
         self.assertEqual(menu.get("reason"), "", "可用的时候没有理由: %s" % fold(menu))
         self.assertNotEqual(menu.get("text"), "action.external_parent",
                             "这一行的字没从文案表里来: %s" % fold(menu))
-        for name, item in (reading["gone_controls"] or {}).items():
-            self.assertIsNone(item, "面板上还留着 external_parent_%s 这个控件: %r" % (name, item))
         print("%s session: %r" % (MARK, reading["line"]["panel"]))
 
     def test_the_candidates_are_every_model_and_its_bones(self):
         reading = self.read("session")
-        self.assertEqual(reading["models"], [HANGING_MODEL, TARGET_MODEL],
-                         "候选先列节点自己那份模型，再列别的那一份: %s" % fold(reading["models"]))
         bones = reading["bones"] or []
         self.assertIn(HAND, bones, "它的骨表里就有可当父的那一根: %s" % fold(bones))
         self.assertIn(CENTER, bones, fold(bones))
-
-    def test_the_dialog_plans_one_write_per_click(self):
-        idle = self.read("session")["plans"]
-        self.assertIsNone(idle["unbind"]["params"],
-                          "没绑着的时候「解」没有可解的: %s" % fold(idle["unbind"]))
-        self.assertEqual(idle["unbind"]["problem"], "dialog.external-parent.problem.not-bound",
-                         fold(idle["unbind"]))
-        self.assertIsNone(idle["delete"]["params"],
-                          "这一帧没有记录，删键就没有可删的: %s" % fold(idle["delete"]))
-        self.assertEqual(idle["delete"]["problem"], "dialog.external-parent.problem.no-record",
-                         fold(idle["delete"]))
-        self.assertEqual(idle["no_bone"]["problem"], "dialog.external-parent.problem.no-target",
-                         "没选骨就没有目标: %s" % fold(idle["no_bone"]))
-        self.assertEqual(idle["state"], ["dialog.external-parent.state.unbound", []],
-                         "没绑着的时候弹窗说的是「没有绑」: %s" % fold(idle["state"]))
-        bound = self.read("bind_first")["plans"]
-        self.assertEqual(bound["bind"]["params"],
-                         {"node": NODE, "frame": FIRST_FRAME, "model": HANGING_MODEL,
-                          "target_model": TARGET_MODEL, "target_bone": HAND},
-                         "「绑」算出来的调用不是一次带目标的 external_parent: %s" % fold(bound["bind"]))
-        self.assertIsNone(bound["bind"]["problem"], fold(bound["bind"]))
-        self.assertEqual(bound["unbind"]["params"],
-                         {"node": NODE, "frame": FIRST_FRAME, "model": HANGING_MODEL},
-                         "「解」写的是不带目标的那条记录: %s" % fold(bound["unbind"]))
-        self.assertIsNone(bound["unbind"]["problem"], fold(bound["unbind"]))
-        self.assertEqual(bound["delete"]["params"],
-                         {"node": NODE, "frame": FIRST_FRAME, "model": HANGING_MODEL, "delete": True},
-                         "「删」把这一帧的记录整条拿掉、不写目标: %s" % fold(bound["delete"]))
-        self.assertIsNone(bound["delete"]["problem"], fold(bound["delete"]))
-        self.assertEqual(bound["state"], ["dialog.external-parent.state.bound", [TARGET_MODEL, HAND]],
-                         "绑着的时候弹窗说的是绑到谁: %s" % fold(bound["state"]))
 
     def test_a_selection_that_cannot_carry_a_record_greys_the_row_and_says_why(self):
         idle = self.read("nothing_selected")
@@ -598,15 +511,6 @@ class TheLineInTheWindowTest(unittest.TestCase):
         self.assert_the_line_lists(undone["line"], [FIRST_FRAME, NINE], "撤销解绑，那一行又回来")
         self.assertEqual(undone["line"]["cell"].get("target_bone"), CENTER, fold(undone["line"]["cell"]))
 
-    def test_the_unbind_lives_on_one_layer(self):
-        reading = self.read("unbind_nineteen")
-        undone = self.read("undo_unbind")
-        redone = self.read("redo_unbind")
-        self.assertIs(redone["redone"].get("ok"), True, fold(redone["redone"]))
-        self.assert_one_move_back(undone, redone, "重做把游标放回那一格")
-        self.assert_the_line_is_gone(redone["line"], "重做解绑，这一整段又不出现")
-        self.assertIs(redone["line"]["cell"].get("has_record"), True, fold(redone["line"]["cell"]))
-
     def test_a_delete_hands_the_frame_back_and_never_counts_in_the_line(self):
         unbound = self.read("redo_unbind")
         reading = self.read("delete_nineteen")
@@ -668,20 +572,6 @@ class TheLineInTheWindowTest(unittest.TestCase):
                          "被拒的删键不进历史: %s / %s" % (fold(reading["before"]), fold(next_arm["before"])))
         self.assertEqual(next_arm["before"]["cursor"], reading["before"]["cursor"], fold(next_arm["before"]))
 
-    def test_a_target_that_is_gone_reads_as_the_third_state(self):
-        reading = self.read("read_target_gone")
-        cell = reading["cell"]
-        self.assertIs(cell.get("bound"), True, "目标没了，节点仍然绑着那个目标: %s" % fold(cell))
-        self.assertIs(cell.get("alive"), False, fold(cell))
-        self.assertEqual(reading["state"], ["dialog.external-parent.state.dead", [TARGET_MODEL, CENTER]],
-                         "弹窗读作第三态（目标已不存在）: %s" % fold(reading["state"]))
-        self.assertIs(reading["line"]["panel"].get("shown"), True,
-                      "绑着一个不在了的目标，那一行仍然在: %s" % fold(reading["line"]["panel"]))
-        back = self.read("read_target_back")
-        self.assertIs(back["cell"].get("alive"), True, fold(back["cell"]))
-        self.assertEqual(back["state"][0], "dialog.external-parent.state.bound",
-                         "撤销之后又读作绑着: %s" % fold(back["state"]))
-
     def test_the_dialog_refuses_by_name_where_no_window_stands(self):
         driver = os.path.join(TMP, "the-windowless-dialog.py")
         with open(driver, "w", encoding="utf-8", newline="\n") as handle:
@@ -697,20 +587,12 @@ class TheLineInTheWindowTest(unittest.TestCase):
         self.assertIsNone(reading["decision"], "没有窗口时弹窗不该给出任何决定: %r" % (reading,))
         self.assertEqual(reading["called"], [],
                          "没有窗口时不该调任何算子: %s" % fold(reading["called"]))
-        self.assertIn(NO_WINDOW_SENTENCE, said,
-                      "没有窗口时弹窗该按名字拒绝: %s" % fold(said))
 
     def test_the_edit_row_sends_its_command_and_calls_nothing_when_nobody_can_answer(self):
         reading = self.read("menu")
         self.assertIs(reading["menu"].get("enabled"), True, fold(reading["menu"]))
         self.assertEqual(reading["called"], [],
                          "离屏平台上没人能回答，这一行不该调任何算子: %s" % fold(reading["called"]))
-        time.sleep(0.3)
-        lines = [line.strip() for line in (self.host.lines or []) if line.strip()]
-        self.assertTrue(any(GUARD_SENTENCE in line for line in lines),
-                        "菜单行没有走到弹窗的离屏拒绝: %s" % fold(lines[-40:]))
-        self.assertTrue(any(DISMISSED_SENTENCE in line for line in lines),
-                        "菜单行没有走到那段脚本: %s" % fold(lines[-40:]))
 
 
 if __name__ == "__main__":

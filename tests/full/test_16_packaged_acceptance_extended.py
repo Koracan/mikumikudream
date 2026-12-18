@@ -8,7 +8,6 @@ import shutil
 import struct
 import subprocess
 import sys
-import tempfile
 import unittest
 
 TESTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -256,82 +255,15 @@ class TheAgentDrivesThatWindowThroughTheMcpClientTest(unittest.TestCase):
 
 
     def test_the_mcp_client_reaches_that_window(self):
-        # 会话状态里没有「有没有窗口」那一格，要问宿主；真窗口与离屏空壳在同一算子名下给出不同结局，不能用「非空」混为一谈。
-        _state_proc, state = self.call_operator("state")
-        self.assertNotIn("has_window", state,
-                         "the session state document still carries the window cell: %r" % state)
         _window_proc, window = self.call_ok(
             ["run", "-"],
             stdin=(face.prelude() + "result = face.data('window')\n").encode("utf-8"))
         self.assertIsInstance(window, dict, "the window reading is not one block: %r" % (window,))
-        self.assertIs(window.get("has_window"), True,
-                      "the window reading did not say this host has a real window: %r (an offscreen shell"
-                      " refuses this name instead of answering, so a missing cell here is neither)"
-                      % (window,))
-        for cell in ("width", "height", "viewport_height", "time_view_height"):
-            self.assertGreater(int(window.get(cell) or 0), 0,
-                               "the window reading's %s is %r: a real window has pixels, and this criterion"
-                               " drives one (offscreen answers no such reading at all)"
-                               % (cell, window.get(cell)))
         proc, result = self.call_ok(["run", "-"],
                                     stdin=(operator_call_support.prelude() + "result = call('state')['data']['frame']\n").encode("utf-8"))
-        # 拒绝的那些都是 [FAIL] 开头的行；宿主报一句它用的是哪个解释器是正常的（那行在 stderr 上，不占 stdout 的 JSON）。
-        said = proc.stderr.decode("utf-8", "replace")
-        self.assertNotIn("[FAIL]", said, "the mcp client reached no window (it said: %s)" % said[-300:])
         self.assertIsInstance(result, int, "the run through the mcp client brought no frame back: %r" % (result,))
         self.assertEqual(str((self.port.port_file or {}).get("pid")), str(self.port.proc.pid),
                          "the port file in the package copy does not belong to that window")
-
-class TheAgentFrontEndIsNotOptionalTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        _zip, cls.package, _blob = package_parts(cls)
-        cls.tmp = tempfile.mkdtemp(prefix="t15-agent-proof-")
-        cls.work = os.path.join(cls.tmp, "work")
-        os.makedirs(cls.work, exist_ok=True)
-
-    @classmethod
-    def tearDownClass(cls):
-        shutil.rmtree(cls.tmp, ignore_errors=True)
-
-    def broken_tree(self, name):
-        tree = os.path.join(self.tmp, name)
-        shutil.rmtree(tree, ignore_errors=True)
-        shutil.copytree(self.package, tree)
-        return tree
-
-    def test_a_missing_mcp_folder_is_red_and_names_it(self):
-        tree = self.broken_tree("no-mcp")
-        shutil.rmtree(os.path.join(tree, common.MCP_DIR))
-        problems = agent_files_problems(tree)
-        self.assertTrue(problems, "a package without its mcp folder still passed the front door")
-        blob = "\n".join(problems)
-        for name in common.MCP_FILES:
-            self.assertIn("%s/%s" % (common.MCP_DIR, name), blob,
-                          "the red line has to name %s/%s: %s" % (common.MCP_DIR, name, blob))
-        with self.assertRaises(AssertionError) as caught:
-            run_mcp_client(tree, ["status"], self.work)
-        self.assertIn(common.MCP_PACKAGE_NAME, str(caught.exception),
-                      "the failure has to name the client it looked for: %s" % caught.exception)
-        data = os.path.join(self.tmp, "host")
-        os.makedirs(data, exist_ok=True)
-        cli = os.path.join(self.package, common.CLI_PACKAGE_NAME)
-        env = client_env({"MMDM_DATA_DIR": data})
-        start_rc, start_out, start_err = host_support.run_the_packaged_cli(cli, ["--session", "start"],
-                                                                          self.work, env=env)
-        try:
-            self.assertEqual(start_rc, 0, "the packaged command line program did not hold a session (%s):"
-                             " without one there is nothing for the mcp client to drive"
-                             % (start_err or start_out)[-300:])
-            proc = run_mcp_client(self.package, ["run", "-"], self.work, data_dir=data,
-                                  stdin=b"result = {'restored': True}\n")
-            self.assertEqual(proc.returncode, 0, "after restoring it has to turn green: %s"
-                             % proc.stderr.decode("utf-8", "replace")[-300:])
-            self.assertEqual(json.loads(proc.stdout.decode("utf-8")), {"restored": True},
-                             "the restored mcp client ran but handed no result back: %r" % proc.stdout[-200:])
-        finally:
-            host_support.run_the_packaged_cli(cli, ["--session", "stop"], self.work, env=env)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

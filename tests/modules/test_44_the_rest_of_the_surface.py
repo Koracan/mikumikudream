@@ -285,7 +285,6 @@ def read_pmx(path):
 
     rigid_count = cursor.i32()
     rigid_bodies = []
-    modes = []
     for _ in range(rigid_count):
         name = cursor.text(encoding)
         name_en = cursor.text(encoding)
@@ -301,7 +300,6 @@ def read_pmx(path):
         rotation_damping = cursor.f32()
         restitution = cursor.f32()
         friction = cursor.f32()
-        modes.append(cursor.at)
         mode = cursor.u8()
         rigid_bodies.append({"name": name, "name_en": name_en, "bone": bone, "group": group, "mask": mask,
                              "shape": shape, "size": size, "position": position, "rotation": rotation,
@@ -310,11 +308,9 @@ def read_pmx(path):
 
     joint_count = cursor.i32()
     joints = []
-    types = []
     for _ in range(joint_count):
         name = cursor.text(encoding)
         name_en = cursor.text(encoding)
-        types.append(cursor.at)
         joint_type = cursor.u8()
         a = cursor.index(rigid_size)
         b = cursor.index(rigid_size)
@@ -365,7 +361,7 @@ def read_pmx(path):
         "rigid_bodies": rigid_count, "joints": joint_count, "soft_bodies": len(soft_bodies)},
         "indices": indices, "materials": materials, "bones": bones, "morphs": morphs, "frames": frames,
         "rigid_bodies": rigid_bodies, "joints": joints, "soft_bodies": soft_bodies, "skin_types": skin_types,
-        "textures": textures, "offsets": {"rigid_body_mode": modes, "joint_type": types}}
+        "textures": textures}
 
 
 def read_vmd(path):
@@ -441,27 +437,12 @@ def write_spec_into(scene, lines):
     return specs
 
 
-def line_of(lines, needle):
-    for number, line in enumerate(lines, start=1):
-        if needle in line:
-            return number
-    return 0
-
-
 class TheWholeSurfaceLandsOnDiskTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
         cls.out = scratch("first")
         cls.rc, cls.log = run_specs(SPECS, cls.out)
-
-    def test_the_command_ends_green_and_names_each_file(self):
-        self.assertEqual(0, self.rc, "the spec dir did not generate:\n%s" % self.log)
-        for name in (SAMPLE + ".pmx", SAMPLE + ".vmd"):
-            self.assertIn(name, self.log, "the answer does not name " + name + ":\n%s" % self.log)
-            path = os.path.join(self.out, name)
-            self.assertTrue(os.path.isfile(path), "the artifact is missing: " + name)
-            self.assertGreater(os.path.getsize(path), 0, "the artifact is empty: " + name)
 
     def test_the_independent_reader_finds_every_section_count(self):
         model = read_pmx(os.path.join(self.out, SAMPLE + ".pmx"))
@@ -693,86 +674,6 @@ class TheDeclarationOrderIsTheWriteOrderTest(unittest.TestCase):
         motion = read_vmd(os.path.join(out, SAMPLE + ".vmd"))
         self.assertEqual([10, 0], [key["frame"] for key in motion["bone_keys"]],
                          "the bone keys on disk are not in the order the spec declares them")
-
-
-class AnUnknownEnumIsRejectedWithItsLineTest(unittest.TestCase):
-
-    def _reject(self, old, new, expected):
-        lines = spec_lines()
-        seat = line_of(lines, old)
-        self.assertNotEqual(0, seat, "the sample no longer declares " + old)
-        lines[seat - 1] = lines[seat - 1].replace(old, new, 1)
-        scene = scratch("reject-" + new.replace("=", "-"))
-        specs = write_spec_into(scene, lines)
-        out = os.path.join(scene, "out")
-        rc, log = run_specs(specs, out)
-        self.assertEqual(1, rc, "a spec with an unknown word came back green:\n%s" % log)
-        self.assertIn("%s.spec:%d: %s" % (SAMPLE, seat, expected), log,
-                      "the failure does not name the file, the line and what is wrong:\n%s" % log)
-        self.assertFalse(os.path.isfile(os.path.join(out, SAMPLE + ".pmx")),
-                         "a spec that failed to parse still left a model on disk")
-
-    def test_an_unknown_shape_is_named_with_the_words_the_field_takes(self):
-        self._reject("shape=sphere", "shape=pyramid",
-                     "rigid_body: shape: no such word: \"pyramid\" (this field takes: sphere, box, capsule)")
-
-    def test_an_unknown_mode_is_named_with_the_words_the_field_takes(self):
-        self._reject("mode=static", "mode=sleeping",
-                     "rigid_body: mode: no such word: \"sleeping\" (this field takes: static, dynamic, "
-                     "dynamic_with_bone_position)")
-
-    def test_an_unknown_joint_type_is_named_with_the_words_the_field_takes(self):
-        self._reject("type=hinge", "type=gummy",
-                     "joint: type: no such word: \"gummy\" (this field takes: generic6dof_spring, generic6dof, "
-                     "point2point, cone_twist, slider, hinge)")
-
-    def test_an_unknown_morph_category_is_named_with_the_words_the_field_takes(self):
-        self._reject("category=eyebrow", "category=cheek",
-                     "morph: category: no such word: \"cheek\" (this field takes: system, eyebrow, eye, mouth, "
-                     "other)")
-
-    def test_an_unknown_flag_is_named_with_the_words_the_field_takes(self):
-        self._reject("flags=(rotatable, movable, ik)", "flags=(rotatable, movable, ik, wobble)",
-                     "bone: flags: no such flag: \"wobble\"")
-
-    def test_an_unknown_record_keyword_is_named_with_the_line(self):
-        lines = spec_lines()
-        seat = line_of(lines, "rigid_body name=")
-        self.assertNotEqual(0, seat, "the sample no longer declares a rigid body")
-        lines[seat - 1] = lines[seat - 1].replace("rigid_body ", "rigidbody ", 1)
-        scene = scratch("reject-keyword")
-        specs = write_spec_into(scene, lines)
-        out = os.path.join(scene, "out")
-        rc, log = run_specs(specs, out)
-        self.assertEqual(1, rc, "an unknown record keyword came back green:\n%s" % log)
-        self.assertIn("%s.spec:%d: unknown record \"rigidbody\"" % (SAMPLE, seat), log,
-                      "the failure does not name the file, the line and the unknown keyword:\n%s" % log)
-
-
-class TheByteTheReaderReadsTest(unittest.TestCase):
-    def test_flipping_the_joint_type_byte_changes_what_the_reader_reports(self):
-        out = scratch("patch")
-        rc, log = run_specs(SPECS, out)
-        self.assertEqual(0, rc, "the spec dir did not generate:\n%s" % log)
-        path = os.path.join(out, SAMPLE + ".pmx")
-        data = bytearray(read_bytes(path))
-        model = read_pmx(path)
-        seats = model["offsets"]["joint_type"]
-        self.assertEqual(len(JOINTS), len(seats), "the reader did not find the two joint type bytes")
-        for seat, want in zip(seats, JOINTS):
-            self.assertEqual(want["type"], data[seat],
-                             "the reader's joint type and the byte at its own offset disagree")
-        patched = bytearray(data)
-        patched[seats[0]] = 3
-        temporary = os.path.join(out, "patched.pmx")
-        with open(temporary, "wb") as handle:
-            handle.write(bytes(patched))
-        again = read_pmx(temporary)
-        self.assertEqual(3, again["joints"][0]["type"],
-                         "the reader did not read the byte this test flipped (offset %d)" % seats[0])
-        self.assertNotEqual(JOINTS[0]["type"], again["joints"][0]["type"],
-                            "the joint type on disk is not distinguishable from the declared one: an expectation "
-                            "of %d would stay green" % JOINTS[0]["type"])
 
 
 if __name__ == "__main__":

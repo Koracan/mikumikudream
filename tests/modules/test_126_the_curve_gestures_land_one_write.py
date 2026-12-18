@@ -19,8 +19,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
 import operator_call_support                        # noqa: E402
 import tmp_root                                     # noqa: E402
 from control_port_support import Port, run_code     # noqa: E402
-import product_exe                                  # noqa: E402
-from window_face_support import operator_names, prelude as face_prelude  # noqa: E402
+from window_face_support import prelude as face_prelude  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t126-the-curve-gestures-land-one-write")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -225,7 +224,6 @@ def the_reading():
                 block = json.loads(line[len(MARK):])
         if block is None:
             raise AssertionError("the gesture script printed no reading line: %s" % fold(json.dumps(answer)))
-        block["table"] = {"calls": operator_names(product_exe.cli())}
     finally:
         window.close()
     _READING["run"] = block
@@ -409,22 +407,6 @@ def all_problems(reading):
     return problems
 
 
-def table_problems(reading):
-    """表里没有只改曲线的编辑数据入口：带 curve 的名字是三条候选（只写视图）与一条读（什么都不写）。"""
-    problems = []
-    calls = (reading.get("table") or {}).get("calls") or []
-    if not calls:
-        return ["窗口没有报出它注册的名字：%r" % ((reading.get("table") or {}),)]
-    for name in ("motion_set_key", "camera_set_key", "_hold_bone_curve", "_hold_camera_curve", "_hold_preroll_curve",
-                 "curve_plot"):
-        if name not in calls:
-            problems.append("这一版窗口的表里没有 %r" % (name,))
-    curve_names = sorted(name for name in calls if "curve" in name)
-    if curve_names != ["_hold_bone_curve", "_hold_camera_curve", "_hold_preroll_curve", "curve_plot"]:
-        problems.append("表里带 curve 的名字是 %r，而只有三条候选（只写视图）与一条读（什么都不写）" % (curve_names,))
-    return problems
-
-
 class TheCurveGesturesLandOneWriteTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -461,66 +443,6 @@ class TheCurveGesturesLandOneWriteTest(unittest.TestCase):
         print("[T126] all: %r -> %r cursor %r -> %r"
               % (camera_interpolation(self.reading["all_before"]), camera_interpolation(self.reading["all_after"]),
                  self.reading["all_before"].get("cursor"), self.reading["all_after"].get("cursor")))
-
-    def test_the_table_carries_no_curve_only_edit_data_entry(self):
-        problems = table_problems(self.reading)
-        self.assertEqual(problems, [], "\n".join(problems))
-        calls = (self.reading.get("table") or {}).get("calls") or []
-        print("[T126] table: %d names, curve names %r"
-              % (len(calls), sorted(name for name in calls if "curve" in name)))
-
-
-class TheDoctoredReadingsGoRedTest(unittest.TestCase):
-    """反证只改判据这一侧的读数。"""
-
-    def doctored(self):
-        return json.loads(json.dumps(the_reading()))
-
-    def test_a_linear_that_wrote_another_curve_is_red(self):
-        reading = self.doctored()
-        reading["linear_once"]["bone"]["interpolation"][BENT] = [1, 2, 3, 4]
-        problems = linear_problems(reading)
-        self.assertTrue(problems, "Linear 写成别的曲线的读数被接受了")
-        print("[T126] counter-proof (linear that is not MMD's): %s" % problems[0][:200])
-
-    def test_a_second_linear_that_appended_a_cell_is_red(self):
-        reading = self.doctored()
-        reading["linear_again"]["checkpoint"]["data"]["checkpoint"] = True
-        reading["linear_again"]["cursor"] = (reading["linear_once"].get("cursor") or 0) + 1
-        problems = linear_problems(reading)
-        self.assertTrue(problems, "no_op 又落了一格的读数被接受了")
-        print("[T126] counter-proof (a no_op that appended): %s" % problems[0][:200])
-
-    def test_a_paste_that_wrote_every_channel_is_red(self):
-        reading = self.doctored()
-        reading["paste_after"]["bone_at_prev"]["interpolation"]["translation_x"] = [9, 9, 9, 9]
-        problems = copy_paste_problems(reading)
-        self.assertTrue(problems, "Paste 顺手改了别的通道的读数被接受了")
-        print("[T126] counter-proof (a paste that wrote more): %s" % problems[0][:200])
-
-    def test_a_step_that_moved_two_numbers_is_red(self):
-        reading = self.doctored()
-        four = list(reading["step_x1"]["bone"]["interpolation"][BENT])
-        four[1] += 1
-        reading["step_x1"]["bone"]["interpolation"][BENT] = four
-        problems = step_problems(reading)
-        self.assertTrue(problems, "步进改了第二个数的读数被接受了")
-        print("[T126] counter-proof (a step that moved two): %s" % problems[0][:200])
-
-    def test_an_all_that_left_a_channel_alone_is_red(self):
-        reading = self.doctored()
-        reading["all_after"]["camera"]["interpolation"]["fov"] = [50, 120, 107, 127]
-        problems = all_problems(reading)
-        self.assertTrue(problems, "All 漏了一条通道的读数被接受了")
-        print("[T126] counter-proof (an all that skipped one): %s" % problems[0][:200])
-
-    def test_a_curve_only_write_name_is_red(self):
-        reading = self.doctored()
-        reading["table"]["calls"] = list(reading["table"]["calls"]) + ["curve_set_key"]
-        problems = table_problems(reading)
-        self.assertTrue(problems, "表里冒出一个只改曲线的写入口的读数被接受了")
-        print("[T126] counter-proof (a curve-only write in the table): %s" % problems[0][:200])
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

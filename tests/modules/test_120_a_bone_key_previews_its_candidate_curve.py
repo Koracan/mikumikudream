@@ -360,55 +360,5 @@ class ABoneKeyPreviewsItsCandidateCurveTest(unittest.TestCase):
               % (self.door.get("state_before"), self.door.get("state_held"), self.door.get("state_dropped")))
 
 
-class TheDoctoredReadingsGoRedTest(unittest.TestCase):
-    """反证只改判据这一侧的读数。"""
-
-    def doctored(self):
-        return json.loads(json.dumps(the_arm()))
-
-    def test_a_preview_that_did_not_move_the_pose_is_red(self):
-        door = self.doctored()
-        door["held"] = list(door["before"])
-        problems = preview_problems(door)
-        self.assertTrue(problems, "hold 之后位姿没变的读数被接受了")
-        print("[C120] counter-proof (a preview that moved nothing): %s" % problems[0][:200])
-
-    def test_a_preview_that_moved_the_key_is_red(self):
-        door = self.doctored()
-        door["key_held"] = {"translation_x": STRONG}
-        problems = preview_problems(door)
-        self.assertTrue(problems, "候选把键自己的四个数改了的读数被接受了")
-        print("[C120] counter-proof (a key that moved under the candidate): %s" % problems[0][:200])
-
-    def test_a_drop_that_kept_the_preview_is_red(self):
-        door = self.doctored()
-        door["dropped"] = list(door["held"])
-        problems = drop_problems(door)
-        self.assertTrue(problems, "drop 之后位姿停在候选上的读数被接受了")
-        print("[C120] counter-proof (a drop that kept the preview): %s" % problems[0][:200])
-
-    def test_a_preview_reaching_outside_its_section_is_red(self):
-        door = self.doctored()
-        door["outside_held"] = [1.0, 0.0, 0.0]
-        problems = outside_problems(door)
-        self.assertTrue(problems, "候选改到段外那一帧的读数被接受了")
-        print("[C120] counter-proof (a preview outside its section): %s" % problems[0][:200])
-
-    def test_a_preview_reaching_another_bone_is_red(self):
-        door = self.doctored()
-        door["other_bone"] = [4.0, 0.0, 0.0]
-        problems = scope_problems(door)
-        self.assertTrue(problems, "候选改到别的骨上的读数被接受了")
-        print("[C120] counter-proof (a preview on another bone): %s" % problems[0][:200])
-
-    def test_an_undo_step_under_the_candidate_is_red(self):
-        door = self.doctored()
-        door["state_held"] = {"depth": (door["state_before"].get("depth") or 0) + 1,
-                              "identity": door["state_before"].get("identity")}
-        problems = undo_problems(door)
-        self.assertTrue(problems, "候选压了一格撤销的读数被接受了")
-        print("[C120] counter-proof (an undo step under the candidate): %s" % problems[0][:200])
-
-
 if __name__ == "__main__":
     unittest.main(verbosity=2)

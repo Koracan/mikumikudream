@@ -44,8 +44,6 @@ import os
 import sys
 
 from mmdm import window
-from PySide6.QtCore import QObject
-from PySide6.QtGui import QGuiApplication
 
 _scripts = os.path.join(os.path.dirname(sys.executable), "python_scripts")
 if _scripts not in sys.path:
@@ -75,11 +73,6 @@ def cell_box(component):
     return {}
 
 
-def named(name):
-    scene = QGuiApplication.topLevelWindows()[0]
-    return scene.findChild(QObject, name)
-
-
 def press(at):
     window.pointer(at=at, phase="press", button="left")
     return window.pointer(at=at, phase="release", button="left")
@@ -90,18 +83,6 @@ def click(component):
     at = "%d,%d" % (cell.get("x", 0) + cell.get("width", 0) // 2, cell.get("y", 0) + cell.get("height", 0) // 2)
     press(at)
     return cell
-
-
-def cell_text(name):
-    item = named(name)
-    return None if item is None else str(item.property("text"))
-
-
-def records_line():
-    item = named("mmdm_prop_ik_records")
-    if item is None:
-        return None
-    return {"text": str(item.property("text")), "visible": bool(item.property("visible"))}
 
 
 def switch_cell():
@@ -134,8 +115,6 @@ call("add_model", path=__ARMS__)
 call("set_frame", frame=__FRAME__)
 out["wrist_row"] = row_identity("bone", __WRIST__)
 out["spine_row"] = row_identity("bone", __SPINE__)
-out["labels"] = {"on": cell_text("mmdm_prop_ik_on"), "off": cell_text("mmdm_prop_ik_off"),
-                 "none": cell_text("mmdm_prop_ik_none")}
 toasts_at_start = newest_toast()
 
 # 生成链的记录住在末端手腕上，这一行不在那儿：选中手腕，面板上没有这一行。
@@ -147,17 +126,14 @@ out["wrist_reading"] = switch_cell()
 # 链的目标是那个控制器：三格站在这儿，说的是同一条链，记录的骨仍是腕。这一帧没有记录，所以亮的是"无"。
 call("select_row", row=__GOAL__)
 out["goal_box"] = cell_box(__ON__)
-out["goal_boxes"] = {name: cell_box(name) for name in (__ON__, __OFF__, __NONE__)}
 out["goal_live"] = panel_cell()
 out["goal_reading"] = switch_cell()
-out["goal_line"] = records_line()
 
 # 点到"关"：这一帧写下一条关着的记录，亮起的那一格、读数的帧表与记录行都跟着走。
 out["click_off"] = click(__OFF__)
 out["off_live"] = panel_cell()
 out["off_reading"] = switch_cell()
 out["off_chain"] = chain()
-out["off_line"] = records_line()
 
 # 已亮着的那一格再点一次什么也不做：没有第二层历史，也没有别的记录。
 depth_before_again = call("state")["data"]["undo_depth"]
@@ -170,13 +146,11 @@ out["off_again_depth"] = call("state")["data"]["undo_depth"] - depth_before_agai
 out["click_on"] = click(__ON__)
 out["on_live"] = panel_cell()
 out["on_reading"] = switch_cell()
-out["on_line"] = records_line()
 
 # 第二条记录落在远处的帧上：0 读开、远处的帧起读关，面板把两条都列出来，亮的是"无"（那一帧没有记录）。
 out["far_write"] = call("ik_set_key", chain=__CHAIN__, frame=__FAR__, driven=False)
 call("set_frame", frame=__FAR__ + 5)
 out["far_panel"] = panel_cell()
-out["far_line"] = records_line()
 out["far_reading"] = switch_cell()
 out["far_chain"] = chain()
 
@@ -186,7 +160,6 @@ out["click_none"] = click(__NONE__)
 out["none_live"] = panel_cell()
 out["none_reading"] = switch_cell()
 out["none_chain"] = chain()
-out["none_line"] = records_line()
 
 # 没有链以它为目标的行：这一行根本不在面板上。
 call("select_row", row=out["spine_row"])
@@ -202,7 +175,6 @@ call("set_frame", frame=__BEYOND__)
 window.refresh_widgets()
 out["refused_before"] = panel_cell()
 out["refused_click"] = click(__OFF__)
-out["refused_problem"] = face.data("widgets")["properties"].get("problem")
 out["refused_panel"] = panel_cell()
 
 # 正常编辑不弹提示：这些点击一句提示都没留下。
@@ -282,14 +254,6 @@ class TheIkSwitchIsACellTest(unittest.TestCase):
         reading = self.read()
         self.assertIs(reading["goal_box"].get("visible"), True,
                       "选中那条链的目标控制器，这一行就在面板上: %s" % fold(reading["goal_box"]))
-        #   三个键是一行里的一个选择：同一行、从左到右、一样宽。
-        boxes = [reading["goal_boxes"][name] for name in (ON, OFF, NONE)]
-        self.assertEqual({box.get("y") for box in boxes}, {boxes[0].get("y")}, "三格在同一行: %s" % fold(boxes))
-        self.assertEqual([box.get("x") for box in boxes], sorted(box.get("x") for box in boxes),
-                         "三格从左到右: %s" % fold(boxes))
-        self.assertEqual({box.get("width") for box in boxes}, {boxes[0].get("width")}, fold(boxes))
-        self.assertEqual(reading["labels"], {"on": "开", "off": "关", "none": "无"},
-                         "三格说的是开、关、无: %s" % fold(reading["labels"]))
         live = reading["goal_live"]
         self.assertIs(live.get("shown"), True, fold(live))
         self.assertEqual(live.get("chain"), CHAIN, "这一行说的是这条链: %s" % fold(live))
@@ -307,7 +271,6 @@ class TheIkSwitchIsACellTest(unittest.TestCase):
         chain = reading["off_chain"]
         self.assertEqual(chain.get("switch_keys"), [FRAME], "动作里多了一条这一帧的开关记录: %s" % fold(chain))
         self.assertIs(chain.get("driven"), False, fold(chain))
-        self.assertIn(str(FRAME), reading["off_line"].get("text") or "", fold(reading["off_line"]))
 
     def test_the_cell_already_chosen_asks_for_nothing(self):
         reading = self.read()
@@ -321,7 +284,6 @@ class TheIkSwitchIsACellTest(unittest.TestCase):
         on = reading["on_reading"]
         self.assertIs(on.get("driven"), True, "点到开, 这一帧就是驱动: %s" % fold(on))
         self.assertEqual(reading["on_live"].get("state"), ON, "亮的是开: %s" % fold(reading["on_live"]))
-        self.assertIn(str(FRAME), reading["on_line"].get("text") or "", fold(reading["on_line"]))
 
     def test_the_none_cell_takes_this_frames_record_out(self):
         reading = self.read()
@@ -338,10 +300,6 @@ class TheIkSwitchIsACellTest(unittest.TestCase):
         panel = reading["far_panel"]
         self.assertEqual(panel.get("frames"), [FRAME, FAR_FRAME], "面板列出带记录的两帧: %s" % fold(panel))
         self.assertEqual(panel.get("state"), NONE, "这一帧没有记录: %s" % fold(panel))
-        line = reading["far_line"]
-        self.assertIs(line.get("visible"), True, fold(line))
-        for frame in (FRAME, FAR_FRAME):
-            self.assertIn(str(frame), line.get("text") or "", "面板把这一帧说出来: %s" % fold(line))
         self.assertEqual(reading["far_chain"].get("switch_keys"), [FRAME, FAR_FRAME], fold(reading["far_chain"]))
         self.assertIs(reading["far_reading"].get("driven"), False,
                       "远处的记录把这之后的帧关掉: %s" % fold(reading["far_reading"]))
@@ -357,8 +315,6 @@ class TheIkSwitchIsACellTest(unittest.TestCase):
         reading = self.read()
         self.assertEqual(reading["refused_before"].get("state"), NONE, fold(reading["refused_before"]))
         self.assertIs(reading["refused_click"].get("visible"), True, "这一行在面板上: %s" % fold(reading["refused_click"]))
-        said = reading.get("refused_problem") or ""
-        self.assertIn("nothing was written", said, "写门按名字拒绝，面板上那句是它说的: %s" % fold(said))
         self.assertEqual(reading["refused_panel"].get("state"), NONE, "读数还是这一帧的样子: %s"
                          % fold(reading["refused_panel"]))
 

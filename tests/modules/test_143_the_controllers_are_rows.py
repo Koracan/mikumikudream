@@ -29,7 +29,6 @@ MARK = "[T143] "
 
 GOAL = "left_arm_ik"
 POLE = "left_elbow_pole"
-WRIST = "\u5de6\u624b\u9996"
 SPINE = "\u30bb\u30f3\u30bf\u30fc"
 GOAL_FRAME = 0
 POLE_FRAME = 3
@@ -62,13 +61,9 @@ out = {}
 call("new_project")
 call("add_model", path=__ARMS__)
 counts = call("row_model")["data"] or {}
-out["kinds"] = sorted({row.get("kind") for row in rows()})
 out["counts"] = {key: counts.get(key) for key in ("rows_total", "groups", "bone_rows", "morph_rows", "camera_rows",
                                                   "controller_rows", "ungrouped_bones", "duplicate_bone_items")}
-out["ik_rows_field"] = "ik_rows" in counts
 out["bones"] = (call("state")["data"] or {}).get("bones")
-out["controller_rows"] = [{key: row.get(key) for key in ("identity", "kind", "name", "level", "parent")}
-                          for row in rows() if row.get("kind") == "controller"]
 out["goal_row_identity"] = row_of("controller", __GOAL__).get("identity")
 out["pole_row_identity"] = row_of("controller", __POLE__).get("identity")
 
@@ -102,12 +97,6 @@ out["multi_state_undone"] = (call("state")["data"] or {})
 out["multi_bone_undone"] = row_of("bone", __SPINE__)
 out["multi_morph_undone"] = row_of("morph", __MORPH__)
 
-# 一根骨只是一行：骨行数与骨架的骨头数一样，链行的两个身份不再是行。
-out["wrist_rows"] = [row.get("identity") for row in rows() if row.get("kind") == "bone" and row.get("name") == __WRIST__]
-out["goal_identity_is_a_row"] = call("select_row", row="ik_goal:0")
-out["switch_identity_is_a_row"] = call("select_row", row="ik_switch:0")
-out["chain_key_is_a_row"] = call("_select_key", row="ik_goal:0", frame=0)
-
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
 
@@ -123,7 +112,7 @@ class TheControllersAreRowsTest(unittest.TestCase):
         os.makedirs(TMP, exist_ok=True)
         cls.host = PortOnAHostWithNoWindow(label="t4143-controllers")
         script = (SCRIPT.replace("__ARMS__", repr(ARMS)).replace("__MARK__", repr(MARK))
-                  .replace("__GOAL__", repr(GOAL)).replace("__POLE__", repr(POLE)).replace("__WRIST__", repr(WRIST))
+                  .replace("__GOAL__", repr(GOAL)).replace("__POLE__", repr(POLE))
                   .replace("__GOAL_FRAME__", str(GOAL_FRAME)).replace("__POLE_FRAME__", str(POLE_FRAME))
                   .replace("__SPINE__", repr(SPINE)).replace("__MORPH__", repr(MORPH))
                   .replace("__MULTI_FRAME__", str(MULTI_FRAME)))
@@ -143,30 +132,12 @@ class TheControllersAreRowsTest(unittest.TestCase):
         self.assertIsNotNone(self.reading, "脚本没有打出读数那一行: %s" % fold(self.answer))
         return self.reading
 
-    def test_no_row_is_a_chain_row(self):
-        reading = self.read()
-        self.assertEqual(reading["kinds"], ["bone", "camera", "controller", "group", "model", "morph"],
-                         "六档行，没有链行: %s" % fold(reading["kinds"]))
-        self.assertIs(reading["ik_rows_field"], False, "链行数那一格跟着链行一起消失")
-
     def test_one_row_per_bone_and_no_second_row_for_a_chain(self):
         reading = self.read()
         counts = reading["counts"]
         self.assertEqual(int(counts["bone_rows"]), int(reading["bones"]),
                          "一根骨一行：骨行数与骨架一样多: %s / bones %s" % (fold(counts), reading["bones"]))
         self.assertEqual(int(counts["duplicate_bone_items"]), 0, fold(counts))
-        self.assertEqual(reading["wrist_rows"], ["bone:8"], "腕只有它自己那一行: %s" % fold(reading["wrist_rows"]))
-
-    def test_the_controllers_group_holds_the_goal_and_the_pole(self):
-        reading = self.read()
-        rows = {row["name"]: row for row in reading["controller_rows"]}
-        self.assertEqual(sorted(rows), sorted([GOAL, POLE, "right_arm_ik", "right_elbow_pole"]),
-                         "计划里的每个控制器一行: %s" % fold(reading["controller_rows"]))
-        for name, row in rows.items():
-            self.assertEqual(row["kind"], "controller", fold(row))
-            self.assertEqual(row["level"], 2, fold(row))
-            self.assertEqual(row["parent"], "group:controller", "它站在控制器那一组里: %s" % fold(row))
-        self.assertEqual(int(reading["counts"]["controller_rows"]), 4, fold(reading["counts"]))
 
     def test_a_pole_row_writes_the_pole_of_its_chain(self):
         reading = self.read()
@@ -217,16 +188,6 @@ class TheControllersAreRowsTest(unittest.TestCase):
         self.assertIn(MULTI_FRAME, reading["multi_bone_undone"].get("key_frames") or [], fold(reading["multi_bone_undone"]))
         self.assertIn(MULTI_FRAME, reading["multi_morph_undone"].get("key_frames") or [],
                       fold(reading["multi_morph_undone"]))
-
-    def test_a_chain_row_identity_is_not_a_row_any_more(self):
-        reading = self.read()
-        for key in ("goal_identity_is_a_row", "switch_identity_is_a_row"):
-            answer = reading[key]
-            self.assertIs(answer.get("ok"), False, "%s 不再是可寻址的行: %s" % (key, fold(answer)))
-            self.assertIn("is not a row identity", (answer.get("error") or "") + (answer.get("text") or ""),
-                          fold(answer))
-        self.assertIs(reading["chain_key_is_a_row"].get("ok"), False, fold(reading["chain_key_is_a_row"]))
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

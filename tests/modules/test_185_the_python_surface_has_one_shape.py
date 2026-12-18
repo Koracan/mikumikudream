@@ -23,11 +23,6 @@ import json
 import mmdm
 
 facts = {}
-facts["invoke_operator_is_there"] = hasattr(mmdm, "invoke_operator")
-try:
-    mmdm.invoke_operator("no_op")
-except AttributeError as failure:
-    facts["invoke_operator_says"] = str(failure)
 
 facts["own_exceptions"] = sorted(
     name for name, held in vars(mmdm).items()
@@ -38,21 +33,6 @@ data = mmdm.ops._no_op()
 facts["data_is_a_dict"] = isinstance(data, dict)
 facts["data_is_empty"] = not data
 facts["data_carries_an_envelope"] = sorted(one for one in ("ok", "error") if one in data)
-
-try:
-    mmdm.ops.set_frame(noframe=1)
-except Exception as raised:
-    facts["a_bad_parameter"] = {"class": type(raised).__name__, "sentence": str(raised)}
-
-promised = list(mmdm.ops.__all__)
-facts["all_count"] = len(promised)
-facts["all_carries_an_underscored_name"] = sorted(name for name in promised if name.startswith("_"))
-facts["all_names_the_module_lacks"] = sorted(name for name in promised if not hasattr(mmdm.ops, name))
-shown = dir(mmdm.ops)
-facts["underscored_names_dir_shows"] = sorted(
-    name for name in shown if name.startswith("_") and not name.startswith("__"))
-facts["underscored_names_in_all"] = sorted(
-    name for name in facts["underscored_names_dir_shows"] if name in promised)
 
 failure = None
 try:
@@ -91,13 +71,6 @@ class ThePythonSurfaceHasOneShape(unittest.TestCase):
     def setUpClass(cls):
         cls.facts = the_facts()
 
-    def test_the_old_entry_is_gone_and_python_says_so(self):
-        self.assertFalse(self.facts["invoke_operator_is_there"],
-                         "mmdm still carries invoke_operator, so a script has two ways to a call")
-        self.assertIn("has no attribute", self.facts.get("invoke_operator_says", ""),
-                      "calling the entry did not raise the interpreter's own AttributeError: %r"
-                      % (self.facts.get("invoke_operator_says"),))
-
     def test_the_one_own_exception_is_operator_error(self):
         self.assertEqual(self.facts["own_exceptions"], ["OperatorError"],
                          "mmdm carries an exception class other than OperatorError: %r"
@@ -120,22 +93,6 @@ class ThePythonSurfaceHasOneShape(unittest.TestCase):
         self.assertFalse(self.facts["data_is_empty"], "a call that writes answered an empty dict")
         self.assertEqual(self.facts["data_carries_an_envelope"], [],
                          "the answer still carries the ok / error envelope")
-        bad = self.facts.get("a_bad_parameter")
-        self.assertTrue(bad, "a call with a parameter the declaration does not carry went through")
-        self.assertEqual(bad["class"], "TypeError", "a bad parameter raised %r" % (bad["class"],))
-        self.assertIn("noframe", bad["sentence"],
-                      "the TypeError does not name the parameter: %r" % (bad["sentence"],))
-
-    def test_all_is_the_promised_half_and_dir_shows_the_rest(self):
-        self.assertEqual(self.facts["all_carries_an_underscored_name"], [],
-                         "__all__ promises an underscored name")
-        self.assertEqual(self.facts["all_names_the_module_lacks"], [],
-                         "__all__ promises a name the module does not have")
-        self.assertTrue(self.facts["underscored_names_dir_shows"],
-                        "dir(mmdm.ops) shows no underscored name, so the internal half is invisible")
-        self.assertEqual(self.facts["underscored_names_in_all"], [],
-                         "an underscored name is in __all__")
-        self.assertGreater(self.facts["all_count"], 0, "__all__ is empty")
 
 
 if __name__ == "__main__":

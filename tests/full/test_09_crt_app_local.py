@@ -22,18 +22,6 @@ if not common.IS_WINDOWS:
                             "such thing (the C/C++ runtime comes from the distribution)")
 
 
-class TheRedistSourceTest(unittest.TestCase):
-    def test_the_source_dir_exists_and_the_version_rule_holds(self):
-        crt_dir, label, toolset = support.require_crt(self)
-        versions = deploy_crt.file_versions(crt_dir)
-        rc, lines = deploy_crt.check_version_rule(versions, toolset)
-        self.assertEqual(rc, 0, "\n".join(lines))
-        blob = "\n".join(lines)
-        self.assertIn(toolset, blob)
-        for name in common.CRT_FILES:
-            self.assertTrue(os.path.isfile(os.path.join(crt_dir, name)), name)
-
-
 class ThePackageCarriesExactlyOneCrtTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

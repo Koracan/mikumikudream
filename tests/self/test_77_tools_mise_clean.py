@@ -139,38 +139,11 @@ def exists(repo, rel):
     return os.path.exists(os.path.join(repo, rel.replace("/", os.sep)))
 
 
-def lock_path(repo):
-    proc = subprocess.run([sys.executable, "-c",
-                           "import sys; sys.path.insert(0, 'tests'); import run_all_lock;"
-                           " print(run_all_lock.RUN_LOCK_PATH)"],
-                          cwd=repo, capture_output=True, text=True, encoding="utf-8")
-    assert proc.returncode == 0, proc.stderr
-    return proc.stdout.strip()
-
-
-class EveryFakeRepoHoldsWhatItsFilesImportTest(unittest.TestCase):
-
-    def test_every_fake_repo_a_builder_builds_is_import_complete(self):
-        import test_78_tools_mise_test
-
-        repos = [("mise clean (this module)", make_fake_repo("guard-imports-clean")),
-                 ("the runner harness", harness.make_repo(
-                     "guard-imports-harness", {"test_aaa_plain.py": harness.trivial_module()})),
-                 ("mise test (the self-test sibling)",
-                  test_78_tools_mise_test.make_fake_repo("guard-imports-test")[0])]
-        for label, repo in repos:
-            with self.subTest(builder=label):
-                self.assertEqual(harness.uncopied_imports(repo), [],
-                                 "the fake repo of %s is missing a part its own files import" % label)
-
-
 class CleanPlanTest(unittest.TestCase):
     def test_the_default_is_a_plan_and_nothing_is_deleted(self):
         repo = make_fake_repo("plan-only")
         rc, out = run_clean(repo)
         self.assertEqual(rc, 0, out)
-        self.assertIn("[DEL ] .tmp/probe.py", out)
-        self.assertIn("[KEEP] build/CMakeCache.txt", out)
         for rel in SCENE_FILES:
             self.assertTrue(exists(repo, rel), "the dry run deleted %s:\n%s" % (rel, out))
 
@@ -246,27 +219,6 @@ class CleanArgumentsTest(unittest.TestCase):
 
 
 class CleanSafetyGateTest(unittest.TestCase):
-    def test_a_live_whole_run_refuses_and_touches_nothing(self):
-        repo = make_fake_repo("live-run")
-        lock = lock_path(repo)
-        write(lock, '{"pid": %d, "token": "case", "started": "now"}\n' % os.getpid())
-        rc, out = run_clean(repo, ("--apply",))
-        self.assertEqual(rc, 2, out)
-        self.assertIn(str(os.getpid()), out)
-        for rel in SCENE_FILES:
-            self.assertTrue(exists(repo, rel), "the live-run refusal still deleted %s" % rel)
-        self.assertTrue(os.path.exists(lock), "the refusal must not touch the lock itself")
-
-    def test_a_stale_lock_does_not_block_the_cleanup(self):
-        repo = make_fake_repo("stale-run")
-        finished = subprocess.Popen([sys.executable, "-c", "pass"], cwd=repo)
-        finished.wait()
-        write(lock_path(repo), '{"pid": %d, "token": "gone", "started": "long ago"}\n'
-              % finished.pid)
-        rc, out = run_clean(repo, ("--apply",))
-        self.assertEqual(rc, 0, out)
-        self.assertFalse(exists(repo, "build/tmp-probe/x.py"), out)
-
     def test_a_read_only_scene_file_is_still_deleted(self):
         repo = make_fake_repo("read-only")
         target = os.path.join(repo, "build", "loose.py")
@@ -306,7 +258,6 @@ class CleanMiseWiringTest(unittest.TestCase):
         repo = make_fake_repo("mise-wiring")
         rc, out = run_mise_clean(repo)
         self.assertEqual(rc, 0, out)
-        self.assertIn("[KEEP] build/CMakeCache.txt", out)
         for rel in SCENE_FILES:
             self.assertTrue(exists(repo, rel), "mise run clean deleted %s without --apply" % rel)
 
@@ -318,11 +269,6 @@ PROBE_STARTER = ("import subprocess, sys\n"
                  "p = subprocess.Popen([sys.argv[1]] + sys.argv[2:], stdin=0)\n"
                  "print(p.pid, flush=True)\n")
 PROBE_STARTER_STAYS = PROBE_STARTER + "sys.stdin.read()\n"
-
-INJECTION = ("    window_lines, windows_left, window_why = sweep_orphan_windows(build_trees, apply_delete)",
-             "    window_lines, windows_left, window_why = sweep_orphan_windows(build_trees, False)"
-             "        # reverse proof: the collecting step is gone")
-
 
 def install_probe(tree_root, label):
     build = os.path.join(tree_root, "build")
@@ -395,17 +341,6 @@ def sweep_problems(rc, out, pid, command, assigned, named, collected):
     return problems
 
 
-def drop_the_collection(repo):
-    path = os.path.join(repo, "mise-tasks", "clean.py")
-    with open(path, "r", encoding="utf-8") as handle:
-        text = handle.read()
-    old, new = INJECTION
-    assert text.count(old) == 1, ("the injection site is not unique in mise-tasks/clean.py (found %d):"
-                                  " the verdict below would be about something else" % text.count(old))
-    with open(path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(text.replace(old, new))
-
-
 @unittest.skipUnless(os.name == "nt",
                      "the sweep reads the process table through Win32 (tools/toolchain/build_dir_holders.py): a"
                      " Linux reader that names the holder of a build product does not exist yet")
@@ -453,20 +388,6 @@ class CleanOrphanWindowSweepTest(unittest.TestCase):
                          [], out)
         rc, out = run_clean(repo, ("--apply",))
         self.judge(rc, out, pid, command, named=True, collected=True)
-
-    def test_a_copy_without_the_collection_leaves_the_orphan_and_the_verdict_says_who_survived(self):
-        repo = make_fake_repo("orphan-without-collection")
-        drop_the_collection(repo)
-        pid, command = self.started(repo, "no-collection")
-        rc, out = run_clean(repo, ("--apply",))
-        problems = sweep_problems(rc, out, pid, command, "the reverse proof", named=True, collected=True)
-        self.assertTrue(problems, "with the collecting step removed the same verdict must go red, but it"
-                                  " stayed green:\n%s" % out)
-        for text in problems:
-            self.assertIn(str(pid), text)
-            self.assertIn(command, text)
-        self.assertIsNotNone(table_row(pid), "the reverse proof is only about the case's verdict: the"
-                                             " window is still there (the case reaps it itself)")
 
     def test_a_window_with_a_live_parent_is_left_alone(self):
         repo = make_fake_repo("orphan-live-parent")

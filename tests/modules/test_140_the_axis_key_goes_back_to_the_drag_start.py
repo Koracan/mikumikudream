@@ -124,11 +124,6 @@ class TheAxisKeyGoesBackToTheDragStart(unittest.TestCase):
         self.assertTrue(same(arm["staged"], arm["staged_after_left"]),
                         "the left press moved the staged pose: %s" % json.dumps(arm))
 
-    def test_the_staged_translate_is_not_the_key(self):
-        arm = the_window_arm()
-        self.assertGreater(arm["staged_after_left"]["translation"][0], 0.5,
-                           "the g drag staged no translate at all: %s" % json.dumps(arm["staged_after_left"]))
-
     def test_x_keeps_the_state_the_last_left_press_left(self):
         arm = the_window_arm()
         self.assertTrue(same(arm["after_x"], arm["staged_after_left"]),

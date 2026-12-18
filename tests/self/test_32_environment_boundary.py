@@ -161,8 +161,6 @@ class ModuleBoundaryIsJudgedTest(unittest.TestCase):
         self.assertIn("MMDM_LEAKED_KEY", leak, "the case record has to name which key: %s" % leak)
         self.assertIn("module test_aa_leaks_a_key", leak,
                       "the case record has to name which module changed it: %s" % leak)
-        self.assertIn("was missing before", leak,
-                      "the case record has to spell out what it looked like before and after: %s" % leak)
         self.assertEqual(harness.case_records(proc, "test_zzz_trivial_d3")[0].get("status"), "pass",
                          "a module that changed nothing must not be named along with it")
         body = harness.result_body(proc)

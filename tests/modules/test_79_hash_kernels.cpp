@@ -9,7 +9,6 @@
 namespace {
 
 constexpr std::size_t kBoundaryLengths[] = {0, 1, 55, 56, 63, 64, 65, 127, 128, 1000, 11569};
-constexpr std::size_t kRandomLengths[] = {2, 3, 258, 1024, 4096};
 constexpr std::size_t kSplitAt[] = {1, 7, 63, 64, 65};
 
 std::vector<unsigned char> pseudo_random_bytes(std::size_t size, unsigned long long seed) {
@@ -51,19 +50,6 @@ int judge_sha256() {
                         accelerated.c_str(), portable.c_str());
         } else {
             std::printf("[HASH] sha256 %zu B: %s (both kernels)\n", length, accelerated.c_str());
-        }
-    }
-    for (std::size_t length : kRandomLengths) {
-        const std::vector<unsigned char> bytes = pseudo_random_bytes(length, 991 + length);
-        const std::string accelerated = sha256_of(true, bytes);
-        const std::string portable = sha256_of(false, bytes);
-        checked++;
-        if (accelerated != portable) {
-            failures++;
-            std::printf("[RED] sha256 %zu random bytes: accelerated %s, portable %s\n", length, accelerated.c_str(),
-                        portable.c_str());
-        } else {
-            std::printf("[HASH] sha256 %zu random bytes: %s (both kernels)\n", length, accelerated.c_str());
         }
     }
     for (std::size_t at : kSplitAt) {

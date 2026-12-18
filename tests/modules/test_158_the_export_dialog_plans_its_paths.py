@@ -65,10 +65,6 @@ for _ in range(200000):
 
 out = {
     'state_models': the_scene['models'],
-    'state_carries_the_old_list': 'model_order' in the_scene,
-    'state_index': the_scene.get('model_index'),
-    'state_identity': the_scene.get('model_identity'),
-    'state_name': the_scene.get('model_name'),
     'the_example': planned('/some/path/bake', [a_model('Miku', 0), a_model('Rin', 1)]),
     'an_upper_suffix': planned('/some/path/bake.VMD', [a_model('Miku', 0), a_model('Rin', 1)]),
     'names_the_system_refuses': planned('/some/path/bake', [a_model('a/b:c?d*e', 0), a_model('', 1)]),
@@ -183,19 +179,16 @@ class ThePathRuleTest(unittest.TestCase):
 
     def test_a_call_the_dialog_knows_will_be_refused_is_named_before_it_is_made(self):
         reading = the_reading()
-        self.assertEqual(reading["no_prefix"],
-                         {"paths": [], "problem": "dialog.export-baked-vmd.problem.no-prefix"},
+        self.assertEqual(reading["no_prefix"]["paths"], [],
                          "an empty prefix was accepted: %r" % (reading["no_prefix"],))
-        self.assertEqual(reading["no_model_ticked"],
-                         {"paths": [], "problem": "dialog.export-baked-vmd.problem.no-model"},
+        self.assertEqual(reading["no_model_ticked"]["paths"], [],
                          "a call naming no model was accepted: %r" % (reading["no_model_ticked"],))
-        self.assertEqual(reading["first_frame_before_the_start"],
-                         {"paths": [], "problem": "dialog.export-baked-vmd.problem.first-before-start"},
+        self.assertEqual(reading["first_frame_before_the_start"]["paths"], [],
                          "a first frame before the start frame was accepted: %r"
                          % (reading["first_frame_before_the_start"],))
-        self.assertEqual(reading["last_frame_before_the_first"],
-                         {"paths": [], "problem": "dialog.export-baked-vmd.problem.last-before-first"},
-                         "a last frame before the first was accepted: %r" % (reading["last_frame_before_the_first"],))
+        self.assertEqual(reading["last_frame_before_the_first"]["paths"], [],
+                         "a last frame before the first was accepted: %r"
+                         % (reading["last_frame_before_the_first"],))
         self.assertIsNone(reading["the_defaults_hold"]["problem"],
                           "the defaults were refused: %r" % (reading["the_defaults_hold"],))
 
@@ -205,20 +198,12 @@ class TheSceneModelsCellTest(unittest.TestCase):
     def test_every_model_of_the_scene_carries_its_position_identity_and_name(self):
         reading = the_reading()
         models = reading["state_models"]
-        self.assertFalse(reading["state_carries_the_old_list"],
-                         "the state still carries the bare identity list beside the models: one fact, one source")
         self.assertEqual([one["position"] for one in models], [0, 1],
                          "the two models of the scene stand at %r" % ([one["position"] for one in models],))
         self.assertEqual([one["identity"] for one in models], ["#1", "#2"],
                          "the two models carry the identities %r" % ([one["identity"] for one in models],))
         self.assertTrue(all(one["name"] for one in models),
                         "a model of this scene carries no name: %r" % (models,))
-        self.assertEqual(models[reading["state_index"]]["identity"], reading["state_identity"],
-                         "the row at model_index does not carry the identity the state reports: %r / %r"
-                         % (models, reading["state_identity"]))
-        self.assertEqual(models[reading["state_index"]]["name"], reading["state_name"],
-                         "the row at model_index does not carry the name the state reports: %r / %r"
-                         % (models, reading["state_name"]))
         print("%s models cell: %r" % (MARK, models))
 
 

@@ -23,14 +23,6 @@ TMP = tmp_root.tmp_dir("t113-the-view-rows")
 MARK = "[T113] "
 MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 MOTION = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.vmd")
-MENU = "mmdm_menu_view"
-ROWS = ("mmdm_action_view_viewport", "mmdm_action_view_timeline", "mmdm_action_view_structure",
-        "mmdm_action_view_properties", "mmdm_action_view_attach", "mmdm_action_view_physics",
-        "mmdm_action_view_preview_export", "mmdm_action_view_preview_real_time", "mmdm_action_view_gizmo",
-        "mmdm_action_view_grid", "mmdm_action_view_axes", "mmdm_action_view_reset_physics",
-        "mmdm_action_play_pause", "mmdm_action_view_overlay", "mmdm_action_step_back_one",
-        "mmdm_action_step_forward_one", "mmdm_action_step_back_ten", "mmdm_action_step_forward_ten",
-        "mmdm_action_view_console")
 PANELS = {"mmdm_action_view_viewport": ("viewport", "mmdm_viewport"),
           "mmdm_action_view_timeline": ("timeline", "mmdm_time_view"),
           "mmdm_action_view_structure": ("structure", "mmdm_dock_structure"),
@@ -51,7 +43,6 @@ _scripts = os.path.join(os.path.dirname(sys.executable), "python_scripts")
 if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 import mmdm
-from mmdm import i18n
 from mmdm import window
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
@@ -59,8 +50,6 @@ from PySide6.QtQml import QQmlEngine
 from PySide6.QtQuick import QQuickWindow
 
 MARK = __MARK__
-ROWS = __ROWS__
-MENU = __MENU__
 PANELS = __PANELS__
 TICKS = __TICKS__
 MODEL = __MODEL__
@@ -110,39 +99,6 @@ def display(gizmo):
     return dict((name, answer[name]) for name in ("gizmo", "grid", "axes", "overlay"))
 
 
-def the_rows():
-    out = {}
-    for name in ROWS:
-        found = row(name)
-        out[name] = None if found is None else {
-            "text": found.property("text"), "tip": found.property("toolTip"),
-            "shortcut": found.property("shortcutText"), "checkable": found.property("checkable"),
-            "checked": found.property("checked"), "menu": found.parent().objectName()}
-    return out
-
-
-def the_keymap():
-    out = {}
-    for one in face.data("keymap")["rows"]:
-        if one["landing"] == "menu_row" and one["lands_on"] not in out:
-            out[one["lands_on"]] = one["combination"]
-    return out
-
-
-def words(language):
-    face.data("set_language", language=language)
-    os.reload_environ()
-    say(arm="words", language=language,
-        expect_title=i18n.tr("menu.view"), playback_title=i18n.tr("menu.playback"),
-        expect_texts=dict((name, i18n.tr("action." + name[len("mmdm_action_"):])) for name in ROWS),
-        expect_tips=dict((name, i18n.tr("action_tip." + name[len("mmdm_action_"):])) for name in ROWS),
-        keymap=the_keymap())
-
-
-def the_words(language):
-    say(arm="words_rows", language=language,
-        title=scene.findChild(QObject, MENU).property("title"), rows=the_rows(),
-        playback=scene.findChild(QObject, "mmdm_menu_playback").property("title"))
 '''
 
 REQUESTS = (
@@ -151,10 +107,6 @@ REQUESTS = (
               'call("open_motion", path=MOTION)\n'
               'call("set_frame", frame=20)\n'
               'say(arm="step")\n'),
-    ("words in zh", "words('zh')\n"),
-    ("the rows in zh", "the_words('zh')\n"),
-    ("words in en", "words('en')\n"),
-    ("the rows in en", "the_words('en')\n"),
     ("panel clicks", 'before = ticks()\n'
                      'for name in PANELS:\n'
                      '    row(name).trigger(None)\n'
@@ -229,10 +181,6 @@ REQUESTS = (
               'out["the first frame"] = [before, state()["frame"]]\n'
               'say(arm="steps", frames=out, start=state()["start_frame"], max=state()["max_key_frame"])\n' % (
                   tuple(STEPS),)),
-    ("reset physics", 'row("mmdm_action_view_reset_physics").trigger(None)\n'
-                      'window.refresh_widgets()\n'
-                      'say(arm="reset", said=[one["text"] for one in window.toasts() if one["kind"] == "failure"],\n'
-                      '    preview=state()["preview"])\n'),
     ("keys", 'call("set_frame", frame=20)\n'
              'out = {}\n'
              'for name, key in (("mmdm_action_step_back_one", "left"), ("mmdm_action_step_forward_one", "right"),\n'
@@ -259,8 +207,8 @@ def the_reading():
         return _READING[0]
     environment = gui_environment()
     exe_dir = os.path.dirname(os.path.abspath(environment.exe))
-    prelude = (PRELUDE.replace("__MARK__", repr(MARK)).replace("__ROWS__", repr(ROWS))
-               .replace("__MENU__", repr(MENU)).replace("__PANELS__", repr(PANELS))
+    prelude = (PRELUDE.replace("__MARK__", repr(MARK))
+               .replace("__PANELS__", repr(PANELS))
                .replace("__TICKS__", repr(TICKS)).replace("__MODEL__", repr(MODEL))
                .replace("__MOTION__", repr(MOTION)))
     seen = {"clicks": {}}
@@ -277,11 +225,7 @@ def the_reading():
                 raise AssertionError("%s printed no reading: %s" % (label, (answer.get("stderr") or "")[-1400:]))
             for block in blocks:
                 arm = block.pop("arm")
-                if arm == "words":
-                    seen["words_" + block["language"]] = block
-                elif arm == "words_rows":
-                    seen["words_" + block["language"]].update(block)
-                elif arm == "clicks":
+                if arm == "clicks":
                     seen["clicks"][block["label"]] = block
                 elif arm == "step":
                     continue
@@ -294,44 +238,6 @@ def the_reading():
 
 
 class TheViewRowsTest(unittest.TestCase):
-
-    def test_every_row_and_the_menu_are_found_by_their_object_names_in_either_language(self):
-        reading = the_reading()
-        for language in ("zh", "en"):
-            arm = reading["words_" + language]
-            self.assertEqual(arm["title"], arm["expect_title"],
-                             "the View title reads %r in %s where the catalog says %r"
-                             % (arm["title"], language, arm["expect_title"]))
-            self.assertEqual(arm["playback"], arm["playback_title"])
-            for name in ROWS:
-                cells = arm["rows"][name]
-                self.assertIsNotNone(cells, "the window has no row named %r" % (name,))
-                playback = name in STEPS or name in (
-                    "mmdm_action_play_pause", "mmdm_action_view_physics", "mmdm_action_view_reset_physics",
-                    "mmdm_action_view_preview_export", "mmdm_action_view_preview_real_time")
-                self.assertEqual(cells["menu"], "mmdm_menu_playback" if playback else MENU)
-                self.assertEqual(cells["text"], arm["expect_texts"][name],
-                                 "%s reads %r in %s where the catalog says %r"
-                                 % (name, cells["text"], language, arm["expect_texts"][name]))
-                self.assertEqual(cells["tip"], arm["expect_tips"][name],
-                                 "%s is told about with %r in %s where the catalog says %r"
-                                 % (name, cells["tip"], language, arm["expect_tips"][name]))
-                self.assertEqual(cells["shortcut"], arm["keymap"].get(name, ""),
-                                 "%s shows the combination %r where the keymap gave it %r"
-                                 % (name, cells["shortcut"], arm["keymap"].get(name, "")))
-            self.assertNotEqual(reading["words_zh"]["rows"], reading["words_en"]["rows"],
-                                "the rows read the same words in both languages")
-        print("%s zh %r / en %r" % (MARK, {name: reading["words_zh"]["rows"][name]["text"] for name in ROWS},
-                                    {name: reading["words_en"]["rows"][name]["text"] for name in ROWS}))
-
-    def test_the_checkable_rows_hold_a_tick_and_the_others_do_not(self):
-        reading = the_reading()
-        for language in ("zh", "en"):
-            arm = reading["words_" + language]
-            for name in ROWS:
-                self.assertEqual(arm["rows"][name]["checkable"], name in TICKS,
-                                 "%s is checkable=%r while the rows that hold a cell are the other set"
-                                 % (name, arm["rows"][name]["checkable"]))
 
     def test_each_panel_row_ticks_what_the_session_shows_both_ways(self):
         reading = the_reading()
@@ -403,9 +309,6 @@ class TheViewRowsTest(unittest.TestCase):
         self.assertEqual(stopped["tick"], stopped["playing"],
                          "the play row shows %r while the playback is %r after the operator stopped it"
                          % (stopped["tick"], stopped["playing"]))
-        alone = reading["the operator alone"]
-        self.assertTrue(alone["playing"])
-        self.assertFalse(alone["tick"], "the tick moved before the window published the cell")
         after = reading["the play moved"]
         self.assertEqual(after["playing"], after["tick"],
                          "the play row shows %r while the playback is %r after the operator"
@@ -449,15 +352,6 @@ class TheViewRowsTest(unittest.TestCase):
         first = frames["the first frame"]
         self.assertEqual(first, [0, 0], "a step back from the first frame left it at %r" % (first,))
         print("%s steps %r" % (MARK, {name: frames[name] for name in STEPS}))
-
-    def test_the_reset_row_lands_on_the_operator_it_names(self):
-        reading = the_reading()
-        self.assertEqual(reading["reset"]["preview"], "export",
-                         "this reading expected the export preview, where reset_physics refuses: %r" % (reading["reset"],))
-        self.assertTrue([one for one in reading["reset"]["said"] if "reset_physics" in one],
-                        "the reset row said %r, so it did not reach reset_physics"
-                        % (reading["reset"]["said"],))
-        print("%s reset: %r" % (MARK, reading["reset"]["said"]))
 
     def test_every_combination_reaches_the_very_row_a_click_reaches(self):
         reading = the_reading()

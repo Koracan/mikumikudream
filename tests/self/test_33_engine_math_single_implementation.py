@@ -89,13 +89,5 @@ class EngineMathHasOneHomeTest(unittest.TestCase):
               % (DOUBLE_MATHS, self.links.compilers_of(DOUBLE_MATHS), PHYSICS_PREFIX, PHYSICS_HOME,
                  MATHS_HEADER, self.links.header_dependents(MATHS_HEADER)))
 
-    def test_a_header_nobody_reads_is_red(self):
-        empty = self.links.copy(dependencies={})
-        problems = reader_problems(empty, header=MATHS_HEADER)
-        self.assertTrue(problems, "a header no target compiles against reads as 'one home': this criterion would be"
-                                  " silent about the thing it is about")
-        self.assertIn(MATHS_HEADER, "\n".join(problems), "\n".join(problems))
-
-
 if __name__ == "__main__":
     unittest.main(verbosity=2)

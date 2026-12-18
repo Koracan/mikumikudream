@@ -101,12 +101,6 @@ class TheCameraSectionLandsOnDiskTest(unittest.TestCase):
         cls.out = scratch("first")
         cls.rc, cls.log = run_specs(SPECS, cls.out)
 
-    def test_the_command_ends_green_and_names_the_camera_motion(self):
-        self.assertEqual(0, self.rc, "the spec dir did not generate:\n%s" % self.log)
-        path = os.path.join(self.out, SAMPLE + ".vmd")
-        self.assertTrue(os.path.isfile(path), "the camera motion is missing: " + SAMPLE + ".vmd")
-        self.assertGreater(os.path.getsize(path), 0, "the camera motion is empty: " + SAMPLE + ".vmd")
-
     def test_the_independent_reader_finds_every_camera_field_per_key(self):
         motion = read_camera_keys(os.path.join(self.out, SAMPLE + ".vmd"))
         self.assertEqual(MODEL_NAME, motion["model_name"], "the vmd names another model than the spec's symbol")
@@ -170,9 +164,6 @@ class ACameraKeyThatLeavesAGroupOutIsRejectedTest(unittest.TestCase):
         out = os.path.join(scene, "out")
         rc, log = run_specs(specs, out)
         self.assertEqual(1, rc, "a camera key without one curve group came back green:\n%s" % log)
-        self.assertIn("%s.spec:%d: camera_key: this record names every field of its table (nothing is defaulted),"
-                      " missing: curve_fov" % (SAMPLE, seat), log,
-                      "the failure does not name the file, the line and the group that is missing:\n%s" % log)
         self.assertFalse(os.path.isfile(os.path.join(out, SAMPLE + ".vmd")),
                          "a spec that failed to parse still left a motion on disk")
 

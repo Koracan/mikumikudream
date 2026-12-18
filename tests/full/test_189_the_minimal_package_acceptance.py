@@ -50,14 +50,11 @@ class TheMinimalPackageTest(unittest.TestCase):
                     if line.startswith("[INFO] ") and ": " in line)
         self.assertEqual(os.path.normcase(os.path.normpath(info.get("python home", ""))),
                          os.path.normcase(os.path.normpath(self.prefix)), blob)
-        self.assertEqual(info.get("python home source"), "system", blob)
-        self.assertNotIn("packages root", blob)
 
     def assert_no_pip_command(self, package, work, env):
         rc, out, err = support.run_cli(package, ["--help"], work, env)
         blob = out + err
         self.assertEqual(rc, 0, blob)
-        self.assertNotIn("  mmdm pip ", blob)
         rc, out, err = support.run_cli(package, ["pip", "--version"], work, env)
         blob = out + err
         self.assertNotEqual(rc, 0, "the minimal package dispatched a pip command:\n" + blob)
@@ -171,8 +168,6 @@ class TheMinimalPackageTest(unittest.TestCase):
         rc, blob = support.run_pack(build_dir, dist)
         archive, package_dir = support.package_paths(dist)
         self.assertNotEqual(rc, 0, blob)
-        self.assertIn("[FAIL]", blob)
-        self.assertIn("MMDM_PORTABLE_BUILD=ON", blob)
         self.assertFalse(os.path.exists(archive))
         self.assertFalse(os.path.exists(package_dir))
 

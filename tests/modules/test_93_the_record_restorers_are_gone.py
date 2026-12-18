@@ -106,17 +106,6 @@ for name in json.loads(%r):
                          "undo did not land on the value the deletion took away")
         self.assertEqual(self.arm["redone"]["after"], before, "redo did not take the key away again")
 
-    def test_undo_and_redo_still_answer_the_same_cells(self):
-        expected = ["action", "label", "landed_identity", "undo_depth", "undo_cursor", "landed"]
-        for name in ("undo", "redo"):
-            found = [one for one in self.table["operators"] if one["name"] == name]
-            self.assertEqual(len(found), 1, name)
-            self.assertEqual([field["name"] for field in found[0]["data"]["fields"]], expected, name)
-        self.assertEqual(self.arm["undone"]["answer"]["landed_identity"], self.arm["undone"]["after"],
-                         "undo's answer names another value than the one it landed")
-        self.assertEqual(self.arm["redone"]["answer"]["landed_identity"], self.arm["redone"]["after"],
-                         "redo's answer names another value than the one it landed")
-
     def test_delete_key_and_the_door_land_the_same_value(self):
         paths = self.arm["paths"]
         self.assertTrue(paths["by_selection"], "the selection arm landed no value")

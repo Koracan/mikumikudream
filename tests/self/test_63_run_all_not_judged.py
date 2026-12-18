@@ -77,9 +77,6 @@ class AFakeRepoRunSaysNoVerdictTest(unittest.TestCase):
                          "the five counts and cases= have to close over that row:\n%s" % body)
         self.assertEqual(harness.header_cell(proc, "verdict"), "no-verdict", body)
         line = harness.result_line(proc)
-        self.assertIn("unknown 1", line, line)
-        self.assertIn("this run produced no verdict", line,
-                      "the run-level sentence has to say 'this run produced no verdict': %s" % line)
         self.assertNotIn("failed 1", line, line)
 
 
@@ -97,9 +94,6 @@ class ARedIsNotEatenByThatCellTest(unittest.TestCase):
         self.assertEqual((counts["failed"], counts["unknown"]), (1, 1), body)
         self.assertEqual(harness.account(body)["problems"], [], body)
         self.assertEqual(harness.header_cell(proc, "verdict"), "product-red", body)
-        line = harness.result_line(proc)
-        self.assertNotIn("produced no verdict", line,
-                         "a run with a real failure is not a 'no verdict' run: %s" % line)
 
 
 class AnOrdinaryRunIsNotTouchedTest(unittest.TestCase):

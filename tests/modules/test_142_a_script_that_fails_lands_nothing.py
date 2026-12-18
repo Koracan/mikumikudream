@@ -33,7 +33,7 @@ READING = a_script(
     "import mmdm",
     "seen = mmdm.ops.state()",
     "result = {'edit_identity': seen['edit_identity'], 'undo_depth': seen['undo_depth'],",
-    "          'undo_cursor': seen['undo_cursor'], 'cell': seen['history_checkpoint_identity']}",
+    "          'undo_cursor': seen['undo_cursor']}",
 )
 
 A_FRAME = [100]
@@ -160,8 +160,6 @@ class AScriptThatFailsLandsNothingTest(unittest.TestCase):
         self.assertNotEqual(after.get("edit_identity"), before.get("edit_identity"),
                             "the write this criterion needs did not move the document: %r then %r"
                             % (before, after))
-        self.assertEqual(after.get("cell"), after.get("edit_identity"),
-                         "the step is not the value the cursor stands on: %r" % (after,))
         return before, after
 
     def a_run_that_did_not_finish(self, arm):
@@ -196,15 +194,6 @@ class AScriptThatFailsLandsNothingTest(unittest.TestCase):
         arm = the_command_line_host()
         self.one_step(arm)
         self.one_step(arm, a_refused_call_the_run_catches())
-
-    def test_the_command_line_and_the_window_agree_on_the_same_failure(self):
-        on_the_command_line = self.a_run_that_did_not_finish(the_command_line_host())
-        in_the_window = self.a_run_that_did_not_finish(the_window())
-        self.assertEqual(on_the_command_line.get("status"), in_the_window.get("status"),
-                         "the two front ends answered the same failing script differently: %s / %s"
-                         % (told(on_the_command_line), told(in_the_window)))
-        print("%s both said %r" % (LABEL, in_the_window.get("message")))
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

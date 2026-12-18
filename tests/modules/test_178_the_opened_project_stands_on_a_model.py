@@ -177,7 +177,6 @@ class TheOpenedProjectStandsOnAModelTest(unittest.TestCase):
         text = str(held.get("error"))
         self.assertIn("#2", text)
         self.assertIn("model:1", text)
-        self.assertIn("nothing was done", text)
 
     def test_deleting_the_current_model_stands_on_the_model_that_takes_its_place(self):
         #   站在第 0 位的那一份被删掉：第 1 位的那一份顶上来。

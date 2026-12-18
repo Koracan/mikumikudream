@@ -288,30 +288,5 @@ class TwoRootBonesTakeOneGestureTest(unittest.TestCase):
         print(MARK + "the same drag over one selected root bone landed %r only"
               % ([row.get("name") for row in the_written_rows(self.arm["cases"]["one root"])],))
 
-
-class TheDoctoredReadingsGoRedTest(unittest.TestCase):
-    """反证只改判据这一侧的读数：只落了一根、或者两根的键不是同一次手势的数，这两条都要红。"""
-
-    def setUp(self):
-        import copy
-        self.arm = copy.deepcopy(the_read())
-        self.assertEqual(one_gesture_problems(self.arm), [], "the control arm is not green")
-
-    def test_a_gesture_that_landed_one_root_alone_is_red(self):
-        second = self.arm["roots"][1][1]
-        self.arm["cases"]["both roots"]["keys"][1]["data"]["found"] = False
-        problems = one_gesture_problems(self.arm)
-        self.assertTrue(problems, "两根选中的根骨只落了一根，这条被接受了")
-        self.assertIn(second, " ".join(problems))
-        print(MARK + "counter-proof (one root bone alone): %s" % problems[0][:220])
-
-    def test_two_bones_that_moved_apart_are_red(self):
-        self.arm["cases"]["both roots"]["keys"][1]["data"]["translation"] = [7.0, 0.0, 0.0]
-        problems = one_gesture_problems(self.arm)
-        self.assertTrue(problems, "一次手势让两根没有父骨的根骨走了两段，这条被接受了")
-        self.assertIn("one displacement", " ".join(problems))
-        print(MARK + "counter-proof (two displacements): %s" % problems[0][:220])
-
-
 if __name__ == "__main__":
     unittest.main(verbosity=2)

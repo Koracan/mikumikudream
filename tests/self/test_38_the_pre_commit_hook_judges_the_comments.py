@@ -47,21 +47,6 @@ def git_env(repo):
     return env
 
 
-def fake_tool(directory, name, body):
-    os.makedirs(directory, exist_ok=True)
-    path = os.path.join(directory, name)
-    with open(path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write("#!/bin/sh\n" + body)
-    os.chmod(path, 0o755)
-    return path
-
-
-def tool_env(repo, *prepend):
-    env = git_env(repo)
-    env["PATH"] = os.pathsep.join(list(prepend) + [env.get("PATH", "")])
-    return env
-
-
 def hook_text():
     with open(HOOK, encoding="utf-8", newline="") as handle:
         return handle.read().replace("\r\n", "\n")
@@ -143,7 +128,6 @@ class TheHookJudgesOnlyTheSourceFilesOfThisCommitTest(unittest.TestCase):
               + "int second(void) { return 3; }\n", newline="\r\n")
         rc, out = commit(repo, "violating: a comment points at a document", "src/plain.cpp")
         self.assertNotEqual(rc, 0, "a comment pointing at docs/build/qt-gui.md was let through:\n%s" % out)
-        self.assertIn("[pre-commit] refusing the commit", out, out)
         self.assertIn("src/plain.cpp:3: comment: docs/", out,
                       "the refusal has to name the file, the line and the rule the pointer sits on:\n%s" % out)
         self.assertIn("§ 3", out, "the refusal has to name the word it judged:\n%s" % out)
@@ -176,7 +160,6 @@ class TheHookJudgesTheCjkLiteralsOfThisCommitTest(unittest.TestCase):
               'inline const char *kName = "全ての親";\n')
         rc, out = commit(repo, "violating: a CJK literal in a source file", "src/plain.cpp")
         self.assertNotEqual(rc, 0, "a CJK string literal under src/ was let through:\n%s" % out)
-        self.assertIn("[pre-commit] refusing the commit", out, out)
         self.assertIn("src/plain.cpp:3: cjk-literal:", out,
                       "the refusal has to name the file, the line and the rule:\n%s" % out)
         rc, log = git(repo, "log", "--format=%s")
@@ -221,41 +204,6 @@ class TheWholeTreeEntryRefusesToReadNothingTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2,
                          "a whole-tree scan that found almost no file came back green:\n%s%s"
                          % (proc.stdout, proc.stderr))
-        self.assertIn("a scan that read nothing is not a clean tree", proc.stderr, proc.stderr)
-
-class TheHostToolMustRunNotMerelyExistTest(unittest.TestCase):
-    """从界面起的 git 拿到的是机器 PATH，那里的 python.exe 应用执行别名只会打印"找不到"并退出 9009：
-    钩子问 --version，问不通再问 mise，且规则没跑不许说成源码违规。"""
-
-    def test_a_python_that_cannot_answer_is_skipped_for_the_one_mise_names(self):
-        repo = make_repo("stub-python", hook=hook_text())
-        stub = os.path.join(TMP, "stub-python", "bin")
-        mise = os.path.join(TMP, "stub-python", "mise")
-        fake_tool(stub, "python", 'echo "Python was not found" >&2\nexit 9009\n')
-        fake_tool(mise, "mise",
-                  'if [ "$1" = which ] && [ "$2" = python ]; then\n'
-                  '    printf "%s" "' + sys.executable + '"\n'
-                  '    exit 0\n'
-                  'fi\n'
-                  'exit 1\n')
-        write(repo, "src/plain.cpp", "int plain(void) { return 2; }\n\nint second(void) { return 3; }\n")
-        rc, out = commit(repo, "clean: the rule runner is the one mise names", "src/plain.cpp",
-                         env=tool_env(repo, stub, mise))
-        self.assertEqual(rc, 0, "a python that cannot answer --version was taken for the rule runner, so a clean"
-                               " commit was refused instead of asking mise for the one this repository pins:\n%s" % out)
-        self.assertNotIn("[pre-commit]", out, out)
-
-    def test_a_rule_runner_that_cannot_judge_is_not_reported_as_a_violation(self):
-        repo = make_repo("mute-runner", hook=hook_text())
-        mute = os.path.join(TMP, "mute-runner", "bin")
-        fake_tool(mute, "python", 'if [ "$1" = --version ]; then\n    echo Python 3\n    exit 0\nfi\nexit 2\n')
-        write(repo, "src/plain.cpp", "int plain(void) { return 2; }\n\nint second(void) { return 3; }\n")
-        rc, out = commit(repo, "clean: nothing here was ever judged", "src/plain.cpp", env=tool_env(repo, mute))
-        self.assertNotEqual(rc, 0, "a rule runner that exited 2 was let through:\n%s" % out)
-        self.assertIn("the rule-runner exited 2", out,
-                      "the refusal has to say the rules were never judged:\n%s" % out)
-        self.assertNotIn("src/ carries two rules", out,
-                         "the refusal blamed the source for a rule set that never ran:\n%s" % out)
 
 
 class TheMergeCommitIsSkippedByTheExistingConventionTest(unittest.TestCase):

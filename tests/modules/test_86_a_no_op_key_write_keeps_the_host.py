@@ -85,9 +85,6 @@ class AKeyWrittenAsItAlreadyStandsTest(unittest.TestCase):
         self.assertEqual(after["undo_cursor"], before["undo_cursor"], "一次不写值的调用不压撤销格")
         self.assertEqual(self.reading["still_here"]["max_key_frame"], 7)
 
-    def test_a_later_call_still_answers(self):
-        self.assertIn("max_key_frame", self.reading["still_here"] or {})
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

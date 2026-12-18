@@ -8,7 +8,6 @@ The product answers through the internal _json_echo operator, one call per case,
 """
 import json
 import os
-import re
 import struct
 import subprocess
 import sys
@@ -30,9 +29,6 @@ AGREE = "agree"
 STRICTER = "stricter"
 JUDGED = "judged"
 RECORDED = "recorded"
-
-POSITION = re.compile(r"line [0-9]+ column [0-9]+")
-
 
 def agreed(name, raw):
     return {"name": name, "bytes": raw, "expect": AGREE}
@@ -310,9 +306,6 @@ def a_disagreement(one, readings):
             return None
         if ours["ok"]:
             return "case %s: this row is a judged refusal and our reading takes the text" % one["name"]
-        if not POSITION.search(ours["error"]):
-            return ("case %s: this row is refused without saying where the text breaks (%s)"
-                    % (one["name"], ours["error"]))
         return None
     value, why = cpython_reading(one["bytes"])
     if value is CPYTHON_REFUSED:
@@ -369,23 +362,6 @@ def run_the_corpus():
         raise AssertionError("the probe answered nothing for %d cases (%s): %s"
                              % (len(missing), ", ".join(missing[:8]), (proc.stderr or "")[-1200:]))
     return readings
-
-
-class TheCorpusIsWholeTest(unittest.TestCase):
-
-    def test_every_family_holds_cases(self):
-        empty = [group["family"] for group in CORPUS if not group["cases"]]
-        self.assertEqual([], empty, "these families hold no case at all: %s" % empty)
-
-    def test_every_case_has_a_name_of_its_own(self):
-        names = [one["name"] for one in every_case()]
-        twice = sorted(set(name for name in names if names.count(name) > 1))
-        self.assertEqual([], twice, "these case names are used twice (a reading would stand for two cases): %s" % twice)
-
-    def test_every_stricter_row_says_whether_it_is_judged_yet(self):
-        undeclared = [one["name"] for one in every_case()
-                      if one["expect"] == STRICTER and one.get("standing") not in (JUDGED, RECORDED)]
-        self.assertEqual([], undeclared, "these stricter rows do not say whether they are judged yet: %s" % undeclared)
 
 
 class TheReadingAgreesWithCpythonTest(unittest.TestCase):

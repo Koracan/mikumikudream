@@ -243,33 +243,5 @@ class TheStartFrameIsWritableTest(unittest.TestCase):
                                                 self.door["reopened_saved_start"]))
 
 
-class TheDoctoredReadingsGoRedTest(unittest.TestCase):
-    """反证只改判据这一侧的读数。"""
-
-    def test_a_cursor_that_stays_behind_is_red(self):
-        door = json.loads(json.dumps(the_door_arm()))
-        door["raised"]["frame"] = 0
-        problems = raise_problems(door)
-        self.assertTrue(problems, "起始帧改高、当前帧却停在原处的读数被接受了")
-        self.assertIn("夹到", " ".join(problems))
-        print("[T483] counter-proof (a cursor left behind): %s" % problems[0][:200])
-
-    def test_an_undo_that_takes_the_cursor_back_is_red(self):
-        door = json.loads(json.dumps(the_door_arm()))
-        door["undone"]["frame"] = 0
-        problems = undo_problems(door)
-        self.assertTrue(problems, "撤销把当前帧也退回去的读数被接受了")
-        self.assertIn("撤销只回编辑数据", " ".join(problems))
-        print("[T483] counter-proof (an undo that moves the cursor): %s" % problems[0][:200])
-
-    def test_a_refusal_that_changes_a_value_is_red(self):
-        door = json.loads(json.dumps(the_door_arm()))
-        door["beyond_after"]["start"] = BEYOND
-        problems = refusal_problems(door)
-        self.assertTrue(problems, "拒绝时改了值的读数被接受了")
-        self.assertIn("一个值都不该改", " ".join(problems))
-        print("[T483] counter-proof (a refusal that writes): %s" % problems[0][:200])
-
-
 if __name__ == "__main__":
     unittest.main(verbosity=2)

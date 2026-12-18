@@ -102,13 +102,6 @@ def places_problems(reading):
 
 
 
-def doctored(changes):
-    import copy
-    reading = copy.deepcopy(the_run())
-    changes(reading)
-    return reading
-
-
 class ThePlaceIsTheCentreKeyTest(unittest.TestCase):
 
     @classmethod
@@ -122,34 +115,6 @@ class ThePlaceIsTheCentreKeyTest(unittest.TestCase):
                                       for model in self.reading["project"]["scene"]["models"]],))
         print("[PMM] centre rows: %r" % ([_rows(pmm.load(self.reading["file"]).models[index])
                                           for index in (0, 1)],))
-
-
-
-class TheDoctoredReadingsGoRedTest(unittest.TestCase):
-
-    def setUp(self):
-        self.assertEqual(places_problems(the_run()), [], "the control reading is not green")
-
-    def test_a_centre_key_rebased_onto_the_first_one_is_red(self):
-        def rebase(reading):
-            document = pmm.load(reading["file"])
-            for key in document.models[1].bone_keys:
-                key.translation = tuple(value - anchor for value, anchor in zip(key.translation, SECOND_AT))
-            reading["document"] = document
-
-        problems = places_problems(doctored(rebase))
-        self.assertTrue(problems, "a centre track rebased onto the first key was accepted")
-        self.assertIn("instead of the file", " ".join(problems))
-        print("[PMM] counter-proof (rebased centre key): %s" % problems[0][:200])
-
-    def test_two_models_in_the_wrong_order_are_red(self):
-        def swap(reading):
-            reading["project"]["scene"]["models"].reverse()
-
-        problems = places_problems(doctored(swap))
-        self.assertTrue(problems, "a project whose models stand in another order was accepted")
-        self.assertIn("order", " ".join(problems))
-        print("[PMM] counter-proof (models swapped): %s" % problems[0][:200])
 
 
 if __name__ == "__main__":

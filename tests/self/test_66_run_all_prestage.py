@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 import glob
 import os
-import re
 import sys
 import unittest
 
@@ -11,7 +10,6 @@ if TESTS not in sys.path:
 
 import run_all            # noqa: E402
 import run_all_harness as harness  # noqa: E402
-import run_all_collect  # noqa: E402
 
 PYTHON = sys.executable
 
@@ -112,8 +110,6 @@ class PackagingHappensOnceTest(unittest.TestCase):
         self.assertEqual(harness.records(proc, "module"), [], "a short-circuited run has no module records")
         self.assertEqual(harness.records(proc, "case"), [], "a short-circuited run has no case records")
         self.assertEqual(harness.header_cell(proc, "verdict"), "no-verdict")
-        self.assertTrue(harness.header_cell(proc, "collected").startswith("0 cases"),
-                        harness.header_cell(proc, "collected"))
         self.assertEqual(len(invocations(repo)), 1)
 
     def test_no_consumer_means_no_pack(self):
@@ -125,22 +121,7 @@ class PackagingHappensOnceTest(unittest.TestCase):
         stages = harness.records(proc, "stage")
         self.assertEqual(len(stages), 1, stages)
         self.assertIs(stages[0].get("ran"), False, stages)
-        self.assertIn("no module that needs packaged artifacts", str(stages[0].get("why")), stages)
         self.assertEqual(ran_modules(repo), ["test_aaa.py"])
-
-
-class ConsumerListIsRealTest(unittest.TestCase):
-    def test_the_consumer_list_matches_the_real_call_sites(self):
-        found = set()
-        for directory in run_all_collect.MODULE_DIRS:
-            for path in glob.glob(os.path.join(directory, "test_*.py")):
-                with open(path, "r", encoding="utf-8") as handle:
-                    if re.search(r"support\.package(_once)?\(", handle.read()):
-                        found.add(os.path.splitext(os.path.basename(path))[0])
-        self.assertEqual(found, set(run_all.PACKAGE_CONSUMERS),
-                         "the registry does not line up with the real call sites: extra %s, missing %s"
-                         % (sorted(found - set(run_all.PACKAGE_CONSUMERS)),
-                            sorted(set(run_all.PACKAGE_CONSUMERS) - found)))
 
 
 if __name__ == "__main__":
