@@ -10,7 +10,7 @@ import sys
 
 import fake_program
 import tmp_root
-from run_all_collect import MODULES
+from run_all_collect import MODULE_DIRS, MODULES, module_file
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -74,7 +74,7 @@ def local_imports(text, module_level_only=False):
     return names
 
 
-def uncopied_imports(repo, dirs=("tests", "tests/modules", "tools")):
+def uncopied_imports(repo, dirs=("tests", "tests/modules", "tests/full", "tests/self", "tools")):
     problems = []
     for folder in dirs:
         base = os.path.join(repo, folder)
@@ -86,7 +86,8 @@ def uncopied_imports(repo, dirs=("tests", "tests/modules", "tools")):
             with open(os.path.join(base, name), "r", encoding="utf-8", errors="replace") as handle:
                 text = handle.read()
             for module in sorted(local_imports(text, module_level_only=True)):
-                real = [os.path.join(HERE, module + ".py"), os.path.join(MODULES, module + ".py")]
+                real = [os.path.join(HERE, module + ".py")]
+                real += [os.path.join(directory, module + ".py") for directory in MODULE_DIRS]
                 real += glob.glob(os.path.join(ROOT, "tools", "**", module + ".py"), recursive=True)
                 if not any(os.path.isfile(item) for item in real):
                     continue
@@ -97,27 +98,28 @@ def uncopied_imports(repo, dirs=("tests", "tests/modules", "tools")):
     return problems
 
 
-REGISTRY_TABLES = ("FULL_TIER_ONLY", "SELF_TEST_ONLY", "PACKAGE_CONSUMERS")
+PACKAGE_CONSUMERS_PATTERN = re.compile(r"(?ms)^PACKAGE_CONSUMERS = \{.*?\n\}")
 
 
-def without_registries(text):
-    for name in REGISTRY_TABLES:
-        if "%s = {}" % name in text:
-            continue
-        if not re.search(r"(?m)^%s = \{" % name, text):
-            continue
-        text = re.sub(r"(?ms)^%s = \{.*?\n\}" % name, "%s = {}" % name, text, count=1)
-        assert "%s = {}" % name in text, "%s was not cleared" % name
-    return text
+def without_package_consumers(text):
+    if "PACKAGE_CONSUMERS = set()" in text:
+        return text
+    if not PACKAGE_CONSUMERS_PATTERN.search(text):
+        return text
+    replaced, count = PACKAGE_CONSUMERS_PATTERN.subn("PACKAGE_CONSUMERS = set()", text, count=1)
+    assert count == 1, "PACKAGE_CONSUMERS was not cleared"
+    return replaced
 
 
-def register(text, table, name, reason):
-    marker = "%s = {}" % table
-    if marker in text:
-        return text.replace(marker, '%s = {\n    "%s": "%s",\n}' % (table, name, reason), 1)
-    marker = "%s = {" % table
-    assert marker in text, "cannot find %s" % table
-    return text.replace(marker, '%s = {\n    "%s": "%s",' % (table, name, reason), 1)
+def apply_package_consumers(texts, names):
+    if not names:
+        return texts
+    body = "PACKAGE_CONSUMERS = {\n" + "".join('    "%s",\n' % name for name in sorted(names)) + "}"
+    for name, text in list(texts.items()):
+        if "PACKAGE_CONSUMERS = set()" in text:
+            texts[name] = text.replace("PACKAGE_CONSUMERS = set()", body, 1)
+            return texts
+    raise AssertionError("no runner part holds an empty PACKAGE_CONSUMERS")
 
 
 def fake_ninja_wrapper(repo):
@@ -146,20 +148,6 @@ def fake_ninja_env(repo, targets, deps=None):
 def install_window_program(repo, name):
     """把顶替窗口程序的那一份放进假树的 build/：块真的会起它，所以它必须是一支真程序。"""
     return fake_program.copy_system_program(os.path.join(repo, "build", name), fake_program.ANSWERS)
-
-
-def render_registry_value(value):
-    if isinstance(value, tuple):
-        return "(%s)" % ", ".join(repr(item) for item in value)
-    return repr(value)
-
-
-def apply_registry(text, table, mapping):
-    body = "%s = {}" % table
-    assert body in text, "the copy has no empty %s" % table
-    filled = "%s = {\n" % table + "".join('    "%s": %s,\n' % (key, render_registry_value(value))
-                                          for key, value in mapping.items()) + "}"
-    return text.replace(body, filled, 1)
 
 
 RUNNER_PARTS = ("run_all.py", "run_all_collect.py", "run_all_worker.py", "run_all_report.py",
@@ -207,27 +195,14 @@ def write_runner_family(tests_dir, texts):
             handle.write(text)
 
 
-def clear_registries(texts):
+def clear_package_consumers(texts):
+    emptied = False
     for name, text in list(texts.items()):
-        texts[name] = without_registries(text)
-    emptied = set()
-    for text in texts.values():
-        for table in REGISTRY_TABLES:
-            if "%s = {}" % table in text:
-                emptied.add(table)
-    missing = sorted(set(REGISTRY_TABLES) - emptied)
-    assert not missing, "these tables were cleared in no runner part at all: %s" % missing
-    return texts
-
-
-def apply_registries(texts, registries):
-    for table, mapping in (registries or {}).items():
-        for name, text in list(texts.items()):
-            if "%s = {}" % table in text:
-                texts[name] = apply_registry(text, table, mapping)
-                break
-        else:
-            raise AssertionError("no runner part holds an empty %s" % table)
+        replaced = without_package_consumers(text)
+        if replaced != text:
+            emptied = True
+            texts[name] = replaced
+    assert emptied, "PACKAGE_CONSUMERS was cleared in no runner part at all"
     return texts
 
 
@@ -263,7 +238,7 @@ common = types.SimpleNamespace(CLI_BUILD_NAME="mmdm.exe")
 '''
 
 def make_repo(name, modules, edits=(), ninja=("mmdm.exe",), gui_exe=False, src="// fake\n",
-              registries=None, portable=True):
+              package_consumers=None, portable=True, full=None, self_tests=None):
     repo = os.path.join(TMP, name)
     # Windows 上被杀的块会留下暂时被占的假树；把它挪开而不是等待，判据不睡。
     for attempt in range(20):
@@ -281,13 +256,17 @@ def make_repo(name, modules, edits=(), ninja=("mmdm.exe",), gui_exe=False, src="
     for part in ("tests", "build", "src"):
         os.makedirs(os.path.join(repo, part))
     os.makedirs(os.path.join(repo, "tests", "modules"))
-    texts = apply_edits(apply_registries(clear_registries(runner_family_texts()), registries), edits)
+    os.makedirs(os.path.join(repo, "tests", "full"))
+    os.makedirs(os.path.join(repo, "tests", "self"))
+    texts = apply_edits(apply_package_consumers(
+        clear_package_consumers(runner_family_texts()), package_consumers), edits)
     write_runner_family(os.path.join(repo, "tests"), texts)
     write_runner_tools(repo)
-    for filename, text in modules.items():
-        with open(os.path.join(repo, "tests", "modules", filename), "w",
-                  encoding="utf-8", newline="\n") as handle:
-            handle.write(text)
+    for folder, mapping in (("modules", modules), ("full", full or {}), ("self", self_tests or {})):
+        for filename, text in mapping.items():
+            with open(os.path.join(repo, "tests", folder, filename), "w",
+                      encoding="utf-8", newline="\n") as handle:
+                handle.write(text)
     src_path = os.path.join(repo, "src", "main.cpp")
     with open(src_path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(src)

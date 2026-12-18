@@ -5,7 +5,7 @@ import subprocess
 import sys
 import time
 
-from run_all_collect import DEFAULT_PATTERN, RESULTS_DIRNAME, buckets_text, run_label
+from run_all_collect import DEFAULT_PATTERN, RESULTS_DIRNAME, run_label
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -285,13 +285,6 @@ def record_into(recorder, entries, order, prestage, args, jobs, counts, elapsed)
     return recorder
 
 
-def not_run_text(pattern, tier, prestage_why, with_modules=False):
-    parts = [buckets_text(pattern, tier, with_modules=with_modules)]
-    if prestage_why:
-        parts.append("prestage not run (%s)" % flat_reason(prestage_why))
-    return "; ".join(part for part in parts if part)
-
-
 GIT_TIMEOUT_SECONDS = 60.0
 
 
@@ -379,7 +372,7 @@ def result_file_line(path):
             % path)
 
 
-def stdout_summary(args, jobs, requested, work_items, modules, counts, elapsed, path, not_run,
+def stdout_summary(args, jobs, requested, work_items, modules, counts, elapsed, path,
                    failures, errors, unknowns):
     verdict = run_verdict(counts)
     if jobs == requested:
@@ -390,9 +383,8 @@ def stdout_summary(args, jobs, requested, work_items, modules, counts, elapsed, 
                 " pattern=%s elapsed=%.1fs"
                 % (run_label(args), jobs, requested, work_items, args.pattern or DEFAULT_PATTERN, elapsed))
     lines = [info,
-             "[RESULT] passed %d, failed %d, errored %d, skipped %d, unknown %d (per-item reasons are in the result file)%s%s"
+             "[RESULT] passed %d, failed %d, errored %d, skipped %d, unknown %d (per-item reasons are in the result file)%s"
              % (counts["pass"], counts["fail"], counts["error"], counts["skip"], counts["unknown"],
-                "; not run " + not_run if not_run else "",
                 ("; this run produced no verdict: %d case(s) were never judged, and not one case was"
                  " judged as a failure (a case nobody judged is not a case that was judged no)"
                  % counts["unknown"]) if verdict == RUN_VERDICT_NO_VERDICT else

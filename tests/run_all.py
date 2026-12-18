@@ -19,36 +19,26 @@ from tools.package_docs import package_names  # noqa: E402
 from run_all_collect import (  # noqa: E402
     DEFAULT_JOBS_CAP,
     DEFAULT_PATTERN,
-    FULL_TIER_ONLY,
-    NARROW_PATTERN_EXAMPLE,
     PACKAGE_CONSUMERS,
     PACK_COMMAND_ENV,
-    REST_GROUP,
     RUN_EXIT_NO_VERDICT,
     RUN_EXIT_OK,
     RUN_EXIT_PRODUCT_RED,
     RUN_EXIT_REFUSED,
-    SELF_TEST_ONLY,
     STALL_TIMEOUT_ENV,
     TIERS,
     TIER_FAST,
-    TIER_SCOPE,
     default_jobs,
-    default_pattern_verdict,
     iter_cases,
     module_names,
     module_scene_paths,
     module_suite,
     normalize_pattern,
     read_tail,
-    registry_problems,
-    reports_scope,
     run_label,
-    self_test_registry_problems,
     stall_timeout,
     tail_lines,
     tier_modules,
-    uncollected_buckets,
 )
 from run_all_lock import RunLock, process_alive
 from run_all_report import (
@@ -62,7 +52,6 @@ from run_all_report import (
     module_account,
     module_is_dead,
     module_note,
-    not_run_text,
     record_into,
     result_file_line,
     result_path,
@@ -337,16 +326,11 @@ def list_main(args):
         print("[FAIL] the --list count and countTestCases() disagree: listed %d lines, countTestCases()=%d"
               % (len(names), total), file=sys.stderr)
         return RUN_EXIT_REFUSED
-    if reports_scope(args):
-        for name, bucket, hint in uncollected_buckets(pattern, args.tier):
-            print("[INFO] %d more modules belong to the %s tier (not collected this time): %s;"
-                  " run them with: %s"
-                  % (len(bucket), name, ", ".join(bucket) or "(the registry is empty)", hint))
     return 0
 
 
 def parse_args(argv):
-    ap = argparse.ArgumentParser(description="the entry point that runs tests/modules/test_*.py: one result, three tiers, parallel")
+    ap = argparse.ArgumentParser(description="the entry point that runs tests/{modules,full,self}/test_*.py: one result, three tiers, parallel")
     ap.add_argument("--mmdm", default=os.path.join(ROOT, "build", package_names.CLI_BUILD_NAME),
                     help="the mmdm executable under test (default <repo>/build/%s)"
                          % package_names.CLI_BUILD_NAME)
@@ -355,14 +339,14 @@ def parse_args(argv):
                          " $MMDM_GUI_EXE (default <repo>/build/%s, the product one; nothing else is"
                          " redirected)" % package_names.GUI_BUILD_NAME)
     ap.add_argument("--pattern", default=None,
-                    help="which test modules to collect (a segment without a suffix gets .py filled in, and"
-                         " | unions several globs; default: the tier decides; writing out the default"
-                         " pattern test_*.py is refused)")
+                    help="which test modules to collect: one filename glob matched across tests/modules,"
+                         " tests/full and tests/self (a name without a suffix gets .py filled in;"
+                         " default: the tier decides)")
     ap.add_argument("--list", action="store_true", help="only list the collected cases, do not run them")
     ap.add_argument("--tier", choices=TIERS, default=TIER_FAST,
-                    help="fast = fast tier (the default); full = full tier (release / wrap-up);"
-                         " self-test = the criteria that judge the repository's non-product half"
-                         " (the test machine + the readings machine)")
+                    help="fast = tests/modules (the default); full = tests/modules + tests/full"
+                         " (release / wrap-up); self-test = tests/self (the criteria that judge the"
+                         " repository's non-product half)")
     ap.add_argument("-j", "--jobs", type=int, default=None,
                     help="number of concurrent processes (default min(cpu_count, %d)); -j 1 is the serial escape hatch" % DEFAULT_JOBS_CAP)
     ap.add_argument("--verbose", action="store_true",
@@ -375,7 +359,6 @@ def parse_args(argv):
 
 def main(argv=None):
     args = parse_args(argv)
-    args.pattern_given = args.pattern
     args.pattern = normalize_pattern(args.pattern)
     if args._module:
         return worker_main(args)
@@ -389,24 +372,6 @@ def main(argv=None):
 
 
 def whole_run(args):
-    if args.pattern is not None and args.pattern == DEFAULT_PATTERN:
-        for line in default_pattern_verdict(args.pattern_given, args.pattern, "before any module runs"):
-            print("[FAIL] " + line, file=sys.stderr)
-        return RUN_EXIT_REFUSED
-    problems = self_test_registry_problems()
-    seen_tables = []
-    for _name, groups, _hint in TIER_SCOPE:
-        for group in groups:
-            if group == REST_GROUP:
-                continue
-            if all(group is not seen for seen in seen_tables):
-                seen_tables.append(group)
-                problems.extend(registry_problems(group))
-    problems.extend(registry_problems(PACKAGE_CONSUMERS))
-    if problems:
-        for problem in problems:
-            print("[FAIL] the registry is broken: %s" % problem, file=sys.stderr)
-        return RUN_EXIT_REFUSED
     if args.jobs is not None and args.jobs < 1:
         print("[FAIL] --jobs has to be at least 1 (-j 1 is the serial escape hatch): %r" % (args.jobs,), file=sys.stderr)
         return RUN_EXIT_REFUSED
@@ -445,9 +410,6 @@ def whole_run(args):
     order = sorted(plan)
     counts, accounted = summarise(entries, order)
     collected = sum(len(entries[name]["cases"]) for name in order if name in entries)
-    prestage_why = None if prestage.get("ran") else prestage.get("why")
-    not_run = (not_run_text(pattern, args.tier, prestage_why)
-               if reports_scope(args) else "")
     path = result_path(run_label(args), jobs)
     header = build_header(args, mmdm, jobs, actual_jobs,
                           "%d cases (tier=%s; %d modules)" % (collected, run_label(args), len(plan)),
@@ -474,7 +436,7 @@ def whole_run(args):
         errors.extend((verdict_label(item), item["reason"]) for item in entry["errors"])
 
     out = stdout_summary(args, actual_jobs, jobs, len(plan), len(plan), counts, elapsed, path,
-                         not_run, failures, errors, unknowns)
+                         failures, errors, unknowns)
     if args.verbose:
         for name in order:
             entry = entries.get(name)

@@ -24,8 +24,6 @@ if TESTS not in sys.path:
 from tools.runtime import pinned_python  # noqa: E402
 # 整跑的码表只有一份实现，这里读它，不在这里重数 3 / 2。
 from run_all_collect import RUN_EXIT_NO_VERDICT as RUNNER_NO_VERDICT_RC  # noqa: E402
-# 默认 pattern 的判词与归一化也读同一份实现：要在建之前判出来。
-from run_all_collect import default_pattern_verdict, normalize_pattern  # noqa: E402
 
 ENV_BUILD_DIR = "MMDM_BUILD_DIR"
 ENV_PACK_EXE_DIR = "MMDM_PACK_EXE_DIR"
@@ -42,9 +40,6 @@ TIERS = ("fast", "full", "self-test")
 FAST_TIER = "fast"
 FULL_TIER = "full"
 SELF_TEST_TIER = "self-test"
-
-#: 显式写出默认 pattern 会在建之前被拒：那等于一条隐蔽的「跑一切」；判的是归一化之后的串。
-DEFAULT_PATTERN = "test_*.py"
 
 EXIT_OK = 0
 EXIT_NO_PYTHON = 1
@@ -71,7 +66,7 @@ USAGE = """usage: mise run test [task argument]... [runner argument]...
                           non-product half (the test machine + the readings machine), dev variant only
     --jobs N / -j N       worker processes
     --pattern GLOB        run only the matching cases (a segment without a suffix gets .py filled
-                          in, and | unions several globs; without it the tier decides)
+                          in; without it the tier decides)
     --mmdm EXE            the exe under test; **implies --no-build** and says so when it fires
     --mmdm_gui EXE        the window executable the modules that open a real window start
                           (default build/mmdm_gui.exe, the product one; only those modules are redirected)
@@ -158,11 +153,6 @@ def flag_value(args, flag):
 def refuse_tier(value):
     return ["--tier %s is not a tier: pick %s" % (value, " or ".join(TIERS)),
             "  the tier is checked here, before anything is built"]
-
-
-def refuse_default_pattern(value):
-    """默认 pattern 的判词行，文案从判词实现读；判的是归一化之后的串。"""
-    return default_pattern_verdict(value, normalize_pattern(value), "before anything is built")
 
 
 def build_plan(task_flags, runner_args):
@@ -269,13 +259,6 @@ def main(argv):
     tier = flag_value(runner_args, "--tier") or FAST_TIER
     if tier.lower() not in TIERS:
         for line in refuse_tier(tier):
-            fail(line)
-        return EXIT_BAD_ARGUMENTS
-
-    # 归一化之后判，但原始串原样交给 runner；这一入口不替它改写参数。
-    pattern = flag_value(runner_args, "--pattern")
-    if pattern is not None and normalize_pattern(pattern) == DEFAULT_PATTERN:
-        for line in refuse_default_pattern(pattern):
             fail(line)
         return EXIT_BAD_ARGUMENTS
 

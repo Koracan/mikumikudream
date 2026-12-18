@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-import ast
 import glob
 import json
 import os
@@ -16,9 +15,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
 MODULES = os.path.join(HERE, "modules")
+FULL_MODULES = os.path.join(HERE, "full")
+SELF_MODULES = os.path.join(HERE, "self")
+MODULE_DIRS = (MODULES, FULL_MODULES, SELF_MODULES)
 
-if MODULES not in sys.path:
-    sys.path.insert(0, MODULES)
+for _directory in MODULE_DIRS:
+    if os.path.isdir(_directory) and _directory not in sys.path:
+        sys.path.insert(0, _directory)
 
 
 ENV_VALUE_PREVIEW = 120
@@ -133,257 +136,36 @@ def guarded_suite(suite):
 
 
 
-FULL_TIER_ONLY = {
-    "test_08_qt_whitelist": "[portable] reconciles the Qt files in the package against the windeployqt candidates: the evidence is the packaged artifact, which only matters at release time",
-    "test_09_crt_app_local": "[portable] the package may hold exactly one vcruntime: the evidence is the packaged artifact, same family as the one above",
-    "test_11_portable_package": "[portable] whole-package acceptance: unpack, run the exe inside the package -- this one is part of the release action",
-    "test_48_the_artifact_claims_no_test_injection": "[portable] it judges the bytes of the three delivered artifacts, one of them from the"
-        " portable build: without that artifact its six cases would skip, and a silent skip turns the whole class of coverage into"
-        " zero, so it goes into the full tier together with the other packaging criteria (and the missing artifact is a"
-        " failure there, not a skip)",
-    "test_37_control_port_notices_in_the_package": "[portable] the control-port section of the README inside the package against the notice ids the criteria declare (the"
-        " section is generated from the packaged UI catalog): the evidence is the **packaged artifact**; in the fast tier it would make the whole run package first and build the portable binary first, every single time, "
-        "while this one judges the release artifact, so it goes into the full tier together with the other packaging criteria",
-    "test_16_packaged_acceptance_extended": "[portable] the faces of package acceptance: the window path of the new entry name, the document inside the package and that exe's exit codes, "
-        "reconciled both ways, a control port that really connects in a sanitized environment, and an agent that drives that same window through the package's own mcp shims in one too "
-        "(each one starts the exe inside the package, the most expensive tier); "
-        "the evidence is the **packaged artifact**, so it goes into the full tier together with the other packaging criteria",
-    "test_17_packaged_menu_row": "[portable] one real menu row of the window program inside the package, with its dialog answered by the helper's own seam, "
-        "and the same row on the dev build beside it: the claim is that the packaged row leaves the same session and the same project file behind, so the "
-        "evidence is the packaged artifact and the two arms start one window each; it goes into the full tier together with the other packaging criteria",
-    "test_130_the_plugins_reach_the_package": "[portable] the plugins inside the package and the window program that reads them there: the package tree, "
-        "the shipped plugin files and the two starts (a portable copy and a copy whose data root is the user directory) all need the artifact the "
-        "packaging produces, so it goes into the full tier together with the other packaging criteria",
-    "test_189_the_minimal_package_acceptance": "[slow] it packs and unpacks the real minimal archive from the dev build, then runs the"
-        " packaged CLI, a windowless session, the MCP client, the generated documents and the refusal paths against an independent"
-        " CPython prefix: it needs no portable product, but one whole minimal pack and several program starts are too slow for the"
-        " fast tier, so it lives in the full tier",
-    "test_190_the_bundled_pip_lifecycle": "[portable] the bundled pip lifecycle: install an offline wheel, import it from mmdm python,"
-        " list/show/freeze/check/upgrade/uninstall it, keep two data roots isolated and run without a PATH Python -- the evidence is"
-        " the packaged artifact and its own python_vendor/pip, so it goes into the full tier together with the other packaging criteria",
-}
-
-SELF_TEST_ONLY = {
-    "test_62_run_all_lock": "tests/run_all.py's whole-run lock: two whole runs in one checkout share .tmp/test-tmp/<module>/, so judging the"
-        " lock needs a second whole run started (and not finished) in the same checkout",
-    "test_66_run_all_prestage": "tests/run_all.py's shared packaging prestage: the package is built exactly once and the consumers only read it,"
-        " so judging it needs a real pack (mise run pack, minutes)",
-    "test_69_run_all_skip_path": "tests/run_all.py's skip contract: a missing thing has to skip loudly with every path it searched and the"
-        " fetch-back command, so judging it needs a real checkout with a missing portable build (and a nested runner in the same checkout"
-        " for the skip-path family)",
-    "test_71_run_all_stall": "tests/run_all.py's stall detector -- the **only** anti-hang bound left: the timer's reset condition (a new"
-        " block start, and nothing else) and the trip (nothing started for 360 s => every block still running is killed and every case in"
-        " those blocks is undetermined) are judged with a clock the criterion supplies itself, so this criterion reads no time and waits"
-        " for no 360 s; on top of that one control arm really runs the whole runner on a fake repo (16 declared blocks at -j 4) to show"
-        " the bound does not misfire on an ordinary split run. It judges the repository's non-product half (the runner itself), so it"
-        " belongs to the self-test tier",
-    "test_72_run_all_subtree": "tests/run_all.py's block subtree: a killed run has to take the windows it started with it (they hold"
-        " build/mmdm_gui.exe open, so the next mise run build dies with LNK1104, and a window nobody meant to run can stand in"
-        " the way of a criterion). Judging it needs a real window process started by a block, a real whole run killed, and the"
-        " process table looked at afterwards -- and the criterion reads no time, sets no bound and does not retry: a survivor"
-        " says so itself through the pipe the run handed down to its blocks, and a collected subtree is what turns that pipe"
-        " silent. It judges the repository's non-product half (the runner itself), so it belongs to the self-test tier",
-    "test_77_tools_mise_clean": "mise run clean's own contract: the whitelist itself (which entry stays and which one is"
-        " deleted), the dry-run default and its two safety gates, plus the old orphan windows of one tree -- every"
-        " criterion really runs that entry point on a fake repo (a fake .tmp/ and build/), and the orphan-window half"
-        " reads this machine's own process table. Deleting the wrong path is not a price the default pre-commit action"
-        " should pay to notice, and what it judges is the test machine (the entry points), not the product: like"
-        " mise run build and mise run test, that entry point changes deliberately and at low frequency",
-    "test_76_tools_mise_build": "mise run build's own contract: really run that entry point on a fake repo (one configure failure path and one"
-        " build failure path); build-system changes are deliberate and low frequency, so they do not belong in the default pre-commit action",
-    "test_78_tools_mise_test": "mise run test's own contract and its tier orchestration: really run the whole run on a fake repo, judging the"
-        " runner's orchestration and its self-reported scope",
-    "test_149_the_source_rules_name_what_they_catch": "the two directory rules of scripts/lint/source_hygiene.py,"
-        " judged on made-up sources: a plus that assembles text and a closed set compared to a literal or declared as a"
-        " comma run are each named with file and line; a comment, a raw string, two literals side by side, an operator+"
-        " and a directory outside the rule's table are left alone; and a whole-tree scan that read almost nothing is red."
-        " It judges the test machine's own rule and not a product behaviour -- no product change can turn it red -- and"
-        " it is here rather than in the fast tier because what it lands is the evidence that the sweep's guard still"
-        " catches what it caught on the day it was written",
-    "test_148_the_json_reading_agrees_with_cpython": "the JSON case corpus and its judge: the texts the RFC 8259"
-        " corners are made of, the differential judgement against CPython's json through the internal _json_echo"
-        " operator (the judge is an implementation that is not ours), and the stricter rows a later ticket flips from"
-        " recorded to enforced refusals. What it holds is the case set and the judge themselves -- the acceptance"
-        " evidence for one reading of one text -- and not a product behaviour: no product change can turn it red"
-        " while the reader keeps agreeing with the judge, and the corpus is data a ticket has to be able to move. It"
-        " is in the self-test tier because the corpus is the repository's own evidence and because it carries the"
-        " rows that are recorded but not judged yet",
-    "test_74_scratch_files_have_one_root": "the test tree's own landing discipline: the temp root (.tmp/test-tmp) has exactly one"
-        " implementation and not one case lands a scratch name at the root of a build tree. It judges the **test machine** (not the"
-        " product): every rule is broken on purpose in a copy of the surface (a second spelling of the root, a stray landing, a"
-        " rotten exemption / build tree probe), and the full verdict needs one AST pass over tests/ + tools/ + mise-tasks/",
-    "test_55_no_machine_local_paths_in_tests": "the test tree's own path hygiene: no test module may build a path out of a"
-        " machine-local absolute path, and the verdict is one AST pass over tests/modules/test_*.py. It judges the test machine (how"
-        " the criteria spell paths), not the product: a new criterion on the product still has to carry the same rule, so it"
-        " belongs to the self-test tier and not to the fast one",
-    "test_75_sha256_guard_runs_in_self_test": "the guard that keeps sha256 to one implementation (tools/common/hashing.py) really running on this tree: the verdict has to be rc=0 on the tree the runner collects, that verdict has to report its own scan surface and the exemptions it registers, and every rule it has -- an unregistered bare call, a registered count that no longer matches in either direction, a registered file that is gone -- has to be shown red on a copy. It judges the **test machine** (the non-product half: tools/ + tests/ + scripts/, the files on disk), so it belongs to the self-test tier and not to the fast one: its whole verdict is a real run of that guard over the test tree itself",
-    "test_38_the_pre_commit_hook_judges_the_comments": "the comment rule the pre-commit hook carries: it judges the"
-        " repository's non-product half (the hook the maintainer commits through), not the product -- every case makes its own"
-        " throwaway git repository (a base commit whose header already carries a pointer, the hook installed into it, then a real"
-        " git commit) and reads what that commit did: a clean commit passes silently and does not read the untouched file, a"
-        " comment naming a ticket or a document pointer refuses the commit by file and line, the same words inside a string or a"
-        " raw string are not comments, and a merge commit is skipped by the existing convention (remove that skip and the same"
-        " merge is refused). The rule is not in any tier, so the only place it can be judged is here",
-    "test_40_the_source_tree_is_formatted": "the committed src/ tree being formatted: the guard reads the blobs HEAD holds,"
-        " never the working tree, so it cannot bite the one situation that is not a defect -- a file just edited and not committed"
-        " yet, whose formatting the hook has not done -- and still catches the commit that bypassed the hook (--no-verify, a bot"
-        " commit, content carried in by a merge). Every case drives the real clang-format: the whole committed tree (326 C/C++"
-        " files under src/ today) is formatted into a copy and judged with --dry-run --Werror, a throwaway repository shows the"
-        " uncommitted edit staying green and the same bytes going red once --no-verify commits them, a stub on PATH reports"
-        " another version, and a HEAD with no src/ sources or an unreadable tree is a named red instead of a green. It judges the"
-        " repository's non-product half (the hook's own guarantee about the tree), and the whole-tree arm is what keeps it out of"
-        " the fast tier: it really runs clang-format over every committed source file, about half a minute for the module",
-    "test_58_run_all_bench_machine_face": "the usage face of the bench entry (bench is the readings machine: the other half of the repository's non-product side): the name is required, one run is one item, --list is the catalogue with each item's surface and declared parameters, a parameter an item does not declare is refused by name and the declared ones are named, a core this machine does not have is refused, a finished run's record carries the item, the parameters and the core the command line gave, and an item that crashed is still a finished run (exit 0, one item record that says crashed). Every criterion drives the real entry point (mise run bench ...) and one of them really measures the tree's own item on the real assets, which is what keeps it out of the fast tier",
-    "test_32_environment_boundary": "tests/run_all.py's worker environment boundary: a case that changes the environment must restore it, so"
-        " judging it needs real runs that change the environment inside a worker and the boundary check that catches it",
-    "test_39_the_source_read_audit": "the audit hook the test machine's own entry installs: a criterion that opens a"
-        " file under src/ has to turn the whole run red and name the module, the file and the line, in every one of the"
-        " three tiers and in a --pattern narrow run, while a criterion that reads tests/, tools/, i18n/, vendor/, build/ or"
-        " a temp dir stays green. It judges the test machine itself (the hook every case now runs under), its evidence is a"
-        " throwaway repository per case that really runs the whole runner, and the whole point of the hook is that it is"
-        " always on -- so the half that can be judged is the half a fake repo can drive, and it belongs to the self-test"
-        " tier with the rest of the fake-repo family rather than to the fast one",
-    "test_63_run_all_not_judged": "the runner's own per-case 'I cannot judge this run' cell (ticket 14): a criterion that"
-        " says NotJudged (the shared exception in tests/not_judged.py, which the machine half imports to catch it --"
-        " criteria never import the machine half) has to land in its own cell: that one case is recorded as"
-        " status=unknown carrying the criterion's whole sentence, the [RUN] five counts and cases= still close over"
-        " that row, and the whole run ends **no verdict** (rc=3) through ticket 03's code table -- while a red on a"
-        " case in the same run still counts as a product red (the exit may never eat a red), and a run where nobody"
-        " says it stays green. It judges the repository's non-product half (the runner itself) and needs a fake repo"
-        " plus a real whole run, so it belongs to the self-test tier and not to the fast one",
-    "test_31_comments_carry_no_ticket_or_doc_pointer": "the comment rule the pre-commit hook carries, seen from the other side"
-        " (test_38_the_pre_commit_hook_judges_the_comments judges the commits the hook refuses): every case reads this repository's own tracked text -- a doctored"
-        " copy of a source file, the exemption register, the whole tree walked -- so no product change can turn it red while"
-        " the repository's rule is kept. It judges the repository, not the product, so it belongs to the self-test tier and"
-        " not to the fast one",
-    "test_30_recorded_bytes_eol": "the bytes recorded in this repository (.gitattributes against the checked-out files,"
-        " tools/audit/check_recorded_bytes_eol.py): the rules table is judged on a doctored copy of the tree and the verdict is the"
-        " bytes on disk, so no product change can touch it. It judges the repository's recorded bytes, not the product, so it"
-        " belongs to the self-test tier and not to the fast one",
-    "test_54_fixture_channel_discipline": "the channel discipline of the committed VMDs (assets/fixtures): a motion carrying"
-        " camera keys may not also carry bone or morph keys unless it is one of the nine historical negatives, and the"
-        " camera-only sample is read to the end. It judges the test machine's fixtures, not the product, so it belongs to the"
-        " self-test tier and not to the fast one",
-    "test_02_local_root": "where this machine's main checkout .local is found (tools/common/local_root.py): local_dir through git's"
-        " own answer about a linked worktree, the explicit asset file and wheel-dir overrides, and the embed and wheel"
-        " locations under it. It judges a fact about this checkout -- the roots it lands in -- not any product behaviour,"
-        " so it belongs to the self-test tier and not to the fast one",
-    "test_04_fixtures": "the committed samples under assets/fixtures (the strict parse of every pmx, the spec writer's file"
-        " set) plus the generator's own reading: every case reads bytes this repository ships, not a product behaviour. It"
-        " judges the test machine's fixtures, so it belongs to the self-test tier and not to the fast one",
-    "test_05_python_embed": "the CPython runtime this tree ships (tools/runtime/python_embed.py, the pin, the archive on disk and the"
-        " layout it stages into the package): it is the toolchain this machine unpacks, not a product behaviour. It judges the"
-        " test machine's interpreter, so it belongs to the self-test tier and not to the fast one",
-    "test_06_python_pin": "the one CPython pin series (mise.toml, cmake, the three entry points and the interpreter running the"
-        " run): the interpreter this machine resolves, not a product behaviour. It judges the test machine's toolchain, so it"
-        " belongs to the self-test tier and not to the fast one",
-    "test_117_the_pyside6_fetch_skips_without_a_wheel_record": "the PySide6 fetch entry's skip: the entry is called with no platform"
-        " wheel record, so its loud [SKIP] and rc=0 are judged. It judges the repository's non-product half (the fetch entry),"
-        " so it belongs to the self-test tier and not to the fast one",
-    "test_29_sha256_single_implementation": "there is only one sha256 implementation in this repository: the Python half is the"
-        " guard over tools/ + tests/ + scripts/ and the C++ half is the build graph's link set (which target compiles the unit,"
-        " which target links it). It judges the source tree and the build graph, not a product behaviour, so it belongs to the"
-        " self-test tier and not to the fast one",
-    "test_33_engine_math_single_implementation": "the engine maths having one home: which target compiles the double-precision"
-        " unit, that every src/physics source is compiled by exactly one target, and that every reader of that header carries"
-        " the link edge. It judges the source tree and the link set, not a product behaviour, so it belongs to the self-test"
-        " tier and not to the fast one",
-    "test_12_oracle": "the H2 collector and comparator (scripts/mmd_oracle_collect.py, scripts/h2_compare.py) driven with a"
-        " fake export double: the JSONL and provenance cells the collector writes, and the comparator's own output over that"
-        " same run. Every case runs those scripts and reads the files they write, so the object under test is the recorder,"
-        " not the product",
-    "test_13_oracle_vertices": "the same recorder's default configuration: the two files it writes and the fact that its"
-        " provenance carries no vertices cell (the vertex stream is a separate face). It runs the collector script against a fake"
-        " matrix double, so it judges the recorder, not the product",
-    "test_21_collect_semantics": "the provenance cells the collector writes (kind, mode, switches, units, the path it read,"
-        " its exit codes), judged on the bytes it leaves on disk against a fake export double: it judges the recorder script,"
-        " not the product",
-    "test_27_fixture_shape": "the declared shape of every fixture (assets/fixtures, read with the independent byte reader"
-        " tests/fixture_bytes.py): it judges the sample a case needs to exist, not the product",
-    "test_53_c3c5_collect_assets": "the samples collected for the append-translate, deform-after-physics, sdef and pendulum"
-        " cases (assets/fixtures): an independent PMX/VMD walker reads each one to the end, so it judges the shipped bytes",
-    "test_131_the_typing_switches_to_english": "the input switch the harness puts around real-key typing"
-        " (win32.english_input): it really moves this thread's layout to English (or closes its IME and verifies"
-        " that) and puts the layout and the IME back on the way out, a second and a nested call leave the thread"
-        " where the first one found it, and a thread whose input cannot be made English raises by name instead of"
-        " letting the caller type garbage. Every case creates a hidden window of its own thread, so it judges the"
-        " test machine's input layer, not the product, and it belongs to the self-test tier and not to the fast one",
-    "test_123_the_project_case_records_the_project": "the harness's project case, judged where no MMD is needed: the"
-        " argument gate of the run entry (a project beside a model pair or a generated fixture is refused by name and leaves"
-        " no run behind, a project alone passes that gate) and the input record a project spec hands to run.json and to the"
-        " collector config (the project path and its sha256 in place of a model and a motion, on a fake install that is"
-        " deployed to and restored byte for byte). It judges the repository's non-product half (the MMD driver of the test"
-        " machine), so it belongs to the self-test tier and not to the fast one",
-}
-
-
 PACKAGE_CONSUMERS = {
-    "test_08_qt_whitelist": "it reconciles the Qt files in the package against the windeployqt candidates",
-    "test_37_control_port_notices_in_the_package": "it judges the control-port section of the README inside the package: the evidence is the "
-        "**packaged artifact** (that section is rendered by the packaged binary's own --help)",
-    "test_09_crt_app_local": "it judges that the package may hold exactly one vcruntime; the evidence is the packaged artifact",
-    "test_11_portable_package": "it accepts the whole package: unpack the archive and run the exe inside the package",
-    "test_48_the_artifact_claims_no_test_injection": "it reads the bytes of the three delivered artifacts, the portable"
-        " one included, so the packaging has to put them there first",
-    "test_16_packaged_acceptance_extended": "the faces of package acceptance: the window path of the new entry name, the rendering in a sanitized environment using the packaged "
-        "UI catalog, a control port that really connects in a sanitized environment, and an agent driving that window through the package's own mcp shims -- every one of them has to **start the packaged exe** (the evidence is the packaged artifact)",
-    "test_17_packaged_menu_row": "the menu row it triggers is the package's own (the script, the catalog and the dialog helper all come out of the package), "
-        "and the dev build is run beside it, so the packaging has to put that artifact there first",
-    "test_130_the_plugins_reach_the_package": "the plugin row it reads belongs to the window program inside the package (the host, the plugin and its "
-        "catalog all come out of the package), and the two arms resolve two data roots for that program, so the packaging has to put the artifact "
-        "there first",
-    "test_190_the_bundled_pip_lifecycle": "it drives the packaged CLI's bundled pip and imports the installed wheel from the package's own"
-        " runtime, so the packaging has to put the artifact there first",
+    "test_08_qt_whitelist",
+    "test_09_crt_app_local",
+    "test_11_portable_package",
+    "test_16_packaged_acceptance_extended",
+    "test_17_packaged_menu_row",
+    "test_37_control_port_notices_in_the_package",
+    "test_48_the_artifact_claims_no_test_injection",
+    "test_130_the_plugins_reach_the_package",
+    "test_190_the_bundled_pip_lifecycle",
 }
 
 TIER_FAST = "fast"
 TIER_FULL = "full"
 TIER_SELF = "self-test"
 
-FAST_TIER_HINT = "mise run test"
-FULL_TIER_HINT = "mise run test --tier full"
-SELF_TIER_HINT = "mise run test --tier self-test"
-
-REST_GROUP = "rest"
-TIER_SCOPE = (
-    (TIER_FAST, (REST_GROUP,), FAST_TIER_HINT),
-    (TIER_FULL, (REST_GROUP, FULL_TIER_ONLY), FULL_TIER_HINT),
-    (TIER_SELF, (SELF_TEST_ONLY,), SELF_TIER_HINT),
-)
-TIERS = tuple(name for name, _tables, _hint in TIER_SCOPE)
+TIER_DIRS = {
+    TIER_FAST: (MODULES,),
+    TIER_FULL: (MODULES, FULL_MODULES),
+    TIER_SELF: (SELF_MODULES,),
+}
+TIERS = (TIER_FAST, TIER_FULL, TIER_SELF)
 
 DEFAULT_PATTERN = "test_*.py"
-
-PATTERN_SEPARATOR = "|"
-
-NARROW_PATTERN_EXAMPLE = "*_run_all_*.py"
-
-
-def pattern_segments(pattern):
-    return [segment for segment in pattern.split(PATTERN_SEPARATOR) if segment]
 
 
 def normalize_pattern(pattern):
     if pattern is None:
         return None
-    return PATTERN_SEPARATOR.join(
-        segment if segment.lower().endswith(".py") else segment + ".py"
-        for segment in pattern_segments(pattern))
-
-
-def default_pattern_verdict(given, normalized, checked_at):
-    if given == normalized:
-        first = ("--pattern %s is the default pattern: the collected set is decided by the tier"
-                 " (fast / full / self-test), so writing it out would silently turn this run into"
-                 " a run-everything" % given)
-    else:
-        first = ("--pattern %s normalizes to %s, which is the default pattern: the collected set is"
-                 " decided by the tier (fast / full / self-test), so writing it out would silently"
-                 " turn this run into a run-everything" % (given, normalized))
-    return [first,
-            "  to run a narrow set, write a narrower pattern (e.g. --pattern %s)"
-            % NARROW_PATTERN_EXAMPLE,
-            "  the pattern is checked here, %s" % checked_at]
+    return pattern if pattern.lower().endswith(".py") else pattern + ".py"
 
 
 DEFAULT_JOBS_CAP = 12
@@ -477,9 +259,6 @@ def read_tail(path, lines=DEAD_TRANSCRIPT_LINES, chars=DEAD_TRANSCRIPT_CHARS):
     return kept
 
 
-SELF_TEST_MODULE_MARK = "SELF-TEST-MODULE:"
-
-
 def cpu_count():
     return os.cpu_count() or 1
 
@@ -488,270 +267,10 @@ def default_jobs():
     return max(1, min(cpu_count(), DEFAULT_JOBS_CAP))
 
 
-def registry_problems(table):
-    problems = []
-    for name in sorted(table):
-        if not os.path.isfile(os.path.join(MODULES, name + ".py")):
-            problems.append("%s: tests/modules/%s.py does not exist (every module in the registry has to really exist)" % (name, name))
-        if not str(table[name] or "").strip():
-            problems.append("%s: the reason is empty (every exclusion has to say why it is excluded)" % name)
-    return problems
-
-
-def self_test_marker_comment_line(text):
-    import io as _io
-    import tokenize
-    if SELF_TEST_MODULE_MARK not in text:
-        return None
-    try:
-        tokens = list(tokenize.generate_tokens(_io.StringIO(text).readline))
-    except (tokenize.TokenError, IndentationError, SyntaxError):
-        return None
-    for token in tokens:
-        if token.type == tokenize.COMMENT and SELF_TEST_MODULE_MARK in token.string:
-            return token.string.strip()
-    return None
-
-
-def self_test_marker_entry(text):
-    comment = self_test_marker_comment_line(text)
-    if comment is None:
-        return None
-    body = comment.split(SELF_TEST_MODULE_MARK, 1)[1].strip()
-    return body.split("--", 1)[0].strip()
-
-
-def declared_self_test_modules():
-    found = []
-    for name in module_names("test_*.py"):
-        try:
-            with open(os.path.join(MODULES, name + ".py"), "r", encoding="utf-8") as handle:
-                text = handle.read()
-        except OSError:
-            continue
-        if self_test_marker_comment_line(text) is not None:
-            found.append(name)
-    return found
-
-
-def self_test_marker_entry_of(name):
-    try:
-        with open(os.path.join(MODULES, name + ".py"), "r", encoding="utf-8") as handle:
-            text = handle.read()
-    except OSError:
-        return None
-    return self_test_marker_entry(text)
-
-
-def self_test_registry_problems():
-    problems = []
-    for name in sorted(SELF_TEST_ONLY):
-        if not os.path.isfile(os.path.join(MODULES, name + ".py")):
-            problems.append("%s: tests/modules/%s.py does not exist (every module in the registry has to really exist)"
-                            % (name, name))
-        if not str(SELF_TEST_ONLY[name] or "").strip():
-            problems.append("%s: the reason is empty (every self-test module has to say what it judges and why it is expensive)"
-                            % name)
-    entries = dict((name, self_test_marker_entry_of(name)) for name in declared_self_test_modules())
-    for name in sorted(entries):
-        if name not in SELF_TEST_ONLY:
-            problems.append("%s: its source carries the %s marker but the registry does not name it (a self-test"
-                            " module that is not registered would silently land in the fast tier)"
-                            % (name, SELF_TEST_MODULE_MARK))
-    for name in sorted(SELF_TEST_ONLY):
-        if name not in entries:
-            problems.append("%s: the registry names it but its source carries no %s marker (the marker is what"
-                            " makes it self-declare; without it the registry entry rots silently)"
-                            % (name, SELF_TEST_MODULE_MARK))
-        elif not str(entries[name] or "").strip():
-            problems.append("%s: its %s marker names no entry under test (it has to say tests/run_all.py /"
-                            " mise run test / mise run build)" % (name, SELF_TEST_MODULE_MARK))
-    problems.extend(full_tier_class_problems())
-    problems.extend(portable_tier_problems())
-    problems.extend(tier_partition_problems())
-    return problems
-
-
-FULL_TIER_CLASSES = {
-    "portable": "its evidence is a portable-build product (an exe under build/portable-build, or the package packed from it)",
-    "slow": "it needs no portable product: it is simply too slow for the fast tier",
-}
-
-# 只认要盘上真产物的调用：import 与命名常量不算。
-PORTABLE_PRODUCT_MODULES = ("portable_support", "portable_window_support", "portable_host_support",
-                            "portable_stub_support", "pack_portable")
-PORTABLE_PRODUCT_CALLS = (
-    "require_portable_build", "portable_build_available", "portable_build_reason",
-    "package", "package_once", "package_handoff", "package_paths", "pack_argv", "run_pack", "unpack_to",
-    "prepare_handoff", "check_forbidden", "check_licenses",
-    "check_control_port_in_purified_env", "check_control_port_preference_off",
-    "check_the_windowless_host_in_a_purified_env", "check_window_path",
-    "check_the_bindings", "check_the_stub_interpreter", "check_ops_stub", "check_py_typed",
-    "packaged_api_exit", "run_window_script", "run_the_packaged_cli", "collect_the_host", "copy_package_outside",
-)
-PORTABLE_ABSENCE_JUDGES = {
-    "test_69_run_all_skip_path": "it points the portable locator at a directory that does not exist and judges the skip"
-        " contract: what it needs is the absence of those products, not the products",
-}
-
-def module_sources():
-    """看模块级 AST 的调用图，而不是文本。"""
-    sources = {}
-    paths = glob.glob(os.path.join(MODULES, "*.py"))
-    paths += glob.glob(os.path.join(HERE, "*.py"))
-    paths += glob.glob(os.path.join(ROOT, "tools", "**", "*.py"), recursive=True)
-    for path in paths:
-        module = os.path.splitext(os.path.basename(path))[0]
-        if module == "__init__":
-            continue
-        try:
-            with open(path, "r", encoding="utf-8") as handle:
-                tree = ast.parse(handle.read())
-        except (OSError, SyntaxError):
-            continue
-        definitions = {}
-        imported = {}
-        for node in tree.body:
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                definitions[node.name] = node
-            elif isinstance(node, ast.Import):
-                for alias in node.names:
-                    name = alias.name.split(".")[-1] if alias.name.startswith("tools.") else alias.name.split(".")[0]
-                    imported[alias.asname or name] = name
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                if node.module == "tools" or node.module.startswith("tools."):
-                    parts = node.module.split(".")
-                    imported[parts[-1]] = parts[-1]
-                    for alias in node.names:
-                        imported[alias.asname or alias.name] = alias.name
-                else:
-                    for alias in node.names:
-                        imported[alias.asname or alias.name] = node.module.split(".")[0]
-        sources[module] = (tree, definitions, imported)
-    return sources
-
-
-def module_calls(node):
-    for call in ast.walk(node):
-        if not isinstance(call, ast.Call):
-            continue
-        func = call.func
-        if isinstance(func, ast.Name):
-            yield ("name", func.id)
-        elif isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
-            yield ("attr", func.value.id, func.attr)
-
-
-def module_body(sources, module, definition):
-    tree, definitions, _imported = sources[module]
-    return tree if definition is None else definitions[definition]
-
-
-def called_definitions(sources, module, definition):
-    """函数体叫到且本仓有定义的函数；名字解析只看 import。"""
-    _tree, definitions, imported = sources[module]
-    found = set()
-    for call in module_calls(module_body(sources, module, definition)):
-        if call[0] == "name":
-            name = call[1]
-            if name in definitions:
-                found.add((module, name))
-            elif name in imported and name in sources.get(imported[name], (None, {}))[1]:
-                found.add((imported[name], name))
-        else:
-            alias, attr = call[1], call[2]
-            target = imported.get(alias)
-            if attr in sources.get(target, (None, {}))[1]:
-                found.add((target, attr))
-    return found
-
-
-def portable_helpers_of(sources, module):
-    """模块叫到的、需要真产物的助手名列表。"""
-    _tree, _definitions, imported = sources[module]
-    found = set()
-    for call in module_calls(module_body(sources, module, None)):
-        if call[0] == "attr":
-            target, name = imported.get(call[1]), call[2]
-        else:
-            target, name = imported.get(call[1]), call[1]
-        if target in PORTABLE_PRODUCT_MODULES and name in PORTABLE_PRODUCT_CALLS:
-            found.add("%s.%s" % (target, name))
-    return sorted(found)
-
-
-def full_tier_class(module):
-    reason = str(FULL_TIER_ONLY.get(module) or "").strip()
-    if not reason.startswith("[") or "]" not in reason:
-        return None
-    return reason[1:reason.index("]")]
-
-
-def full_tier_class_problems():
-    problems = []
-    for module in sorted(FULL_TIER_ONLY):
-        tag = full_tier_class(module)
-        if tag not in FULL_TIER_CLASSES:
-            problems.append("%s: its FULL_TIER_ONLY reason has to start with one of %s (got %r): the full tier holds"
-                            " two kinds of module -- one whose evidence is a portable-build product and one that is"
-                            " merely too slow -- and every entry has to say which one it is"
-                            % (module, sorted(FULL_TIER_CLASSES), tag))
-    return problems
-
-
-def portable_tier_problems():
-    """不变量一：要 portable-build 产物的模块必须在 full 档。反方向不判（full 也收「只是太慢」的模块）。"""
-    problems = []
-    sources = module_sources()
-    needs = {}
-    for module in module_names(DEFAULT_PATTERN):
-        if module not in sources:
-            continue
-        helpers = portable_helpers_of(sources, module)
-        if helpers:
-            needs[module] = helpers
-    for module in sorted(needs):
-        if module in PORTABLE_ABSENCE_JUDGES:
-            continue
-        if module not in FULL_TIER_ONLY:
-            problems.append("%s: it calls %s, so its evidence is a portable-build product, and it is not in"
-                            " FULL_TIER_ONLY (the portable build only exists in the full tier, so a criterion that"
-                            " consumes it cannot be in the fast one)" % (module, ", ".join(needs[module])))
-        elif full_tier_class(module) != "portable":
-            problems.append("%s: it calls %s and its FULL_TIER_ONLY reason is tagged [%s]: a module whose evidence is a"
-                            " portable-build product has to be tagged [portable]"
-                            % (module, ", ".join(needs[module]), full_tier_class(module)))
-    for module in sorted(FULL_TIER_ONLY):
-        if full_tier_class(module) == "portable" and module not in needs:
-            problems.append("%s: its FULL_TIER_ONLY reason says [portable], but no call in its source needs a"
-                            " portable-build product (the tag has to be the fact, not the habit)" % module)
-    return problems
-
-
-def tier_partition_problems():
-    """不变量三：fast 是 full 的子集，full 与 self-test 不相交，而且每个模块恰好落在一档里。"""
-    problems = []
-    fast = set(tier_modules(DEFAULT_PATTERN, TIER_FAST))
-    full = set(tier_modules(DEFAULT_PATTERN, TIER_FULL))
-    self_tier = set(tier_modules(DEFAULT_PATTERN, TIER_SELF))
-    for module in sorted(fast - full):
-        problems.append("%s: the fast tier collects it and the full tier does not (fast has to be a subset of full:"
-                        " whatever the fast tier runs, a wider run runs too)" % module)
-    for module in sorted(full & self_tier):
-        problems.append("%s: the full tier and the self-test tier both collect it (they must not intersect: a module"
-                        " judges either the product or the repository's non-product half)" % module)
-    covered = set()
-    for name in TIERS:
-        covered |= set(tier_modules(DEFAULT_PATTERN, name))
-    for module in sorted(set(module_names(DEFAULT_PATTERN)) - covered):
-        problems.append("%s: no tier collects it (every module has to land in one of the three tiers)" % module)
-    return problems
-
-
-def module_names(pattern):
+def module_names(pattern, dirs=MODULE_DIRS):
     names = set()
-    for segment in pattern_segments(pattern):
-        for path in glob.glob(os.path.join(MODULES, segment)):
+    for directory in dirs:
+        for path in glob.glob(os.path.join(directory, pattern)):
             if not os.path.isfile(path) or not path.lower().endswith(".py"):
                 continue
             name = os.path.splitext(os.path.basename(path))[0]
@@ -762,63 +281,25 @@ def module_names(pattern):
 
 
 def tier_modules(pattern, tier):
-    names = module_names(pattern)
-    named = set()
-    for _name, groups, _hint in TIER_SCOPE:
-        for group in groups:
-            if group != REST_GROUP:
-                named.update(group)
-    wanted = ()
-    for name, groups, _hint in TIER_SCOPE:
-        if name == tier:
-            wanted = groups
-            break
-    picked = set()
-    for group in wanted:
-        if group == REST_GROUP:
-            picked.update(name for name in names if name not in named)
-        else:
-            picked.update(name for name in names if name in group)
-    return [name for name in names if name in picked]
+    return module_names(pattern, TIER_DIRS[tier])
 
 
-def uncollected_buckets(pattern, tier):
-    if tier == TIER_SELF:
-        return []
-    collected = set(tier_modules(pattern, tier))
-    buckets = []
-    seen = False
-    for name, _tables, hint in TIER_SCOPE:
-        if name == tier:
-            seen = True
-            continue
-        if not seen:
-            continue
-        bucket = [module for module in tier_modules(pattern, name) if module not in collected]
-        if bucket:
-            buckets.append((name, bucket, hint))
-    return buckets
-
-
-def buckets_text(pattern, tier, with_modules=False):
-    parts = []
-    for name, modules, hint in uncollected_buckets(pattern, tier):
-        where = " (modules: %s)" % ", ".join(modules) if with_modules and modules else ""
-        parts.append("%s tier (%d module(s)%s; run them with: %s)"
-                     % (name, len(modules), where, hint))
-    return "; ".join(parts)
+def module_file(name):
+    for directory in MODULE_DIRS:
+        path = os.path.join(directory, name + ".py")
+        if os.path.isfile(path):
+            return path
+    return None
 
 
 def run_label(args):
     return "pattern" if args.pattern is not None else args.tier
 
 
-def reports_scope(args):
-    return args.pattern is None and args.tier != TIER_SELF
-
-
 def module_suite(name):
-    return unittest.defaultTestLoader.discover(MODULES, pattern=name + ".py", top_level_dir=MODULES)
+    path = module_file(name)
+    directory = os.path.dirname(path) if path else MODULES
+    return unittest.defaultTestLoader.discover(directory, pattern=name + ".py", top_level_dir=directory)
 
 
 def iter_cases(suite):

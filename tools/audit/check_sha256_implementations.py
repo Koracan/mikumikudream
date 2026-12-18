@@ -183,7 +183,7 @@ def main(argv=None):
         for item in bad:
             print("[RED] %s" % item)
         print("[SUMMARY] %d red (the one implementation on this surface is tools/common/hashing.py; the C++ half is judged by"
-              " the link set in tests/modules/test_29_sha256_single_implementation.py)" % len(bad))
+              " the link set in tests/self/test_29_sha256_single_implementation.py)" % len(bad))
         return 1
     print("[OK] sha256 has exactly one implementation on the Python surface: tools/common/hashing.py"
           " (%d files hit, all of them on the exemption list or the always-allowed list)" % len(found))
