@@ -102,7 +102,7 @@ data.window(0, 5, bones=["落下物"])    # 一帧区间的完整 16 数矩阵
 
 ## 它把哪些陷阱写成了代码
 
-1. **DPI 虚拟化**（通用，见 `docs/agents/windows-pitfalls.md`）。`win32.py` 在 import
+1. **DPI 虚拟化**。`win32.py` 在 import
    时就声明 PER_MONITOR_AWARE_V2；`dpi_report()` 把生效方式与分辨率记进 run.json 的
    `environment.dpi`。
 2. **WM_SETTEXT 填对话框会要命**（通用，同上）。它**确实**写得进去（`WM_GETTEXTLENGTH` 0 -> 1），

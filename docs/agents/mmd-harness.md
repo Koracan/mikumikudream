@@ -19,4 +19,4 @@
 
 ## 2. 产物
 
-`run.json`、`oracle.jsonl`（逐帧逐骨世界矩阵）、`provenance.json`、`run.log` 与对话框截图。形状与读法见 `tools/mmd_harness/README.md`；通用 Windows 陷阱见 `docs/agents/windows-pitfalls.md`。
+`run.json`、`oracle.jsonl`（逐帧逐骨世界矩阵）、`provenance.json`、`run.log` 与对话框截图。形状与读法见 `tools/mmd_harness/README.md`。
