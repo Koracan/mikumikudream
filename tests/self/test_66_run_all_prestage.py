@@ -100,11 +100,9 @@ class PackagingHappensOnceTest(unittest.TestCase):
         repo = consumer_repo("pack-fail")
         pack = write_script(repo, "fake_pack.py", FAKE_PACK_FAIL)
         proc = harness.run(repo, "--tier", "full", "-j", "4", env={"MMDM_TEST_PACK": pack})
-        self.assertEqual(proc.returncode, run_all.RUN_EXIT_NO_VERDICT, proc.stdout + proc.stderr)
-        self.assertNotEqual(proc.returncode, run_all.RUN_EXIT_PRODUCT_RED,
-                            "nothing was judged here: the product-red code would be a lie")
-        self.assertNotEqual(proc.returncode, run_all.RUN_EXIT_REFUSED,
-                            "the prestage did run; this is not a refusal")
+        self.assertEqual(proc.returncode, run_all.EXIT_CANNOT_RUN, proc.stdout + proc.stderr)
+        self.assertNotEqual(proc.returncode, run_all.EXIT_NOT_GREEN,
+                            "nothing was judged here: the not-green code would be a lie")
         stages = harness.records(proc, "stage")
         self.assertEqual(len(stages), 1, stages)
         self.assertEqual([row.get("rc") for row in stages], [7],

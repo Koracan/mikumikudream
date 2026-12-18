@@ -19,12 +19,11 @@ from tools.package_docs import package_names  # noqa: E402
 from run_all_collect import (  # noqa: E402
     DEFAULT_JOBS_CAP,
     DEFAULT_PATTERN,
+    EXIT_CANNOT_RUN,
+    EXIT_NOT_GREEN,
+    EXIT_OK,
     PACKAGE_CONSUMERS,
     PACK_COMMAND_ENV,
-    RUN_EXIT_NO_VERDICT,
-    RUN_EXIT_OK,
-    RUN_EXIT_PRODUCT_RED,
-    RUN_EXIT_REFUSED,
     STALL_TIMEOUT_ENV,
     TIERS,
     TIER_FAST,
@@ -40,11 +39,11 @@ from run_all_collect import (  # noqa: E402
     tail_lines,
     tier_modules,
 )
-from run_all_lock import RunLock, process_alive
+from run_all_lock import RunLock
 from run_all_report import (
     COUNTED_STATUSES,
+    RUN_VERDICT_GREEN,
     RUN_VERDICT_NO_VERDICT,
-    RUN_VERDICT_PRODUCT_RED,
     ResultRecorder,
     VOID_STATUSES,
     build_header,
@@ -99,14 +98,14 @@ def packed_artifacts_verdict(plan):
     except Exception as exc:      # noqa: BLE001
         print("[FAIL] this run judges the delivered artifacts, but the packaging implementation is out of reach (%s):"
               " %s" % (exc, ", ".join(sorted(consumers))), file=sys.stderr)
-        return RUN_EXIT_REFUSED
+        return EXIT_CANNOT_RUN
     exe = os.path.join(support.PORTABLE_EXE_DIR, support.common.CLI_BUILD_NAME)
     if not os.path.isfile(exe):
         print("[FAIL] this run judges the bytes of the delivered artifacts, and the portable build is not there: %s"
               % exe, file=sys.stderr)
         print("[FAIL] mise run portable-build puts it there; mise run test --tier full stages the package first."
               " The modules that need it: %s" % ", ".join(sorted(consumers)), file=sys.stderr)
-        return RUN_EXIT_REFUSED
+        return EXIT_CANNOT_RUN
     return None
 
 
@@ -325,7 +324,7 @@ def list_main(args):
     if len(names) != total:
         print("[FAIL] the --list count and countTestCases() disagree: listed %d lines, countTestCases()=%d"
               % (len(names), total), file=sys.stderr)
-        return RUN_EXIT_REFUSED
+        return EXIT_CANNOT_RUN
     return 0
 
 
@@ -336,8 +335,8 @@ def parse_args(argv):
                          % package_names.CLI_BUILD_NAME)
     ap.add_argument("--mmdm_gui", default=None,
                     help="the window executable the modules that open a real window start, handed to them as"
-                         " $MMDM_GUI_EXE (default <repo>/build/%s, the product one; nothing else is"
-                         " redirected)" % package_names.GUI_BUILD_NAME)
+                         " $MMDM_GUI_EXE when given or when <repo>/build/%s exists (default build/mmdm_gui.exe"
+                         " if present; nothing else is redirected)" % package_names.GUI_BUILD_NAME)
     ap.add_argument("--pattern", default=None,
                     help="which test modules to collect: one filename glob matched across tests/modules,"
                          " tests/full and tests/self (a name without a suffix gets .py filled in;"
@@ -364,7 +363,7 @@ def main(argv=None):
         return worker_main(args)
     lock = RunLock()
     if not lock.acquire():
-        return RUN_EXIT_REFUSED
+        return EXIT_CANNOT_RUN
     try:
         return whole_run(args)
     finally:
@@ -374,17 +373,17 @@ def main(argv=None):
 def whole_run(args):
     if args.jobs is not None and args.jobs < 1:
         print("[FAIL] --jobs has to be at least 1 (-j 1 is the serial escape hatch): %r" % (args.jobs,), file=sys.stderr)
-        return RUN_EXIT_REFUSED
+        return EXIT_CANNOT_RUN
     if not os.path.isdir(HERE):
         print("[FAIL] the tests directory does not exist: %s" % HERE, file=sys.stderr)
-        return RUN_EXIT_REFUSED
+        return EXIT_CANNOT_RUN
     if args.list:
         return list_main(args)
 
     mmdm = os.path.abspath(args.mmdm)
     if not os.path.isfile(mmdm):
         print("[FAIL] mmdm not found: %s (run mise run build first)" % mmdm, file=sys.stderr)
-        return RUN_EXIT_REFUSED
+        return EXIT_CANNOT_RUN
 
     os.environ["MMDM_EXE"] = mmdm
     mmdm_gui = os.path.abspath(args.mmdm_gui or os.path.join(ROOT, "build", package_names.GUI_BUILD_NAME))
@@ -449,11 +448,9 @@ def whole_run(args):
     for line in out:
         print(line)
     verdict = run_verdict(counts)
-    if verdict == RUN_VERDICT_PRODUCT_RED:
-        return RUN_EXIT_PRODUCT_RED
-    if verdict == RUN_VERDICT_NO_VERDICT:
-        return RUN_EXIT_NO_VERDICT
-    return RUN_EXIT_OK
+    if verdict == RUN_VERDICT_GREEN:
+        return EXIT_OK
+    return EXIT_NOT_GREEN
 
 
 def summarise(entries, order):
@@ -497,7 +494,7 @@ def short_circuit(args, mmdm, prestage, plan, jobs, actual_jobs):
           " single case was judged" % prestage.get("rc"))
     print(result_file_line(path))
     print("[ERROR] packaging prestage: rc=%s, command %s" % (prestage.get("rc"), prestage.get("command")))
-    return RUN_EXIT_NO_VERDICT
+    return EXIT_CANNOT_RUN
 
 
 def write_result(path, body):

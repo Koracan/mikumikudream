@@ -1,13 +1,12 @@
 #!/usr/bin/env python
 #MISE description="Run test"
-"""按档构建并跑整跑：只接 runner 参数，构建参数一条也不接；参数全部在建之前判完。
+"""Build what the chosen tier needs and run the tests.
 
---tier fast / self-test 只建开发版；--tier full 额外建便携版；--no-build 不 configure；
---mmdm 隐含 --no-build。
+--tier fast / self-test build the dev variant; --tier full also builds the portable variant;
+--no-build skips both; --mmdm implies --no-build.
 
-退出码：0 绿 / 1 pinned CPython 不在 / 2 构建失败 / 3 测出产品红（runner 拒跑也记这个码）/
-        4 pin 不符 / 5 pin 校验器不在 / 6 参数被点名拒绝 / 7 这一次没有判定（有未判定而无 fail、
-        问不到构建图、打包前置失败短路，三条同码）。
+Exit codes: 0 green; 1 not green (product-red or no-verdict); 2 could not run
+(bad argument, pin failure, build failure, refusal, prestage failure).
 """
 
 import os
@@ -22,8 +21,7 @@ if TESTS not in sys.path:
     sys.path.insert(0, TESTS)
 
 from tools.runtime import pinned_python  # noqa: E402
-# 整跑的码表只有一份实现，这里读它，不在这里重数 3 / 2。
-from run_all_collect import RUN_EXIT_NO_VERDICT as RUNNER_NO_VERDICT_RC  # noqa: E402
+from run_all_collect import EXIT_CANNOT_RUN, EXIT_NOT_GREEN, EXIT_OK  # noqa: E402
 
 ENV_BUILD_DIR = "MMDM_BUILD_DIR"
 ENV_PACK_EXE_DIR = "MMDM_PACK_EXE_DIR"
@@ -35,48 +33,38 @@ EXE_NAME = "mmdm.exe" if os.name == "nt" else "mmdm"
 TASK_FLAGS = ("--no-build",)
 RUNNER_FLAGS_WITH_VALUE = ("--tier", "--jobs", "-j", "--pattern", "--mmdm", "--mmdm_gui")
 RUNNER_FLAGS = ("--verbose", "--list")
-HELP_FLAGS = ("-h", "--help", "/?")
+HELP_FLAGS = ("-h", "--help")
 TIERS = ("fast", "full", "self-test")
 FAST_TIER = "fast"
 FULL_TIER = "full"
 SELF_TEST_TIER = "self-test"
 
-EXIT_OK = 0
-EXIT_NO_PYTHON = 1
-EXIT_BUILD_FAILED = 2
-EXIT_TESTS_FAILED = 3
-EXIT_PIN_FAILED = 4
-EXIT_NO_PIN_CHECKER = 5
-EXIT_BAD_ARGUMENTS = 6
-#: 没有判定时 runner 给自己的码，这里映射成 7；3 仍是测出产品红，两件事不共用一个码。
-EXIT_NO_VERDICT = 7
-
 BUILD_HINT = "mise run build -- -DNAME=VALUE"
 RUNNER_FLAG_LIST = ("--tier fast|full|self-test  --jobs N  -j N  --pattern GLOB  --mmdm EXE"
                     "  --mmdm_gui EXE  --verbose  --list")
 
-USAGE = """usage: mise run test [task argument]... [runner argument]...
-  task arguments (this script consumes them; they never reach the runner):
-    --no-build            build nothing at all and test the exe already on disk
-  runner arguments (the whole line goes to tests/run_all.py):
+USAGE = """usage: mise run test [--no-build] [runner argument]...
+  task arguments (consumed here; never reach the runner):
+    --no-build            build nothing and test the exe already on disk
+  runner arguments (handed to tests/run_all.py):
     --tier fast|full|self-test
-                          fast (default) = the fast tier; full = the full tier (release /
-                          wrap-up), which also builds the portable variant the real-archive
-                          acceptance packs; self-test = the criteria that judge the repository's
-                          non-product half (the test machine + the readings machine), dev variant only
-    --jobs N / -j N       worker processes
-    --pattern GLOB        run only the matching cases (a segment without a suffix gets .py filled
-                          in; without it the tier decides)
-    --mmdm EXE            the exe under test; **implies --no-build** and says so when it fires
-    --mmdm_gui EXE        the window executable the modules that open a real window start
-                          (default build/mmdm_gui.exe, the product one; only those modules are redirected)
-    --verbose             transcribe each module's verbosity to stdout
-    --list                list the collected modules and exit
-  build arguments are refused by name -- this task decides *whether* to build, it never takes
-  configure arguments (mise strips the `--` separator, so `mise run test -- -DNAME=VALUE`
-  lands on exactly the same refusal):
-    %s
-  no argument = build + the fast tier; -h|--help|/? = this text""" % BUILD_HINT
+                          fast (default) = tests/modules;
+                          full = tests/modules + tests/full, and also builds the portable variant
+                          the real-archive acceptance packs;
+                          self-test = tests/self
+    --jobs N / -j N       concurrent worker processes (default min(cpu_count, 12)); -j 1 is serial
+    --pattern GLOB        one filename glob matched across tests/modules, tests/full and
+                          tests/self (a name without a suffix gets .py filled in); ignores --tier
+    --mmdm EXE            the exe under test; implies --no-build
+    --mmdm_gui EXE        the window executable the modules that open a real window start, handed
+                          to them as $MMDM_GUI_EXE (default build/mmdm_gui.exe when present)
+    --verbose             also print each module's verbosity=2 transcript on stdout
+    --list                list the collected cases and exit
+  -h / --help             this text
+  build arguments are refused by name; build with: %s
+  no arguments = build the dev variant, then run the fast tier
+  exit codes: 0 green; 1 not green (product-red or no-verdict); 2 could not run
+              (bad argument, pin failure, build failure, refusal, prestage failure)""" % BUILD_HINT
 
 
 def fail(message):
@@ -124,9 +112,9 @@ def parse_arguments(argv):
             continue
         if lowered in RUNNER_FLAGS_WITH_VALUE:
             if index + 1 >= len(argv):
-                return "refuse", ["%s takes a value: this task's runner arguments --tier / --jobs"
-                                  " / -j / --pattern / --mmdm are split into two tokens"
-                                  ' ("--flag value")' % token]
+                return "refuse", ["%s takes a value: this task's runner arguments %s are split into"
+                                  ' two tokens ("--flag value")'
+                                  % (token, " / ".join(RUNNER_FLAGS_WITH_VALUE))]
             runner_args.extend(argv[index:index + 2])
             index += 2
             continue
@@ -239,10 +227,9 @@ def print_verdict(reported):
         print(line, flush=True)
 
 def main(argv):
-    # pin 检查必须在参数解析之前。
-    python, rc = pinned_python.check(exit_missing=EXIT_NO_PYTHON,
-                                    exit_no_checker=EXIT_NO_PIN_CHECKER,
-                                    exit_pin=EXIT_PIN_FAILED)
+    python, rc = pinned_python.check(exit_missing=EXIT_CANNOT_RUN,
+                                    exit_no_checker=EXIT_CANNOT_RUN,
+                                    exit_pin=EXIT_CANNOT_RUN)
     if rc != EXIT_OK:
         return rc
 
@@ -253,14 +240,14 @@ def main(argv):
     if kind == "refuse":
         for line in payload:
             fail(line)
-        return EXIT_BAD_ARGUMENTS
+        return EXIT_CANNOT_RUN
 
     task_flags, runner_args = payload
     tier = flag_value(runner_args, "--tier") or FAST_TIER
     if tier.lower() not in TIERS:
         for line in refuse_tier(tier):
             fail(line)
-        return EXIT_BAD_ARGUMENTS
+        return EXIT_CANNOT_RUN
 
     notes, plan = build_plan(task_flags, runner_args)
     for line in notes:
@@ -269,25 +256,22 @@ def main(argv):
         rc = run_mise_task(task)
         if rc != 0:
             fail("mise run %s: build failed (rc=%d), tests were not run" % (task, rc))
-            return EXIT_BUILD_FAILED
+            return EXIT_CANNOT_RUN
 
     if flag_index(runner_args, "--mmdm") < 0:
         runner_args = ["--mmdm", os.path.join(os.path.abspath(env_build_dir()), EXE_NAME)] \
             + runner_args
     info("run tests")
     rc, reported = run_the_runner(python, runner_args)
-    # 收尾只在这里一处：读数机器念完这一跑的读数，才轮到本入口的码。
     print_verdict(reported)
-    if rc == RUNNER_NO_VERDICT_RC:
-        # 「没产出判定」有自己的码：读码的人不必读完结果文件就知道。
-        fail("this run produced no verdict (the runner's own exit %d; its product-red one is 1 and a"
-             " refusal is 2): nothing here was judged, so this is not 'the tests failed'" % rc)
-        return EXIT_NO_VERDICT
-    if rc != 0:
-        fail("tests failed (exit %d)" % rc)
-        return EXIT_TESTS_FAILED
-    print("[OK] tests", flush=True)
-    return EXIT_OK
+    if rc == EXIT_OK:
+        print("[OK] tests", flush=True)
+        return EXIT_OK
+    if rc == EXIT_CANNOT_RUN:
+        fail("the run could not run (the runner's exit is 2)")
+        return EXIT_CANNOT_RUN
+    fail("tests not green (the runner's exit is %d)" % rc)
+    return EXIT_NOT_GREEN
 
 
 if __name__ == "__main__":

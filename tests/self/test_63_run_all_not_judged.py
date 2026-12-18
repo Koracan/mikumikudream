@@ -58,9 +58,9 @@ class AFakeRepoRunSaysNoVerdictTest(unittest.TestCase):
         repo = harness.make_repo("not-judged", {"test_aaa_not_judged.py": not_judged_module()})
         proc = harness.run(repo, "-j", "2")
         blob = proc.stdout + proc.stderr
-        self.assertEqual(proc.returncode, run_all.RUN_EXIT_NO_VERDICT,
-                         "a run in which one case says 'I cannot judge this run' is **no verdict**,"
-                         " not a product red:\n%s" % blob)
+        self.assertEqual(proc.returncode, run_all.EXIT_NOT_GREEN,
+                         "a run in which one case says 'I cannot judge this run' is no verdict,"
+                         " so it is not green:\n%s" % blob)
         body = harness.result_body(proc)
         rows = harness.case_rows(body)
         by_status = {}
@@ -91,7 +91,7 @@ class ARedIsNotEatenByThatCellTest(unittest.TestCase):
             "test_bbb_fails.py": failing_module()})
         proc = harness.run(repo, "-j", "2")
         blob = proc.stdout + proc.stderr
-        self.assertEqual(proc.returncode, run_all.RUN_EXIT_PRODUCT_RED, blob)
+        self.assertEqual(proc.returncode, run_all.EXIT_NOT_GREEN, blob)
         body = harness.result_body(proc)
         counts = harness.account(body)["counts"]
         self.assertEqual((counts["failed"], counts["unknown"]), (1, 1), body)
@@ -109,7 +109,7 @@ class AnOrdinaryRunIsNotTouchedTest(unittest.TestCase):
                                  {"test_aaa_plain.py": harness.trivial_module(cases=2)})
         proc = harness.run(repo, "-j", "2")
         blob = proc.stdout + proc.stderr
-        self.assertEqual(proc.returncode, run_all.RUN_EXIT_OK, blob)
+        self.assertEqual(proc.returncode, run_all.EXIT_OK, blob)
         body = harness.result_body(proc)
         self.assertEqual([row for row in harness.case_rows(body) if row["status"] == "unknown"], [], body)
         self.assertEqual(harness.header_cell(proc, "verdict"), "green", body)

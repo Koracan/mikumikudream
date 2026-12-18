@@ -82,7 +82,7 @@ with open(os.path.join(results, "stub.txt"), "w", encoding="utf-8") as handle:
     for arg in sys.argv[1:]:
         handle.write("argv=%s" % arg + chr(10))
 print("[stub] run_all ran with", sys.argv[1:])
-#   反证臂要的是 runner 那几种**退出码**（票 load/03）：一次产品红 / 一次「没产出判定」。
+#   反证臂要的是 runner 的退出码：这一次把这个号原样交给入口。
 sys.exit(int(os.environ.get("STUB_RUN_ALL_RC") or 0))
 '''
 
@@ -299,7 +299,7 @@ class TestEntryPointFailureContractTest(unittest.TestCase):
         repo, marker = make_fake_repo("py-pin-bad")
         empty = os.path.join(repo, "no-such-prefix")
         rc, out = run_driver(repo, extra_env={"MMDM_PYTHON_ROOT": empty})
-        self.assertEqual(rc, 1, out)
+        self.assertEqual(rc, 2, out)
         self.assertFalse(os.path.exists(marker), "the pin did not pass yet the tests ran anyway: %s" % out)
         self.assertIn(pinned_interpreter(empty), out,
                       "the verdict has to name the pinned interpreter that is missing")
@@ -308,7 +308,7 @@ class TestEntryPointFailureContractTest(unittest.TestCase):
         repo, marker = make_fake_repo("py-pin-version")
         break_pin_check(repo)
         rc, out = run_driver(repo)
-        self.assertEqual(rc, 4, out)
+        self.assertEqual(rc, 2, out)
         self.assertFalse(os.path.exists(marker), "the pin did not pass yet the tests ran anyway: %s" % out)
         self.assertIn("3.13", out, "it has to name the expected series")
 
@@ -318,19 +318,17 @@ class TestEntryPointFailureContractTest(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertTrue(os.path.exists(marker), "the build succeeded yet the tests never ran")
 
-    # 入口的编号空间与 runner 不同：拒跑 rc=2 也记 3，「没有判定」是 7。
-
     def stub_run_with(self, name, runner_rc):
         repo, _marker = make_fake_repo(name)
         return run_driver(repo, args=("--no-build",), extra_env={"STUB_RUN_ALL_RC": str(runner_rc)})
 
-    def test_a_product_red_from_the_runner_is_still_the_entrys_tests_failed(self):
-        rc, out = self.stub_run_with("code-product-red", 1)
-        self.assertEqual(rc, 3, out)
+    def test_a_not_green_runner_exit_is_propagated(self):
+        rc, out = self.stub_run_with("code-not-green", run_all_collect.EXIT_NOT_GREEN)
+        self.assertEqual(rc, 1, out)
 
-    def test_the_runner_no_verdict_code_gets_the_entrys_own_code(self):
-        rc, out = self.stub_run_with("code-no-verdict", run_all_collect.RUN_EXIT_NO_VERDICT)
-        self.assertEqual(rc, 7, out)
+    def test_a_cannot_run_runner_exit_is_propagated(self):
+        rc, out = self.stub_run_with("code-refused", run_all_collect.EXIT_CANNOT_RUN)
+        self.assertEqual(rc, 2, out)
 
 
 class TestEntryPointArgumentRoutingTest(unittest.TestCase):
@@ -347,27 +345,27 @@ class TestEntryPointArgumentRoutingTest(unittest.TestCase):
     def test_a_build_argument_is_refused_by_name_and_names_the_build_command(self):
         repo, marker = make_fake_repo("build-define")
         rc, out = run_task(repo, args=("-DMMDM_PORTABLE_BUILD=ON",))
-        self.assertEqual(rc, 6, out)
+        self.assertEqual(rc, 2, out)
         self.assertEqual(configure_args(repo, "build"), "", "having refused it, it ran the build anyway: %s" % out)
         self.assertFalse(os.path.exists(marker), "having refused it, it ran the tests anyway: %s" % out)
 
     def test_an_unknown_argument_is_refused_by_name(self):
         repo, marker = make_fake_repo("build-unknown")
         rc, out = run_driver(repo, args=("--fast",))
-        self.assertEqual(rc, 6, out)
+        self.assertEqual(rc, 2, out)
         self.assertEqual(configure_args(repo, "build"), "", "having refused it, it ran the build anyway: %s" % out)
         self.assertFalse(os.path.exists(marker), "having refused it, it ran the tests anyway: %s" % out)
 
     def test_a_runner_flag_without_its_value_is_refused_by_name(self):
         repo, marker = make_fake_repo("build-novalue")
         rc, out = run_driver(repo, args=("--tier",))
-        self.assertEqual(rc, 6, out)
+        self.assertEqual(rc, 2, out)
         self.assertFalse(os.path.exists(marker), "the argument was incomplete yet the tests ran anyway: %s" % out)
 
     def test_an_unknown_tier_is_refused_before_anything_is_built(self):
         repo, marker = make_fake_repo("build-badtier")
         rc, out = run_task(repo, args=("--tier", "quick"))
-        self.assertEqual(rc, 6, out)
+        self.assertEqual(rc, 2, out)
         self.assertEqual(configure_args(repo, "build"), "",
                          "the tier is judged before the build with bold markers: an unknown tier must not make us pay for a build first: %s" % out)
         self.assertEqual(configure_args(repo, "build/portable-build"), "", out)

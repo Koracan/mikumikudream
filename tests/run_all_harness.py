@@ -10,7 +10,7 @@ import sys
 
 import fake_program
 import tmp_root
-from run_all_collect import MODULE_DIRS, MODULES, module_file
+from run_all_collect import MODULE_DIRS
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -145,17 +145,12 @@ def fake_ninja_env(repo, targets, deps=None):
     return {"MMDM_NINJA": wrapper, "FAKE_NINJA_GRAPH": graph}
 
 
-def install_window_program(repo, name):
-    """把顶替窗口程序的那一份放进假树的 build/：块真的会起它，所以它必须是一支真程序。"""
-    return fake_program.copy_system_program(os.path.join(repo, "build", name), fake_program.ANSWERS)
-
-
 RUNNER_PARTS = ("run_all.py", "run_all_collect.py", "run_all_worker.py", "run_all_report.py",
                 "run_all_lock.py", "tmp_root.py", "not_judged.py", "run_all_subtree.py",
                 "src_read_audit.py")
 
 
-#: runner 那一族自己 import 的 tools 模块：假树里没有它，一个 import 就让整块红。
+#: runner 那一族自己 import 的 tools 模块：假树里没有它，一个 import 就让整个模块红。
 RUNNER_TOOL_PARTS = ("package_docs/package_names.py", "common/removal.py")
 
 
@@ -214,16 +209,6 @@ def apply_edits(texts, edits):
     return texts
 
 
-def patch_repo(repo, edits):
-    tests_dir = os.path.join(repo, "tests")
-    texts = {}
-    for name in RUNNER_PARTS:
-        with open(os.path.join(tests_dir, name), "r", encoding="utf-8") as handle:
-            texts[name] = handle.read()
-    write_runner_family(tests_dir, apply_edits(texts, edits))
-    write_runner_tools(repo)
-
-
 PORTABLE_STUB = '''# the fake tree's packaging implementation: the artifact verdict asks it where the
 # delivered binaries live, and nothing else in a fake tree may reach the real one
 import os
@@ -240,12 +225,12 @@ common = types.SimpleNamespace(CLI_BUILD_NAME="mmdm.exe")
 def make_repo(name, modules, edits=(), ninja=("mmdm.exe",), gui_exe=False, src="// fake\n",
               package_consumers=None, portable=True, full=None, self_tests=None):
     repo = os.path.join(TMP, name)
-    # Windows 上被杀的块会留下暂时被占的假树；把它挪开而不是等待，判据不睡。
+    # Windows 上被杀的模块会留下暂时被占的假树；把它挪开而不是等待，判据不睡。
     for attempt in range(20):
         shutil.rmtree(repo, ignore_errors=True)
         if not os.path.exists(repo):
             break
-        aside = "%s-stale-%d-%d" % (repo, os.getpid(), attempt)
+        aside = "%s-aside-%d-%d" % (repo, os.getpid(), attempt)
         try:
             os.replace(repo, aside)
         except OSError:
@@ -337,7 +322,7 @@ def result_body(proc):
 
 
 def reading_from_path(path):
-    """一份已经写在盘上的读数：header 的格子 + 逐条记录（机读孪生）。没有就是空的那一份。"""
+    """一份已经写在盘上的读数：header 的格子与逐条记录；没有就是空的那一份。"""
     empty = {"path": path, "header": {}, "records": []}
     if not path:
         return empty
@@ -379,10 +364,6 @@ def run_record(proc):
 def case_records(proc, module=None):
     rows = records(proc, "case")
     return [row for row in rows if module is None or row.get("module") == module]
-
-
-def stdout_lines(proc):
-    return [line for line in (proc.stdout or "").splitlines() if line.strip()]
 
 
 def result_line_text(text):

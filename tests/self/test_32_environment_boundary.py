@@ -11,6 +11,7 @@ if TESTS not in sys.path:
     sys.path.insert(0, TESTS)
 
 import run_all_harness as harness  # noqa: E402
+import run_all_collect  # noqa: E402
 
 import tmp_root
 
@@ -194,7 +195,7 @@ class CollectorModulesPutTheEnvironmentBackTest(unittest.TestCase):
 
     def test_the_modules_that_exec_the_collector_leave_no_key_behind(self):
         for name in COLLECTOR_MODULES:
-            proc = subprocess.run([PYTHON, self.probe, harness.module_file(name[: -len(".py")])],
+            proc = subprocess.run([PYTHON, self.probe, run_all_collect.module_file(name[: -len(".py")])],
                                   capture_output=True, text=True, encoding="utf-8",
                                   errors="replace", cwd=ROOT, env=dict(os.environ))
             report = probe_report(proc, name)

@@ -4,9 +4,9 @@
 
 射程：判"整跑被杀之后，它起的窗口还在不在"。两件可判事件：判据在窗口还活着的时候拿住它自己的
 把柄（Windows 上是它自己的句柄，POSIX 上是一个钉住那个号的 pidfd），等那份把柄被触发（这个
-进程结束了）；块没被拿住那一臂等不到事件，就用块自己报的那句 [SURVIVED] ... window=<号> 当现场。
-等待没有秒数：唯一的界是 runner 那道停滞检测（没有任何新块启动满 360 s），所以一扇真的被留下的
-窗口会让这一块记未判定（转录里 [T15] waiting for pid ... 那一行就是它的现场），永远不会变成绿。
+进程结束了）；模块没被拿住那一臂等不到事件，就用模块自己报的那句 [SURVIVED] ... window=<号> 当现场。
+等待没有秒数：唯一的界是 runner 那道停滞检测（没有任何新模块启动满 360 s），所以一扇真的被留下的
+窗口会让这个模块记未判定（转录里 [T15] waiting for pid ... 那一行就是它的现场），永远不会变成绿。
 它不判的：那扇窗口结束得有多快（那是 bench 的事，也不判"窗口是什么时候起来的"。
 """
 import os
@@ -33,12 +33,12 @@ from windowless_host_launcher import process_image_name  # noqa: E402
 WINDOW_ENV = "MMDM_SELFTEST_WINDOW_EXE"
 WINDOW_IS_UP = "[PORT] listening=1"
 
-#: 反证：把「拿住这一块」那一步从整跑里去掉，于是同一场戏里那一棵活了下来。
+#: 反证：把「拿住这个模块」那一步从整跑里去掉，于是同一场戏里那一棵活了下来。
 INJECTION = {
     "nt": ("            assigned = bool(_kernel32.AssignProcessToJobObject(self.job, handle))",
-           "            assigned = False       # 反证：这一步没了（块没被挂上作业对象）"),
+           "            assigned = False       # 反证：这一步没了（模块没被挂上作业对象）"),
     "posix": ('        return env, {"pass_fds": (self.death_read,), "start_new_session": True}',
-              "        return env, {}       # 反证：这一步没了（块不是自己那个会话的头，也没拿到那根管子）"),
+              "        return env, {}       # 反证：这一步没了（模块不是自己那个会话的头，也没拿到那根管子）"),
 }
 
 
@@ -150,8 +150,8 @@ else:
 def report(line):
     """把那句话交出去：先走父进程那根管子（handle 0 = 整跑继承来的那一根），没有管子就走 stdout。
 
-    整跑被杀那一族要的正是那根管子（它**活过整跑**）；而块自己正常结束的那一族没有管子，
-    它的话走 stdout —— 那一条落进这一块自己的转录（于是落进结果文件）。不取时间，也不睡。
+    整跑被杀那一族要的正是那根管子（它活过整跑）；而模块自己正常结束的那一族没有管子，
+    它的话走 stdout —— 那一条落进这个模块自己的转录（于是落进结果文件）。不取时间，也不睡。
     """
     if say_it((line + "\n").encode("ascii", "replace")):
         return
@@ -159,7 +159,7 @@ def report(line):
 
 
 def a_window_that_came_up():
-    """起那扇窗口并**等它自己报出控制端口**（产品那行 `[PORT] listening=1`，不取时间、不设界）。
+    """起那扇窗口并等它自己报出控制端口（产品那行 [PORT] listening=1，不取时间、不设界）。
 
     等的是产品自己的话：这条臂于是真的开起了一扇窗口（没起来时那一行会写着 came-up=False，
     判据据此红，而不是把一个从没活过的进程号当成现场）。
@@ -182,7 +182,7 @@ def a_window_that_came_up():
 THE_ARM = _ARM_COMMON + r'''
 
 def the_run_is_gone(pid):
-    """等**整跑**死掉：我拿它的句柄等它 —— 等一个可判事件，不取时间、不设界。"""
+    """等整跑死掉：我拿它的句柄等它 —— 等一个可判事件，不取时间、不设界。"""
     handle, _state = run_all_subtree.watch(pid)
     if handle is None:
         return
@@ -193,7 +193,7 @@ def the_run_is_gone(pid):
 
 
 def still_there(pid):
-    """那个窗口此刻还在吗：读它**自己的句柄**（进程表那一刻写着什么是别人看见的，不是它自己）。"""
+    """那个窗口此刻还在吗：读它自己的句柄（进程表那一刻写着什么是别人看见的，不是它自己）。"""
     return process_identity.of(pid, witness="the window this module started") is not None
 
 
@@ -214,7 +214,7 @@ class TheArmTest(unittest.TestCase):
         witness = threading.Thread(target=testify, args=(os.getppid(), window.pid))
         witness.daemon = True
         witness.start()
-        #   卡死：阻塞在一个**没有对端的读**上（对端连上了却一个字节也不送），于是这一块再也
+        #   卡死：阻塞在一个没有对端的读上（对端连上了却一个字节也不送），于是这一个模块再也
         #   返回不了 —— 收它的只能是被杀那一条路。
         import socket
         listener = socket.socket()

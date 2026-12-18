@@ -100,7 +100,7 @@ class TheReadingCaseTurnsTheWholeRunRedTest(unittest.TestCase):
     def test_the_default_tier_run_is_red_and_names_the_reader_and_the_file(self):
         repo = harness.make_repo("src-read-audit-fast", {READING_MODULE: reading_module()})
         proc = harness.run(repo, "-j", "2")
-        self.assertEqual(proc.returncode, run_all.RUN_EXIT_PRODUCT_RED,
+        self.assertEqual(proc.returncode, run_all.EXIT_NOT_GREEN,
                          "a case that opens a src/ file has to make the whole run red:\n%s"
                          % (proc.stdout + proc.stderr))
         self.assertEqual([row["case"] for row in self.failed_rows(proc)], [PROBE],
@@ -119,21 +119,21 @@ class TheReadingCaseTurnsTheWholeRunRedTest(unittest.TestCase):
         repo = harness.make_repo("src-read-audit-self", {},
                                  self_tests={READING_MODULE: reading_module()})
         proc = harness.run(repo, "--tier", "self-test", "-j", "2")
-        self.assertEqual(proc.returncode, run_all.RUN_EXIT_PRODUCT_RED, proc.stdout + proc.stderr)
+        self.assertEqual(proc.returncode, run_all.EXIT_NOT_GREEN, proc.stdout + proc.stderr)
         self.failed_rows(proc)
 
     def test_the_full_tier_run_is_red_too(self):
         repo = harness.make_repo("src-read-audit-full", {},
                                  full={READING_MODULE: reading_module()})
         proc = harness.run(repo, "--tier", "full", "-j", "2")
-        self.assertEqual(proc.returncode, run_all.RUN_EXIT_PRODUCT_RED, proc.stdout + proc.stderr)
+        self.assertEqual(proc.returncode, run_all.EXIT_NOT_GREEN, proc.stdout + proc.stderr)
         self.failed_rows(proc)
 
     def test_a_pattern_narrow_run_is_red_too(self):
         repo = harness.make_repo("src-read-audit-narrow", {CLEAN_MODULE: clean_module()},
                                  full={READING_MODULE: reading_module()})
         proc = harness.run(repo, "--pattern", READING_MODULE, "-j", "2")
-        self.assertEqual(proc.returncode, run_all.RUN_EXIT_PRODUCT_RED, proc.stdout + proc.stderr)
+        self.assertEqual(proc.returncode, run_all.EXIT_NOT_GREEN, proc.stdout + proc.stderr)
         body = harness.result_body(proc)
         self.assertEqual([row["case"] for row in rows_named(body)],
                          [PROBE, PROBE_BYSTANDER],

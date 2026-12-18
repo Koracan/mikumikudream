@@ -17,7 +17,6 @@ import sys
 RESULTS_DIRNAME = os.path.join("build", "test-results")
 COUNT_WORDS = ("passed", "failed", "errored", "skipped", "unknown")
 NOT_PASSING_WORDS = ("failed", "errored", "unknown")
-CASE_STATUSES = ("pass", "fail", "error", "skip", "unknown")
 RED_STATUSES = ("fail", "error")
 STATUS_COUNT_WORD = {"pass": "passed", "fail": "failed", "error": "errored",
                      "skip": "skipped", "unknown": "unknown"}
@@ -150,27 +149,6 @@ def load_run(path):
     if not readings["runs"]:
         readings["problems"].append("there is no run record in this file")
     return readings
-
-
-def reading_id(path):
-    abspath = os.path.abspath(path)
-    try:
-        with open(abspath, "r", encoding="utf-8", errors="replace") as handle:
-            for line in handle:
-                if not line.strip():
-                    continue
-                try:
-                    parsed = json.loads(line)
-                except ValueError:
-                    break
-                if isinstance(parsed, dict) and parsed.get("kind") == "header":
-                    fields = parsed.get("fields") or {}
-                    if isinstance(fields, dict) and fields.get("run_id"):
-                        return str(fields["run_id"])
-                break
-    except OSError:
-        return None
-    return os.path.splitext(os.path.basename(abspath))[0]
 
 
 def header_flag(readings, name):

@@ -47,8 +47,8 @@ class MissingThingStillSkipsTest(unittest.TestCase):
                               errors="replace", timeout=600, env=env)
         combined = proc.stdout + proc.stderr
         self.assertNotEqual(proc.returncode, 0, combined)
-        self.assertNotEqual(proc.returncode, run_all.RUN_EXIT_PRODUCT_RED,
-                            "nothing was judged here: the product-red code would be a lie")
+        self.assertNotEqual(proc.returncode, run_all.EXIT_NOT_GREEN,
+                            "nothing was judged here: the not-green code would be a lie")
         self.assertIn(EMPTY_EXE_DIR, combined, "the refusal has to name the directory it looked in")
         self.assertIn('mise run portable-build', combined, "the refusal has to carry the fetch-back command")
         self.assertIn("test_08_qt_whitelist", combined,

@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 import glob
-import json
 import os
 import re
 import sys
@@ -182,27 +181,17 @@ def stall_timeout():
     return given if given > 0.0 else float(STALL_TIMEOUT_SECONDS)
 
 
-def stall_timeout_text():
-    override = os.environ.get(STALL_TIMEOUT_ENV)
-    if override:
-        return "%gs (overridden by $%s)" % (stall_timeout(), STALL_TIMEOUT_ENV)
-    return "%gs" % stall_timeout()
-
-RUN_EXIT_OK = 0
-RUN_EXIT_PRODUCT_RED = 1
-RUN_EXIT_REFUSED = 2
-RUN_EXIT_NO_VERDICT = 3
+EXIT_OK = 0
+EXIT_NOT_GREEN = 1
+EXIT_CANNOT_RUN = 2
 
 
 PACK_COMMAND_ENV = "MMDM_TEST_PACK"
-PACKAGE_ARCHIVE_ENV = "MMDM_TEST_PACKAGE_ARCHIVE"
-PACKAGE_ROOT_ENV = "MMDM_TEST_PACKAGE_ROOT"
 
 RUN_LOCK_PATH = os.path.join(tmp_root.TEST_TMP, "run-all.lock")
 RUN_LOCK_ENV = "MMDM_TEST_RUN_LOCK"
 
 RESULTS_DIRNAME = os.path.join("build", "test-results")
-STAGE_MARK = "[STAGE]"
 
 SCENE_DIRNAME = "run-all"
 
@@ -228,7 +217,6 @@ def module_scene_paths(slot, module, token):
 
 
 OUTPUT_TAIL_LINES = 20
-OUTPUT_TAIL_CHARS = 1200
 DEAD_TRANSCRIPT_LINES = 60
 DEAD_TRANSCRIPT_CHARS = 8000
 
@@ -238,13 +226,6 @@ def tail_lines(text, lines=OUTPUT_TAIL_LINES):
     while kept and not kept[-1].strip():
         kept.pop()
     return kept[-max(1, int(lines)):]
-
-
-def squash_lines(lines, chars=OUTPUT_TAIL_CHARS):
-    flat = " ".join(" ".join((line or "").split()) for line in lines).strip()
-    if len(flat) > chars:
-        return "..." + flat[-chars:]
-    return flat
 
 
 def read_tail(path, lines=DEAD_TRANSCRIPT_LINES, chars=DEAD_TRANSCRIPT_CHARS):
@@ -350,7 +331,3 @@ def holder_cases(case, cases):
     else:
         owners = [name for name, class_of in cases if class_of == parent]
     return owners or None
-
-
-def case_count(n):
-    return "1 case" if n == 1 else "%d cases" % n
