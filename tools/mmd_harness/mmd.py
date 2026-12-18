@@ -54,7 +54,6 @@ AVI_FPS = 611
 PHYSICS_IDS = [269, 265, 270, 272, 271]
 
 SAVE_EDIT = 1148
-IME_PARKING_EDIT = 1001
 
 
 class MmdError(RuntimeError):

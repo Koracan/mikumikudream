@@ -23,7 +23,7 @@ if(NOT MMDM_PYTHON_ROOT)
 endif()
 if(NOT MMDM_PYTHON_ROOT OR NOT IS_DIRECTORY "${MMDM_PYTHON_ROOT}")
   message(FATAL_ERROR
-    "需要 MMDM_PYTHON_ROOT（Python 安装前缀，用作解释器 home）。tools/build.bat 会传，或自己 -DMMDM_PYTHON_ROOT=...")
+    "需要 MMDM_PYTHON_ROOT（Python 安装前缀，用作解释器 home）。mise run build 会传，或自己 -DMMDM_PYTHON_ROOT=...")
 endif()
 
 if(WIN32)

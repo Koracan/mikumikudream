@@ -400,20 +400,21 @@ PythonRuntime resolve_python_runtime() {
     }
 
     if (!portable.empty() && directory_exists(portable) && !portable_usable.usable) {
-        runtime.error = TextBuilder()
-                            .literal("[FAIL] the Python runtime next to the exe is on disk but unusable: ")
-                            .literal(portable)
-                            .literal("\n  ")
-                            .literal(portable_usable.why)
-                            .literal("\n  ")
-                            .literal(expected_note.value())
-                            .literal("\n  paths that were looked at (in search order):\n")
-                            .literal(join_lines(render_python_candidates(runtime.candidates)))
-                            .literal("  how to fix it: unpack the official embeddable package matching the pin into "
-                                     "that directory (tools\\verify_python_pin.py is the only source of the pin), or "
-                                     "delete that directory so the exe falls back to the one written in at build "
-                                     "time.")
-                            .take();
+        runtime.error =
+            TextBuilder()
+                .literal("[FAIL] the Python runtime next to the exe is on disk but unusable: ")
+                .literal(portable)
+                .literal("\n  ")
+                .literal(portable_usable.why)
+                .literal("\n  ")
+                .literal(expected_note.value())
+                .literal("\n  paths that were looked at (in search order):\n")
+                .literal(join_lines(render_python_candidates(runtime.candidates)))
+                .literal("  how to fix it: unpack the official embeddable package matching the pin into "
+                         "that directory (tools\\runtime\\verify_python_pin.py is the only source of the pin), or "
+                         "delete that directory so the exe falls back to the one written in at build "
+                         "time.")
+                .take();
         return runtime;
     }
     if (portable_usable.usable) {
@@ -504,7 +505,7 @@ PythonRuntime resolve_python_runtime() {
             .literal(join_lines(render_python_candidates(runtime.candidates)))
             .literal("  the released package ships <next to the exe>/python/ itself; on a dev machine set"
                      " MMDM_PYTHON_HOME=<prefix>, or put the interpreter matching the pin in the default"
-                     " prefix (see tools\\verify_python_pin.py).")
+                     " prefix (see tools\\runtime\\verify_python_pin.py).")
             .take();
     return runtime;
 }

@@ -223,9 +223,6 @@ def package_runtime_paths():
             "%s/LICENSE.txt" % PYTHON_DIR_NAME)
 
 
-#: 解释器第一次 import 时自己写的目录名：包里不留它，跑起来之后它自己会长出来。
-CACHE_DIR_NAME = "__pycache__"
-
 #: 标准库里不进包的那些；__pycache__ 含绝对源路径，会污染包。
 STDLIB_DROPPED = (
     "__pycache__",

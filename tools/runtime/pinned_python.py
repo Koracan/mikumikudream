@@ -40,7 +40,7 @@ def check(root=None, env=None, exit_missing=5, exit_no_checker=5, exit_pin=6):
     root = root if root is not None else env.get(ENV_ROOT, "")
     python = python_exe(root)
     if not os.path.isfile(python):
-        fail("the pinned CPython was not found: \"%s\" (%s=%s); tools\\verify_python_pin.py pins "
+        fail("the pinned CPython was not found: \"%s\" (%s=%s); tools\\runtime\\verify_python_pin.py pins "
              "the major.minor series" % (python, ENV_ROOT, root))
         return None, exit_missing
     if not is_a_windows_image(python):

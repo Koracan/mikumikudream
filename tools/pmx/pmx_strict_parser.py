@@ -50,30 +50,13 @@ MORPH_UV = 3
 MORPH_UV_MAX = 7
 MORPH_MATERIAL = 8
 MORPH_FLIP = 9
-MORPH_IMPULSE = 10
 MORPH_TYPES = set(range(0, 11))
 
 SKINNING_BDEF1 = 0
 SKINNING_BDEF2 = 1
 SKINNING_BDEF4 = 2
 SKINNING_SDEF = 3
-SKINNING_QDEF = 4
 SKINNING_TYPES = {0, 1, 2, 3, 4}
-
-SECTION_ORDER = [
-    "model_info",
-    "vertices",
-    "indices",
-    "textures",
-    "materials",
-    "bones",
-    "morphs",
-    "frames",
-    "rigid_bodies",
-    "joints",
-    "soft_bodies",
-]
-
 
 class PmxError(Exception):
     """带定位信息的解析失败。"""
@@ -650,37 +633,6 @@ def index_field_inventory(data: bytes, path: str = "") -> list[dict[str, Any]]:
 def width_dependent_fields(data: bytes, slot: str, path: str = "") -> list[dict[str, Any]]:
     return sorted([f for f in index_field_inventory(data, path) if f["slot"] == slot],
                   key=lambda f: f["offset"])
-
-
-def reencode_index_width(data: bytes, slot: str, new_size: int, path: str = "") -> bytes:
-    """把 slot 写的所有索引改成 new_size 字节，同时改头部那一个字节；原文件必须自洽。"""
-    if new_size not in (1, 2, 4):
-        raise ValueError("index size must be 1, 2 or 4")
-    parsed = parse(data, path)
-    if not parsed.ok:
-        raise ValueError("refuse to re-encode an inconsistent file: " + str(parsed.errors[:1]))
-    old_size = parsed.widths[slot]
-    if old_size == new_size:
-        return bytes(data)
-    refs = sorted([x for x in parsed.refs if x.slot == slot], key=lambda x: x.offset)
-    hdr_off = 11 + WIDTH_SLOTS.index(slot)
-    out = bytearray()
-    pos = 0
-    for ref in refs:
-        chunk = bytearray(data[pos:ref.offset])
-        if pos <= hdr_off < ref.offset:
-            chunk[hdr_off - pos] = new_size
-        out += chunk
-        if ref.raw == (1 << (8 * old_size)) - 1:
-            out += bytes([255]) * new_size
-        else:
-            out += int(ref.raw).to_bytes(new_size, "little")
-        pos = ref.offset + old_size
-    chunk = bytearray(data[pos:])
-    if pos <= hdr_off < len(data):
-        chunk[hdr_off - pos] = new_size
-    out += chunk
-    return bytes(out)
 
 
 def _declared_widths(data: bytes) -> dict[str, int]:

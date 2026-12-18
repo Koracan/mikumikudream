@@ -83,7 +83,7 @@ if(NOT MMDM_PYTHON_ROOT)
   set(MMDM_PYTHON_ROOT "${Python3_ROOT_DIR}")
 endif()
 if(NOT MMDM_PYTHON_ROOT OR NOT IS_DIRECTORY "${MMDM_PYTHON_ROOT}")
-  message(FATAL_ERROR "需要 MMDM_PYTHON_ROOT（Python 安装前缀，用作解释器 home）。tools/build.py 会传，或自己 -DMMDM_PYTHON_ROOT=...")
+  message(FATAL_ERROR "需要 MMDM_PYTHON_ROOT（Python 安装前缀，用作解释器 home）。mise run build 会传，或自己 -DMMDM_PYTHON_ROOT=...")
 endif()
 
 # 语言目录整份摆到 exe 旁，tr() 按那个路径找。

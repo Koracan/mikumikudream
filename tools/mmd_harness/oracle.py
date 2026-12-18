@@ -99,9 +99,6 @@ class Oracle(object):
         m = self.matrix(bone, frame)
         return tuple(m[i] for i in self._offset)
 
-    def frame_snapshot(self, frame):
-        return dict(self._by_frame[int(frame)])
-
     def trajectory(self, bone, axis=None, frames=None):
         """返回 [[frame, value], ...]；axis 为空时 value 是 [x, y, z]。frames 可为闭区间或帧号序列。"""
         if frames is None:

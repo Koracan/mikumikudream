@@ -9,7 +9,6 @@
     vmd.py           VMD 骨键字节
     oracle.py        oracle.jsonl 读侧
     fixtures.py      合成夹具
-    scale_motion.py  动作规模样本
     runner.py        单个 case 的完整流程
     __main__.py      命令行入口
 
@@ -22,4 +21,4 @@
     python -m mmd_harness oracle D/oracle.jsonl --bone 落下物 --axis y
     python -m mmd_harness lock-selftest
 """
-__all__ = ["win32", "mmd", "desktop_lock", "install", "vmd", "oracle", "fixtures", "scale_motion", "runner"]
+__all__ = ["win32", "mmd", "desktop_lock", "install", "vmd", "oracle", "fixtures", "runner"]

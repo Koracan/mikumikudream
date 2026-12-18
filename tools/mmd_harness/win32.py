@@ -17,17 +17,13 @@ g32 = ctypes.WinDLL("gdi32", use_last_error=True)
 imm32 = ctypes.WinDLL("imm32", use_last_error=True)
 
 WM_SETTEXT = 0x000C
-WM_GETTEXT = 0x000D
 WM_GETTEXTLENGTH = 0x000E
 WM_CLOSE = 0x0010
 WM_COMMAND = 0x0111
 WM_DROPFILES = 0x0233
-WM_KEYDOWN = 0x0100
-WM_KEYUP = 0x0101
 WM_INPUTLANGCHANGEREQUEST = 0x0050
 WM_IME_CONTROL = 0x0283
 BM_CLICK = 0x00F5
-CB_SETCURSEL = 0x014E
 
 IMC_GETCONVERSIONMODE = 0x0001
 IMC_SETCONVERSIONMODE = 0x0002
@@ -39,7 +35,6 @@ KLF_NOTELLSHELL = 0x00000008
 
 GW_CHILD = 5
 GW_HWNDNEXT = 2
-GW_OWNER = 4
 GA_ROOT = 2
 BN_CLICKED = 0
 SW_SHOW = 5
@@ -55,7 +50,6 @@ MOUSEEVENTF_LEFTUP = 0x0004
 KEYEVENTF_KEYUP = 0x0002
 VK_SHIFT = 0x10
 VK_CONTROL = 0x11
-VK_MENU = 0x12
 VK_RETURN = 0x0D
 VK_A = 0x41
 
@@ -695,4 +689,3 @@ def try_cross_process_alloc(pid, size=0x1000):
                 "last_error": ctypes.get_last_error()}
     finally:
         k32.CloseHandle(ctypes.c_void_p(handle))
-

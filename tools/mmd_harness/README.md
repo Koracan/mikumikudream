@@ -6,7 +6,6 @@
 环境、以及还原前后的哈希表。
 
 **家在哪。** 这里是**唯一实现**（窗口与输入、部署与还原、采集器读侧、case 流程、桌面锁、夹具）。
-先前那份 `mmd_drive.py` 只是转发壳：老配方还能跑，新代码请直接 import 这个包。
 
 | 文件 | 干什么 |
 |---|---|
@@ -17,7 +16,6 @@
 | `vmd.py` | VMD 骨键字节（含插值块第 63 字节） |
 | `oracle.py` | oracle.jsonl 读侧：逐帧骨世界矩阵 + 轨迹 / 帧区间两个查询 |
 | `fixtures.py` | 合成夹具：1 根骨 + 1 颗动态刚体的最小 PMX + 打了键的 VMD |
-| `scale_motion.py` | 动作侧的倍数样本：同一帧域上任意轨道 × 任意帧数，1× / 2× / 4× 成一家（每个键的值都不同，编辑不会短路） |
 | `runner.py` | 一个 case 从头跑到尾 -> run.json |
 | `__main__.py` | 命令行入口 |
 
@@ -38,10 +36,10 @@ cd <repo>
 export PYTHONPATH=tools
 
 # 0) 这份安装能不能用？（身份 / 可用性 / 候选表）
-"$P" -m mmd_harness doctor --install 'C:/Users/korac/Blender/MikuMikuDance'
+"$P" -m mmd_harness doctor --install <MMD>
 
 # 1) 菜单 id 只从活着的菜单栏上读（换版 / 换语言就重读一遍）
-"$P" -m mmd_harness menu --install 'C:/Users/korac/Blender/MikuMikuDance'
+"$P" -m mmd_harness menu --install <MMD>
 
 # 2) 不用 MMD 就能验的那一半：装 -> 立刻逐字节还原 -> 打印哈希表
 "$P" -m mmd_harness install-check --install <MMD> --out <工作目录>
@@ -75,12 +73,12 @@ export PYTHONPATH=tools
 from mmd_harness import runner, oracle
 
 spec = runner.CaseSpec(case="A", model="x.pmx", motion="y.vmd", out_dir="out",
-                       install=r"C:\Users\korac\Blender\MikuMikuDance",
+                       install=r"<MMD>",
                        physics="on", bone="落下物")
 rec = runner.run_case(spec, runner.make_log("out/run.log"))
 
 data = oracle.Oracle.load("out/oracle.jsonl")
-data.bone_window("落下物", 0, 30)      # [[frame, x, y, z], ...]（票 08 报告里那张表的形状）
+data.bone_window("落下物", 0, 30)      # [[frame, x, y, z], ...]
 data.series("落下物", "x")             # 每帧一个数
 data.window(0, 5, bones=["落下物"])    # 一帧区间的完整 16 数矩阵
 ```
@@ -89,8 +87,7 @@ data.window(0, 5, bones=["落下物"])    # 一帧区间的完整 16 数矩阵
 
 * **安装路径从不猜。** 显式给了 `--install` 或 `$MMDM_MMD_INSTALL` ⇒ **只看它**；
   它用不了就是 RED（报出哪一条不满足、值来自哪里），**不回落**到任何别的安装。什么都没给 ⇒
-  按 `install.SEARCH` 的两条候选（`C:\Users\korac\Blender\MikuMikuDance`、
-  `D:\Koracan\Blender\MikuMikuDance`）找一遍；一条都不可用就**指名拒绝**：把找过的每一处、
+  按 `install.SEARCH` 的候选表找一遍；一条都不可用就**指名拒绝**：把找过的每一处、
   每一处为什么不算，逐条打出来。两种情况都退 rc=2。这与本仓其它显式路径覆盖是同一条规矩。
 * **不做真输入。** 拿不到桌面锁就不点一下、不打一个字，直接中止（run.json 里记 `aborted`）。
 * **不按号、也不按映像名杀进程。** 收尾只落在我们自己起的那台进程**手里那份句柄**上
@@ -110,7 +107,7 @@ data.window(0, 5, bones=["落下物"])    # 一帧区间的完整 16 数矩阵
    `win32.bound_set_text()` 只用在主窗口的帧号框（cid 554）上，注释里写明为什么。
 3. **归属检查**：真输入之前先 `WindowFromPoint` 确认那个像素属于**我们的进程**（按 pid，不按窗口树 ——
    MMD 的对话框是顶层窗口）。不是我们的就重提窗口再试，绝不盲点。
-4. **桌面锁**：`C:\Users\korac\Blender\mmd-desktop.lock`，`O_CREAT|O_EXCL` 独占创建，
+4. **桌面锁**：`desktop_lock.LOCK_PATH`，`O_CREAT|O_EXCL` 独占创建，
    写自己的 pid + UTC 时间戳；拿不到就退避重试（2s 起、×1.5、上限 30s），**不抢**；只有
    「时间戳 > 20 分钟 **且** `tasklist` 里没有任何 `MikuMikuDance*.exe`」才当陈旧锁
    **接管**，并在日志与 run.json 里说明接管了谁（`stolen`）。时间戳比较按 **UTC** ——
@@ -161,41 +158,3 @@ data.window(0, 5, bones=["落下物"])    # 一帧区间的完整 16 数矩阵
 
 还原在**每一条错误路径**上执行（`finally`），`Deployment.restore()` 是幂等的：
 「新出现的」删掉、「字节变了的」原样写回。
-
-## 这些读数是从哪几份来的
-
-* 本包（impl/mmd-harness）把先前分开写的那几份合成一份：
-  * 一份是 `mmd_drive.py`、`run_08_mmd_flag.py`、`vmd_tool.py` 与它们的报告（byte 63 的观测、
-    物理骨上的键、安装还原记账表、三个现场事实）；
-  * 另一份是 `make_marker_fixtures.py`、`run_09_marker_bone.py`、`analyze_09_marker.py`
-    （标记骨跨帧状态的观测：205 是工程文件、命令行给模型的后果、VirtualAllocEx 被拒、归属检查）；
-    这些**诊断脚本**当初写在一次性工作树里、**没有入库**，
-    所以别照那条路径去找；结论与可复跑的入口在已入库的脚本与报告里。
-* 本包**不改**那两份现场：只有 `mmd_drive.py` 变成转发壳（一行注释说明家在哪）。
-
-## 本票验证过 / 没验证的
-
-验证过（原始输出在 run.json 与 stdout 里）：
-
-* 部署与**逐字节还原**（`mmdbridge_scripts/` 32 条哈希全同、新出现的文件与 `__pycache__/` 都删掉）；
-* 采集器 sha256 == `scripts/mmd_oracle_collect.py`；输入 sha256 与采集器自己写的 provenance 一致；
-* DPI 声明生效（`PER_MONITOR_AWARE_V2`，3120x2080）；
-* 真输入那一段拿锁、按 pid 判归属、放锁；`lock-selftest` 证明第二条路会等、放锁后立刻能拿到；
-* `run` 端到端：票 08 的 dense case 物理开（落下物 x 恒 3.000000；y 帧 0 / 帧 30 落在 -583..-600 /
-  -960..-981）、物理关（y 恒 6.000000）、以及**合成夹具**的自证（生成 -> 驱动 -> 读回）；
-* 读侧 `oracle.Oracle` / `python -m mmd_harness oracle` 给出上面那两个数；
-* 两条**这一轮才踩出来**的现场事实（见上面第 9、10 条陷阱）：AVI 落点被输入法换成全角并覆盖了旧文件
-  （按后缀守护把它还回去了）、主窗口句柄在启动期会换掉（投递前必须重新确认）。
-
-**没验证（不要当成事实引用）**：
-
-* **「MMD 在载入模型之后拒绝 VirtualAllocEx」没有在本票复现。** 那是另一个 ticket 在它自己的
-  私有安装上的实测；本票在共享安装上**当场量了三个时刻**（起完进程 / 模型对话框还开着 / 点掉对话框之后），
-  三次 `VirtualAllocEx` 都成功（值在 run.json 的 `cross_process_alloc` 里）。
-  所以这条**不能**当成普遍结论引用 —— 要引用就引用那两个 run 里的三个读数。
-  本 harness 的拖放走 WM_DROPFILES（内核替我们 marshal HGLOBAL），**不依赖**这个能力。
-* **「把模型放到命令行上」的具体后果**（主窗口不可见、WM_COMMAND 没有反应）—— 同样是另一个 ticket
-  的实测；本票只是**不那样做**。
-* **帧 0 是历史量**：同一条输入、同一套复位流程，票 08 量到帧 0 的世界 y 跨 **16.7** 单位
-  （-599.72 / -594.12 / -588.55 / -583.01）。所以 run.json 记的是**这一次**的读数，
-  不许拿它逐位对照另一次运行。要逐位对照，先得能把帧 0 的物理状态钉住。

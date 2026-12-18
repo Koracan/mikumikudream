@@ -12,8 +12,6 @@ import struct
 BONE_STRIDE = 111
 BLOCK_AT = 47
 FLAG_IN_BLOCK = 63
-FLAG_AT = BLOCK_AT + FLAG_IN_BLOCK
-CANONICAL_ZERO_IN_BLOCK = (61, 62, 63)
 
 LINEAR = ((20, 20, 107, 107),) * 4
 
@@ -135,16 +133,3 @@ def flag_histogram(path):
     for bone in read(path).bones:
         counts[bone.flag] = counts.get(bone.flag, 0) + 1
     return counts
-
-
-def set_flag(src, dst, value, bone=None):
-    vmd = read(src)
-    touched = 0
-    for bone_key in vmd.bones:
-        if bone and bone_key.name != bone:
-            continue
-        bone_key.set_flag(value)
-        touched += 1
-    with open(dst, "wb") as handle:
-        handle.write(build(vmd))
-    return touched
