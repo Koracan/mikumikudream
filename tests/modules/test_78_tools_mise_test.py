@@ -572,12 +572,9 @@ class TestNoBuildDoesNotEatTheGuardTest(unittest.TestCase):
                                        newest_src_mtime=self.NOW)
         rc, out = run_task(repo, args=("--no-build",))
         self.assertEqual(rc, 0, out)
-        self.assertEqual(harness.reading_from_text(out)["records"][0].get("passed"), 1,
+        run = harness.reading_from_text(out)["records"][0]
+        self.assertEqual((run.get("cases"), run.get("passed")), (1, 1),
                          "on a fresh exe the cases really have to run: %s" % out)
-        self.assertIn("Ran 1 test", result_body(out))
-        self.assertIn(self.GRAPH_UNASKABLE, result_body(out),
-                      "the guard has to say why it could not ask the build graph, and name the ninja: %s"
-                      % result_body(out))
         self.assertNotIn("cannot run it", out,
                          "this fixture's ninja was handed to the loader and could not run -- that is a broken"
                          " tool, not a verdict: %s" % out)

@@ -151,49 +151,25 @@ from run_all_plan import (
 from run_all_subtree import BlockSubtree, end_the_block
 from run_all_report import (
     COUNTED_STATUSES,
-    NOT_RUN_STATUS,
-    RUN_VERDICT_GREEN,
     RUN_VERDICT_NO_VERDICT,
-    RUN_VERDICT_NOTHING_RAN,
     RUN_VERDICT_PRODUCT_RED,
-    WHOLE_MODULE_BLOCK_NAME,
     ResultRecorder,
     block_is_dead,
-    block_lines,
-    block_membership_diff,
     block_note,
     build_header,
-    case_rows,
     classify,
-    cold_start_budget,
     cold_start_over_budget,
-    died_on_text,
-    flat_reason,
-    format_block_row,
-    format_case_row,
-    format_module_row,
-    format_perf_row,
-    format_run_row,
-    format_stage_row,
-    identity_cells,
-    jsonl_path,
     module_account,
-    module_lines,
     not_run_text,
     perf_rows,
-    perf_run_row,
-    reason_first_line,
     record_into,
+    result_file_line,
     run_id_of,
     run_verdict,
     result_path,
     skip_census,
-    stage_lines,
     stdout_summary,
-    utc_stamp,
     verdict_label,
-    worker_death_line,
-    wrong_cases_note,
 )
 from run_all_worker import (
     WHOLE_MODULE_BLOCK,
@@ -694,22 +670,14 @@ def whole_run(args):
     prestage_why = None if prestage.get("ran") else prestage.get("why")
     not_run = (not_run_text(entries, order, pattern, args.tier, bucket_counts, prestage_why)
                if reports_scope(args) else "")
-    not_run_header = (not_run_text(entries, order, pattern, args.tier, bucket_counts, prestage_why,
-                                   with_modules=True) if reports_scope(args) else "")
     path = result_path(run_label(args), jobs)
-    header = build_header(args, mmdm, stale_reason, jobs, actual_jobs,
+    header = build_header(args, mmdm, jobs, actual_jobs,
                           "%d cases (tier=%s; %d modules)" % (collected, run_label(args), len(plan)),
-                          not_run_header, prestage,
-                          verdict=run_verdict(counts),
-                          run_id=run_id_of(path), stale_binary=bool(stale))
+                          run_verdict(counts), run_id_of(path))
     perf = perf_rows(entries, order, perf_target(args.tier))
-    perf_run = perf_run_row(entries, order, actual_jobs)
     recorder = record_into(ResultRecorder(header), entries, order, prestage, args,
-                           actual_jobs, dict(counts, cases=accounted), elapsed, perf, perf_run)
-    recorder.attach_transcripts([stage_lines(prestage, False)],
-                                [module_lines(name, entries.get(name)) for name in order])
-    write_result(path, "\n".join(recorder.text_lines()) + "\n")
-    write_result(jsonl_path(path), "\n".join(recorder.jsonl_lines()) + "\n")
+                           actual_jobs, dict(counts, cases=accounted), elapsed)
+    write_result(path, "\n".join(recorder.jsonl_lines()) + "\n")
 
     failures, errors, unknowns = [], [], []
     for name in order:
@@ -787,42 +755,23 @@ def short_circuit(args, mmdm, stale_reason, prestage, plan, jobs, actual_jobs, s
     for line in (prestage.get("output") or "").rstrip().splitlines()[-5:]:
         print("[FAIL]   %s" % line, file=sys.stderr)
     path = result_path(run_label(args), jobs)
-    header = [("tier", run_label(args))]
-    if args.pattern is not None:
-        header.append(("tier-requested", args.tier))
-    header += [("jobs", "%d (planned concurrency %d)" % (jobs, actual_jobs)),
-               ("pattern", args.pattern or DEFAULT_PATTERN), ("exe", mmdm),
-               ("exe-mtime", fmt_time(os.path.getmtime(mmdm))), ("stale", stale_reason),
-               ("utc", utc_stamp()),
-               ("perf-target", perf_target_text(args.tier)),
-               ("stall-timeout", stall_timeout_text()),
-               ("prestage", "failed => short-circuiting the whole run"), ("prestage-command", prestage.get("command")),
-               ("verdict", RUN_VERDICT_NOTHING_RAN),
-               ("collected", "0 cases (tier=%s; none of the %d modules ran)" % (run_label(args), len(plan)))]
-    header += identity_cells(run_id_of(path), mmdm, bool(stale))
-    if reports_scope(args):
-        header.append(("not-run", "everything not run (the packaging prestage failed): %s" % prestage.get("command")))
-    header.append(("compare", "nothing to compare this time: the prestage failed, not a single module ran"))
+    header = build_header(args, mmdm, jobs, actual_jobs,
+                          "0 cases (tier=%s; none of the %d modules ran)" % (run_label(args), len(plan)),
+                          RUN_VERDICT_NO_VERDICT, run_id_of(path))
     recorder = ResultRecorder(header)
     recorder.record_run(tier=run_label(args), jobs=actual_jobs,
                         elapsed=float(prestage.get("elapsed") or 0.0), cases=0,
-                        verdict=RUN_VERDICT_NOTHING_RAN,
                         passed=0, failed=0, errored=0, skipped=0, unknown=0)
-    recorder.record_perf_run(**perf_run_row({}, [], actual_jobs))
     recorder.record_stage(name="package", ran=True, rc=prestage.get("rc"),
                           elapsed=float(prestage.get("elapsed") or 0.0),
                           command=prestage.get("command"), why=None)
-    recorder.attach_transcripts([stage_lines(prestage, True)], [])
-    write_result(path, "\n".join(recorder.text_lines()) + "\n")
-    write_result(jsonl_path(path), "\n".join(recorder.jsonl_lines()) + "\n")
+    write_result(path, "\n".join(recorder.jsonl_lines()) + "\n")
     print("[INFO] tier=%s jobs=%d pattern=%s elapsed=%.1fs perf=%d"
           % (run_label(args), actual_jobs, args.pattern or DEFAULT_PATTERN, prestage.get("elapsed") or 0.0, 0))
     print("[RESULT] passed 0, failed 0, errored 0, skipped 0, unknown 0 (per-item reasons are in the result file);"
           " not run everything (the packaging prestage failed: rc=%s); this run produced no verdict: not a"
           " single case was judged" % prestage.get("rc"))
-    print("[FILE] %s (full result: one line per case [CASE], per-module [MODULE], whole-run [RUN], "
-          "prestage [STAGE], and the tracebacks plus the per-item skip reasons, sorted by module name)" % path)
-    print("[FILE] %s (machine readable: produced by the same recorder as the one above, one record per line)" % jsonl_path(path))
+    print(result_file_line(path))
     print("[ERROR] packaging prestage: rc=%s, command %s" % (prestage.get("rc"), prestage.get("command")))
     return RUN_EXIT_NO_VERDICT
 

@@ -78,9 +78,7 @@ class AFakeRepoRunSaysNoVerdictTest(unittest.TestCase):
                       "the [CASE] row has to carry the criterion's own sentence whole: %r" % unknown["reason"])
         self.assertEqual(harness.account(body)["problems"], [],
                          "the five counts and cases= have to close over that row:\n%s" % body)
-        self.assertIn("verdict = no-verdict", body)
-        self.assertIn("[NOT-JUDGED]   %s" % unknown["case"], body,
-                      "the transcript has to read the same sentence as the [CASE] row")
+        self.assertEqual(harness.header_cell(proc, "verdict"), "no-verdict", body)
         line = harness.result_line(proc)
         self.assertIn("unknown 1", line, line)
         self.assertIn("this run produced no verdict", line,
@@ -99,9 +97,9 @@ class ARedIsNotEatenByThatCellTest(unittest.TestCase):
         self.assertEqual(proc.returncode, run_all.RUN_EXIT_PRODUCT_RED, blob)
         body = harness.result_body(proc)
         counts = harness.account(body)["counts"]
-        self.assertEqual((counts["fail"], counts["unknown"]), ("1", "1"), body)
+        self.assertEqual((counts["failed"], counts["unknown"]), (1, 1), body)
         self.assertEqual(harness.account(body)["problems"], [], body)
-        self.assertIn("verdict = product-red", body)
+        self.assertEqual(harness.header_cell(proc, "verdict"), "product-red", body)
         line = harness.result_line(proc)
         self.assertNotIn("produced no verdict", line,
                          "a run with a real failure is not a 'no verdict' run: %s" % line)
@@ -116,8 +114,8 @@ class AnOrdinaryRunIsNotTouchedTest(unittest.TestCase):
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, run_all.RUN_EXIT_OK, blob)
         body = harness.result_body(proc)
-        self.assertNotIn("[NOT-JUDGED]", body)
-        self.assertIn("verdict = green", body)
+        self.assertEqual([row for row in harness.case_rows(body) if row["status"] == "unknown"], [], body)
+        self.assertEqual(harness.header_cell(proc, "verdict"), "green", body)
         self.assertEqual(harness.account(body)["problems"], [], body)
 
 

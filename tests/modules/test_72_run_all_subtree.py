@@ -490,9 +490,9 @@ class ABlockThatEndsTest(unittest.TestCase):
                 pass
         shutil.copyfile(os.path.join(TOOLS, "common", "process_identity.py"),
                         os.path.join(repo, "tools", "common", "process_identity.py"))
-        proc = harness.run(repo, "-j", "1", env=the_window(label))
+        proc = harness.run(repo, "-j", "1", "--verbose", env=the_window(label))
         blob = proc.stdout + proc.stderr
-        body = harness.result_body(proc)
+        body = proc.stdout
         window, created, came_up = None, None, None
         for line in body.splitlines():
             if "[ARM] window=" in line:

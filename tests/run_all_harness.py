@@ -465,82 +465,60 @@ def result_line(proc):
     return result_line_text(proc.stdout if hasattr(proc, "stdout") else proc)
 
 
-def section_names(body):
-    return re.findall(r"(?m)^===== (.*) =====$", body)
+RECORDED_STATUSES = ("pass", "fail", "error", "skip", "unknown")
+STATUS_COUNT_WORD = {"pass": "passed", "fail": "failed", "error": "errored",
+                     "skip": "skipped", "unknown": "unknown"}
 
 
-def module_text(body, name):
-    parts = re.split(r"(?m)^===== (.*) =====$", body)
-    for index in range(1, len(parts), 2):
-        if parts[index] == name:
-            return parts[index + 1]
-    return ""
-
-
-ELAPSED_FIELD = re.compile(r"(?<==)\s*[0-9.]+s\b")
-JOBS_FIELD = re.compile(r"(?<=jobs=)\d+")
-#   块场景的落点带着这一趟整跑自己的 run token（同名的就是同一件事）：它是身份，不是判词的一部分。
-SCENE_RUN_FIELD = re.compile(r"-[0-9]+-[0-9a-f]{8}(?=\.(?:json|transcript\.txt))")
-
-CASE_FIELD = re.compile(r"^\[CASE\] module=(?P<module>\S+) case=(?P<case>\S+) status=(?P<status>\S+) "
-                        r"elapsed=(?P<elapsed>\S*)(?: reason=(?P<reason>.*))?$")
-RUN_FIELDS = re.compile(r"cases=(?P<cases>\d+) pass=(?P<pass>\d+) fail=(?P<fail>\d+) "
-                        r"error=(?P<error>\d+) skip=(?P<skip>\d+) unknown=(?P<unknown>\d+)$")
-NOT_COUNTED_STATUSES = ("not-run",)
+def jsonl_records(body):
+    rows = []
+    for line in (body or "").splitlines():
+        if not line.strip():
+            continue
+        try:
+            parsed = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(parsed, dict):
+            rows.append(parsed)
+    return rows
 
 
 def case_rows(body):
     rows = []
-    for line in body.splitlines():
-        if not line.startswith("[CASE] "):
+    for record in jsonl_records(body):
+        if record.get("kind") != "case":
             continue
-        match = CASE_FIELD.match(line)
-        rows.append(match.groupdict() if match else {"raw": line})
+        row = dict(record)
+        row.pop("kind", None)
+        rows.append(row)
     return rows
 
 
 def account(body):
     rows = case_rows(body)
-    run = [line for line in body.splitlines() if line.startswith("[RUN] ")]
-    match = RUN_FIELDS.search(run[0]) if run else None
-    counts = match.groupdict() if match else None
+    runs = [record for record in jsonl_records(body) if record.get("kind") == "run"]
+    counts = runs[0] if runs else None
     problems = []
     if counts is None:
         return {"rows": rows, "counts": None,
-                "problems": ["there is no [RUN] line to check the [CASE] rows against"]}
+                "problems": ["there is no run record to check the case records against"]}
     have = {}
     for row in rows:
-        if "raw" in row:
-            problems.append("this line is not shaped like a [CASE] row: %s" % row["raw"])
+        status = row.get("status")
+        if status not in RECORDED_STATUSES:
+            problems.append("a case record carries status=%r, not one of %s"
+                            % (status, ", ".join(RECORDED_STATUSES)))
             continue
-        have[row["status"]] = have.get(row["status"], 0) + 1
-    if len(rows) != int(counts["cases"]):
-        problems.append("the [RUN] line says cases=%s while the file holds %d [CASE] line(s)"
-                        " (every case has exactly one line)" % (counts["cases"], len(rows)))
-    for status, wanted in sorted(counts.items()):
-        if status == "cases":
+        have[status] = have.get(status, 0) + 1
+    if counts.get("cases") is not None and len(rows) != int(counts["cases"]):
+        problems.append("the run record says cases=%s while the file holds %d case record(s)"
+                        " (every case has exactly one record)" % (counts["cases"], len(rows)))
+    for status, word in sorted(STATUS_COUNT_WORD.items()):
+        wanted = counts.get(word)
+        if wanted is None:
             continue
         if have.get(status, 0) != int(wanted):
-            problems.append("[RUN] says %s=%s while %d [CASE] line(s) say status=%s"
-                            % (status, wanted, have.get(status, 0), status))
-    for status in sorted(have):
-        if status not in counts and status not in NOT_COUNTED_STATUSES:
-            problems.append("%d [CASE] line(s) say status=%s, which is neither one of the five counts"
-                            " on [RUN] nor a declared not-counted status" % (have[status], status))
+            problems.append("the run record says %s=%s while %d case record(s) carry status=%s"
+                            % (word, wanted, have.get(status, 0), status))
     return {"rows": rows, "counts": counts, "problems": problems}
-
-
-def normalise(body):
-    lines = []
-    in_header = True
-    for line in body.splitlines():
-        if in_header:
-            if line == "[RESULT-BEGIN]":
-                in_header = False
-            continue
-        if line.startswith("[BLOCK] ") or line.startswith("[STAGE] ") or line.startswith("[PERF] "):
-            continue
-        if re.match(r"^Ran \d+ tests? in ", line):
-            continue
-        lines.append(JOBS_FIELD.sub("<jobs>", ELAPSED_FIELD.sub("<elapsed>", SCENE_RUN_FIELD.sub("-<run>", line))))
-    return lines

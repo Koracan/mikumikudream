@@ -92,7 +92,8 @@ class TheReadingCaseTurnsTheWholeRunRedTest(unittest.TestCase):
 
     def failed_rows(self, proc):
         body = harness.result_body(proc)
-        self.assertIn("verdict = product-red", body, proc.stdout + proc.stderr)
+        self.assertEqual(harness.header_cell(proc, "verdict"), "product-red",
+                         proc.stdout + proc.stderr)
         failed = [row for row in rows_named(body) if row["status"] == "fail"]
         self.assertTrue(failed, "this run judged nothing:\n%s" % body)
         self.assert_named(failed[0]["reason"], body)
@@ -115,7 +116,7 @@ class TheReadingCaseTurnsTheWholeRunRedTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0,
                          "the same fake repository without the read has to be green (so the red above comes"
                          " from the read, not from the fixture):\n%s" % blob)
-        self.assertIn("verdict = green", harness.result_body(proc), blob)
+        self.assertEqual(harness.header_cell(proc, "verdict"), "green", blob)
 
     def test_the_self_test_tier_run_is_red_too(self):
         repo = harness.make_repo("src-read-audit-self", {READING_MODULE: reading_module(
@@ -159,7 +160,7 @@ class TheHookDoesNotMisfireTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0,
                          "reading tests/ tools/ i18n/ vendor/ build/ and a temp dir is not reading the source"
                          " and has to stay green:\n%s" % blob)
-        self.assertIn("verdict = green", body, blob)
+        self.assertEqual(harness.header_cell(proc, "verdict"), "green", blob)
         self.assertEqual(len([row for row in rows_named(body) if row["status"] == "pass"]),
                          len(OUTSIDE_FILES) + 1, body)
 

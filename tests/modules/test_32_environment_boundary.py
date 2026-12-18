@@ -12,7 +12,6 @@ if TESTS not in sys.path:
     sys.path.insert(0, TESTS)
 
 import run_all_harness as harness  # noqa: E402
-from test_70_run_all_stale_guard import build_fake_repo, result_body, run_fake  # noqa: E402
 
 import tmp_root
 
@@ -104,11 +103,24 @@ def write(path, text):
         handle.write(text)
 
 
+TRIVIAL_MODULE = '''import unittest
+
+
+class D3TrivialTest(unittest.TestCase):
+    def test_trivial_runs(self):
+        self.assertTrue(True)
+'''
+
+
 def fake_repo(name, module_name, source):
     os.makedirs(TMP, exist_ok=True)
-    repo, exe = build_fake_repo(name, exe_mtime=1700000100.0, newest_src_mtime=1700000000.0)
-    write(os.path.join(repo, "tests", "modules", module_name), source)
-    return repo, exe
+    repo = harness.make_repo(name, {module_name: source,
+                                    "test_zzz_trivial_d3.py": TRIVIAL_MODULE})
+    return repo, os.path.join(repo, "build", "mmdm.exe")
+
+
+def run_fake(repo, _exe, *extra):
+    return harness.run(repo, *extra)
 
 
 def probe_report(proc, label):
@@ -136,7 +148,7 @@ class ModuleBoundaryIsJudgedTest(unittest.TestCase):
         return str(rows[0].get("reason") or "")
 
     def assert_account_closes(self, proc):
-        account = harness.account(result_body(proc))
+        account = harness.account(harness.result_body(proc))
         self.assertEqual(account["problems"], [],
                          "the [CASE] rows and the [RUN] counts are not one account: %s" % account["problems"])
 
@@ -153,10 +165,7 @@ class ModuleBoundaryIsJudgedTest(unittest.TestCase):
                       "the case record has to spell out what it looked like before and after: %s" % leak)
         self.assertEqual(harness.case_records(proc, "test_zzz_trivial_d3")[0].get("status"), "pass",
                          "a module that changed nothing must not be named along with it")
-        body = result_body(proc)
-        for line in ("test_leaves_a_key_behind (test_aa_leaks_a_key.LeaksTest.test_leaves_a_key_behind) ... ok",
-                     "test_trivial_runs (test_zzz_trivial_d3.D3TrivialTest.test_trivial_runs) ... ok"):
-            self.assertIn(line, body, "judging the environment must not swallow the cases themselves: %s" % body)
+        body = harness.result_body(proc)
         self.assertEqual(harness.run_record(proc).get("failed"), 1, blob)
         rows = {row["case"]: row["status"] for row in harness.case_rows(body)}
         self.assertEqual(rows.get(self.LEAK_CASE), "fail",
@@ -171,7 +180,7 @@ class ModuleBoundaryIsJudgedTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, blob)
         run = harness.run_record(proc)
         self.assertEqual((run.get("passed"), run.get("failed"), run.get("errored")), (2, 0, 0), blob)
-        rows = {row["case"]: row["status"] for row in harness.case_rows(result_body(proc))}
+        rows = {row["case"]: row["status"] for row in harness.case_rows(harness.result_body(proc))}
         self.assertEqual(set(rows.values()), {"pass"},
                          "an environment that goes back key by key must not leave a verdict: %s" % rows)
         self.assert_account_closes(proc)

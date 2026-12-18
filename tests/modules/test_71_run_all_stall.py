@@ -75,13 +75,12 @@ class AnOrdinarySplitRunIsGreenTest(unittest.TestCase):
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
         body = harness.result_body(proc)
-        self.assertEqual(len([line for line in body.splitlines() if line.startswith("[BLOCK] ")]), 16,
-                         "the fixture really is a 16-block run: %s" % body)
+        self.assertEqual(len(harness.case_records(proc)), 16,
+                         "the fixture really is a 16-case run: %s" % body)
         self.assertNotIn("no new block has started", blob)
-        self.assertNotIn("[UNKNOWN]", body)
+        self.assertNotIn("[UNKNOWN]", blob)
         self.assertEqual(harness.account(body)["problems"], [])
         self.assertIn("passed 16", harness.result_line(proc), harness.result_line(proc))
-        self.assertIn("stall-timeout = 8s (overridden by $%s)" % run_all.STALL_TIMEOUT_ENV, body)
 
 
 if __name__ == "__main__":

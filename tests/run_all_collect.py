@@ -207,39 +207,13 @@ FULL_TIER_ONLY = {
 }
 
 SELF_TEST_ONLY = {
-    "test_59_run_all_blocks": "tests/run_all.py's own block mechanism: the adversarial half of  -- 31 criteria that each really run the"
-        " whole runner on a fake repo (bad declarations, drift, crash / stall inside one block, cross-block budget); measured at -j 8 on"
-        " 2026-10-05 it held the critical path (188.2 s / 189.6 s with it in the fast tier vs 152.2 s / 150.9 s without). The happy path"
-        " stays judged in the fast tier by the modules that really declare blocks",
-    "test_60_run_all_cold_start_budget": "tests/run_all.py's window cold-start budget: the count is really counted in the worker (on the"
-        " subprocess.Popen seam) and compared against the table, so judging it needs real window processes (mmdm_gui.exe) launched and"
-        " counted -- and the budget table itself is two-way judged",
-    "test_61_run_all_foreign_binary": "tests/run_all.py's foreign-binary watch: a module that executes a binary which is not a target of this"
-        " configuration has its verdict voided, so judging it needs a leftover exe from another configuration and real runs that execute it",
     "test_62_run_all_lock": "tests/run_all.py's whole-run lock: two whole runs in one checkout share .tmp/test-tmp/<module>/, so judging the"
         " lock needs a second whole run started (and not finished) in the same checkout",
-    "test_64_run_all_parallel": "tests/run_all.py's parallelism: the same batch of cases has to really run twice (j=1 and j=N) and be compared"
-        " case by case before anything can be compared",
-    "test_65_run_all_perf": "tests/run_all.py's PERF channel: blocks over the target duration are only recorded when they really exceed it, so"
-        " judging the channel needs blocks that really run long (the target is overridable by an env knob so the criterion does not have to"
-        " sleep for real)",
     "test_66_run_all_prestage": "tests/run_all.py's shared packaging prestage: the package is built exactly once and the consumers only read it,"
         " so judging it needs a real pack (mise run pack, minutes)",
-    "test_67_run_all_result_file": "tests/run_all.py's result file shape: one line per case with a stable prefix and a really measured elapsed,"
-        " plus a machine-readable twin from the same recorder -- each criterion really runs the whole runner on a fake repo and reads the"
-        " file it wrote",
-    "test_68_run_all_result_file_header": "the shape and the identity of the very run that leaves a reading: the header cells and the verdict"
-        " cell, the label and the scope a run reports for its own mode, the table of what that run produced (green / product-red /"
-        " no-verdict), the identity that header records (which tree, which commit, dirty or not, stale or not), and the account the module"
-        " and block records carry -- each criterion really runs the whole runner on a fake repo and reads the two files it wrote. It was"
-        " split out of test_67_run_all_result_file because the two halves together no longer fit the 1500-line limit, and the two of them share"
-        " one fixture module (tests/run_all_result_file_support.py). It judges the repository's non-product half (the runner itself), so it"
-        " belongs to the self-test tier and not to the fast one",
     "test_69_run_all_skip_path": "tests/run_all.py's skip contract: a missing thing has to skip loudly with every path it searched and the"
         " fetch-back command, so judging it needs a real checkout with a missing portable build (and a nested runner in the same checkout"
         " for the skip-path family)",
-    "test_70_run_all_stale_guard": "tests/run_all.py's stale-binary guard: it has to walk the build graph (ninja -t inputs + -t deps, thousands"
-        " of nodes) before it can judge anything",
     "test_71_run_all_stall": "tests/run_all.py's stall detector -- the **only** anti-hang bound left: the timer's reset condition (a new"
         " block start, and nothing else) and the trip (nothing started for 360 s => every block still running is killed and every case in"
         " those blocks is undetermined) are judged with a clock the criterion supplies itself, so this criterion reads no time and waits"
@@ -252,9 +226,6 @@ SELF_TEST_ONLY = {
         " process table looked at afterwards -- and the criterion reads no time, sets no bound and does not retry: a survivor"
         " says so itself through the pipe the run handed down to its blocks, and a collected subtree is what turns that pipe"
         " silent. It judges the repository's non-product half (the runner itself), so it belongs to the self-test tier",
-    "test_73_run_all_tiers": "tests/run_all.py's own tier registry and the scope it reports: same family as the stale guard -- it really runs"
-        " the whole runner on fake repos and on the real one (--list), and the registry is two-way judged against the markers in the module"
-        " sources",
     "test_77_tools_mise_clean": "mise run clean's own contract: the whitelist itself (which entry stays and which one is"
         " deleted), the dry-run default and its two safety gates, plus the old orphan windows of one tree -- every"
         " criterion really runs that entry point on a fake repo (a fake .tmp/ and build/), and the orphan-window half"
@@ -308,18 +279,6 @@ SELF_TEST_ONLY = {
     "test_58_run_all_bench_machine_face": "the usage face of the bench entry (bench is the readings machine: the other half of the repository's non-product side): the name is required, one run is one item, --list is the catalogue with each item's surface and declared parameters, a parameter an item does not declare is refused by name and the declared ones are named, a core this machine does not have is refused, a finished run's record carries the item, the parameters and the core the command line gave, and an item that crashed is still a finished run (exit 0, one item record that says crashed). Every criterion drives the real entry point (mise run bench ...) and one of them really measures the tree's own item on the real assets, which is what keeps it out of the fast tier",
     "test_32_environment_boundary": "tests/run_all.py's worker environment boundary: a case that changes the environment must restore it, so"
         " judging it needs real runs that change the environment inside a worker and the boundary check that catches it",
-    "test_57_readings_report_writers": "the writing side of the result files: a reading has to answer for its own identity (which tree,"
-        " which commit, dirty or not) from that reading's own tree, the compare contract has to be one declaration rendered two ways,"
-        " the module and block records have to be the very cells the reader prints, and the last line of a tier run -- the entry point"
-        " prints the answer the reader gave. It was split out of test_56_readings_report because the two halves together no longer fit the"
-        " 1500-line limit, and the two of them share one fixture module (tests/readings_report_support.py). It judges the repository's"
-        " non-product half (the readings machine), so it belongs to the self-test tier and not to the fast one",
-    "test_56_readings_report": "the reader of the result files (tools/readings/test_readings.py): every event is judged on fixtures this module builds"
-        " itself -- an unknown kind that must survive the read, a truncated twin that may not be called green, a dead 0-case rc=1 block"
-        " (shape facts only, never a flaky ruling), the header cell the writer retired, the compare contract that decides on its own what is"
-        " ignored, and two trees at two commits so that the commit can only come from the reading's own tree -- plus one real mise run"
-        " readings shell arm and one read-only arm (the bytes of the reading do not change). It judges the repository's non-product half"
-        " (the readings machine: result files as they are read back), so it belongs to the self-test tier and not to the fast one",
     "test_39_the_source_read_audit": "the audit hook the test machine's own entry installs: a criterion that opens a"
         " file under src/ has to turn the whole run red and name the module, the file and the line, in every one of the"
         " three tiers and in a --pattern narrow run, while a criterion that reads tests/, tools/, i18n/, vendor/, build/ or"

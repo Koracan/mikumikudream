@@ -89,9 +89,12 @@ class PackagingHappensOnceTest(unittest.TestCase):
         self.assertEqual(len(ran_modules(repo)), len(run_all.PACKAGE_CONSUMERS),
                          "the consuming modules still have to run themselves: %s" % ran_modules(repo))
         body = harness.result_body(proc)
-        self.assertEqual(body.count("[STAGE] packaging happens exactly once"), 1, body[:2000])
-        self.assertIn("[FAKE-PACK] staged", body)
-        self.assertEqual(harness.header_cell(proc, "prestage"), "ran once: %s" % pack)
+        stages = harness.records(proc, "stage")
+        self.assertEqual(len(stages), 1, body[:2000])
+        self.assertEqual(stages[0].get("name"), "package", stages)
+        self.assertIs(stages[0].get("ran"), True, stages)
+        self.assertEqual(stages[0].get("rc"), 0, stages)
+        self.assertEqual(stages[0].get("command"), pack, stages)
         self.assertEqual(harness.run_record(proc).get("passed"), len(run_all.PACKAGE_CONSUMERS))
 
     def test_a_failing_prestage_short_circuits_the_whole_run_and_names_itself(self):
@@ -104,14 +107,14 @@ class PackagingHappensOnceTest(unittest.TestCase):
         self.assertNotEqual(proc.returncode, run_all.RUN_EXIT_REFUSED,
                             "the prestage did run; this is not a refusal")
         stages = harness.records(proc, "stage")
+        self.assertEqual(len(stages), 1, stages)
         self.assertEqual([row.get("rc") for row in stages], [7],
                          "the stage record has to carry the real pack exit code: %r" % stages)
-        self.assertEqual(harness.header_cell(proc, "prestage-command"), pack)
+        self.assertEqual(stages[0].get("command"), pack, stages)
         self.assertEqual(ran_modules(repo), [], "the prestage failed => not a single module may run")
-        body = harness.result_body(proc)
-        self.assertEqual(harness.section_names(body), [], "a short-circuited run has no module sections")
-        self.assertIn("[STAGE] prestage failed => short-circuiting the whole run: rc=7 command=%s" % pack, body)
-        self.assertEqual(harness.header_cell(proc, "verdict"), "nothing-ran")
+        self.assertEqual(harness.records(proc, "module"), [], "a short-circuited run has no module records")
+        self.assertEqual(harness.records(proc, "case"), [], "a short-circuited run has no case records")
+        self.assertEqual(harness.header_cell(proc, "verdict"), "no-verdict")
         self.assertTrue(harness.header_cell(proc, "collected").startswith("0 cases"),
                         harness.header_cell(proc, "collected"))
         self.assertEqual(len(invocations(repo)), 1)
@@ -122,7 +125,10 @@ class PackagingHappensOnceTest(unittest.TestCase):
         proc = harness.run(repo, env={"MMDM_TEST_PACK": pack})
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertEqual(invocations(repo), [], "if nobody wants the package it must not be packaged")
-        self.assertIn("prestage = not run (this run has no module that needs packaged artifacts)", harness.result_body(proc))
+        stages = harness.records(proc, "stage")
+        self.assertEqual(len(stages), 1, stages)
+        self.assertIs(stages[0].get("ran"), False, stages)
+        self.assertIn("no module that needs packaged artifacts", str(stages[0].get("why")), stages)
         self.assertEqual(ran_modules(repo), ["test_aaa.py"])
 
 

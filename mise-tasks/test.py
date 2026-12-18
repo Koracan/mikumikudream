@@ -24,8 +24,6 @@ if TESTS not in sys.path:
 from tools.runtime import pinned_python  # noqa: E402
 # 整跑的码表只有一份实现，这里读它，不在这里重数 3 / 2。
 from run_all_collect import RUN_EXIT_NO_VERDICT as RUNNER_NO_VERDICT_RC  # noqa: E402
-# 结果目录的名字也从写入端那一份取。
-from run_all_collect import RESULTS_DIRNAME as RUN_RESULTS_DIRNAME  # noqa: E402
 # 默认 pattern 的判词与归一化也读同一份实现：要在建之前判出来。
 from run_all_collect import default_pattern_verdict, normalize_pattern  # noqa: E402
 
@@ -206,15 +204,8 @@ def run_mise_task(name):
 
 #: 收尾那一段印几行：身份 + 计数 + 最多这几条 note（有界，判词不丢）。
 VERDICT_NOTE_LINES = 4
-#: 一趟读数 = 人读 + 同名机读一对。
-READING_TWIN_SUFFIXES = ("txt", "jsonl")
-#: runner 收尾自己报写下哪份读数的那一行（人读那份在前），这一入口从它认这一跑。
+#: runner 收尾自己报写下哪份读数的那一行。
 FILE_LINE = "[FILE] "
-
-
-def readings_dir():
-    """这一次跑读数的落点：被跑的那棵树的结果目录（名字取自写入端那一份实现）。"""
-    return os.path.join(ROOT, RUN_RESULTS_DIRNAME)
 
 
 def write_through(chunk):
@@ -241,68 +232,25 @@ def run_the_runner(python, runner_args):
     return proc.wait(), reported
 
 
-def reading_names():
-    """结果目录里的读数 -> {主干: [文件名…]}（一份读数 = 一对孪生，所以按主干算一份）。"""
-    try:
-        names = os.listdir(readings_dir())
-    except OSError:
-        return {}
-    readings = {}
-    for name in names:
-        stem, ext = os.path.splitext(name)
-        if ext.lower().lstrip(".") in READING_TWIN_SUFFIXES:
-            readings.setdefault(stem, []).append(name)
-    return readings
-
-
-def readings_carrying(test_readings, run_id):
-    """-> 自己记着这个 run_id 的读数 [(主干, [文件名…])]，按主干排序；只读每份开头一小段。"""
-    found = []
-    for stem, names in sorted(reading_names().items()):
-        halves = [os.path.join(readings_dir(), "%s.%s" % (stem, ext)) for ext in READING_TWIN_SUFFIXES]
-        path = next((half for half in halves if os.path.isfile(half)), None)
-        if path is None:
-            continue
-        try:
-            said = test_readings.reading_id(path)
-        except Exception:  # noqa: BLE001
-            said = None
-        if said == run_id:
-            found.append((stem, sorted(names)))
-    return found
-
-
 def print_verdict(reported):
-    """把 runner 报的那一份读数交给读数机器念一遍；零份或多份都如实说，不猜，也不改退出码。"""
-    paths = [path for path in reported
-             if os.path.splitext(path)[1].lower().lstrip(".") in READING_TWIN_SUFFIXES]
-    if not paths:
+    """把 runner 报的那一份 JSONL 读数交给读数机器念一遍；不改退出码。"""
+    if not reported:
         # runner 没报读数就没有可念的；这不是「没判定」，退出码已经说了是哪一种形状。
         return
     # 取最后一行：--verbose 的转录里可能夹着嵌套整跑报的 [FILE]，那不是这一跑的读数。
-    run_id = os.path.splitext(os.path.basename(paths[-1]))[0]
+    path = reported[-1]
     try:
         from tools.readings import test_readings
     except ImportError as exc:
         print("[INFO] the reading of this run is at %s, and the readings machine (tools/readings/test_readings.py)"
-              " is not in this tree, so there is no verdict to print here (%s)" % (paths[-1], exc), flush=True)
+              " is not in this tree, so there is no verdict to print here (%s)" % (path, exc), flush=True)
         return
-    found = readings_carrying(test_readings, run_id)
-    if len(found) != 1:
-        print("[INFO] no verdict printed: %d reading(s) in %s carry the run id of this run (%s)%s -- the"
-              " verdict below is skipped rather than guessing which one this run wrote"
-              % (len(found), readings_dir(), run_id,
-                 (": " + ", ".join(stem for stem, _names in found)) if found else ""), flush=True)
-        return
-    stem, names = found[0]
-    path = os.path.join(readings_dir(), next((name for name in names if name.endswith(".txt")), names[0]))
     try:
         lines = test_readings.verdict_lines(test_readings.load_run(path), VERDICT_NOTE_LINES)
     except Exception as exc:  # noqa: BLE001
         print("[INFO] the reading at %s could not be read back (%s: %s)"
               % (path, type(exc).__name__, exc), flush=True)
         return
-    # 身份那一行以 #run_id 开头，与 readings 入口印的逐字相同。
     print("[INFO] verdict of this run, read back from %s:" % path, flush=True)
     for line in lines:
         print(line, flush=True)
