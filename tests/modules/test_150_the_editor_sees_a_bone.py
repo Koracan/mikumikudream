@@ -214,6 +214,7 @@ def report():
     out["curve_before"] = {one: shot.get(one) for one in ("visible", "editable", "row", "name", "key_frame",
                                                           "previous_key_frame", "channels", "x1", "y1", "x2", "y2",
                                                           "title", "problem")}
+    face.data("window_focus", widget="mmdm_prop_curve_x1")
     for char in str(TYPED_X1):
         window.press_key(key=char)
     out["curve_typing"] = {"draft": curve().get("draft"), "x1": curve().get("x1"), "key": key_of(GOAL, LAST)}

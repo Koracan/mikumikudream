@@ -4,6 +4,7 @@ import json
 import os
 import socket
 import subprocess
+import sys
 import unittest
 
 TESTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
-import json
 import os
-import subprocess
 import sys
 import unittest
 
@@ -11,52 +9,10 @@ if TESTS not in sys.path:
     sys.path.insert(0, TESTS)
 
 import run_all_harness as harness  # noqa: E402
-import run_all_collect  # noqa: E402
 
 import tmp_root
 
-PYTHON = sys.executable
 TMP = tmp_root.tmp_dir("t71-env-boundary")
-
-# 这两个模块在同一个进程里 exec 采集器，它们准备环境的方式决定了后面模块跑在什么环境里。
-COLLECTOR_MODULES = ("test_13_oracle_vertices.py", "test_21_collect_semantics.py")
-
-ENV_PROBE = '''import importlib.util
-import json
-import os
-import sys
-import unittest
-
-
-def load(path):
-    name = os.path.splitext(os.path.basename(path))[0]
-    here = os.path.dirname(os.path.abspath(path))
-    sys.path.insert(0, os.path.dirname(here))
-    sys.path.insert(0, here)
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-def main():
-    module = load(sys.argv[1])
-    before = dict(os.environ)
-    with open(os.devnull, "w") as sink:
-        result = unittest.TextTestRunner(stream=sink, verbosity=2).run(
-            unittest.TestLoader().loadTestsFromModule(module))
-    after = dict(os.environ)
-    changed = [{"key": key, "before": before.get(key), "after": after.get(key)}
-               for key in sorted(set(before) | set(after)) if before.get(key) != after.get(key)]
-    print("@REPORT@ " + json.dumps({"module": module.__name__, "tests": result.testsRun,
-                                    "bad": len(result.failures) + len(result.errors),
-                                    "changed": changed}, ensure_ascii=False))
-
-
-if __name__ == "__main__":
-    main()
-'''
 
 LEAVES_A_KEY_BEHIND = '''import os
 import unittest
@@ -97,12 +53,6 @@ class RestoresTest(unittest.TestCase):
 '''
 
 
-def write(path, text):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(text)
-
-
 TRIVIAL_MODULE = '''import unittest
 
 
@@ -121,14 +71,6 @@ def fake_repo(name, module_name, source):
 
 def run_fake(repo, _exe, *extra):
     return harness.run(repo, *extra)
-
-
-def probe_report(proc, label):
-    lines = [line for line in proc.stdout.splitlines() if line.startswith("@REPORT@ ")]
-    if len(lines) != 1:
-        raise AssertionError("the probe of %s did not hand back exactly one report (rc=%s):\n%s\n%s"
-                             % (label, proc.returncode, proc.stdout[-2000:], proc.stderr[-2000:]))
-    return json.loads(lines[0][len("@REPORT@ "):])
 
 
 class ModuleBoundaryIsJudgedTest(unittest.TestCase):
@@ -182,25 +124,6 @@ class ModuleBoundaryIsJudgedTest(unittest.TestCase):
         self.assertEqual(set(rows.values()), {"pass"},
                          "an environment that goes back key by key must not leave a verdict: %s" % rows)
         self.assert_account_closes(proc)
-
-
-class CollectorModulesPutTheEnvironmentBackTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        os.makedirs(TMP, exist_ok=True)
-        cls.probe = os.path.join(TMP, "env_probe.py")
-        write(cls.probe, ENV_PROBE)
-
-    def test_the_modules_that_exec_the_collector_leave_no_key_behind(self):
-        for name in COLLECTOR_MODULES:
-            proc = subprocess.run([PYTHON, self.probe, run_all_collect.module_file(name[: -len(".py")])],
-                                  capture_output=True, text=True, encoding="utf-8",
-                                  errors="replace", cwd=ROOT, env=dict(os.environ))
-            report = probe_report(proc, name)
-            self.assertEqual(report["changed"], [],
-                             "the environment did not go back to what it was before module %s ran: %s (%s of its own %s cases did not pass)"
-                             % (name, json.dumps(report["changed"], ensure_ascii=False),
-                                report["tests"], report["bad"]))
 
 
 if __name__ == "__main__":

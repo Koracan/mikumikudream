@@ -29,13 +29,6 @@ ALWAYS_ALLOWED = {
 #: 扫描面里的豁免：每个文件必须写 reason 与允许的命中数。
 EXEMPTIONS = [
     dict(
-        path="tests/modules/test_102_a_drag_follows_the_pointer.py",
-        count=1,
-        reason="the digest is taken inside a window script, where the host publishes mmdm and nothing else on sys.path;"
-               " it shortens a PNG the script just wrote so two screenshots can be compared by name, and the script"
-               " cannot reach the one implementation from there.",
-    ),
-    dict(
         path="tests/modules/test_166_the_bake_folds_the_edge_into_keys.py",
         count=1,
         reason="the digest is taken inside a session script, where the host publishes mmdm and nothing else on sys.path;"

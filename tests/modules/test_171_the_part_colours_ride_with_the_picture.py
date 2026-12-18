@@ -291,11 +291,7 @@ class ThePartColoursRideWithThePicture(unittest.TestCase):
         self.assertIsInstance(rows, list, "a part-coloured answer carries the table: %r" % (data,))
         width, height, rows_of_pixels = read_png(arm["first"]["path"])
         self.assertEqual((width, height), CANVAS, "the picture is drawn at the size the call names")
-        plain_counts = {}
-        for row in read_png(arm["off"]["path"])[2]:
-            for pixel in row:
-                plain_counts[pixel] = plain_counts.get(pixel, 0) + 1
-        background = max(plain_counts, key=plain_counts.get)
+        background = read_png(arm["off"]["path"])[2][0][0]
         pixels = [pixel for row in rows_of_pixels for pixel in row]
         problems = problems_of(rows, width, height, pixels, background)
         self.assertEqual(problems, [], "the picture and the table disagree: %s" % (problems,))

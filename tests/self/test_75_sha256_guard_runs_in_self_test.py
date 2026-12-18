@@ -103,6 +103,10 @@ class Sha256GuardOnTheTreeTest(unittest.TestCase):
         with open(dst, "w", encoding="utf-8", newline="") as handle:
             handle.write(text)
 
+    def _patch(self, rel, text):
+        self.addCleanup(self._write, rel, self._read(rel))
+        self._write(rel, text)
+
     def _drop(self, rel):
         try:
             os.remove(self._path(rel))

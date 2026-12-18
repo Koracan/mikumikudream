@@ -142,6 +142,7 @@ out["morph_select"] = call("_select_key", row=__MORPH_ROW__, frame=10)
 out["morph"] = a_curve()
 
 # ---- 一条线性曲线：四个数落在对角线上，画出来的折线也就落在对角线上 ----------------------------------
+out["linear_select"] = call("_select_key", row=__BONE_ROW__, frame=__SECOND__)
 out["linear_write"] = call("motion_set_key", name=__BONE__, frame=__SECOND__,
                            interpolation={"translation_x": __LINEAR__})
 window.refresh_widgets()

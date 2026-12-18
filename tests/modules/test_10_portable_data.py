@@ -82,6 +82,7 @@ class TheTwoAutomaticPathsTest(unittest.TestCase):
         mmdm = cli_path(self)
         root = tmp_root.tmp_dir("portable-data-dirs")
         shutil.rmtree(root, ignore_errors=True)
+        os.makedirs(root)
         self.addCleanup(shutil.rmtree, root, ignore_errors=True)
         proc = run_data_dir(mmdm, {"MMDM_DATA_DIR": root}, cwd=root)
         blob = proc.stdout + proc.stderr
