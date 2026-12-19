@@ -24,6 +24,7 @@ import sys
 from mmdm import window
 import mmdm
 from PySide6.QtCore import Qt, QObject
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -39,6 +40,10 @@ editors = [one for one in app.topLevelWidgets() if hasattr(one, "reader")]
 assert len(editors) == 1, editors
 editor = editors[0]
 container = window._scene().findChild(QObject, "mmdm_console_container")
+mmdm.ops.set_frame(frame=20)
+assert window.press_key(key="left")["landed"] == "step_frame"
+assert mmdm.ops.state()["frame"] == 19
+assert QGuiApplication.focusObject() is not editor._control
 assert editor.windowHandle().isVisible()
 assert editor.size().width() == round(container.width())
 assert editor.size().height() == round(container.height())

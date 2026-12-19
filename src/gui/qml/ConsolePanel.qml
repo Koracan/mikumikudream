@@ -10,14 +10,13 @@ PanelFrame {
         objectName: "mmdm_console_container"
         anchors.fill: parent
         onVisibleChanged: {
-            if (!window) {
-                if (visible)
-                    backend.open_console()
-                return
-            }
-            window.setVisible(visible)
-            if (visible)
+            if (visible) {
                 backend.open_console()
+                if (window)
+                    window.setVisible(true)
+            } else if (window) {
+                window.setVisible(false)
+            }
         }
     }
 }
