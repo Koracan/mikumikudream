@@ -28,6 +28,7 @@ from tools.portable import portable_common as common
 from tools.runtime import pyside6_wheels
 from tools.runtime import pip_wheels
 from tools.runtime import python_embed
+from tools.runtime import qtconsole_wheels
 from tools.package_docs import readme_doc
 from tools.package_docs import skill_doc
 from tools.runtime import verify_pyside6
@@ -393,6 +394,10 @@ def install(package_dir, exe_dir, qt_root=None, library_dirs=()):
     lines.append("[INFO] the runtime goes into %s/ as it is (the product looks for <exe dir>/%s at run time)"
                  % (common.PYTHON_DIR, common.PYTHON_DIR))
     rc, more = pip_wheels.stage(package_dir)
+    lines += more
+    if rc != 0:
+        return rc, lines
+    rc, more = qtconsole_wheels.stage(package_dir, exe_dir)
     lines += more
     if rc != 0:
         return rc, lines

@@ -138,6 +138,12 @@ licenses/Pip-LICENSE.txt 与 licenses/Pip-AUTHORS.txt；它自带的第三方组
 许可正文原样保留在 python_vendor/pip-*.dist-info/licenses/，组件清单见 pip/_vendor/vendor.txt。
 wheel 的文件名、大小与 sha256 记在 tools/runtime/pip_wheels.py。
 
+qtconsole 5.7.2（BSD-3-Clause）、QtPy 2.4.3（MIT）、traitlets 5.16.1（BSD-3-Clause）、
+pygments 2.21.0（BSD-2-Clause）、packaging 26.4（Apache-2.0 OR BSD-2-Clause）
+控制台前端用到的官方 wheel 原样解包在 python_scripts/。版权、作者与许可正文保留在各包随附的
+*.dist-info 中（licenses/ 下的许可文件，QtPy 的为其 QtPy-*.dist-info/LICENSE.txt）。
+wheel 文件名、大小与 sha256 记在 tools/runtime/qtconsole_wheels.py。
+
 Windows runtime
 
 Microsoft Visual C++ runtime（Microsoft 可分发条款）
