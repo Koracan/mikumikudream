@@ -214,11 +214,6 @@ def properties():
     return _json(window().property("propertiesPanel").liveFieldsJson())
 
 
-def console():
-    panel = window().property("consolePanel")
-    return {"output": panel.property("outputText"), "lines": int(panel.property("lineCount"))}
-
-
 def viewport_ledger():
     return _json(item(VIEWPORT_ITEM).ledgerJson())
 
@@ -487,7 +482,6 @@ def widgets():
                           "rows": view["rows"], "filter": view["filter"], "zoom": view["zoom"],
                           "scroll_frame": view["scroll"], "scroll_row": view["scroll_row"],
                           "line_x": view["line_x"]},
-            "console": console(),
             "curve": curve(),
             "roster": roster()}
 
@@ -507,7 +501,6 @@ def operator_names(exe):
 
 SHAPES = {
     "capability_table": capability_table,
-    "console": console,
     "divider": divider,
     "help_about": lambda: help_page("about"),
     "help_usage": lambda: help_page("usage"),

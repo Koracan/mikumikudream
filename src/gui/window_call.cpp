@@ -35,20 +35,6 @@ ScriptInterpreter &MainWindow::interpreter() {
     return *interpreter_;
 }
 
-std::string MainWindow::run_console_line(const std::string &code) {
-    if (ConsolePanel *panel = console())
-        panel->echo(QString::fromStdString(code));
-    const ScriptReport report = interpreter().push(code);
-    if (ConsolePanel *panel = console())
-        panel->set_pending(report.more, report.more ? interpreter().pending_indent() : std::string());
-    std::string said;
-    if (!report.more && !(report.text.empty() && report.traceback.empty()))
-        said = text_of_a_report(report);
-    if (ConsolePanel *panel = console(); panel != nullptr && !said.empty())
-        panel->append(QString::fromStdString(said));
-    return said;
-}
-
 void MainWindow::show_properties_problem(const QString &line) {
     if (properties_ != nullptr)
         properties_->show_problem(line.toStdString());

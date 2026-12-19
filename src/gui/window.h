@@ -1,6 +1,5 @@
 #pragma once
 
-#include "gui/console_panel.h"
 #include "gui/curve_reading.h"
 #include "gui/properties_panel.h"
 #include "gui/rows_model.h"
@@ -132,7 +131,6 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     Q_PROPERTY(QObject *timeView READ time_view CONSTANT)
     Q_PROPERTY(QObject *propertiesPanel READ properties CONSTANT)
     Q_PROPERTY(QObject *curveSection READ curve CONSTANT)
-    Q_PROPERTY(QObject *consolePanel READ console CONSTANT)
     Q_PROPERTY(QColor colorWindow READ color_window CONSTANT)
     Q_PROPERTY(QColor colorWindowText READ color_window_text CONSTANT)
     Q_PROPERTY(QColor colorDisabledText READ color_disabled_text CONSTANT)
@@ -192,7 +190,6 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   The curve the properties panel shows belongs to that panel: the window hands the reading over and asks for it
     //   back when a script reads the curve object of the widgets answer.
     CurveSection *curve() const;
-    ConsolePanel *console() const { return console_.get(); }
 
     //   One call of this window: the door runs it and lands what it wrote, then the window catches up.
     template <class Args> auto call(const Args &args) {
@@ -205,8 +202,6 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   One row of this window's menus, by the stable name a click or a key gives it: the scene's own Action, which is
     //   the one object both roads trigger. A name this scene writes no row for says so and runs nothing.
     std::string run_menu_row(const std::string &name, std::string *problem = nullptr);
-
-    std::string run_console_line(const std::string &code);
 
     //   One publish, and the one entry a scope close, a click and the refresh call all take: the projection is recomputed,
     //   compared whole with the one this window published last, and only the cells that moved are told to the scene.
@@ -294,6 +289,8 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     Q_INVOKABLE QVariantMap press_key(const QString &key, bool ctrl, bool shift, bool alt);
     Q_INVOKABLE QVariantMap pointer(const QString &at, const QString &phase, int notches, const QString &button,
                                     bool held, bool ctrl, bool shift, bool alt);
+    Q_INVOKABLE void open_console();
+    Q_INVOKABLE QString console_block(const QString &source);
     Q_INVOKABLE QVariantMap console_line(const QString &code);
 
     //   The cells a script reads off this window itself, one question each: which item holds the keyboard and where it
@@ -502,7 +499,6 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     std::unique_ptr<StructureView> structure_;
     std::unique_ptr<TimeView> time_view_;
     std::unique_ptr<PropertiesPanel> properties_;
-    std::unique_ptr<ConsolePanel> console_;
     std::unique_ptr<ToastStack> toasts_;
 
     QHash<QString, QPointer<QObject>> named_;

@@ -379,9 +379,22 @@ QVariantMap MainWindow::pointer(const QString &at, const QString &phase, int not
     return facts;
 }
 
+void MainWindow::open_console() {
+    const ScriptReport report = interpreter().console(ScriptInterpreter::ConsoleInput::Attach, {});
+    if (!the_run_completed(report))
+        command_failed(why_the_run_did_not_complete(report));
+}
+
+QString MainWindow::console_block(const QString &source) {
+    const ScriptReport report = interpreter().console(ScriptInterpreter::ConsoleInput::Block, source.toStdString());
+    return QString::fromStdString(report.refused ? report.refusal : report.text + report.traceback);
+}
+
 QVariantMap MainWindow::console_line(const QString &code) {
     QVariantMap facts;
-    facts.insert(QStringLiteral("output"), QString::fromStdString(run_console_line(code.toStdString())));
+    const ScriptReport report = interpreter().console(ScriptInterpreter::ConsoleInput::Line, code.toStdString());
+    const auto output = report.text.empty() && report.traceback.empty() ? std::string() : text_of_a_report(report);
+    facts.insert(QStringLiteral("output"), QString::fromStdString(output));
     return facts;
 }
 

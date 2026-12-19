@@ -28,7 +28,6 @@ const std::vector<KeyWidget> &key_widgets() {
         {"mmdm_curve_plot", "panel content: that key's curve drawn as a bezier (the four numbers as a plot)"},
         {"mmdm_statusbar", "status bar"},
         {"mmdm_dock_console", "panel: Python console (hidden by default)"},
-        {"mmdm_console_output", "panel content: the console output"},
         {"mmdm_dock_help", "panel: help page (hidden by default)"},
     };
     return keys;

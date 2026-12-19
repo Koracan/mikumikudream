@@ -202,7 +202,6 @@ void MainWindow::tell_panels(const TheProjection &, const TheProjection &now) {
     published_.properties_shown = now.properties_shown;
     published_.console_shown = now.console_shown;
     published_.help_shown = now.help_shown;
-    console_->set_visible(now.console_shown);
     emit panels_changed();
 }
 
