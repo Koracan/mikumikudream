@@ -1,12 +1,12 @@
-# -*- coding: utf-8 -*-
-"""oracle.jsonl 的读侧：逐帧骨骼世界矩阵。
+#!/usr/bin/env python3
+"""Read side of oracle.jsonl: per-frame bone world matrices.
 
-每行是 {"frame": N, "bone": 名字, "idx": K, "m": [16 个数]}。
-矩阵布局由 provenance 说明：dump_bones 是行主序加列向量，平移在 3 / 7 / 11；
-d3dmatrix 的平移在 12 / 13 / 14。读取时认 provenance，不假设。
-
-帧 0 的数值在同一输入下也会大幅抖动，不能当初始条件；实际采到的帧区间由插件 ini 决定。
+Each row is {"frame": N, "bone": name, "idx": K, "m": [16 numbers]}.
+The matrix layout comes from provenance: dump_bones has translation at 3 / 7 / 11 and
+d3dmatrix at 12 / 13 / 14. Reading respects provenance instead of assuming a layout.
+Frame 0 jitters even for the same input; the captured frame interval is set by the plugin ini.
 """
+import argparse
 import json
 import os
 
@@ -15,7 +15,7 @@ AXIS_INDEX = {"x": 0, "y": 1, "z": 2}
 
 
 class OracleError(RuntimeError):
-    """错误里点名文件与实际拿到的东西。"""
+    """The message names the file and what was actually there."""
 
 
 def _layout_of(provenance):
@@ -100,7 +100,7 @@ class Oracle(object):
         return tuple(m[i] for i in self._offset)
 
     def trajectory(self, bone, axis=None, frames=None):
-        """返回 [[frame, value], ...]；axis 为空时 value 是 [x, y, z]。frames 可为闭区间或帧号序列。"""
+        """Return [[frame, value], ...]; without axis the value is [x, y, z]. frames may be a closed range or a frame list."""
         if frames is None:
             wanted = self.frames()
         elif isinstance(frames, (tuple, list)) and len(frames) == 2 and all(
@@ -117,11 +117,11 @@ class Oracle(object):
         return out
 
     def series(self, bone, axis, frames=None):
-        """单个分量的数列：[value, ...]。"""
+        """One component over frames: [value, ...]."""
         return [row[1] for row in self.trajectory(bone, axis=axis, frames=frames)]
 
     def window(self, start, end, bones=None):
-        """闭区间快照：{frame: {bone: matrix}}。"""
+        """Closed-interval snapshot: {frame: {bone: matrix}}."""
         want = set(int(b) for b in bones) if bones else None
         out = {}
         for frame in self.frames():
@@ -132,12 +132,12 @@ class Oracle(object):
         return out
 
     def bone_window(self, bone, start, end):
-        """[[frame, x, y, z], ...]。"""
+        """[[frame, x, y, z], ...] for one bone."""
         return [[frame] + list(self.translation(bone, frame))
                 for frame in range(int(start), int(end) + 1) if frame in self._by_bone.get(bone, {})]
 
     def inputs(self):
-        """provenance 里输入文件的哈希与开关等读数。"""
+        """Input hashes and switch readings from provenance."""
         prov = self.provenance or {}
         return {"model": prov.get("model"), "motion": prov.get("motion"),
                 "collector_sha256": prov.get("collector_sha256"),
@@ -148,9 +148,52 @@ class Oracle(object):
 
 
 def summarize(oracle, bone):
-    """摘要：帧区间 / 采样数 / 一根骨的端点平移。"""
+    """Summary: frame span, sample count, and one bone's endpoint translations."""
     first, last = oracle.frame_range()
     return {"path": oracle.path, "layout": oracle.layout, "frames": [first, last],
             "samples": oracle.sample_count(), "bones": oracle.bones(),
             "bone": bone, "first": oracle.translation(bone, first),
             "last": oracle.translation(bone, last)}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="read oracle.jsonl")
+    parser.add_argument("file")
+    parser.add_argument("--bone", default=None)
+    parser.add_argument("--axis", choices=["x", "y", "z"], default=None)
+    parser.add_argument("--start", type=int, default=None)
+    parser.add_argument("--end", type=int, default=None)
+    parser.add_argument("--mode", choices=["trajectory", "window"], default="trajectory")
+    parser.add_argument("--summary", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        data = Oracle.load(args.file)
+    except OracleError as exc:
+        print("[RED] %s" % exc)
+        return 1
+    if args.summary:
+        print(json.dumps(summarize(data, args.bone or (data.bones() or [None])[0]),
+                         ensure_ascii=False, indent=2))
+        return 0
+    if not args.bone:
+        print("[RED] --bone is required (bones in this file: %r)" % (data.bones()[:20],))
+        return 1
+    frames = (args.start, args.end) if args.end is not None else None
+    if args.start is not None and args.end is None:
+        frames = [args.start]
+    if args.mode == "window":
+        start = args.start or 0
+        end = args.end or 0
+        window = data.window(start, end, [args.bone])
+        payload = {str(f): {b: list(m) for b, m in window.get(f, {}).items()}
+                   for f in sorted(window)}
+    else:
+        payload = {"file": data.path, "bone": args.bone, "layout": data.layout,
+                   "axis": args.axis, "frames": [data.frame_range()],
+                   "trajectory": data.trajectory(args.bone, axis=args.axis, frames=frames)}
+    print(json.dumps(payload, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

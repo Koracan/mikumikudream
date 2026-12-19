@@ -1,10 +1,11 @@
-# -*- coding: utf-8 -*-
-"""VMD 骨键的读写，重点是插值块的第 63 字节。
+#!/usr/bin/env python3
+"""VMD bone-key reader/writer, focused on byte 63 of the interpolation block.
 
-111 字节的骨记录：0..14 骨名（CP932），15..18 帧号，19..30 平移（相对静置位的偏移），
-31..46 旋转，47..110 插值块；第 63 字节在记录偏移 110。
-块的前 16 字节是四条贝塞尔曲线，后 48 字节是 MMD 的滑动副本，其中块内 61 / 62 / 63 恒写 0。
-MMD 的写侧给物理骨的键写 0x40、非物理骨写 0，本模块按传入值读写。
+111-byte bone record: 0..14 bone name (CP932), 15..18 frame, 19..30 translation (offset from
+rest pose), 31..46 rotation, 47..110 interpolation block; byte 63 sits at record offset 110.
+The block's first 16 bytes are four Bezier curves; the last 48 bytes are MMD's sliding copy,
+where bytes 61 / 62 / 63 are always 0 in that copy. MMD's writer puts 0x40 on physics-bone
+keys and 0 on non-physics bones; this module reads and writes whatever value is passed.
 """
 import os
 import struct
@@ -17,11 +18,11 @@ LINEAR = ((20, 20, 107, 107),) * 4
 
 
 class VmdError(ValueError):
-    """不是 VMD、骨名太长或值越界。"""
+    """Not a VMD, bone name too long, or value out of range."""
 
 
 def canonical_block(curve):
-    """与 C++ 写侧产出的 64 字节逐字节相同。"""
+    """The 64 bytes identical to the C++ writer's output."""
     xx1, xy1, xx2, xy2 = curve[0]
     yx1, yy1, yx2, yy2 = curve[1]
     zx1, zy1, zx2, zy2 = curve[2]
@@ -92,7 +93,7 @@ def read(path):
 
 def build(vmd):
     out = bytearray()
-    out += b"Vocaloid Motion Data 0002" + b"\x00" * 5      # 25 字节串 + 5 字节补零 = 30
+    out += b"Vocaloid Motion Data 0002" + b"\x00" * 5      # 25-byte name + 5 zero padding = 30
     name = vmd.model_name.encode("cp932")[:20]
     out += name + b"\x00" * (20 - len(name))
     out += struct.pack("<i", len(vmd.bones))
@@ -100,13 +101,13 @@ def build(vmd):
         out += bone.bytes()
     out += struct.pack("<i", vmd.morphs)
     out += struct.pack("<i", vmd.cameras)
-    # 形态 / 相机 / 属性段不写。
+    # morph / camera / property sections are not written.
     return bytes(out)
 
 
 def make_bone_keys(out_path, bone, frames, pos, flag=0, ramp=(0.0, 0.0, 0.0),
                    root_bone="全ての親", root_frames=(), model_name=""):
-    """bone 每帧一个键；frames=0 表示不打键，ramp 在线性加到 pos 上。"""
+    """One key per frame on bone; frames=0 writes none; ramp adds linearly to pos."""
     bones = []
     span = max(1, frames - 1)
     for frame in range(frames):
@@ -128,7 +129,7 @@ def make_bone_keys(out_path, bone, frames, pos, flag=0, ramp=(0.0, 0.0, 0.0),
 
 
 def flag_histogram(path):
-    """{byte 63 的取值: 出现次数}。"""
+    """{value of byte 63: count}."""
     counts = {}
     for bone in read(path).bones:
         counts[bone.flag] = counts.get(bone.flag, 0) + 1
