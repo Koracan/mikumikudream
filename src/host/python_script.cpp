@@ -51,6 +51,7 @@ struct ScriptStreamFrame {
     std::string text;
     std::string errors;
     std::string console;
+    bool merge_errors = false;
 };
 
 std::deque<ScriptStreamFrame> g_frames;
@@ -213,7 +214,7 @@ PyObject *script_stderr_write(PyObject *, PyObject *args) {
     const bool counted = text_of_one_write(value, &piece);
     ScriptStreamFrame *stream = g_stream_pause == 0 ? frame() : nullptr;
     if (counted && stream != nullptr)
-        stream->errors += piece;
+        (stream->merge_errors ? stream->text : stream->errors) += piece;
     if (stream == nullptr && g_script_stderr_original != nullptr && g_script_stderr_original != Py_None) {
         PyObject *written = PyObject_CallMethod(g_script_stderr_original, "write", "O", value);
         if (written == nullptr) {
@@ -511,14 +512,21 @@ template <class Run> ScriptReport ScriptInterpreter::execute(Run run) {
 PyObject *ScriptInterpreter::interactive_console(std::string *problem) {
     if (console_ != nullptr)
         return console_;
-    PyObject *module = PyImport_ImportModule("code");
-    PyObject *kind = module == nullptr ? nullptr : PyObject_GetAttrString(module, "InteractiveConsole");
-    Py_XDECREF(module);
-    if (kind == nullptr) {
+    const auto report_load_failure = [&](const char *what) {
+        std::string traceback;
+        read_the_pending_failure(nullptr, &traceback);
         PyErr_Clear();
-        *problem = "the embedded interpreter carries no code.InteractiveConsole, so this line was not run";
-        return nullptr;
-    }
+        const std::string reason = the_last_line_of(traceback);
+        *problem = TextBuilder().literal(what).literal(reason.empty() ? "" : ": ").literal(reason).take();
+        return static_cast<PyObject *>(nullptr);
+    };
+    PyObject *module = PyImport_ImportModule("mmdm_window.console");
+    if (module == nullptr)
+        return report_load_failure("the console editor could not be imported");
+    PyObject *kind = PyObject_GetAttrString(module, "Shell");
+    Py_DECREF(module);
+    if (kind == nullptr)
+        return report_load_failure("the console editor module has no Shell");
     //  The namespace is the one the last line left: the console is the thing that keeps it between lines.
     PyObject *globals = host_->fresh_globals();
     PyObject *made = globals ? PyObject_CallFunction(kind, "O", globals) : nullptr;
@@ -544,7 +552,7 @@ PyObject *ScriptInterpreter::interactive_console(std::string *problem) {
     return console_;
 }
 
-ScriptReport ScriptInterpreter::push(const std::string &line) {
+ScriptReport ScriptInterpreter::console(ConsoleInput input, const std::string &source) {
     return execute([&] {
         std::string problem;
         PyObject *console = interactive_console(&problem);
@@ -552,10 +560,21 @@ ScriptReport ScriptInterpreter::push(const std::string &line) {
             return refused_script(problem);
         ScriptReport report;
         const ScriptStreams streams;
-        //  A line that is nothing but indentation is the blank line that closes a block: the indentation an editor put
-        //  there is not part of the block, so it is not what the console is given.
-        const bool blank = line.find_first_not_of(" \t\r") == std::string::npos;
-        PyObject *more = PyObject_CallMethod(console, "push", "s", blank ? "" : line.c_str());
+        frame()->merge_errors = input == ConsoleInput::Block;
+        PyObject *more = nullptr;
+        switch (input) {
+        case ConsoleInput::Attach:
+            more = PyObject_CallMethod(console, "attach", nullptr);
+            break;
+        case ConsoleInput::Line: {
+            const bool blank = source.find_first_not_of(" \t\r") == std::string::npos;
+            more = PyObject_CallMethod(console, "push", "s", blank ? "" : source.c_str());
+            break;
+        }
+        case ConsoleInput::Block:
+            more = PyObject_CallMethod(console, "submit", "s", source.c_str());
+            break;
+        }
         if (more == nullptr) {
             //  SystemExit is the one exception the console lets out of a line: it is that line's failure and not this
             //  window's, so it is read and cleared like the failure of any other run.
@@ -577,52 +596,6 @@ ScriptReport ScriptInterpreter::push(const std::string &line) {
         report.ran = !report.more;
         return report;
     });
-}
-
-namespace {
-
-//  One line's indentation, and the four spaces a line that opens a block hands the line under it. Nothing is decided
-//  about dedenting a word like 'else': the line under an opened block starts one level in, and a person who wants out
-//  of it takes those spaces back.
-std::string indentation_of(const std::string &line) {
-    const std::size_t body = line.find_first_not_of(" \t");
-    if (body == std::string::npos)
-        return std::string();
-    std::string indent = line.substr(0, body);
-    std::size_t last = line.find_last_not_of(" \t\r");
-    if (last != std::string::npos && line[last] == ':')
-        indent.append("    ");
-    return indent;
-}
-
-}
-
-std::string ScriptInterpreter::pending_indent() {
-    if (console_ == nullptr)
-        return std::string();
-    const HoldTheInterpreter hold;
-    PyObject *buffer = PyObject_GetAttrString(console_, "buffer");
-    if (buffer == nullptr) {
-        PyErr_Clear();
-        return std::string();
-    }
-    std::string indent;
-    const Py_ssize_t count = PyList_Check(buffer) ? PyList_Size(buffer) : 0;
-    for (Py_ssize_t i = count - 1; i >= 0; --i) {
-        PyObject *item = PyList_GetItem(buffer, i);
-        const char *body = item != nullptr && PyUnicode_Check(item) ? PyUnicode_AsUTF8(item) : nullptr;
-        if (body == nullptr) {
-            PyErr_Clear();
-            continue;
-        }
-        const std::string line(body);
-        if (line.find_first_not_of(" \t\r") == std::string::npos)
-            continue;
-        indent = indentation_of(line);
-        break;
-    }
-    Py_DECREF(buffer);
-    return indent;
 }
 
 ScriptReport ScriptInterpreter::run_fresh(const std::string &code, PortScript *request) {

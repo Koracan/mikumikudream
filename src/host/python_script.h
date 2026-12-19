@@ -117,12 +117,8 @@ class ScriptInterpreter {
     ScriptInterpreter(const ScriptInterpreter &) = delete;
     ScriptInterpreter &operator=(const ScriptInterpreter &) = delete;
 
-    //  One line typed at the console: code.InteractiveConsole collects the lines of a block and runs the block once its
-    //  last line has arrived, so the namespace and the half-typed block both outlive one call.
-    ScriptReport push(const std::string &line);
-    //  The indentation the console's half-typed block hands its next line: the one its last line stands at, four spaces
-    //  deeper when that line opened a block. Empty when the console is holding no block.
-    std::string pending_indent();
+    enum class ConsoleInput { Attach, Line, Block };
+    ScriptReport console(ConsoleInput input, const std::string &source);
     //  One request gets one fresh namespace: none of the names the last one left are here (the console keeps them,
     //  because keeping them is what makes it a console).
     ScriptReport run_fresh(const std::string &code, PortScript *request = nullptr);

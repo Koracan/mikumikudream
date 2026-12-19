@@ -71,7 +71,6 @@ void register_qml_types() {
     qmlRegisterUncreatableType<TimeView>("Mmdm", 1, 0, "TimeView", "the window owns this panel");
     qmlRegisterUncreatableType<PropertiesPanel>("Mmdm", 1, 0, "PropertiesPanel", "the window owns this panel");
     qmlRegisterUncreatableType<CurveSection>("Mmdm", 1, 0, "CurveSection", "the properties panel owns this section");
-    qmlRegisterUncreatableType<ConsolePanel>("Mmdm", 1, 0, "ConsolePanel", "the window owns this panel");
 }
 
 //   The two object names the scene's own menu rows and menus begin with: the words a row shows are the catalog's line
@@ -132,14 +131,12 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
     structure_ = std::make_unique<StructureView>();
     time_view_ = std::make_unique<TimeView>();
     properties_ = std::make_unique<PropertiesPanel>();
-    console_ = std::make_unique<ConsolePanel>();
     toasts_ = std::make_unique<ToastStack>();
     //   The kind's word is the catalog's, so the rows already on the screen are laid out again on the one language
     //   publish this window has.
     connect(this, &MainWindow::language_changed, toasts_.get(), &ToastStack::retranslate);
     time_view_->set_rows_model(rows_model_.get());
 
-    console_->set_line_entered([this](const std::string &code) { this->run_console_line(code); });
     time_view_->set_frame_move_callback(
         [this](int frame) { (void)call(operators::op::set_frame{.frame = static_cast<long long>(frame)}); });
     time_view_->set_problem_callback([this](const std::string &text) {
