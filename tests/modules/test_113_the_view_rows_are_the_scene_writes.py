@@ -48,6 +48,7 @@ from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlEngine
 from PySide6.QtQuick import QQuickWindow
+from PySide6.QtTest import QTest
 
 MARK = __MARK__
 PANELS = __PANELS__
@@ -181,7 +182,8 @@ REQUESTS = (
               'out["the first frame"] = [before, state()["frame"]]\n'
               'say(arm="steps", frames=out, start=state()["start_frame"], max=state()["max_key_frame"])\n' % (
                   tuple(STEPS),)),
-    ("keys", 'call("set_frame", frame=20)\n'
+    ("keys", 'scene.requestActivate()\n'
+             'assert QTest.qWaitForWindowFocused(scene)\n'
              'out = {}\n'
              'for name, key in (("mmdm_action_step_back_one", "left"), ("mmdm_action_step_forward_one", "right"),\n'
              '                  ("mmdm_action_step_back_ten", "pageup"), ("mmdm_action_step_forward_ten", "pagedown")):\n'

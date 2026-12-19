@@ -2,13 +2,25 @@ from functools import partial
 from rlcompleter import Completer
 
 from PySide6.QtCore import QEvent, Qt
-from PySide6.QtGui import QClipboard, QInputMethodEvent, QKeySequence, QTextCursor
+from PySide6.QtGui import QClipboard, QInputMethodEvent, QKeySequence, QSyntaxHighlighter, QTextCursor
 from PySide6.QtWidgets import QApplication
 from _pyrepl.console import Event
 from _pyrepl.readline import ModuleCompleter, ReadlineAlikeReader, ReadlineConfig
 from _pyrepl.simple_interact import _more_lines, _strip_final_indent
+from pygments.style import Style
+from pygments.token import Comment, Generic, Keyword, Name, Number, String
 from qtconsole.console_widget import ConsoleWidget
 from qtconsole.frontend_widget import FrontendWidget
+
+
+class _Dark(Style):
+    styles = {Generic.Prompt: "#c678dd", Keyword: "#61afef", Name.Builtin: "#56b6c2",
+              Number: "#e5c07b", String: "#98c379", Comment: "#abb2bf"}
+
+
+class _Light(Style):
+    styles = {Generic.Prompt: "#8339a5", Keyword: "#005ca8", Name.Builtin: "#006b73",
+              Number: "#915000", String: "#35721c", Comment: "#586576"}
 
 
 _KEYS = {
@@ -65,13 +77,27 @@ class _Console(FrontendWidget):
         super().__init__(enable_calltips=False, paging="none", override_shortcuts=True)
         self.setAcceptDrops(False)
         self.setFocusProxy(self._control)
-        self._highlighter.transform_ipy_prompt = self._highlighter.transform_classic_prompt
+        self._highlighter.transform_ipy_prompt = self._highlight_prompt
+        self._set_colors()
         self._submit = submit
         config = ReadlineConfig(readline_completer=Completer(shell.locals).complete,
                                 module_completer=ModuleCompleter(shell.locals))
         self.reader = ReadlineAlikeReader(_Display(self), config=config, more_lines=partial(_more_lines, shell))
         self.reader.can_colorize = False
         self._prompt_next()
+
+    def _highlight_prompt(self, line):
+        highlighter = self._highlighter
+        code = highlighter.transform_classic_prompt(line)
+        if len(code) < len(line):
+            QSyntaxHighlighter.setFormat(highlighter, 0, len(line) - len(code), highlighter._get_format(Generic.Prompt))
+        return code
+
+    def _set_colors(self):
+        palette = self._control.palette()
+        dark = palette.base().color().lightness() < palette.text().color().lightness()
+        self._highlighter.set_style(_Dark if dark else _Light)
+        self._highlighter.rehighlight()
 
     def _prompt_next(self):
         self._show_prompt(">>> ")
@@ -136,6 +162,12 @@ class _Console(FrontendWidget):
             self._command("delete", ["delete"])
 
     def eventFilter(self, obj, event):
+        if (event.type() == QEvent.MouseButtonPress and event.button() == Qt.LeftButton
+                and obj is self._control.viewport()):
+            self.activateWindow()
+            self._control.setFocus(Qt.MouseFocusReason)
+        if event.type() == QEvent.PaletteChange and obj is self._control and self._highlighter is not None:
+            self._set_colors()
         if event.type() == QEvent.InputMethod and obj is self._control:
             if self._executing:
                 return True

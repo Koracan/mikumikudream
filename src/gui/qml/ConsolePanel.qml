@@ -12,8 +12,10 @@ PanelFrame {
         onVisibleChanged: {
             if (visible) {
                 backend.open_console()
-                if (window)
+                if (window) {
                     window.setVisible(true)
+                    window.requestActivate()
+                }
             } else if (window) {
                 window.setVisible(false)
             }
