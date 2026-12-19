@@ -512,14 +512,21 @@ template <class Run> ScriptReport ScriptInterpreter::execute(Run run) {
 PyObject *ScriptInterpreter::interactive_console(std::string *problem) {
     if (console_ != nullptr)
         return console_;
-    PyObject *module = PyImport_ImportModule("mmdm_window.console");
-    PyObject *kind = module == nullptr ? nullptr : PyObject_GetAttrString(module, "Shell");
-    Py_XDECREF(module);
-    if (kind == nullptr) {
+    const auto report_load_failure = [&](const char *what) {
+        std::string traceback;
+        read_the_pending_failure(nullptr, &traceback);
         PyErr_Clear();
-        *problem = "the embedded interpreter carries no code.InteractiveConsole, so this line was not run";
-        return nullptr;
-    }
+        const std::string reason = the_last_line_of(traceback);
+        *problem = TextBuilder().literal(what).literal(reason.empty() ? "" : ": ").literal(reason).take();
+        return static_cast<PyObject *>(nullptr);
+    };
+    PyObject *module = PyImport_ImportModule("mmdm_window.console");
+    if (module == nullptr)
+        return report_load_failure("the console editor could not be imported");
+    PyObject *kind = PyObject_GetAttrString(module, "Shell");
+    Py_DECREF(module);
+    if (kind == nullptr)
+        return report_load_failure("the console editor module has no Shell");
     //  The namespace is the one the last line left: the console is the thing that keeps it between lines.
     PyObject *globals = host_->fresh_globals();
     PyObject *made = globals ? PyObject_CallFunction(kind, "O", globals) : nullptr;

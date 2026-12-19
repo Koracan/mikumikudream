@@ -78,21 +78,9 @@ print(%r + json.dumps({"widgets": len(editors), "text": editor._control.toPlainT
 """ % MARK
 
 
-def console_wheels():
-    scripts = os.path.join(os.path.dirname(os.path.abspath(gui_environment().exe)), "python_scripts")
-    wanted = ["qtconsole/__init__.py", "QtPy/__init__.py", "traitlets/__init__.py", "pygments/__init__.py",
-              "packaging/__init__.py", "qtpy_console.py"]
-    return scripts, [name for name in wanted if not os.path.isfile(os.path.join(scripts, name))]
-
-
 class TheConsoleRunsInTheWindowTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        if "MMDM_GUI_EXE" not in os.environ and not os.path.isfile(os.path.join(ROOT, "build", "mmdm_gui.exe")):
-            raise unittest.SkipTest("the GUI executable is missing; run mise run build")
-        scripts, missing = console_wheels()
-        if missing:
-            raise unittest.SkipTest("the console runtime is missing from %s: %s; mise run build stages the pinned wheels and editor script beside the executable" % (scripts, ", ".join(missing)))
         os.makedirs(TMP, exist_ok=True)
         cls.script = os.path.join(TMP, "console.py")
         with open(cls.script, "w", encoding="utf-8", newline="\n") as handle:
