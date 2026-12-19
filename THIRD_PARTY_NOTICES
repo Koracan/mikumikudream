@@ -140,8 +140,9 @@ wheel 的文件名、大小与 sha256 记在 tools/runtime/pip_wheels.py。
 
 qtconsole 5.7.2（BSD-3-Clause）、QtPy 2.4.3（MIT）、traitlets 5.16.1（BSD-3-Clause）、
 pygments 2.21.0（BSD-2-Clause）、packaging 26.4（Apache-2.0 OR BSD-2-Clause）
-控制台前端用到的官方 wheel 原样解包在 python_scripts/。版权、作者与许可正文保留在各包随附的
-*.dist-info 中（licenses/ 下的许可文件，QtPy 的为其 QtPy-*.dist-info/LICENSE.txt）。
+控制台前端用到的官方 wheel 解包在 python_scripts/，只把模块目录放进解释器的导入路径；五包的原始
+*.dist-info（含版权、作者与许可正文）放在 python_scripts/qtconsole_metadata/，不进入 sys.path，
+pip 不把它们当作已安装发行包，其元数据不满足任何依赖检查。QtPy 的许可正文为 QtPy-*.dist-info/LICENSE.txt。
 wheel 文件名、大小与 sha256 记在 tools/runtime/qtconsole_wheels.py。
 
 Windows runtime
