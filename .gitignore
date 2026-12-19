@@ -1,5 +1,6 @@
 /.local/
-/.agents/
+/.agents/worktrees/
+/.agents/*.md
 /.tmp/
 /.worktree/
 /build/
