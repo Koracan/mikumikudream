@@ -40,4 +40,4 @@ mise run minimal-pack       # 开发版（MMDM_PORTABLE_BUILD=OFF）+ 最小包�
 - 无人值守驱动真实 MikuMikuDance 取观测：`docs/agents/mmd-harness.md`
 - 调算子、取某个可执行文件的算子表、`--api-json` 的格式：`docs/agents/operator-usage.md`
 - 写性能敏感的实现、拼文本、改不可变值：`docs/agents/performance.md`
-- `GLOSSARY-MAP.md` 分场景指向 `docs/glossary/`。见 `docs/agents/domain.md`.
+- 术语表 `GLOSSARY-MAP.md` 分场景指向 `docs/glossary/`。见 `docs/agents/domain.md`.
