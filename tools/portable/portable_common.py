@@ -22,7 +22,7 @@ from tools.packaging.pack_common import (
 
 from tools.package_docs import package_names
 from tools.common import hashing
-from tools.runtime import pip_wheels
+from tools.runtime import pip_wheels, python_embed, qtconsole_wheels
 
 EXE_SUFFIX = package_names.EXE_SUFFIX
 CLI_BUILD_NAME = package_names.CLI_BUILD_NAME
@@ -255,6 +255,7 @@ THIRD_PARTY_COMPONENTS = (
     ("PySide6", ("PySide6/",)),
     ("shiboken6", ("shiboken6/",)),
     ("pip", (pip_wheels.VENDOR_DIR_NAME + "/",)),
+    *((name, (f"{python_embed.SCRIPTS_DIR_NAME}/{name.lower()}/",)) for name in qtconsole_wheels.WHEELS),
 ) + ((
     ("Microsoft Visual C++ runtime", ("MSVCP140", "VCRUNTIME140", "vcruntime140")),
 ) if IS_WINDOWS else ())

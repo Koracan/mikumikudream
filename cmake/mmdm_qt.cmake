@@ -55,6 +55,12 @@ function(mmdm_setup_qt)
 
   # GUI 的 Python 侧要用绑定：版本与 Qt 的 pin 不一致，窗口里就是两套 Qt 类型。
   mmdm_assert_pyside6_pin()
+  add_custom_target(mmdm_qtconsole
+    COMMAND "${_mmdm_qt_py}" -m tools.runtime.qtconsole_wheels "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+    VERBATIM)
+  add_dependencies(mmdm_qtconsole mmdm_python_scripts)
+  add_dependencies(mmdm_python_host mmdm_qtconsole)
 
   list(PREPEND CMAKE_PREFIX_PATH "${_root}")
   find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Quick Qml QuickControls2)
