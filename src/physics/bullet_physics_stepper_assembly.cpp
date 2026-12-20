@@ -9,6 +9,7 @@
 #include "physics/physics_warning.h"
 
 #include <btBulletDynamicsCommon.h>
+#include <BulletCollision/NarrowPhaseCollision/btVoronoiSimplexSolver.h>
 
 #include <algorithm>
 #include <cmath>
@@ -33,6 +34,24 @@ btRigidBody *BulletPhysicsStepper::Impl::find_body(std::size_t model_index, int 
 }
 
 namespace {
+
+// The stock constructor leaves the simplex buffers and cached result unset; degenerate GJK paths can read them.
+void initialize_simplex_solver(btVoronoiSimplexSolver &simplex) {
+    simplex.reset();
+    for (int i = 0; i < VORONOI_SIMPLEX_MAX_VERTS; ++i) {
+        simplex.m_simplexVectorW[i].setValue(0.0f, 0.0f, 0.0f);
+        simplex.m_simplexPointsP[i].setValue(0.0f, 0.0f, 0.0f);
+        simplex.m_simplexPointsQ[i].setValue(0.0f, 0.0f, 0.0f);
+    }
+    simplex.m_cachedP1.setValue(0.0f, 0.0f, 0.0f);
+    simplex.m_cachedP2.setValue(0.0f, 0.0f, 0.0f);
+    simplex.m_cachedV.setValue(0.0f, 0.0f, 0.0f);
+    simplex.m_cachedBC.m_closestPointOnSimplex.setValue(0.0f, 0.0f, 0.0f);
+    simplex.m_cachedBC.m_usedVertices.unused1 = false;
+    simplex.m_cachedBC.m_usedVertices.unused2 = false;
+    simplex.m_cachedBC.m_usedVertices.unused3 = false;
+    simplex.m_cachedBC.m_usedVertices.unused4 = false;
+}
 
 constexpr const char *kLinearDampingWiped =
     "applyDamping multiplies the linear velocity by pow(1-1, dt) = 0 every step, and it runs right after gravity has "
@@ -82,8 +101,13 @@ void write_joint_label(TextBuilder &out, std::size_t model_index, const ModelAss
 
 void BulletPhysicsStepper::Impl::create_world(const PhysicsProfile &profile, const Vec3 &gravity,
                                               PhysicsRunReport &report) {
-    if (!config)
-        config = std::make_unique<btDefaultCollisionConfiguration>();
+    if (!pool_storage)
+        pool_storage = std::make_unique<btDefaultCollisionConfiguration>();
+    btDefaultCollisionConstructionInfo construction;
+    construction.m_persistentManifoldPool = pool_storage->getPersistentManifoldPool();
+    construction.m_collisionAlgorithmPool = pool_storage->getCollisionAlgorithmPool();
+    config = std::make_unique<btDefaultCollisionConfiguration>(construction);
+    initialize_simplex_solver(*config->getSimplexSolver());
     dispatcher = std::make_unique<btCollisionDispatcher>(config.get());
     broadphase = std::make_unique<btDbvtBroadphase>();
     solver = std::make_unique<btSequentialImpulseConstraintSolver>();
