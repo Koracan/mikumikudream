@@ -167,8 +167,10 @@ struct WorldHistorySlot::Impl {
         std::shared_ptr<const WorldFrameOutput> output;
         std::shared_ptr<const WorldState> state_after;
         std::shared_ptr<const WorldState> root_state;
-        bool has_state_identity = false;
         Identity state_identity;
+        bool has_account = false;
+        long long steps = 0;
+        PhysicsSettlingReport preroll;
         bool output_listed = false;
         bool state_listed = false;
         bool root_listed = false;
@@ -219,6 +221,7 @@ struct WorldHistorySlot::Impl {
     long long moves = 0;
     long long last_substeps = 0;
     bool last_hit = false;
+    long long snapshot_restores = 0;
     long long replayed_frames = 0;
     double elapsed_ms = 0.0;
 
@@ -227,6 +230,9 @@ struct WorldHistorySlot::Impl {
     Identity last_prefix;
     bool last_state_identity_known = false;
     Identity last_state_identity;
+    long long last_steps = 0;
+    bool last_has_world = false;
+    PhysicsSettlingReport last_preroll;
 
     Impl() {
         state_interval =
@@ -349,33 +355,35 @@ struct WorldHistorySlot::Impl {
         return inserted;
     }
 
+    void note_node_state(Node &node, const WorldState *state) {
+        if (state == nullptr)
+            return;
+        node.state_identity = state->identity();
+        node.steps = state->steps();
+        node.preroll = state->settling();
+        node.has_account = true;
+    }
+
     void store_output(const Identity &prefix, FrameIndex frame, std::shared_ptr<const WorldFrameOutput> output,
-                      const Identity *state_identity) {
+                      const WorldState *state) {
         auto it = node_for(prefix, frame);
         Node &node = it->second;
         if (node.output != nullptr)
             bytes -= node.output->bytes();
         node.output = std::move(output);
         bytes += node.output->bytes();
-        if (state_identity != nullptr) {
-            node.state_identity = *state_identity;
-            node.has_state_identity = true;
-        }
+        note_node_state(node, state);
         touch_output(prefix, node);
         prune_outputs();
         prune_bytes();
     }
 
-    void store_state(const Identity &prefix, FrameIndex frame, std::shared_ptr<const WorldState> state, bool root,
-                     const Identity *state_identity = nullptr) {
+    void store_state(const Identity &prefix, FrameIndex frame, std::shared_ptr<const WorldState> state, bool root) {
         if (state == nullptr)
             return;
         auto it = node_for(prefix, frame);
         Node &node = it->second;
-        if (state_identity != nullptr) {
-            node.state_identity = *state_identity;
-            node.has_state_identity = true;
-        }
+        note_node_state(node, state.get());
         if (root) {
             if (node.root_state != nullptr)
                 bytes -= static_cast<long long>(node.root_state->bytes());
@@ -393,15 +401,27 @@ struct WorldHistorySlot::Impl {
         prune_bytes();
     }
 
-    void note_answered(FrameIndex frame, const Identity &prefix, const Node *node) {
+    void note_answered(FrameIndex frame, const Identity &prefix, const Node *node, const WorldState *local_state) {
         last_answered = true;
         last_frame = frame;
         last_prefix = prefix;
         last_state_identity_known = false;
         last_state_identity = Identity{};
-        if (node != nullptr && node->has_state_identity) {
+        last_steps = 0;
+        last_has_world = false;
+        last_preroll = PhysicsSettlingReport{};
+        if (node != nullptr && node->has_account) {
             last_state_identity_known = true;
             last_state_identity = node->state_identity;
+            last_steps = node->steps;
+            last_has_world = true;
+            last_preroll = node->preroll;
+        } else if (local_state != nullptr) {
+            last_state_identity_known = true;
+            last_state_identity = local_state->identity();
+            last_steps = local_state->steps();
+            last_has_world = true;
+            last_preroll = local_state->settling();
         }
     }
 
@@ -575,11 +595,9 @@ ExportWorldRead export_world_frame(const EditData &edit, const GestureOverride &
         out.output = node.output;
         out.hit = true;
         out.walked_from = -1;
-        out.rebuilt = false;
-        out.substeps_taken = 0;
         impl.last_hit = true;
         impl.last_substeps = 0;
-        impl.note_answered(frame, target_prefix, &node);
+        impl.note_answered(frame, target_prefix, &node, node.state_after.get());
         impl.elapsed_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
         return out;
     }
@@ -587,6 +605,7 @@ ExportWorldRead export_world_frame(const EditData &edit, const GestureOverride &
     std::shared_ptr<const WorldState> resume_state;
     FrameIndex first_to_step = start;
     bool have_state = false;
+    bool restarted_from_state = false;
     for (FrameIndex at = frame - 1; at >= start; --at) {
         const Identity prefix = leaf_it->prefixes[static_cast<std::size_t>(at - start)];
         auto found = impl.nodes.find(prefix);
@@ -595,7 +614,7 @@ ExportWorldRead export_world_frame(const EditData &edit, const GestureOverride &
             first_to_step = static_cast<FrameIndex>(at + 1);
             have_state = true;
             impl.touch_state(prefix, found->second, false);
-            out.resumed_from = at;
+            restarted_from_state = true;
             break;
         }
         if (at == start)
@@ -609,7 +628,7 @@ ExportWorldRead export_world_frame(const EditData &edit, const GestureOverride &
             first_to_step = start;
             have_state = true;
             impl.touch_state(start_prefix, root->second, true);
-            out.resumed_from = static_cast<FrameIndex>(start - 1);
+            restarted_from_state = true;
         }
     }
     FrameIndex skip_prepare_frame = static_cast<FrameIndex>(-2);
@@ -627,7 +646,6 @@ ExportWorldRead export_world_frame(const EditData &edit, const GestureOverride &
         skip_prepare_frame = start;
         impl.builds += 1;
         impl.moves += 1;
-        out.rebuilt = true;
     } else if (extended && prepared_frame == frame && first_to_step == frame) {
         skip_prepare_frame = frame;
     }
@@ -644,8 +662,8 @@ ExportWorldRead export_world_frame(const EditData &edit, const GestureOverride &
         impl.prepare_pose(edit, canonical, at);
     };
     std::shared_ptr<const WorldFrameOutput> target_output_local;
-    Identity target_state_identity;
-    bool target_state_identity_known = false;
+    std::shared_ptr<const WorldState> target_state_local;
+    long long substeps_taken = 0;
     walk.frame_is_walked = [&](FrameIndex at, FrameStep) {
         const bool advanced = impl.stepper->last_frame_advanced();
         auto output = std::make_shared<WorldFrameOutput>();
@@ -654,32 +672,27 @@ ExportWorldRead export_world_frame(const EditData &edit, const GestureOverride &
             output->written_back = rows_after_write_back(store.rig.poses);
         const Identity prefix = leaf_const.prefixes[static_cast<std::size_t>(at - start)];
         const std::shared_ptr<const WorldState> state = impl.stepper->world_state();
-        Identity state_identity;
-        const Identity *state_identity_ptr = nullptr;
-        if (state != nullptr) {
-            state_identity = state->identity();
-            state_identity_ptr = &state_identity;
-        }
-        impl.store_output(prefix, at, output, state_identity_ptr);
+        impl.store_output(prefix, at, output, state.get());
         const bool checkpoint =
             at == start ||
             (impl.state_interval > 0 && static_cast<long long>(at) % static_cast<long long>(impl.state_interval) == 0);
         if (checkpoint || at == frame)
-            impl.store_state(prefix, at, state, false, state_identity_ptr);
+            impl.store_state(prefix, at, state, false);
         if (at == frame) {
             target_output_local = output;
-            if (state_identity_ptr != nullptr) {
-                target_state_identity = state_identity;
-                target_state_identity_known = true;
-            }
+            target_state_local = state;
         }
-        out.substeps_taken += step.substeps;
+        substeps_taken += step.substeps;
     };
     if (resume_state != nullptr)
         impl.stepper->resume_world(resume_state);
     const FrameWalkResult walked = walk_frames(*impl.stepper, physics, store.rig.poses, walk);
     (void)walked;
-    impl.moves += out.substeps_taken;
+    impl.moves += substeps_taken;
+    if (restarted_from_state) {
+        impl.snapshot_restores += 1;
+        impl.replayed_frames += static_cast<long long>(frame - first_to_step) + 1;
+    }
     auto answered = impl.nodes.find(target_prefix);
     WorldHistorySlot::Impl::Node *answer_node = nullptr;
     if (answered != impl.nodes.end()) {
@@ -691,13 +704,9 @@ ExportWorldRead export_world_frame(const EditData &edit, const GestureOverride &
     }
     if (out.output == nullptr)
         out.output = target_output_local != nullptr ? target_output_local : std::make_shared<WorldFrameOutput>();
-    impl.note_answered(frame, target_prefix, answer_node);
-    if (!impl.last_state_identity_known && target_state_identity_known) {
-        impl.last_state_identity_known = true;
-        impl.last_state_identity = target_state_identity;
-    }
+    impl.note_answered(frame, target_prefix, answer_node, target_state_local.get());
     impl.last_hit = false;
-    impl.last_substeps = out.substeps_taken;
+    impl.last_substeps = substeps_taken;
     impl.elapsed_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
     return out;
 }
@@ -707,49 +716,28 @@ ExportWorldSummary export_world_summary() {
     WorldHistorySlot::Impl &impl = *store.history.impl;
     ExportWorldSummary out;
     out.world_builds = impl.builds;
-    out.snapshot_restores = 0;
+    out.snapshot_restores = impl.snapshot_restores;
     out.replayed_frames = impl.replayed_frames;
     out.hit = impl.last_hit;
     out.substeps = impl.last_substeps;
     out.moves = impl.moves;
     out.elapsed_ms = impl.elapsed_ms;
-    if (impl.stepper != nullptr) {
-        const PhysicsWorldReadings readings = impl.stepper->readings();
-        out.steps = readings.steps;
-        out.has_world = readings.has_world;
-        out.preroll = impl.stepper->settling();
-    }
+    out.steps = impl.last_steps;
+    out.has_world = impl.last_has_world;
+    out.preroll = impl.last_preroll;
     return out;
 }
 
 ExportWorldIdentity export_world_identity() {
     DerivedStore &store = derived_store();
-    WorldHistorySlot::Impl &impl = *store.history.impl;
+    const WorldHistorySlot::Impl &impl = *store.history.impl;
     ExportWorldIdentity out;
     out.answered = impl.last_answered;
     if (!impl.last_answered)
         return out;
     out.frame = impl.last_frame;
     out.prefix = impl.last_prefix;
-    auto found = impl.nodes.find(impl.last_prefix);
-    if (found != impl.nodes.end()) {
-        WorldHistorySlot::Impl::Node &node = found->second;
-        if (node.has_state_identity) {
-            out.state = node.state_identity;
-            out.has_state = true;
-            impl.last_state_identity = node.state_identity;
-            impl.last_state_identity_known = true;
-        } else if (node.state_after != nullptr) {
-            const Identity identity = node.state_after->identity();
-            node.state_identity = identity;
-            node.has_state_identity = true;
-            impl.last_state_identity = identity;
-            impl.last_state_identity_known = true;
-            out.state = identity;
-            out.has_state = true;
-        }
-    }
-    if (!out.has_state && impl.last_state_identity_known) {
+    if (impl.last_state_identity_known) {
         out.state = impl.last_state_identity;
         out.has_state = true;
     }

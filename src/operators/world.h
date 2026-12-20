@@ -13,10 +13,10 @@
 namespace mmdm {
 namespace operators {
 
-//   The world's own account, read now: how many times it was built over the stepper's whole life, how many times a
-//   snapshot put it back, how many frames such a tail replayed, whether the last read was a hit (the world took no
-//   substep), how many substeps that read took, how many steps the world has taken over its whole life, and how long
-//   the last read took. None of it is a cell of any of the three values.
+//   The world's own account, read now: builds over this slot's life, retained-state restarts and the frames replayed
+//   after one on the export rule, whether the last read was a hit and the substeps it took, the steps and pre-roll of
+//   the world that answered it, moves (substeps plus builds) over the slot's life, and how long the last read took.
+//   None of it is a cell of any of the three values.
 struct WorldAccount {
     long long world_builds = 0;
     long long snapshot_restores = 0;
@@ -34,15 +34,11 @@ struct WorldAccount {
     PhysicsSettlingReport preroll;
 };
 
-//   What one read of the world did: whether it was a hit (the world took no substep), whether the world was built
-//   again, the snapshot it was put back on (-1: it was not put back on one), the first frame it walked (-1: it walked
-//   none) and how many of the frames it walked the snapshot's tail replayed.
+//   What one read of the world did: whether it was a hit (the world took no substep) and the first frame it walked
+//   (-1: it walked none).
 struct WorldRead {
     bool hit = false;
-    bool rebuilt = false;
-    FrameIndex restored = -1;
     FrameIndex walked_from = -1;
-    long long replayed = 0;
 };
 
 //   What one beat did to the world: whether the world had to be carried to the cursor first (that beat takes no
@@ -59,8 +55,8 @@ struct WorldBeat {
 WorldBeat world_advances_one_beat(const EditData &edit, const session::View &view);
 
 //   Bring the world the store holds to this frame: the one place a frame moves the world. The real-time rule carries
-//   the world it has to that frame and steps once there, however far the jump; the export rule replays the frames in
-//   between from the snapshot it goes back on, or from the start frame when there is none. The world is a cache, so
+//   the world it has to that frame and steps once there, however far the jump; the export rule answers from the
+//   shared history, stepping from the nearest retained state or from a fresh seed. The world is a cache, so
 //   this call is invisible to every answer of the three values - it changes what the next read costs and nothing that
 //   any of them holds. Edit data whose physics cell is off runs no world; the frame's own pose is computed and nothing
 //   is built. The frame is in the value's own [start, end] segment: the calls that move the cursor refuse the ones that

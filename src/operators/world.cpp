@@ -115,9 +115,7 @@ WorldRead export_frame_read(const EditData &edit, const session::View &view, Fra
     const ExportWorldRead out = export_world_frame(edit, view.candidate(), frame);
     WorldRead read;
     read.hit = out.hit;
-    read.rebuilt = out.rebuilt;
     read.walked_from = out.walked_from;
-    read.replayed = out.replayed_frames;
     const bool settled_already =
         store.pose_stands_at(edit.identity(), view.frame_key(), frame) && store.rig.write_back_folded;
     if (!settled_already) {
@@ -160,7 +158,6 @@ WorldRead realtime_frame_read(const EditData &edit, const session::View &view, F
     const Identity evaluation = edit.identity();
     const bool built_here = slot.built && slot.stepper != nullptr;
     if (!built_here || slot.built_configuration != configuration) {
-        read.rebuilt = true;
         read.walked_from = frame;
         seed_realtime_world(edit, view, frame, configuration, physics, profile, edit.project().gravity(), step);
         const std::shared_ptr<const WorldState> root = slot.state;
@@ -200,7 +197,7 @@ WorldRead realtime_frame_read(const EditData &edit, const session::View &view, F
 WorldAccount account_from_history() {
     const ExportWorldSummary summary = export_world_summary();
     WorldAccount account;
-    account.world_builds = summary.world_builds + derived_store().world.builds;
+    account.world_builds = summary.world_builds;
     account.snapshot_restores = summary.snapshot_restores;
     account.replayed_frames = summary.replayed_frames;
     account.hit = summary.hit;
@@ -216,9 +213,7 @@ WorldAccount account_from_history() {
 WorldAccount account_from_realtime() {
     const DerivedStore::WorldSlot &slot = derived_store().world;
     WorldAccount account;
-    account.world_builds = slot.builds + export_world_summary().world_builds;
-    account.snapshot_restores = slot.snapshot_restores;
-    account.replayed_frames = slot.replayed_frames;
+    account.world_builds = slot.builds;
     account.hit = slot.hit;
     account.substeps = slot.substeps;
     account.moves = slot.moves;
@@ -227,7 +222,8 @@ WorldAccount account_from_realtime() {
         const PhysicsWorldReadings readings = slot.stepper->readings();
         account.steps = readings.steps;
         account.has_preroll = readings.has_world;
-        account.preroll = slot.stepper->settling();
+        if (readings.has_world)
+            account.preroll = slot.stepper->settling();
     }
     return account;
 }
@@ -309,8 +305,8 @@ WorldBeat world_advances_one_beat(const EditData &edit, const session::View &vie
 bool reset_world() {
     DerivedStore &store = derived_store();
     DerivedStore::WorldSlot &slot = store.world;
-    const bool realtime_had = slot.built || (slot.stepper != nullptr && slot.stepper->readings().has_world);
-    const bool had_world = realtime_had || export_world_summary().world_builds > 0;
+    if (!slot.built || slot.stepper == nullptr)
+        return false;
     if (slot.stepper != nullptr)
         slot.stepper->reset_world();
     slot.built = false;
@@ -321,12 +317,10 @@ bool reset_world() {
     slot.let_write_back_go();
     store.the_pose_no_longer_stands();
     slot.hit = false;
-    slot.snapshot_restores = 0;
-    slot.replayed_frames = 0;
     slot.substeps = 0;
     slot.elapsed_ms = 0.0;
     store.world_account_export = false;
-    return had_world;
+    return true;
 }
 
 WorldAccount world_account() {
