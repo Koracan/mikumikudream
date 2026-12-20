@@ -68,6 +68,8 @@ void BulletPhysicsStepper::build_world(const std::vector<PhysicsModelSource> &mo
     impl_->seed_frame = seed_frame;
     impl_->build(models, poses, seeded_profile(), gravity_, report_);
     impl_->built_digest = impl_->current_world_digest(models, seeded_profile(), gravity_);
+    report_.warnings = impl_->warnings;
+    report_.steps = impl_->steps;
     capture_bone_names(models);
     bone_report_dirty_ = true;
     bone_state_at_frame_end_ = false;
@@ -137,21 +139,35 @@ void BulletPhysicsStepper::reset_world() {
     bone_state_at_frame_end_ = false;
 }
 
+void BulletPhysicsStepper::Impl::begin_transition(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
+                                                  FrameIndex frame, PhysicsRunReport &report) {
+    last_frame = frame;
+    has_last_frame = true;
+    advanced_this_frame = false;
+    steps_at_begin_frame = steps;
+    refresh_bone_poses(models, poses);
+    place_kinematic_bodies();
+    report.steps = steps;
+    report.warnings = warnings;
+}
+
 void BulletPhysicsStepper::begin_frame(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
                                        FrameIndex frame) {
     if (rebuild_pending_) {
         rebuild_pending_ = false;
         perform_rebuild(models, poses, rebuild_seed_frame_, rebuild_note_);
-    } else if (!impl_->built) {
-        build_world(models, poses, frame);
     }
-    impl_->last_frame = frame;
-    impl_->has_last_frame = true;
-    impl_->advanced_this_frame = false;
-    impl_->steps_at_begin_frame = impl_->steps;
-
-    impl_->refresh_bone_poses(models, poses);
-    impl_->place_kinematic_bodies();
+    if (!impl_->current_state)
+        build_world(models, poses, frame);
+    if (bone_names_.size() != models.size())
+        capture_bone_names(models);
+    if (!impl_->build_frame(models, poses, seeded_profile(), gravity_, *impl_->current_state, report_)) {
+        impl_->current_state.reset();
+        build_world(models, poses, frame);
+        if (!impl_->build_frame(models, poses, seeded_profile(), gravity_, *impl_->current_state, report_))
+            return;
+    }
+    impl_->begin_transition(models, poses, frame, report_);
     bone_state_at_frame_end_ = false;
 }
 
@@ -165,7 +181,7 @@ void BulletPhysicsStepper::continue_substeps(const std::vector<PhysicsModelSourc
                                              double step_seconds) {
     if (count <= 0)
         return;
-    if (!impl_->built) {
+    if (!impl_->current_state) {
         impl_->warn_once(WarningKey::world(WarningKind::ContinueWithoutWorld), [](TextBuilder &out) {
             out.literal("continue_substeps() was called before the world was built: there is nothing to continue "
                         "on, so no substep is taken (build_world() first)");
@@ -173,6 +189,16 @@ void BulletPhysicsStepper::continue_substeps(const std::vector<PhysicsModelSourc
         return;
     }
     const FrameIndex frame = impl_->has_last_frame ? impl_->last_frame : 0;
+    if (bone_names_.size() != models.size())
+        capture_bone_names(models);
+    if (!impl_->build_frame(models, poses, seeded_profile(), gravity_, *impl_->current_state, report_)) {
+        impl_->current_state.reset();
+        build_world(models, poses, frame);
+        if (!impl_->build_frame(models, poses, seeded_profile(), gravity_, *impl_->current_state, report_))
+            return;
+    }
+    impl_->begin_transition(models, poses, frame, report_);
+    bone_state_at_frame_end_ = false;
     for (int index = 0; index < count; ++index) {
         PhysicsStepContext context;
         context.frame = frame;
@@ -353,15 +379,9 @@ void BulletPhysicsStepper::end_frame(const std::vector<PhysicsModelSource> &mode
             channel->bones[bone].physics_position = binding->mode == RigidBodyMode::Physics;
         }
     }
-    if (impl_->want_start_snapshot) {
-        impl_->want_start_snapshot = false;
-        impl_->reach_start_frame(models);
-    }
-    if (impl_->snapshots_on && impl_->snapshot_interval > 0 && frame % impl_->snapshot_interval == 0) {
-        PhysicsWorldSnapshot snapshot;
-        capture_world_snapshot(models, poses, snapshot);
-        impl_->keep_snapshot(std::move(snapshot));
-    }
+    if (!impl_->start_frame_recorded)
+        impl_->record_start_frame(models);
+    impl_->current_state = impl_->capture_state(report_.settling, frame, impl_->steps, impl_->steps_at_begin_frame);
 
     bone_state_at_frame_end_ = true;
     bone_report_dirty_ = true;
@@ -445,6 +465,32 @@ void BulletPhysicsStepper::current_body_samples(std::vector<PhysicsBodySample> &
         sample.body_active = binding->body->isActive();
         out.push_back(sample);
     }
+}
+
+std::shared_ptr<const WorldState> BulletPhysicsStepper::world_state() const {
+    return impl_ != nullptr ? impl_->current_state : nullptr;
+}
+
+void BulletPhysicsStepper::resume_world(std::shared_ptr<const WorldState> state) {
+    if (impl_ == nullptr)
+        return;
+    if (!state) {
+        return;
+    }
+    rebuild_pending_ = false;
+    impl_->reset_scratch();
+    impl_->initial_rows.clear();
+    impl_->current_state = std::move(state);
+    impl_->restore_metadata(*impl_->current_state);
+    impl_->steps = impl_->current_state->steps();
+    impl_->steps_at_begin_frame = impl_->current_state->steps_at_frame_begin();
+    impl_->last_frame = impl_->current_state->frame();
+    impl_->has_last_frame = impl_->current_state->frame() >= 0;
+    impl_->advanced_this_frame = false;
+    report_.settling = impl_->current_state->settling();
+    report_.steps = impl_->steps;
+    report_.warnings = impl_->warnings;
+    bone_state_at_frame_end_ = false;
 }
 
 PhysicsContactStats BulletPhysicsStepper::contacts() const {

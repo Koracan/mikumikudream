@@ -10,6 +10,7 @@
 #include "core/model_asset.h"
 
 #include <string>
+#include <memory>
 #include <vector>
 
 namespace mmdm {
@@ -141,26 +142,10 @@ class PhysicsStepper {
     virtual PhysicsContactStats contacts() const { return PhysicsContactStats{}; }
     virtual void current_body_samples(std::vector<PhysicsBodySample> &out) const { out.clear(); }
 
-    // The two holes a world state travels through: every number the world holds that also has a setter. The pose
-    // table is a parameter because the pose channel a frame wrote back into is part of that state; what a snapshot
-    // reads is the number of models the world was built on, and what a restore writes is the pose and nothing else.
-    virtual void capture_world_snapshot(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
-                                        PhysicsWorldSnapshot &out) const {
-        (void)models;
-        (void)poses;
-        out = PhysicsWorldSnapshot{};
-    }
-    virtual bool restore_world_snapshot(PoseSet &poses, const PhysicsWorldSnapshot &snapshot) {
-        (void)poses;
-        (void)snapshot;
-        return false;
-    }
-    // Whether a snapshot strictly before the target is there to put the world back on.
-    virtual bool can_rewind_to(FrameIndex target) const {
-        (void)target;
-        return false;
-    }
-    // Puts the world back on the newest snapshot strictly before the target and answers its frame (-1: none).
+    virtual std::shared_ptr<const WorldState> world_state() const { return nullptr; }
+    virtual void resume_world(std::shared_ptr<const WorldState> state) { (void)state; }
+
+    // Compatibility no-ops for callers that still drive the retired snapshot ring.
     virtual FrameIndex restore_nearest_snapshot(PoseSet &poses, FrameIndex target) {
         (void)poses;
         (void)target;

@@ -17,7 +17,6 @@ enum class WarningKind {
     NoBeginFrame,
     BadSubstepRange,
     BadStepSeconds,
-    SnapshotRingShape,
     BodyShapeSkipped,
     BoxDegenerate,
     HostBoneMissing,

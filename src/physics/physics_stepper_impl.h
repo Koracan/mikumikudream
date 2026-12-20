@@ -45,13 +45,8 @@ class BulletPhysicsStepper final : public PhysicsStepper {
     void current_body_samples(std::vector<PhysicsBodySample> &out) const override;
     PhysicsContactStats contacts() const override;
 
-    void capture_world_snapshot(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
-                                PhysicsWorldSnapshot &out) const override;
-    bool restore_world_snapshot(PoseSet &poses, const PhysicsWorldSnapshot &snapshot) override;
-    bool can_rewind_to(FrameIndex target) const override;
-    FrameIndex restore_nearest_snapshot(PoseSet &poses, FrameIndex target) override;
-    PhysicsSnapshotReadings snapshot_readings() const override;
-    void set_world_snapshots(bool on) override;
+    std::shared_ptr<const WorldState> world_state() const override;
+    void resume_world(std::shared_ptr<const WorldState> state) override;
 
   private:
     void perform_rebuild(const std::vector<PhysicsModelSource> &models, const PoseSet &poses, FrameIndex seed_frame,
