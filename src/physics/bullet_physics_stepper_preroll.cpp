@@ -40,12 +40,15 @@ void BulletPhysicsStepper::Impl::preroll(const std::vector<PhysicsModelSource> &
         }
         ++report.settling.dynamic_bodies;
     }
-    reach_preroll_end(models);
+    record_preroll_end(models);
 }
 
 void BulletPhysicsStepper::preroll(const std::vector<PhysicsModelSource> &models, const PoseSet &poses) {
     (void)poses;
+    if (impl_ == nullptr || !impl_->built)
+        return;
     impl_->preroll(models, seeded_profile(), report_);
+    impl_->current_state = impl_->capture_state(report_.settling, -1, impl_->steps, impl_->steps);
 }
 
 void BulletPhysicsStepper::Impl::place_kinematic_bodies() {
@@ -172,11 +175,11 @@ void BulletPhysicsStepper::Impl::run_preroll(const std::vector<PhysicsModelSourc
     }
     settling.steps = static_cast<long long>(blend_steps) + static_cast<long long>(hold_steps);
     report.settling = settling;
-    reach_preroll_end(models);
+    record_preroll_end(models);
 }
 
-void BulletPhysicsStepper::Impl::capture_box_poses(const std::vector<PhysicsModelSource> &models,
-                                                   JointBoxBodies &out) const {
+JointBoxSnapshot BulletPhysicsStepper::Impl::boxes_of_current_bodies(const std::vector<PhysicsModelSource> &models) {
+    JointBoxBodies out;
     out.assign(models.size(), {});
     for (std::size_t model = 0; model < models.size(); ++model) {
         out[model].assign(models[model].asset->rigid_bodies.size(), JointBoxBody{});
@@ -194,20 +197,18 @@ void BulletPhysicsStepper::Impl::capture_box_poses(const std::vector<PhysicsMode
         entry.position = bullet_stepper_detail::to_vec3(world.getOrigin());
         entry.rotation = bullet_stepper_detail::to_vec4(world.getRotation());
     }
+    ++box_snapshots;
+    return joint_box_snapshot(joint_geometry(models), out);
 }
 
-void BulletPhysicsStepper::Impl::reach_preroll_end(const std::vector<PhysicsModelSource> &models) {
-    capture_box_poses(models, preroll_end_poses);
-    preroll_end_reached = true;
-    preroll_end_boxes = JointBoxSnapshot{};
-    preroll_end_boxes_built = false;
+void BulletPhysicsStepper::Impl::record_preroll_end(const std::vector<PhysicsModelSource> &models) {
+    preroll_end_boxes = boxes_of_current_bodies(models);
+    preroll_end_recorded = true;
 }
 
-void BulletPhysicsStepper::Impl::reach_start_frame(const std::vector<PhysicsModelSource> &models) {
-    capture_box_poses(models, start_frame_poses);
-    start_frame_reached = true;
-    start_frame_boxes = JointBoxSnapshot{};
-    start_frame_boxes_built = false;
+void BulletPhysicsStepper::Impl::record_start_frame(const std::vector<PhysicsModelSource> &models) {
+    start_frame_boxes = boxes_of_current_bodies(models);
+    start_frame_recorded = true;
 }
 
 const JointBoxStatic &BulletPhysicsStepper::Impl::joint_geometry(const std::vector<PhysicsModelSource> &models) {
@@ -226,29 +227,16 @@ const JointBoxStatic &BulletPhysicsStepper::Impl::joint_geometry(const std::vect
     return joint_geometry_cache;
 }
 
-const JointBoxSnapshot &BulletPhysicsStepper::Impl::built_boxes(const std::vector<PhysicsModelSource> &models,
-                                                                PhysicsBoxPoint point) {
-    const bool start = point == PhysicsBoxPoint::StartFrame;
-    const JointBoxBodies &poses = start ? start_frame_poses : preroll_end_poses;
-    JointBoxSnapshot &boxes = start ? start_frame_boxes : preroll_end_boxes;
-    bool &built_boxes = start ? start_frame_boxes_built : preroll_end_boxes_built;
-    if (!built_boxes) {
-        boxes = joint_box_snapshot(joint_geometry(models), poses);
-        built_boxes = true;
-        ++box_snapshots;
-    }
-    return boxes;
-}
-
 PhysicsFeasibilitySnapshot BulletPhysicsStepper::Impl::feasibility(const std::vector<PhysicsModelSource> &models,
                                                                    PhysicsBoxPoint point) {
+    (void)models;
     PhysicsFeasibilitySnapshot out;
-    const bool reached = point == PhysicsBoxPoint::StartFrame ? start_frame_reached : preroll_end_reached;
-    if (!reached)
+    const bool recorded = point == PhysicsBoxPoint::StartFrame ? start_frame_recorded : preroll_end_recorded;
+    if (!recorded)
         return out;
     out.recorded = true;
     out.frame = static_cast<long long>(seed_frame);
-    out.boxes = built_boxes(models, point);
+    out.boxes = point == PhysicsBoxPoint::StartFrame ? start_frame_boxes : preroll_end_boxes;
     return out;
 }
 

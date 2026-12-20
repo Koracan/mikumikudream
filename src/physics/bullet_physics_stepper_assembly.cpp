@@ -79,19 +79,14 @@ void write_joint_label(TextBuilder &out, std::size_t model_index, const ModelAss
 
 }
 
-void BulletPhysicsStepper::Impl::build(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
-                                       const PhysicsProfile &profile, const Vec3 &gravity, PhysicsRunReport &report) {
-    snapshots.clear();
-    body_rows_dirty = true;
-    joint_rows_dirty = true;
+void BulletPhysicsStepper::Impl::create_world(const PhysicsProfile &profile, const Vec3 &gravity,
+                                              PhysicsRunReport &report) {
     config = std::make_unique<btDefaultCollisionConfiguration>();
     dispatcher = std::make_unique<btCollisionDispatcher>(config.get());
     broadphase = std::make_unique<btDbvtBroadphase>();
     solver = std::make_unique<btSequentialImpulseConstraintSolver>();
     world = std::make_unique<btDiscreteDynamicsWorld>(dispatcher.get(), broadphase.get(), solver.get(), config.get());
-
     world->setGravity(to_bt(gravity));
-
     btContactSolverInfo &info = world->getSolverInfo();
     info.m_numIterations = profile.solver.iterations;
     info.m_splitImpulse = profile.solver.split_impulse ? 1 : 0;
@@ -99,9 +94,10 @@ void BulletPhysicsStepper::Impl::build(const std::vector<PhysicsModelSource> &mo
     info.m_erp = profile.erp;
     info.m_erp2 = profile.erp2;
     info.m_solverMode &= ~SOLVER_RANDMIZE_ORDER;
-
     build_ground(report);
+}
 
+void BulletPhysicsStepper::Impl::init_bone_storage(const std::vector<PhysicsModelSource> &models) {
     bone_pose.assign(models.size(), {});
     driven_position.assign(models.size(), {});
     driven_rotation.assign(models.size(), {});
@@ -110,16 +106,34 @@ void BulletPhysicsStepper::Impl::build(const std::vector<PhysicsModelSource> &mo
         bone_pose[model].resize(bone_count);
         driven_position[model].assign(bone_count, 0);
         driven_rotation[model].assign(bone_count, 0);
-        for (std::size_t bone = 0; bone < bone_count; ++bone) {
+        for (std::size_t bone = 0; bone < bone_count; ++bone)
             bone_pose[model][bone] = translation_transform(models[model].asset->skeleton.bones[bone].origin);
-        }
     }
+    rest_pose = bone_pose;
+}
+
+void BulletPhysicsStepper::Impl::build(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
+                                       const PhysicsProfile &profile, const Vec3 &gravity, PhysicsRunReport &report) {
+    reset_scratch();
+    current_state.reset();
+    initial_rows.clear();
+    preroll_end_recorded = false;
+    preroll_end_boxes = JointBoxSnapshot{};
+    start_frame_recorded = false;
+    start_frame_boxes = JointBoxSnapshot{};
+    steps = 0;
+    has_last_frame = false;
+    advanced_this_frame = false;
+    steps_at_begin_frame = 0;
+    body_rows_dirty = true;
+    joint_rows_dirty = true;
+    create_world(profile, gravity, report);
+    init_bone_storage(models);
 
     //   The pose every bone rests at, moved by the start this world was given: a standing start moves the whole rest
     //   pose by that model's own reference frame, a start-frame start publishes the channel's poses, and a rest start
     //   keeps the pose it already has. What a write-back then reads as "what pose should this bone be" is this copy and
     //   never the asset again.
-    rest_pose = bone_pose;
     const bool preroll_on = profile.preroll.is_on();
     if (preroll_on) {
         seed_by_preroll_start(models, poses, profile.preroll.seed);
@@ -135,6 +149,9 @@ void BulletPhysicsStepper::Impl::build(const std::vector<PhysicsModelSource> &mo
             build_body(models, profile, model, static_cast<int>(index));
         }
     }
+    initial_rows.reserve(bindings.size());
+    for (const std::unique_ptr<bullet_stepper_detail::BodyBinding> &binding : bindings)
+        initial_rows.push_back(binding->row);
     for (std::size_t model = 0; model < models.size(); ++model) {
         for (std::size_t index = 0; index < models[model].asset->joints.size(); ++index) {
             build_joint(models, profile, model, static_cast<int>(index));
@@ -146,7 +163,59 @@ void BulletPhysicsStepper::Impl::build(const std::vector<PhysicsModelSource> &mo
     built = true;
     ++world_builds;
     preroll(models, profile, report);
-    want_start_snapshot = true;
+    built_digest = current_world_digest(models, profile, gravity);
+    current_state = capture_state(report.settling, -1, steps, steps);
+}
+
+bool BulletPhysicsStepper::Impl::build_frame(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
+                                             const PhysicsProfile &profile, const Vec3 &gravity, const WorldState &base,
+                                             PhysicsRunReport &report) {
+    reset_scratch();
+    body_rows_dirty = true;
+    joint_rows_dirty = true;
+    create_world(profile, gravity, report);
+    init_bone_storage(models);
+    for (std::size_t model = 0; model < models.size(); ++model) {
+        for (std::size_t index = 0; index < models[model].asset->rigid_bodies.size(); ++index)
+            build_body(models, profile, model, static_cast<int>(index));
+    }
+    if (base.bodies().size() != bindings.size())
+        return false;
+    for (std::size_t index = 0; index < bindings.size(); ++index)
+        apply_body_state(*bindings[index], base.bodies()[index]);
+    if (initial_rows.size() != bindings.size()) {
+        initial_rows.resize(bindings.size());
+        for (std::size_t index = 0; index < bindings.size(); ++index) {
+            bullet_stepper_detail::BodyRowSeed row = bindings[index]->row;
+            if (index < base.bodies().size()) {
+                const PhysicsBodySnapshot &entry = base.bodies()[index];
+                const btTransform world = bullet_stepper_detail::to_transform(entry.world);
+                row.position = bullet_stepper_detail::to_vec3(world.getOrigin());
+                row.rotation = bullet_stepper_detail::to_vec4(world.getRotation());
+                row.linear_velocity = entry.linear_velocity;
+                row.angular_velocity = entry.angular_velocity;
+            }
+            initial_rows[index] = row;
+        }
+    }
+    for (std::size_t index = 0; index < bindings.size(); ++index)
+        bindings[index]->row = initial_rows[index];
+    for (std::size_t model = 0; model < models.size(); ++model) {
+        for (std::size_t index = 0; index < models[model].asset->joints.size(); ++index)
+            build_joint(models, profile, model, static_cast<int>(index));
+    }
+    build_host_index();
+    built = true;
+    ++world_builds;
+    steps = base.steps();
+    steps_at_begin_frame = base.steps_at_frame_begin();
+    advanced_this_frame = false;
+    report.settling = base.settling();
+    report.steps = steps;
+    report.warnings = warnings;
+    restore_metadata(base);
+    built_digest = current_world_digest(models, profile, gravity);
+    return true;
 }
 
 // 静态刚体不写 friction/restitution，让 Bullet 用默认 0.5/0（报告里的数必须从 Bullet 读）。

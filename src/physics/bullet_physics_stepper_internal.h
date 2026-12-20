@@ -14,7 +14,6 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
-#include <deque>
 #include <memory>
 #include <set>
 #include <string>
@@ -61,6 +60,8 @@ inline btQuaternion quaternion_from_vec4(const Vec4 &value) {
 }
 inline Vec3 to_vec3(const btVector3 &value) { return Vec3{value.x(), value.y(), value.z()}; }
 inline Vec4 to_vec4(const btQuaternion &value) { return Vec4{value.x(), value.y(), value.z(), value.w()}; }
+PhysicsTransformSnapshot transform_snapshot(const btTransform &value);
+btTransform to_transform(const PhysicsTransformSnapshot &value);
 
 inline btTransform channel_bone_world(const PoseChannel &channel, std::size_t bone) {
     const BonePoseSample &sample = channel.bones[bone];
@@ -231,18 +232,10 @@ struct BulletPhysicsStepper::Impl {
     std::vector<std::vector<btTransform>> rest_pose;
     std::vector<std::vector<btTransform>> blend_target;
 
-    // What a named box snapshot is made of. The poses are everything every body's world transform was at the moment
-    // the point was reached (cheap, and it cannot be recovered later: the world moves on). The joint geometry behind
-    // them depends on the models' assets and on nothing this world moves, so it is computed by the first snapshot
-    // that needs it and reused by every later one -- including the snapshots of a world rebuilt on the same assets.
-    JointBoxBodies preroll_end_poses;
-    JointBoxBodies start_frame_poses;
-    bool preroll_end_reached = false;
-    bool start_frame_reached = false;
+    bool preroll_end_recorded = false;
     JointBoxSnapshot preroll_end_boxes;
+    bool start_frame_recorded = false;
     JointBoxSnapshot start_frame_boxes;
-    bool preroll_end_boxes_built = false;
-    bool start_frame_boxes_built = false;
     std::uint64_t joint_assets = 0;
     JointBoxStatic joint_geometry_cache;
     bool joint_geometry_holds = false;
@@ -250,7 +243,9 @@ struct BulletPhysicsStepper::Impl {
     long long joint_geometry_reuses = 0;
 
     FrameIndex seed_frame = 0;
-    bool want_start_snapshot = false;
+
+    std::vector<bullet_stepper_detail::BodyRowSeed> initial_rows;
+    std::shared_ptr<const WorldState> current_state;
 
     int substeps = 2;
     long long steps = 0;
@@ -270,24 +265,6 @@ struct BulletPhysicsStepper::Impl {
     bool body_rows_dirty = true;
     bool joint_rows_dirty = true;
 
-    // The world's own memory of where it has been: one snapshot every interval frames, the newest kept, the oldest
-    // dropped. A world that is thrown away takes its snapshots with it (reset_world).
-    std::deque<PhysicsWorldSnapshot> snapshots;
-    bool snapshots_on = true;
-    int snapshot_interval = 0;
-    std::size_t snapshot_capacity = 0;
-    long long snapshot_captures = 0;
-    long long snapshot_restores = 0;
-    FrameIndex last_restored_frame = -1;
-    PhysicsSnapshotBytes snapshot_bytes_last;
-    long long snapshot_bytes_retained = 0;
-    double snapshot_capture_ms_last = 0.0;
-    double snapshot_capture_ms_total = 0.0;
-    double snapshot_restore_ms_last = 0.0;
-    double snapshot_restore_ms_total = 0.0;
-    void keep_snapshot(PhysicsWorldSnapshot &&snapshot);
-    FrameIndex snapshot_before(FrameIndex target) const;
-
     bool built = false;
     bool advanced_this_frame = false;
     long long steps_at_begin_frame = 0;
@@ -299,7 +276,7 @@ struct BulletPhysicsStepper::Impl {
 
     // 析构顺序：先 bodies/constraints 再 world，反序会让世界握着已释放的指针（实测）。
 
-    void reset_world() {
+    void reset_scratch() {
         world.reset();
         ground_body.reset();
         ground_state.reset();
@@ -324,19 +301,23 @@ struct BulletPhysicsStepper::Impl {
         writeback_bindings.clear();
         rest_pose.clear();
         blend_target.clear();
-        preroll_end_poses.clear();
-        start_frame_poses.clear();
-        preroll_end_reached = false;
-        start_frame_reached = false;
-        preroll_end_boxes = JointBoxSnapshot{};
-        start_frame_boxes = JointBoxSnapshot{};
-        preroll_end_boxes_built = false;
-        start_frame_boxes_built = false;
-        snapshots.clear();
         built = false;
     }
 
-    ~Impl() { reset_world(); }
+    void reset_world() {
+        reset_scratch();
+        current_state.reset();
+        initial_rows.clear();
+        preroll_end_recorded = false;
+        preroll_end_boxes = JointBoxSnapshot{};
+        start_frame_recorded = false;
+        start_frame_boxes = JointBoxSnapshot{};
+        has_last_frame = false;
+        advanced_this_frame = false;
+        steps_at_begin_frame = 0;
+    }
+
+    ~Impl() { reset_scratch(); }
 
     template <typename Say> void warn_once(const WarningKey &key, Say &&say) {
         if (!warned.insert(key).second)
@@ -348,6 +329,12 @@ struct BulletPhysicsStepper::Impl {
 
     void build(const std::vector<PhysicsModelSource> &models, const PoseSet &poses, const PhysicsProfile &profile,
                const Vec3 &gravity, PhysicsRunReport &report);
+    bool build_frame(const std::vector<PhysicsModelSource> &models, const PoseSet &poses, const PhysicsProfile &profile,
+                     const Vec3 &gravity, const WorldState &base, PhysicsRunReport &report);
+    void begin_transition(const std::vector<PhysicsModelSource> &models, const PoseSet &poses, FrameIndex frame,
+                          PhysicsRunReport &report);
+    void create_world(const PhysicsProfile &profile, const Vec3 &gravity, PhysicsRunReport &report);
+    void init_bone_storage(const std::vector<PhysicsModelSource> &models);
     void build_ground(PhysicsRunReport &report);
     void build_host_index();
     bool channel_poses_model(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
@@ -367,12 +354,16 @@ struct BulletPhysicsStepper::Impl {
                      PhysicsRunReport &report);
     void preroll(const std::vector<PhysicsModelSource> &models, const PhysicsProfile &profile,
                  PhysicsRunReport &report);
-    void capture_box_poses(const std::vector<PhysicsModelSource> &models, JointBoxBodies &out) const;
-    void reach_preroll_end(const std::vector<PhysicsModelSource> &models);
-    void reach_start_frame(const std::vector<PhysicsModelSource> &models);
+    JointBoxSnapshot boxes_of_current_bodies(const std::vector<PhysicsModelSource> &models);
+    void record_preroll_end(const std::vector<PhysicsModelSource> &models);
+    void record_start_frame(const std::vector<PhysicsModelSource> &models);
     const JointBoxStatic &joint_geometry(const std::vector<PhysicsModelSource> &models);
-    const JointBoxSnapshot &built_boxes(const std::vector<PhysicsModelSource> &models, PhysicsBoxPoint point);
     PhysicsFeasibilitySnapshot feasibility(const std::vector<PhysicsModelSource> &models, PhysicsBoxPoint point);
+    void restore_metadata(const WorldState &state);
+    std::shared_ptr<const WorldState> capture_state(const PhysicsSettlingReport &settling, FrameIndex frame,
+                                                    long long steps_value, long long steps_at_begin) const;
+    void capture_body_states(std::vector<PhysicsBodySnapshot> &out) const;
+    void apply_body_state(bullet_stepper_detail::BodyBinding &binding, const PhysicsBodySnapshot &state);
     void build_body(const std::vector<PhysicsModelSource> &models, const PhysicsProfile &profile,
                     std::size_t model_index, int rigid_body_index);
     void build_joint(const std::vector<PhysicsModelSource> &models, const PhysicsProfile &profile,
