@@ -14,7 +14,7 @@
 #include "session/app_state.h"
 #include "session/asset_cache.h"
 #include "operators/frame_cells.h"
-#include "operators/pose_table.h"
+#include "operators/world_history.h"
 #include "session/row_model.h"
 #include "session/view.h"
 #include "operators/reading_text.h"
@@ -66,7 +66,7 @@ constexpr long long kDefaultDerivedBudgetBytes = 1024LL * 1024 * 1024;
 //   The cells a cap may drop, and the cells the account names: the droppable ones and the three cells a cap keeps - the
 //   state snapshot a later call asks for, the world, whose rebuild is the most expensive thing this store holds, and
 //   the batch a beat assembled that nobody has drawn yet.
-constexpr std::size_t kDroppableCellCount = 11;
+constexpr std::size_t kDroppableCellCount = 10;
 constexpr std::size_t kDerivedCellCount = kDroppableCellCount + 3;
 
 //   The ruler every cell reports itself with: a container costs its elements at their own size plus the bytes they
@@ -200,6 +200,7 @@ struct DerivedStore {
         //   that made this pose, so a trip that derives that pose again (the physics write-back) clears this bit and the
         //   next read runs the half once more.
         bool solved = false;
+        bool write_back_folded = false;
 
         long long bytes() const;
         //   Letting this answer go is not letting the machine go: the machine is the bones' own, and the next read hands
@@ -242,19 +243,15 @@ struct DerivedStore {
         long long bytes() const;
         bool let_it_go();
     };
-    //   The world: the machine that steps it, the key it was built on, the rule it was walked by, and its own account.
-    //   Its key is the physics inputs the edit data names together with the evaluation projected on the physical bone
-    //   set, so "does this world answer this value" is one comparison of two values and never a record of what was
-    //   written when. The stepper is the machine and outlives the world it built: the number it counts its builds with
-    //   is the world's whole life, not one build.
+    //   The real-time world: the one path-dependent preview, kept apart from the shared export history so a drag or beat
+    //   can never change what the export rule answers.
     struct WorldSlot {
         std::unique_ptr<PhysicsStepper> stepper;
-        values::WorldKey built_on;
-        bool walked_from_start_frame = false;
-        //   Which rule the pre-roll and the snapshot ring on the stepper were last set for: the export rule seeds the
-        //   world, the real-time one carries what it has, and a world still seeded for the other rule is not the world a
-        //   read asks for.
-        bool seeded_from_start_frame = false;
+        Identity built_configuration;
+        Identity built_evaluation;
+        bool built = false;
+        FrameIndex last_frame = -1;
+        std::shared_ptr<const WorldState> state;
         //   The frame the write-back settled and the rows it wrote there. A pose this store computes again for that
         //   frame is folded onto those rows, so a reader of the pose reads the settled one and never the animation one.
         //   They go with the world: a world built again or thrown away has settled nothing.
@@ -266,6 +263,7 @@ struct DerivedStore {
         //   that only grows. The stepper's own step count belongs to the world in hand and starts over with a build, so
         //   it cannot say "the world moved" across one.
         long long moves = 0;
+        long long builds = 0;
         //   The account of the world this cell holds: whether the last read was a hit, and what the reads cost.
         bool hit = false;
         long long snapshot_restores = 0;
@@ -314,10 +312,9 @@ struct DerivedStore {
 
     StateSnapshot state;
     RigSlot rig;
-    //   The pose table stands beside the two of them and not inside either: it answers a whole range of frames, the rig
-    //   answers one, and a cap may drop it without the machine that posed the frames going with it.
-    PoseTableSlot pose_table;
+    WorldHistorySlot history;
     WorldSlot world;
+    bool world_account_export = false;
     //   The viewport assembly: the batch this value at this view last assembled, resident - the vertex streams the
     //   widget may be holding, the asset geometry the batch points at, and the record of which instances the last beat
     //   wrote. It is not an answer keyed by a value: the batch a frame assembles is compared to the one the widget
@@ -416,7 +413,6 @@ struct DerivedStore {
         long long frames = 0;
         long long product_evidence = 0;
         long long rig = 0;
-        long long pose_table = 0;
         long long world = 0;
         long long gesture = 0;
         long long assembly = 0;
@@ -555,6 +551,7 @@ inline bool DerivedStore::RigSlot::let_it_go() {
         return false;
     holds = false;
     solved = false;
+    write_back_folded = false;
     return true;
 }
 
@@ -592,12 +589,8 @@ inline long long DerivedStore::MaxKeyFrameSlot::bytes() const {
 
 inline long long DerivedStore::WorldSlot::bytes() const {
     const long long written_back_bytes = static_cast<long long>(written_back.size() * sizeof(WorldWrittenRow));
-    if (stepper == nullptr)
-        return written_back_bytes;
-    //   The stepper's own byte count is the ring it last measured, so a ring that holds no snapshot costs nothing again:
-    //   the count of snapshots is what says whether that measurement still stands.
-    const PhysicsSnapshotReadings readings = stepper->snapshot_readings();
-    return written_back_bytes + (readings.count == 0 ? 0 : static_cast<long long>(readings.bytes_retained));
+    const long long state_bytes = state == nullptr ? 0 : static_cast<long long>(state->bytes());
+    return written_back_bytes + state_bytes;
 }
 
 inline long long DerivedStore::GestureSlot::bytes() const {
@@ -734,8 +727,9 @@ inline DerivedStore::Account DerivedStore::account() const {
              CellAccount{"product_evidence", bytes_of_product_evidence(), dropped.product_evidence},
              CellAccount{"assembly", assembly.bytes(), dropped.assembly}, CellAccount{"rig", rig.bytes(), dropped.rig},
              CellAccount{"crossings_geometry", bytes_of_crossings_geometry(), dropped.crossings_geometry},
-             CellAccount{"pose_table", pose_table.bytes(), dropped.pose_table}, CellAccount{"state", state.bytes(), 0},
-             CellAccount{"world", world.bytes(), dropped.world}, CellAccount{"beat_batch", beat_batch.bytes(), 0}}};
+             CellAccount{"state", state.bytes(), 0},
+             CellAccount{"world", world.bytes() + history.bytes(), dropped.world},
+             CellAccount{"beat_batch", beat_batch.bytes(), 0}}};
 }
 
 inline const std::array<DerivedStore::ADroppedCell, kDroppableCellCount> &DerivedStore::order_a_cap_drops_them() {
@@ -750,7 +744,6 @@ inline const std::array<DerivedStore::ADroppedCell, kDroppableCellCount> &Derive
         {[](DerivedStore &store) { return store.assembly.let_it_go(); }, &DroppedCells::assembly},
         {[](DerivedStore &store) { return store.rig.let_it_go(); }, &DroppedCells::rig},
         {[](DerivedStore &store) { return store.let_a_crossings_geometry_go(); }, &DroppedCells::crossings_geometry},
-        {[](DerivedStore &store) { return store.pose_table.let_it_go(); }, &DroppedCells::pose_table},
     }};
     return table;
 }

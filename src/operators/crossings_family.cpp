@@ -6,7 +6,7 @@
 #include "operators/crossings_candidate.h"
 #include "operators/derived_store.h"
 #include "operators/door_internal.h"
-#include "operators/pose_table.h"
+#include "operators/world_history.h"
 #include "operators/values.h"
 #include "session/model_assets.h"
 
@@ -529,7 +529,10 @@ Answer crossings_of_one_frame(const op::crossings &args, OperatorData data, cons
     const PoseGroups *candidates = args.candidates ? &*args.candidates : nullptr;
     const std::size_t groups = candidates == nullptr ? 0 : candidates->groups;
     if (groups != 0) {
-        TheCandidatesOfOneFrame poses(edit, view, frame, model, *asset, derived_store().pose_table.row_at(frame));
+        TheCandidatesOfOneFrame poses(edit, view, frame, model, *asset,
+                                      settled.output == nullptr
+                                          ? std::span<const WorldWrittenRow>{}
+                                          : std::span<const WorldWrittenRow>(settled.output->written_back));
         std::string refusal;
         if (!poses.settle(*settled.poses, &refusal)) {
             answer.refuse(

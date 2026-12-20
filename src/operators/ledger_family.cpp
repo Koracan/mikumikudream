@@ -4,6 +4,7 @@
 #include "operators/operator.h"
 #include "operators/door_internal.h"
 #include "operators/world.h"
+#include "operators/world_history.h"
 
 #include <stdexcept>
 #include <string>
@@ -106,6 +107,18 @@ void declare_world_data(io::DataSink &sink) {
     write_world_data(data, WorldAccount{});
 }
 
+void write_world_diagnostics_data(OperatorData data, const WorldAccount &account, const ExportWorldIdentity &identity) {
+    write_world_data(data, account);
+    data.key("frame").integer(identity.answered ? static_cast<long long>(identity.frame) : -1);
+    data.key("state_identity").text(identity.has_state ? identity.state.hex() : std::string());
+    data.key("prefix_identity").text(identity.answered ? identity.prefix.hex() : std::string());
+}
+
+void declare_world_diagnostics_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_world_diagnostics_data(data, WorldAccount{}, ExportWorldIdentity{});
+}
+
 //   The world this call threw away, and the account that carried on.
 void write_reset_world_data(OperatorData data, const WorldAccount &account) {
     data.key("written").truth(true);
@@ -122,9 +135,9 @@ void declare_no_data(io::DataSink &) {}
 
 //   The world's account, read now. No cell of it is one of the three values: the world belongs to this layer, and this
 //   answer is the cost's own reading - it fills nothing, drops nothing and moves no frame.
-Answer account_of_world(const op::_world_diagnostics &, OperatorData data, const EditData &, const session::View &,
+Answer account_of_world(const op::_world_diagnostics &, OperatorData data, const EditData &, const session::View &view,
                         const session::EditStack &) {
-    write_world_data(data, world_account());
+    write_world_diagnostics_data(data, world_account_for_view(view), export_world_identity());
     Answer answer;
     return answer;
 }
@@ -231,7 +244,7 @@ MMDM_BIND(
     " settles when the call's scope closes. It writes none of the three values; written says the cap moved")
 
 MMDM_BIND(
-    _world_diagnostics, account_of_world, nullptr, declare_world_data,
+    _world_diagnostics, account_of_world, nullptr, declare_world_diagnostics_data,
     "what this layer's world has paid, read now: how many times it was built over the stepper's whole life, how"
     " many times a snapshot put it back, how many frames such a tail replayed, whether the last read was a hit (the"
     " world took no substep), how many substeps that read took, how many steps the world has taken over its whole"

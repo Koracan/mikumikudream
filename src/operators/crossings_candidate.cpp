@@ -347,8 +347,9 @@ void compose_the_turns(const ModelAsset &asset, const CrossingsPose &settled,
 }
 
 TheCandidatesOfOneFrame::TheCandidatesOfOneFrame(const EditData &edit, const session::View &view, FrameIndex frame,
-                                                 std::size_t model, const ModelAsset &asset, const PoseTableRow *row)
-    : edit_(&edit), view_(&view), frame_(frame), model_(model), asset_(&asset), row_(row) {}
+                                                 std::size_t model, const ModelAsset &asset,
+                                                 std::span<const WorldWrittenRow> written_back)
+    : edit_(&edit), view_(&view), frame_(frame), model_(model), asset_(&asset), written_back_(written_back) {}
 
 std::string TheCandidatesOfOneFrame::the_pose_is_not_this_skeleton(std::size_t bones_answered) const {
     const Model *held = edit_->model_at(model_);
@@ -381,9 +382,6 @@ bool TheCandidatesOfOneFrame::settle(const std::vector<ModelEvaluation> &settled
         settled_.anim_rotate.push_back(bone.anim_rotate);
     }
     bone_matrix_stream(*asset_, row.bones, &settled_.bone_matrix);
-    std::span<const WorldWrittenRow> written_back;
-    if (row_ != nullptr)
-        written_back = row_->written_back;
     std::span<const int> hanging;
     const SkeletonEvaluator *machine = derived_store().rig.machine.get();
     if (machine != nullptr && machine->bindings().hangs_anything())
@@ -395,7 +393,7 @@ bool TheCandidatesOfOneFrame::settle(const std::vector<ModelEvaluation> &settled
         ik_switches_at(*asset_, held->motion(), frame_, switches);
     else
         switches.resize(*asset_);
-    deps_ = the_dependencies_of(asset_->skeleton, written_back, model_, hanging, switches);
+    deps_ = the_dependencies_of(asset_->skeleton, written_back_, model_, hanging, switches);
     return true;
 }
 
@@ -423,8 +421,8 @@ bool TheCandidatesOfOneFrame::pose_through_the_door(const std::vector<CrossingsT
     //   alone, and then the fold lands on it once.
     store.the_pose_no_longer_stands();
     store.pose_at(*edit_, under, frame_);
-    if (row_ != nullptr && !row_->written_back.empty())
-        write_back_folded_into_the_pose(*edit_, under, frame_, row_->written_back);
+    if (!written_back_.empty())
+        write_back_folded_into_the_pose(*edit_, under, frame_, written_back_);
     const std::vector<ModelEvaluation> &poses = store.pose_at(*edit_, under, frame_);
     if (model_ >= poses.size() || poses[model_].bones.size() != asset_->skeleton.bones.size()) {
         *refusal = the_pose_is_not_this_skeleton(model_ < poses.size() ? poses[model_].bones.size() : 0);

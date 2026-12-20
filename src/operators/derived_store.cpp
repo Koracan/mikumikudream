@@ -74,6 +74,7 @@ bool DerivedStore::pose_stands_at(const Identity &edit_version, const Identity &
 void DerivedStore::the_pose_no_longer_stands() {
     rig.holds = false;
     rig.solved = false;
+    rig.write_back_folded = false;
 }
 
 const std::vector<ModelEvaluation> &DerivedStore::pose_at(const EditData &edit, const session::View &view,
@@ -99,6 +100,7 @@ const std::vector<ModelEvaluation> &DerivedStore::pose_at(const EditData &edit, 
         rig.frame_key = frame_key;
         rig.frame = frame;
         rig.holds = true;
+        rig.write_back_folded = false;
         rig.changes += 1;
         //   The evaluation ends with the controller half, so the pose it left is the solved one.
         rig.solved = true;

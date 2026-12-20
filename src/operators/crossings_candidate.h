@@ -7,7 +7,7 @@
 #include "eval/skeleton_evaluator.h"
 #include "eval/world_walk.h"
 #include "operators/operator.h"
-#include "operators/pose_table.h"
+#include "operators/world_history.h"
 #include "session/edit_data.h"
 #include "session/view.h"
 
@@ -83,7 +83,7 @@ void compose_the_turns(const ModelAsset &asset, const CrossingsPose &settled,
 class TheCandidatesOfOneFrame {
   public:
     TheCandidatesOfOneFrame(const EditData &edit, const session::View &view, FrameIndex frame, std::size_t model,
-                            const ModelAsset &asset, const PoseTableRow *row);
+                            const ModelAsset &asset, std::span<const WorldWrittenRow> written_back);
 
     //   The frame's own pose, taken from the one settled read this call makes of that frame, and the dependencies read
     //   off this skeleton and this frame's write-back: a property of the call rather than of a candidate.
@@ -111,7 +111,7 @@ class TheCandidatesOfOneFrame {
     FrameIndex frame_ = 0;
     std::size_t model_ = 0;
     const ModelAsset *asset_ = nullptr;
-    const PoseTableRow *row_ = nullptr;
+    std::span<const WorldWrittenRow> written_back_;
 
     CrossingsPose settled_;
     std::vector<CrossingsDependency> deps_;

@@ -4,7 +4,7 @@
 #include "operators/answer.h"
 #include "operators/gesture_writes.h"
 #include "operators/door_internal.h"
-#include "operators/pose_table.h"
+#include "operators/world_history.h"
 #include "operators/values.h"
 #include "session/model_assets.h"
 #include "session/view.h"
