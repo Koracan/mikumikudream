@@ -4,8 +4,8 @@
 #include "core/merkle.h"
 #include "physics/physics_bone_set.h"
 #include "core/evaluation_model_sources.h"
-#include "core/gesture_override.h"
 #include "core/physics_profile.h"
+#include "core/pose_set.h"
 
 #include <cstdint>
 #include <vector>
@@ -29,8 +29,9 @@ struct WorldKey {
 //   names, one model at a time. A key on a bone the world cannot reach moves not one byte of it.
 Identity evaluation_world_reads(const EditData &edit, const PhysicsBoneSet &set);
 
-//   The canonical content identity of the parts of an asset that evaluation and physics read: skeleton bones,
-//   rigid bodies, joints, morphs that move bones or material values, and the base material colours.
+//   The canonical content identity of an asset's physical static data: the skeleton bones that place rest poses and
+//   resolve the master bone, the rigid bodies and the joints. Poses of every non-static bone come from the evaluated
+//   pose channel and are keyed per frame instead.
 Identity physics_asset_content_identity(const ModelAsset &asset);
 
 //   The identity of everything fixed for a world run: the physics switch, the profile numbers the solver reads,
@@ -41,12 +42,11 @@ Identity physics_configuration_identity(const PhysicsProfile &profile, int subst
                                         const PhysicsPrerollSettings &preroll,
                                         const std::vector<EvaluationModelSource> &models);
 
-//   The identity of the inputs evaluation and physics actually consume at one frame, sampled rather than taken from
-//   track identities: effective bone pose samples after interpolation and candidate overrides, every sampled morph
-//   weight after candidate overrides, IK switch states, effective controller samples, and the external-parent bindings
-//   bound at this frame. A key outside the spans this frame samples moves not one byte of it.
-Identity physics_frame_input_identity(const std::vector<EvaluationModelSource> &models, FrameIndex frame,
-                                      const GestureOverride &candidate);
+//   The identity of the pre-physics pose inputs the world consumes on one frame: the transform of every rigid body's
+//   host bone, always its position and rotation, for every model whose pose row is aligned to its skeleton. The master
+//   bone is added when include_master is set, which is the seed frame of a pre-roll that reads its stance.
+Identity physics_frame_input_identity(const std::vector<EvaluationModelSource> &models, const PoseSet &poses,
+                                      FrameIndex frame, bool include_master);
 
 //   One step of the causal input prefix chain: the identity of every input from the configuration through this frame.
 //   The first step extends the configuration identity at the seed frame; each later step extends the previous frame.

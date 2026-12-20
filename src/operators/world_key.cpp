@@ -2,10 +2,9 @@
 
 #include "core/edit_values.h"
 #include "core/external_parent.h"
-#include "eval/motion_sampler.h"
+#include "physics/master_bone.h"
 
 #include <algorithm>
-#include <string>
 #include <vector>
 
 namespace mmdm {
@@ -66,26 +65,7 @@ Identity physics_asset_content_identity(const ModelAsset &asset) {
     for (const Bone &bone : asset.skeleton.bones) {
         bytes.text(bone.name);
         bytes.i64(bone.parent);
-        bytes.i64(bone.deform_layer);
         bytes.vec3(bone.origin);
-        bytes.flag(bone.deform_after_physics);
-        bytes.i64(bone.append.parent);
-        bytes.f32(bone.append.ratio);
-        bytes.flag(bone.append.translation);
-        bytes.flag(bone.append.orientation);
-        bytes.flag(bone.append.local);
-        bytes.flag(bone.append.external);
-        bytes.flag(bone.ik.enabled);
-        bytes.i64(bone.ik.target);
-        bytes.i64(bone.ik.iteration_count);
-        bytes.f32(bone.ik.angle_limit);
-        bytes.size(bone.ik.joint_limits.size());
-        for (const IkJointLimit &limit : bone.ik.joint_limits) {
-            bytes.i64(limit.bone);
-            bytes.flag(limit.has_angle_limit);
-            bytes.vec3(limit.lower_limit);
-            bytes.vec3(limit.upper_limit);
-        }
     }
     bytes.size(asset.rigid_bodies.size());
     for (const RigidBody &body : asset.rigid_bodies) {
@@ -121,45 +101,6 @@ Identity physics_asset_content_identity(const ModelAsset &asset) {
         bytes.vec3(joint.angular_stiffness);
         bytes.i64(static_cast<long long>(joint.type));
         bytes.i64(joint.type_byte);
-    }
-    bytes.size(asset.morphs.size());
-    for (const Morph &morph : asset.morphs) {
-        bytes.text(morph.name);
-        bytes.i64(static_cast<long long>(morph.type));
-        bytes.size(morph.bones.size());
-        for (const MorphBoneOffset &offset : morph.bones) {
-            bytes.i64(offset.bone);
-            bytes.vec3(offset.translation);
-            bytes.vec4(offset.orientation);
-        }
-        bytes.size(morph.groups.size());
-        for (const MorphGroupOffset &group : morph.groups) {
-            bytes.i64(group.morph);
-            bytes.f32(group.weight);
-        }
-        bytes.size(morph.materials.size());
-        for (const MorphMaterialOffset &offset : morph.materials) {
-            bytes.i64(offset.material);
-            bytes.i64(offset.operation);
-            bytes.vec3(offset.ambient);
-            bytes.vec3(offset.diffuse);
-            bytes.vec3(offset.specular);
-            bytes.vec3(offset.edge_color);
-            bytes.f32(offset.diffuse_opacity);
-            bytes.f32(offset.specular_power);
-            bytes.f32(offset.edge_opacity);
-            bytes.f32(offset.edge_size);
-            bytes.vec4(offset.texture_blend);
-            bytes.vec4(offset.sphere_blend);
-            bytes.vec4(offset.toon_blend);
-        }
-    }
-    bytes.size(asset.materials.size());
-    for (const Material &material : asset.materials) {
-        bytes.vec4(material.diffuse);
-        bytes.vec3(material.ambient);
-        bytes.vec3(material.specular);
-        bytes.f32(material.specular_power);
     }
     return merkle_identity("physics.asset-content", nullptr, 0, bytes.value());
 }
@@ -204,146 +145,44 @@ Identity physics_configuration_identity(const PhysicsProfile &profile, int subst
     return merkle_identity("physics.configuration", nullptr, 0, bytes.value());
 }
 
-Identity physics_frame_input_identity(const std::vector<EvaluationModelSource> &models, FrameIndex frame,
-                                      const GestureOverride &candidate) {
+Identity physics_frame_input_identity(const std::vector<EvaluationModelSource> &models, const PoseSet &poses,
+                                      FrameIndex frame, bool include_master) {
     CanonicalBytes bytes;
     bytes.i64(frame);
     bytes.size(models.size());
-    for (const EvaluationModelSource &source : models) {
-        const bool has_asset = source.asset != nullptr;
-        const bool has_motion = source.motion != nullptr;
+    for (std::size_t model = 0; model < models.size(); model++) {
+        const EvaluationModelSource &source = models[model];
         bytes.i64(source.model_identity);
-        bytes.flag(has_asset);
-        bytes.flag(has_motion);
-        if (!has_asset || !has_motion)
+        bytes.flag(source.asset != nullptr);
+        if (source.asset == nullptr)
             continue;
         const ModelAsset &asset = *source.asset;
-        const MotionValue &motion = *source.motion;
-        const bool mine = candidate.belongs_to(source.model_identity);
-        MotionSampler sampler(asset, motion);
-        sampler.hold_curves(candidate.curves_for(source.model_identity));
-        SampledMotion sampled;
-        sampler.sample(frame, sampled);
-        if (mine) {
-            for (const GestureOverrideMorph &entry : candidate.morphs) {
-                if (!entry.holds())
-                    continue;
-                for (std::size_t morph = 0; morph < asset.morphs.size(); morph++) {
-                    if (asset.morphs[morph].name == entry.name) {
-                        sampled.morph_weights[morph] = entry.weight;
-                        break;
-                    }
-                }
-            }
+        const Skeleton &skeleton = asset.skeleton;
+        const std::size_t bone_count = skeleton.bones.size();
+        std::vector<BoneIndex> hosts;
+        for (const RigidBody &body : asset.rigid_bodies) {
+            if (body.bone < 0 || static_cast<std::size_t>(body.bone) >= bone_count)
+                continue;
+            hosts.push_back(body.bone);
         }
-        bytes.size(sampled.morph_weights.size());
-        for (const float weight : sampled.morph_weights)
-            bytes.f32(weight);
-        const std::size_t bone_count = asset.skeleton.bones.size();
-        std::vector<Vec3> anim_translate(bone_count);
-        std::vector<Quat> anim_rotate(bone_count);
-        for (std::size_t bone = 0; bone < bone_count; bone++) {
-            const SampledBoneMotion &sampled_bone = sampled.bones[bone];
-            anim_translate[bone] = sampled_bone.has_keys ? sampled_bone.translate : Vec3{};
-            anim_rotate[bone] = sampled_bone.has_keys ? sampled_bone.rotate : Quat{};
+        if (include_master) {
+            const BoneIndex master = master_bone_of(skeleton);
+            if (master >= 0 && static_cast<std::size_t>(master) < bone_count)
+                hosts.push_back(master);
         }
-        if (mine) {
-            for (const GestureOverrideBone &entry : candidate.bones) {
-                if (!entry.holds() || entry.bone < 0 || static_cast<std::size_t>(entry.bone) >= bone_count)
-                    continue;
-                const std::size_t bone = static_cast<std::size_t>(entry.bone);
-                if (entry.has_translation)
-                    anim_translate[bone] = entry.translation;
-                if (entry.has_rotation)
-                    anim_rotate[bone] = entry.rotation;
-            }
-        }
-        bytes.size(bone_count);
-        for (std::size_t bone = 0; bone < bone_count; bone++) {
-            bytes.vec3(anim_translate[bone]);
-            bytes.vec4(Vec4{anim_rotate[bone].x, anim_rotate[bone].y, anim_rotate[bone].z, anim_rotate[bone].w});
-        }
-        bytes.size(sampled.ik.enabled.size());
-        for (const char enabled : sampled.ik.enabled)
-            bytes.flag(enabled != 0);
-        struct ControllerEntry {
-            std::string name;
-            bool has_any_key = false;
-            Vec3 offset;
-            Quat rotation;
-        };
-        std::vector<ControllerEntry> controllers;
-        motion.controller_tracks().for_each([&](const ControllerTrackValue &track) {
-            if (track.keyframes.empty() || asset.skeleton.find(track.name) >= 0)
-                return;
-            SampledController value;
-            sample_controller_track(motion, track.name, frame, &value, sampler.curves_of(track.name));
-            ControllerEntry entry;
-            entry.name = track.name;
-            entry.has_any_key = track.keyframes.last_frame().has_value();
-            entry.offset = value.offset;
-            entry.rotation = Quat{value.rotation.x, value.rotation.y, value.rotation.z, value.rotation.w};
-            if (mine) {
-                if (const GestureOverrideController *held = candidate.controller_at(track.name);
-                    held != nullptr && held->holds()) {
-                    if (held->has_position)
-                        entry.offset = held->position;
-                    if (held->has_rotation)
-                        entry.rotation = held->rotation;
-                }
-            }
-            controllers.push_back(entry);
-        });
-        if (mine) {
-            for (const GestureOverrideController &held : candidate.controllers) {
-                if (!held.holds() || asset.skeleton.find(held.name) >= 0)
-                    continue;
-                bool present = false;
-                for (const ControllerEntry &entry : controllers) {
-                    if (entry.name == held.name) {
-                        present = true;
-                        break;
-                    }
-                }
-                if (present)
-                    continue;
-                ControllerEntry entry;
-                entry.name = held.name;
-                if (held.has_position)
-                    entry.offset = held.position;
-                if (held.has_rotation)
-                    entry.rotation = held.rotation;
-                controllers.push_back(entry);
-            }
-        }
-        std::sort(controllers.begin(), controllers.end(),
-                  [](const ControllerEntry &one, const ControllerEntry &other) { return one.name < other.name; });
-        bytes.size(controllers.size());
-        for (const ControllerEntry &entry : controllers) {
-            bytes.text(entry.name);
-            bytes.flag(entry.has_any_key);
-            bytes.vec3(entry.offset);
-            bytes.vec4(Vec4{entry.rotation.x, entry.rotation.y, entry.rotation.z, entry.rotation.w});
-        }
-        struct BindingEntry {
-            std::string node;
-            int target_model = 0;
-            std::string target_bone;
-        };
-        std::vector<BindingEntry> bindings;
-        motion.external_parent_tracks().for_each([&](const ExternalParentTrackValue &track) {
-            const ExternalParentReading at = external_parent_at(track, frame);
-            if (!at.bound)
-                return;
-            bindings.push_back(BindingEntry{track.node_name, at.target_model, at.target_bone});
-        });
-        std::sort(bindings.begin(), bindings.end(),
-                  [](const BindingEntry &one, const BindingEntry &other) { return one.node < other.node; });
-        bytes.size(bindings.size());
-        for (const BindingEntry &entry : bindings) {
-            bytes.text(entry.node);
-            bytes.i64(entry.target_model);
-            bytes.text(entry.target_bone);
+        std::sort(hosts.begin(), hosts.end());
+        hosts.erase(std::unique(hosts.begin(), hosts.end()), hosts.end());
+        const bool aligned = model < poses.size() && poses.at(model).aligned(bone_count);
+        bytes.flag(aligned);
+        bytes.size(hosts.size());
+        const PoseChannel *channel = aligned ? &poses.at(model) : nullptr;
+        for (const BoneIndex bone : hosts) {
+            bytes.i64(bone);
+            if (channel == nullptr)
+                continue;
+            const BonePoseSample &sample = channel->bones[static_cast<std::size_t>(bone)];
+            bytes.vec3(sample.position);
+            bytes.vec4(sample.rotation);
         }
     }
     return merkle_identity("physics.frame-input", nullptr, 0, bytes.value());
