@@ -12,10 +12,8 @@ subject to the following restrictions:
 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
 */
-
-// Altered for the physics world snapshot (zlib clause 2): btHashedOverlappingPairCache::rebuildHashTable()
-// is declared here and defined in btOverlappingPairCache.cpp. Nothing else in this file changed.
-// Registered in tools/verify_bullet_vendor.py.
+// Altered for deterministic physics (zlib clause 2): inline addOverlappingPair() no longer mutates the
+// process-global diagnostic pair counter.
 
 #ifndef OVERLAPPING_PAIR_CACHE_H
 #define OVERLAPPING_PAIR_CACHE_H
@@ -125,8 +123,6 @@ public:
 	// no new pair is created and the old one is returned.
 	virtual btBroadphasePair* 	addOverlappingPair(btBroadphaseProxy* proxy0,btBroadphaseProxy* proxy1)
 	{
-		gAddedPairs++;
-
 		if (!needsBroadphaseCollision(proxy0,proxy1))
 			return 0;
 
@@ -154,11 +150,6 @@ public:
 	{
 		return m_overlappingPairArray;
 	}
-
-	///Rebuild the hash lookup for the pair array as it stands. A caller that reorders
-	///getOverlappingPairArray() (putting a saved broadphase state back) has to call this,
-	///otherwise findPair answers with indices that no longer name those pairs.
-	void	rebuildHashTable();
 
 	const btBroadphasePairArray&	getOverlappingPairArray() const
 	{
@@ -474,5 +465,3 @@ public:
 
 
 #endif //OVERLAPPING_PAIR_CACHE_H
-
-

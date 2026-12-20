@@ -1,18 +1,36 @@
 diff --git a/BulletDynamics/ConstraintSolver/btSequentialImpulseConstraintSolver.cpp b/BulletDynamics/ConstraintSolver/btSequentialImpulseConstraintSolver.cpp
-index 4e10488..8e9d223 100644
+index 4e104882..05612975 100644
 --- a/BulletDynamics/ConstraintSolver/btSequentialImpulseConstraintSolver.cpp
 +++ b/BulletDynamics/ConstraintSolver/btSequentialImpulseConstraintSolver.cpp
-@@ -13,6 +13,9 @@ subject to the following restrictions:
+@@ -13,6 +13,10 @@ subject to the following restrictions:
  3. This notice may not be removed or altered from any source distribution.
  */
  
 +// Altered for the clang-cl build (zlib clause 2): the three -<constraint>.m_appliedImpulse arguments
 +// spell the float conversion that cl applies implicitly. Registered in tools/verify_bullet_vendor.py.
++// Also altered for deterministic physics: the split-impulse recovery counter is no longer incremented.
 +
  //#define COMPUTE_IMPULSE_DENOM 1
  //It is not necessary (redundant) to refresh contact manifolds, this refresh has been moved to the collision algorithms.
  
-@@ -539,7 +542,7 @@ void btSequentialImpulseConstraintSolver::setupContactConstraint(btSolverConstra
+@@ -181,7 +185,6 @@ void	btSequentialImpulseConstraintSolver::resolveSplitPenetrationImpulseCacheFri
+ {
+ 		if (c.m_rhsPenetration)
+         {
+-			gNumSplitImpulseRecoveries++;
+ 			btScalar deltaImpulse = c.m_rhsPenetration-btScalar(c.m_appliedPushImpulse)*c.m_cfm;
+ 			const btScalar deltaVel1Dotn	=	c.m_contactNormal.dot(body1.internalGetPushVelocity()) 	+ c.m_relpos1CrossNormal.dot(body1.internalGetTurnVelocity());
+ 			const btScalar deltaVel2Dotn	=	-c.m_contactNormal.dot(body2.internalGetPushVelocity()) + c.m_relpos2CrossNormal.dot(body2.internalGetTurnVelocity());
+@@ -209,8 +212,6 @@ void	btSequentialImpulseConstraintSolver::resolveSplitPenetrationImpulseCacheFri
+ 	if (!c.m_rhsPenetration)
+ 		return;
+ 
+-	gNumSplitImpulseRecoveries++;
+-
+ 	__m128 cpAppliedImp = _mm_set1_ps(c.m_appliedPushImpulse);
+ 	__m128	lowerLimit1 = _mm_set1_ps(c.m_lowerLimit);
+ 	__m128	upperLimit1 = _mm_set1_ps(c.m_upperLimit);
+@@ -539,7 +540,7 @@ void btSequentialImpulseConstraintSolver::setupContactConstraint(btSolverConstra
  					if (rb0)
  						rb0->internalApplyImpulse(solverConstraint.m_contactNormal*rb0->getInvMass()*rb0->getLinearFactor(),solverConstraint.m_angularComponentA,solverConstraint.m_appliedImpulse);
  					if (rb1)
@@ -21,7 +39,7 @@ index 4e10488..8e9d223 100644
  				} else
  				{
  					solverConstraint.m_appliedImpulse = 0.f;
-@@ -598,7 +601,7 @@ void btSequentialImpulseConstraintSolver::setFrictionConstraintImpulse( btSolver
+@@ -598,7 +599,7 @@ void btSequentialImpulseConstraintSolver::setFrictionConstraintImpulse( btSolver
  								if (rb0)
  									rb0->internalApplyImpulse(frictionConstraint1.m_contactNormal*rb0->getInvMass()*rb0->getLinearFactor(),frictionConstraint1.m_angularComponentA,frictionConstraint1.m_appliedImpulse);
  								if (rb1)
@@ -30,7 +48,7 @@ index 4e10488..8e9d223 100644
  							} else
  							{
  								frictionConstraint1.m_appliedImpulse = 0.f;
-@@ -614,7 +617,7 @@ void btSequentialImpulseConstraintSolver::setFrictionConstraintImpulse( btSolver
+@@ -614,7 +615,7 @@ void btSequentialImpulseConstraintSolver::setFrictionConstraintImpulse( btSolver
  								if (rb0)
  									rb0->internalApplyImpulse(frictionConstraint2.m_contactNormal*rb0->getInvMass(),frictionConstraint2.m_angularComponentA,frictionConstraint2.m_appliedImpulse);
  								if (rb1)
@@ -39,3 +57,8 @@ index 4e10488..8e9d223 100644
  							} else
  							{
  								frictionConstraint2.m_appliedImpulse = 0.f;
+@@ -1171,4 +1172,3 @@ void	btSequentialImpulseConstraintSolver::reset()
+ 	m_btSeed2 = 0;
+ }
+ 
+-

@@ -14,6 +14,7 @@ subject to the following restrictions:
 */
 // Altered for deterministic physics (zlib clause 2): the debug drawer's no-deactivation flag is
 // applied to this world's bodies instead of a process-global variable.
+// The CCD clamp counter is no longer incremented either.
 
 
 #include "btDiscreteDynamicsWorld.h"
@@ -844,7 +845,6 @@ void	btDiscreteDynamicsWorld::integrateTransforms(btScalar timeStep)
 				BT_PROFILE("CCD motion clamping");
 				if (body->getCollisionShape()->isConvex())
 				{
-					gNumClampedCcdMotions++;
 					
 					btClosestNotMeConvexResultCallback sweepResults(body,body->getWorldTransform().getOrigin(),predictedTrans.getOrigin(),getBroadphase()->getOverlappingPairCache(),getDispatcher());
 					//btConvexShape* convexShape = static_cast<btConvexShape*>(body->getCollisionShape());

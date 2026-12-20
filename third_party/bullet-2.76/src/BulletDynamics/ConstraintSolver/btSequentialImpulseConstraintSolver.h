@@ -12,6 +12,8 @@ subject to the following restrictions:
 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
 */
+// Altered for deterministic physics (zlib clause 2): getFixedBody() no longer rewrites the shared
+// fixed body on every call; its constructor already initialized the zero mass properties.
 
 #ifndef SEQUENTIAL_IMPULSE_CONSTRAINT_SOLVER_H
 #define SEQUENTIAL_IMPULSE_CONSTRAINT_SOLVER_H
@@ -84,7 +86,6 @@ protected:
 	static btRigidBody& getFixedBody()
 	{
 		static btRigidBody s_fixed(0, 0,0);
-		s_fixed.setMassProps(btScalar(0.),btVector3(btScalar(0.),btScalar(0.),btScalar(0.)));
 		return s_fixed;
 	}	
 	virtual void solveGroupCacheFriendlySplitImpulseIterations(btCollisionObject** bodies,int numBodies,btPersistentManifold** manifoldPtr, int numManifolds,btTypedConstraint** constraints,int numConstraints,const btContactSolverInfo& infoGlobal,btIDebugDraw* debugDrawer,btStackAlloc* stackAlloc);
@@ -129,4 +130,3 @@ typedef btSequentialImpulseConstraintSolver btSequentialImpulseConstraintSolverP
 
 
 #endif //SEQUENTIAL_IMPULSE_CONSTRAINT_SOLVER_H
-

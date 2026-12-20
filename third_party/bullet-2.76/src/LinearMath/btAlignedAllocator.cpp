@@ -12,6 +12,8 @@ subject to the following restrictions:
 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
 */
+// Altered for deterministic physics (zlib clause 2): the active allocation and free paths no longer
+// increment the process-global diagnostic counters.
 
 #include "btAlignedAllocator.h"
 
@@ -159,7 +161,6 @@ void    btAlignedFreeInternal   (void* ptr,int line,char* filename)
 
 void*	btAlignedAllocInternal	(size_t size, int alignment)
 {
-	gNumAlignedAllocs++;
   void* ptr;
 #if defined (BT_HAS_ALIGNED_ALLOCATOR) || defined(__CELLOS_LV2__)
 	ptr = sAlignedAllocFunc(size, alignment);
@@ -187,7 +188,6 @@ void	btAlignedFreeInternal	(void* ptr)
 		return;
 	}
 
-	gNumAlignedFree++;
 //	printf("btAlignedFreeInternal %x\n",ptr);
 #if defined (BT_HAS_ALIGNED_ALLOCATOR) || defined(__CELLOS_LV2__)
 	sAlignedFreeFunc(ptr);
@@ -202,4 +202,3 @@ void	btAlignedFreeInternal	(void* ptr)
 }
 
 #endif //BT_DEBUG_MEMORY_ALLOCATIONS
-

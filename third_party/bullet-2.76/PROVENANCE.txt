@@ -17,14 +17,9 @@ vendored Bullet 2.76 溯源
 登记在案的改动：补丁在 third_party/bullet-2.76-patches/，在 tarball 的 src/ 根上 git apply -p1
   0001-clang-cl-unary-minus.diff
     BulletDynamics/ConstraintSolver/btSequentialImpulseConstraintSolver.cpp
-    改后 sha256 938867d0887e641e45fb4f8c9c4c93f9498046afc1169d3b56c0f5839754b1a0
+    改后 sha256 02a2aa483d6d439fff04fd802bb1df5e3c2157bfc57ff7b808eae5212249a7c1
     三个一元负号的实参 btSimdScalar 能转 float 与 __m128，clang-cl 判二义；显式写出 cl 会选的 float 转换，语义与字节不变。
-  0002-pair-cache-hash-rebuild.diff
-    BulletCollision/BroadphaseCollision/btOverlappingPairCache.cpp
-    改后 sha256 379a980afc9749cefd221f7e7d99bb29cf625901cdab018bfb74bfc88e57a910
-    BulletCollision/BroadphaseCollision/btOverlappingPairCache.h
-    改后 sha256 49b803d87da985e53805113aded490193afd315e02432c4922ccd672cee2f04e
-    加 btHashedOverlappingPairCache::rebuildHashTable()：调用方重排 pair 数组后重建哈希索引，其余函数不动。
+    同时去掉 split-impulse recovery 计数器的全局自增（deterministic physics）。
   0003-deterministic-physics-state.diff
     BulletCollision/BroadphaseCollision/btBroadphaseProxy.h
     改后 sha256 497336370f9ba8d8ca408a94441be050dba3277e6ddb6cecde001c58c592851d
@@ -43,7 +38,7 @@ vendored Bullet 2.76 溯源
     BulletCollision/NarrowPhaseCollision/btPersistentManifold.h
     改后 sha256 61216d590d8ebc211482b1ca167a3b4d3a66ab427a5cc84851227d14c331b968
     BulletDynamics/Dynamics/btDiscreteDynamicsWorld.cpp
-    改后 sha256 eb1383b72a97af01bbee25e9cfa84746f232e371d6bf13be1d2c7c08d9435cb8
+    改后 sha256 3385c3a7812c6f0e0b5d47c8a61ac346a8c9d477dfc18e7c05d3a93fffd425e9
     BulletDynamics/Dynamics/btRigidBody.cpp
     改后 sha256 c90b838bbdc1106cdc409162930cb4440d1083f68794b2450d21280a4916a9e6
     BulletDynamics/Dynamics/btRigidBody.h
@@ -51,7 +46,27 @@ vendored Bullet 2.76 溯源
     btDbvt::sort 不再比较节点指针，旋转决定取自 m_opath 位；btBroadphasePairSortPredicate 只按 proxy uid 排序；
     broadphase proxy、btCollisionObject 插值量、btManifoldPoint、btManifoldResult 的 partId/index、
     btPersistentManifold 的 m_index1a 与阈值全部初始化；去掉 gDeactivationTime / gDisableDeactivation
-    与 rigid body 调试 id 计数器，禁失活改为逐 body 标记。
+    与 rigid body 调试 id 计数器，禁失活改为逐 body 标记；CCD 限制计数器也不再自增。
+  0004-remove-active-global-writes.diff
+    BulletCollision/BroadphaseCollision/btOverlappingPairCache.cpp
+    改后 sha256 47b183ba7ab024beed24256912cf5edaae09e5abeffbcabd93182da990bddf64
+    BulletCollision/BroadphaseCollision/btOverlappingPairCache.h
+    改后 sha256 d8d8f77293405c0805ce71b09d3fc1d901e9d6777d3491d755443f132da79182
+    BulletCollision/CollisionDispatch/btCollisionDispatcher.cpp
+    改后 sha256 5ca1f572f1821fdccb36dd0df7a3e47abb911df3821d2df98160c98136dac9f7
+    BulletCollision/NarrowPhaseCollision/btGjkPairDetector.cpp
+    改后 sha256 4153cc0af7f878a3e540e62f800c87537ed14b4b6e2fcaca5c35841b1b07cba4
+    BulletDynamics/ConstraintSolver/btSequentialImpulseConstraintSolver.h
+    改后 sha256 c080a526a62f593dc058b974a1f2e9a92b9ca8f0e4adf6a4413cbe950895f35d
+    BulletDynamics/ConstraintSolver/btTypedConstraint.h
+    改后 sha256 e927acb9c7e585323811a35d18ca3cbc216a599e2a7c79de65cbf4d8dd70d90c
+    BulletDynamics/Dynamics/btActionInterface.h
+    改后 sha256 a12191562c62823ab822e6f1c424e82ef51d4f41e016199f1ad4a4450eb5d1bb
+    LinearMath/btAlignedAllocator.cpp
+    改后 sha256 1a143f9ded93d1f9400a1f8d74299790fc50691843d23788f7b342812647bd8d
+    去掉活动路径上的只写全局计数器自增：manifold、pair cache、GJK/deep-penetration、aligned alloc/free；
+    三个 getFixedBody() 不再每次调用 setMassProps 重写共享固定 body（构造时已设零质量属性）。
+    原权宜补丁 0002 的 rebuildHashTable 已无调用方，随 state 合并后删除。
   登记表之外的 vendored 源码与 tarball 逐字节一致。按 zlib 条款 2，改动在源文件头标了 Altered。
 
   非源码的 CMakeLists.txt 是本仓包装：bullet276 编译时定义 BT_NO_PROFILE，去掉进程级 Bullet profiler 树。
