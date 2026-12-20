@@ -198,6 +198,7 @@ inline JointType spec_joint_type(int type_byte) {
 }
 
 struct BulletPhysicsStepper::Impl {
+    // Shared across scratch worlds: a stateless algorithm factory and the recycling pools of freed storage.
     std::unique_ptr<btDefaultCollisionConfiguration> config;
     std::unique_ptr<btCollisionDispatcher> dispatcher;
     std::unique_ptr<btBroadphaseInterface> broadphase;
@@ -291,7 +292,6 @@ struct BulletPhysicsStepper::Impl {
         solver.reset();
         broadphase.reset();
         dispatcher.reset();
-        config.reset();
         bone_pose.clear();
         driven_position.clear();
         driven_rotation.clear();
@@ -329,7 +329,7 @@ struct BulletPhysicsStepper::Impl {
 
     void build(const std::vector<PhysicsModelSource> &models, const PoseSet &poses, const PhysicsProfile &profile,
                const Vec3 &gravity, PhysicsRunReport &report);
-    bool build_frame(const std::vector<PhysicsModelSource> &models, const PoseSet &poses, const PhysicsProfile &profile,
+    void build_frame(const std::vector<PhysicsModelSource> &models, const PoseSet &poses, const PhysicsProfile &profile,
                      const Vec3 &gravity, const WorldState &base, PhysicsRunReport &report);
     void begin_transition(const std::vector<PhysicsModelSource> &models, const PoseSet &poses, FrameIndex frame,
                           PhysicsRunReport &report);

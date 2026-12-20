@@ -144,15 +144,6 @@ class PhysicsStepper {
 
     virtual std::shared_ptr<const WorldState> world_state() const { return nullptr; }
     virtual void resume_world(std::shared_ptr<const WorldState> state) { (void)state; }
-
-    // Compatibility no-ops for callers that still drive the retired snapshot ring.
-    virtual FrameIndex restore_nearest_snapshot(PoseSet &poses, FrameIndex target) {
-        (void)poses;
-        (void)target;
-        return -1;
-    }
-    virtual PhysicsSnapshotReadings snapshot_readings() const { return PhysicsSnapshotReadings{}; }
-    virtual void set_world_snapshots(bool on) { (void)on; }
 };
 
 class NullPhysicsStepper final : public PhysicsStepper {

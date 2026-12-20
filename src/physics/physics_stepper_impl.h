@@ -51,6 +51,7 @@ class BulletPhysicsStepper final : public PhysicsStepper {
   private:
     void perform_rebuild(const std::vector<PhysicsModelSource> &models, const PoseSet &poses, FrameIndex seed_frame,
                          const PhysicsWorldRebuildNote &note);
+    void start_frame_transition(const std::vector<PhysicsModelSource> &models, const PoseSet &poses, FrameIndex frame);
     PhysicsProfile seeded_profile() const;
     void capture_bone_names(const std::vector<PhysicsModelSource> &models);
     void build_bone_report(const std::vector<PhysicsModelSource> &models, const PoseSet &poses) const;

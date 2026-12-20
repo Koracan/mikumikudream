@@ -159,14 +159,14 @@ void BulletPhysicsStepper::begin_frame(const std::vector<PhysicsModelSource> &mo
     }
     if (!impl_->current_state)
         build_world(models, poses, frame);
+    start_frame_transition(models, poses, frame);
+}
+
+void BulletPhysicsStepper::start_frame_transition(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
+                                                  FrameIndex frame) {
     if (bone_names_.size() != models.size())
         capture_bone_names(models);
-    if (!impl_->build_frame(models, poses, seeded_profile(), gravity_, *impl_->current_state, report_)) {
-        impl_->current_state.reset();
-        build_world(models, poses, frame);
-        if (!impl_->build_frame(models, poses, seeded_profile(), gravity_, *impl_->current_state, report_))
-            return;
-    }
+    impl_->build_frame(models, poses, seeded_profile(), gravity_, *impl_->current_state, report_);
     impl_->begin_transition(models, poses, frame, report_);
     bone_state_at_frame_end_ = false;
 }
@@ -189,16 +189,7 @@ void BulletPhysicsStepper::continue_substeps(const std::vector<PhysicsModelSourc
         return;
     }
     const FrameIndex frame = impl_->has_last_frame ? impl_->last_frame : 0;
-    if (bone_names_.size() != models.size())
-        capture_bone_names(models);
-    if (!impl_->build_frame(models, poses, seeded_profile(), gravity_, *impl_->current_state, report_)) {
-        impl_->current_state.reset();
-        build_world(models, poses, frame);
-        if (!impl_->build_frame(models, poses, seeded_profile(), gravity_, *impl_->current_state, report_))
-            return;
-    }
-    impl_->begin_transition(models, poses, frame, report_);
-    bone_state_at_frame_end_ = false;
+    start_frame_transition(models, poses, frame);
     for (int index = 0; index < count; ++index) {
         PhysicsStepContext context;
         context.frame = frame;

@@ -148,7 +148,6 @@ inline bool finite_of(const Mat4 &value) {
 constexpr std::size_t kMaxNonFiniteNames = 4;
 
 struct EvalOutput {
-    std::vector<std::vector<std::vector<LocalPose>>> poses;
     std::vector<std::vector<std::vector<Mat4>>> worlds;
     std::vector<EvalWarning> warnings;
     std::vector<std::string> stepper_warnings;
@@ -196,11 +195,11 @@ EvalOutput evaluate_range(const WorldTable &table, const std::vector<std::size_t
                           bool report_progress = false) {
     EvalOutput out;
     const long long walk_count = to - seed + 1;
-    out.poses.resize(written.size());
     out.worlds.resize(written.size());
+    std::vector<std::vector<LocalPose>> frame_poses(written.size());
     for (std::size_t kept = 0; kept < written.size(); kept++) {
         const std::size_t bone_count = table[written[kept]].asset->skeleton.bones.size();
-        out.poses[kept].assign(static_cast<std::size_t>(walk_count), std::vector<LocalPose>(bone_count));
+        frame_poses[kept].resize(bone_count);
         if (want_worlds)
             out.worlds[kept].assign(static_cast<std::size_t>(walk_count), std::vector<Mat4>(bone_count));
     }
@@ -242,7 +241,8 @@ EvalOutput evaluate_range(const WorldTable &table, const std::vector<std::size_t
             const std::vector<BonePose> &bones = settled[model_at].bones;
             const Skeleton &skeleton = table[model_at].asset->skeleton;
             published[kept] = &bones;
-            std::vector<LocalPose> &row = out.poses[kept][at];
+            std::vector<LocalPose> &row = frame_poses[kept];
+            std::fill(row.begin(), row.end(), LocalPose{});
             for (std::size_t i = 0; i < row.size() && i < bones.size(); i++) {
                 const BonePose &bone = bones[i];
                 const bool finite_position = finite_of(bone.translate);
@@ -283,12 +283,10 @@ EvalOutput evaluate_range(const WorldTable &table, const std::vector<std::size_t
         }
     };
     static const std::vector<BonePose> kNoPublishedPose;
-    walk.keep_frame = [&out, &keep_frame, &published, &written, &evaluator, seed](FrameIndex frame) {
-        const std::size_t at = static_cast<std::size_t>(static_cast<long long>(frame) - seed);
+    walk.keep_frame = [&frame_poses, &keep_frame, &published, &written, &evaluator](FrameIndex frame) {
         for (std::size_t kept = 0; kept < written.size(); kept++) {
-            keep_frame(kept, frame, out.poses[kept][at],
-                       published[kept] != nullptr ? *published[kept] : kNoPublishedPose, evaluator.bindings(),
-                       written[kept]);
+            keep_frame(kept, frame, frame_poses[kept], published[kept] != nullptr ? *published[kept] : kNoPublishedPose,
+                       evaluator.bindings(), written[kept]);
         }
     };
     const WorldWalkResult walked = walk_the_world(walk);

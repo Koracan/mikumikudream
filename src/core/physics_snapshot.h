@@ -58,9 +58,4 @@ class WorldState {
     std::size_t bytes_ = 0;
 };
 
-struct PhysicsSnapshotReadings {
-    int count = 0;
-    long long bytes_retained = 0;
-};
-
 }

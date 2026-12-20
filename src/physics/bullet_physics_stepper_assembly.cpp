@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 
@@ -81,7 +82,8 @@ void write_joint_label(TextBuilder &out, std::size_t model_index, const ModelAss
 
 void BulletPhysicsStepper::Impl::create_world(const PhysicsProfile &profile, const Vec3 &gravity,
                                               PhysicsRunReport &report) {
-    config = std::make_unique<btDefaultCollisionConfiguration>();
+    if (!config)
+        config = std::make_unique<btDefaultCollisionConfiguration>();
     dispatcher = std::make_unique<btCollisionDispatcher>(config.get());
     broadphase = std::make_unique<btDbvtBroadphase>();
     solver = std::make_unique<btSequentialImpulseConstraintSolver>();
@@ -167,7 +169,7 @@ void BulletPhysicsStepper::Impl::build(const std::vector<PhysicsModelSource> &mo
     current_state = capture_state(report.settling, -1, steps, steps);
 }
 
-bool BulletPhysicsStepper::Impl::build_frame(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
+void BulletPhysicsStepper::Impl::build_frame(const std::vector<PhysicsModelSource> &models, const PoseSet &poses,
                                              const PhysicsProfile &profile, const Vec3 &gravity, const WorldState &base,
                                              PhysicsRunReport &report) {
     reset_scratch();
@@ -180,7 +182,7 @@ bool BulletPhysicsStepper::Impl::build_frame(const std::vector<PhysicsModelSourc
             build_body(models, profile, model, static_cast<int>(index));
     }
     if (base.bodies().size() != bindings.size())
-        return false;
+        throw std::logic_error("physics continuation state does not match the model table's rigid body bindings");
     for (std::size_t index = 0; index < bindings.size(); ++index)
         apply_body_state(*bindings[index], base.bodies()[index]);
     if (initial_rows.size() != bindings.size()) {
@@ -215,7 +217,6 @@ bool BulletPhysicsStepper::Impl::build_frame(const std::vector<PhysicsModelSourc
     report.warnings = warnings;
     restore_metadata(base);
     built_digest = current_world_digest(models, profile, gravity);
-    return true;
 }
 
 // 静态刚体不写 friction/restitution，让 Bullet 用默认 0.5/0（报告里的数必须从 Bullet 读）。
