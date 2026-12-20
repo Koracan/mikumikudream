@@ -12,6 +12,7 @@ subject to the following restrictions:
 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
 */
+// Altered for deterministic physics (zlib clause 2): the body constructor initializes m_index1a.
 
 #ifndef PERSISTENT_MANIFOLD_H
 #define PERSISTENT_MANIFOLD_H
@@ -80,7 +81,8 @@ public:
 		: btTypedObject(BT_PERSISTENT_MANIFOLD_TYPE),
 	m_body0(body0),m_body1(body1),m_cachedPoints(0),
 		m_contactBreakingThreshold(contactBreakingThreshold),
-		m_contactProcessingThreshold(contactProcessingThreshold)
+		m_contactProcessingThreshold(contactProcessingThreshold),
+		m_index1a(0)
 	{
 	}
 

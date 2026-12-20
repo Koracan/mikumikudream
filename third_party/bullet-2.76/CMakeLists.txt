@@ -1,4 +1,4 @@
-# vendored Bullet 2.76（官方 tarball，一处登记补丁）。来源、sha256 与那处补丁见同目录 README.md。
+# vendored Bullet 2.76（官方 tarball，登记补丁见 bullet-2.76-patches）。来源与逐文件 sha256 见同目录 PROVENANCE.txt。
 #
 # 只做两件事：把 src/{LinearMath,BulletCollision,BulletDynamics} 下的 .cpp 全部编成
 # 静态库 bullet276，并显式设成 /MD。tarball 自带的那几个 CMakeLists.txt 一律不使用。
@@ -19,6 +19,9 @@ mmdm_set_runtime_library(bullet276)
 
 # Bullet 头文件当系统头处理：不把它的警告算到我们头上。
 target_include_directories(bullet276 SYSTEM PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+
+# Disable Bullet's process-global profiler tree so stepping has no shared mutable profiler state.
+target_compile_definitions(bullet276 PRIVATE BT_NO_PROFILE)
 
 if(MSVC)
   # 照搬本会话已实测通过的冒烟配方（plan §3），不要顺手“改进”。

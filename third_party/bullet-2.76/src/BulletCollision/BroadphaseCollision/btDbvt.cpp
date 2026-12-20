@@ -12,6 +12,8 @@ subject to the following restrictions:
 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
 */
+// Altered for address-independent physics (zlib clause 2): btDbvt::sort() no longer compares node
+// pointers; the incremental optimizer supplies a deterministic rotation decision from m_opath.
 ///btDbvt implementation by Nathanael Presson
 
 #include "btDbvt.h"
@@ -366,11 +368,11 @@ static btDbvtNode*			topdown(btDbvt* pdbvt,
 }
 
 //
-static DBVT_INLINE btDbvtNode*	sort(btDbvtNode* n,btDbvtNode*& r)
+static DBVT_INLINE btDbvtNode*	sort(btDbvtNode* n,btDbvtNode*& r,bool rotate)
 {
 	btDbvtNode*	p=n->parent;
 	btAssert(n->isinternal());
-	if(p>n)
+	if(p&&rotate)
 	{
 		const int		i=indexof(n);
 		const int		j=1-i;
@@ -470,7 +472,8 @@ void			btDbvt::optimizeIncremental(int passes)
 			unsigned	bit=0;
 			while(node->isinternal())
 			{
-				node=sort(node,m_root)->childs[(m_opath>>bit)&1];
+				const unsigned int branch=(m_opath>>bit)&1u;
+				node=sort(node,m_root,branch!=0)->childs[branch];
 				bit=(bit+1)&(sizeof(unsigned)*8-1);
 			}
 			update(node);

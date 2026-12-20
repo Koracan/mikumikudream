@@ -12,6 +12,8 @@ subject to the following restrictions:
 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
 */
+// Altered for deterministic physics (zlib clause 2): the debug drawer's no-deactivation flag is
+// applied to this world's bodies instead of a process-global variable.
 
 
 #include "btDiscreteDynamicsWorld.h"
@@ -258,12 +260,6 @@ int	btDiscreteDynamicsWorld::stepSimulation( btScalar timeStep,int maxSubSteps, 
 		}
 	}
 
-	//process some debugging flags
-	if (getDebugDrawer())
-	{
-		btIDebugDraw* debugDrawer = getDebugDrawer ();
-		gDisableDeactivation = (debugDrawer->getDebugMode() & btIDebugDraw::DBG_NoDeactivation) != 0;
-	}
 	if (numSimulationSubSteps)
 	{
 
@@ -443,11 +439,15 @@ void	btDiscreteDynamicsWorld::updateActivationState(btScalar timeStep)
 {
 	BT_PROFILE("updateActivationState");
 
+	bool disableDeactivation = false;
+	if (getDebugDrawer())
+		disableDeactivation = (getDebugDrawer()->getDebugMode() & btIDebugDraw::DBG_NoDeactivation) != 0;
 	for ( int i=0;i<m_nonStaticRigidBodies.size();i++)
 	{
 		btRigidBody* body = m_nonStaticRigidBodies[i];
 		if (body)
 		{
+			body->setDisableDeactivation(disableDeactivation);
 			body->updateDeactivation(timeStep);
 
 			if (body->wantsSleeping())
@@ -1158,4 +1158,3 @@ void	btDiscreteDynamicsWorld::serialize(btSerializer* serializer)
 
 	serializer->finishSerialization();
 }
-

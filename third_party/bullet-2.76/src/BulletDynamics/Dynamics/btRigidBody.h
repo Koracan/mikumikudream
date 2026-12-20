@@ -12,6 +12,8 @@ subject to the following restrictions:
 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
 */
+// Altered for deterministic physics (zlib clause 2): deactivation disabling is a per-body flag
+// instead of a process-global variable, and the global deactivation time is a fixed constant.
 
 #ifndef RIGIDBODY_H
 #define RIGIDBODY_H
@@ -26,8 +28,6 @@ class btMotionState;
 class btTypedConstraint;
 
 
-extern btScalar gDeactivationTime;
-extern bool gDisableDeactivation;
 
 #ifdef BT_USE_DOUBLE_PRECISION
 #define btRigidBodyData	btRigidBodyDoubleData
@@ -89,6 +89,7 @@ class btRigidBody  : public btCollisionObject
 	int				m_rigidbodyFlags;
 	
 	int				m_debugBodyId;
+	bool			m_disableDeactivation;
 
 
 protected:
@@ -426,17 +427,21 @@ public:
 			return false;
 
 		//disable deactivation
-		if (gDisableDeactivation || (gDeactivationTime == btScalar(0.)))
+		if (m_disableDeactivation)
 			return false;
 
 		if ( (getActivationState() == ISLAND_SLEEPING) || (getActivationState() == WANTS_DEACTIVATION))
 			return true;
 
-		if (m_deactivationTime> gDeactivationTime)
+		if (m_deactivationTime > btScalar(2.))
 		{
 			return true;
 		}
 		return false;
+	}
+	void	setDisableDeactivation(bool disable)
+	{
+		m_disableDeactivation = disable;
 	}
 
 
@@ -667,4 +672,3 @@ struct	btRigidBodyDoubleData
 
 
 #endif
-

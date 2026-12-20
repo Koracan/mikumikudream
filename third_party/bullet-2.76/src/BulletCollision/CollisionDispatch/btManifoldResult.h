@@ -12,6 +12,8 @@ subject to the following restrictions:
 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
 */
+// Altered for deterministic physics (zlib clause 2): both constructors initialize every result
+// field, including part/index identifiers that addContactPoint copies into contact points.
 
 
 #ifndef MANIFOLD_RESULT_H
@@ -53,14 +55,16 @@ protected:
 public:
 
 	btManifoldResult()
-#ifdef DEBUG_PART_INDEX
-		:
-	m_partId0(-1),
-	m_partId1(-1),
-	m_index0(-1),
-	m_index1(-1)
-#endif //DEBUG_PART_INDEX
+		:m_manifoldPtr(0),
+		m_body0(0),
+		m_body1(0),
+		m_partId0(0),
+		m_partId1(0),
+		m_index0(0),
+		m_index1(0)
 	{
+		m_rootTransA.setIdentity();
+		m_rootTransB.setIdentity();
 	}
 
 	btManifoldResult(btCollisionObject* body0,btCollisionObject* body1);

@@ -12,6 +12,8 @@ subject to the following restrictions:
 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
 */
+// Altered for deterministic physics (zlib clause 2): the constructor initializes the interpolation
+// transform and velocities instead of leaving them uninitialized.
 
 
 #include "btCollisionObject.h"
@@ -39,6 +41,9 @@ btCollisionObject::btCollisionObject()
 		m_checkCollideWith(false)
 {
 	m_worldTransform.setIdentity();
+	m_interpolationWorldTransform.setIdentity();
+	m_interpolationLinearVelocity.setValue(btScalar(0.), btScalar(0.), btScalar(0.));
+	m_interpolationAngularVelocity.setValue(btScalar(0.), btScalar(0.), btScalar(0.));
 }
 
 btCollisionObject::~btCollisionObject()

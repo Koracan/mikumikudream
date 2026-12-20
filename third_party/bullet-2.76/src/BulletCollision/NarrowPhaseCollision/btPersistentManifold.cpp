@@ -12,6 +12,8 @@ subject to the following restrictions:
 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
 */
+// Altered for deterministic physics (zlib clause 2): the default constructor initializes the
+// contact thresholds as well as the cache index.
 
 
 #include "btPersistentManifold.h"
@@ -29,6 +31,8 @@ btPersistentManifold::btPersistentManifold()
 m_body0(0),
 m_body1(0),
 m_cachedPoints (0),
+m_contactBreakingThreshold(btScalar(0.)),
+m_contactProcessingThreshold(btScalar(0.)),
 m_index1a(0)
 {
 }
@@ -253,7 +257,6 @@ void btPersistentManifold::refreshContactPoints(const btTransform& trA,const btT
 	DebugPersistency();
 #endif //
 }
-
 
 
 

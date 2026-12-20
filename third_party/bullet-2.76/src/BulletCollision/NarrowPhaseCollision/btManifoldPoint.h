@@ -12,6 +12,8 @@ subject to the following restrictions:
 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
 */
+// Altered for deterministic physics (zlib clause 2): both constructors initialize every member so
+// contact data never carries uninitialized values into the solver or state capture.
 
 #ifndef MANIFOLD_CONTACT_POINT_H
 #define MANIFOLD_CONTACT_POINT_H
@@ -29,7 +31,19 @@ class btManifoldPoint
 	{
 		public:
 			btManifoldPoint()
-				:m_userPersistentData(0),
+				:m_localPointA(btScalar(0.),btScalar(0.),btScalar(0.)),
+				m_localPointB(btScalar(0.),btScalar(0.),btScalar(0.)),
+				m_positionWorldOnB(btScalar(0.),btScalar(0.),btScalar(0.)),
+				m_positionWorldOnA(btScalar(0.),btScalar(0.),btScalar(0.)),
+				m_normalWorldOnB(btScalar(0.),btScalar(0.),btScalar(0.)),
+				m_distance1(btScalar(0.)),
+				m_combinedFriction(btScalar(0.)),
+				m_combinedRestitution(btScalar(0.)),
+				m_partId0(0),
+				m_partId1(0),
+				m_index0(0),
+				m_index1(0),
+				m_userPersistentData(0),
 				m_appliedImpulse(0.f),
 				m_lateralFrictionInitialized(false),
 				m_appliedImpulseLateral1(0.f),
@@ -38,7 +52,9 @@ class btManifoldPoint
 				m_contactMotion2(0.f),
 				m_contactCFM1(0.f),
 				m_contactCFM2(0.f),
-				m_lifeTime(0)
+				m_lifeTime(0),
+				m_lateralFrictionDir1(btScalar(0.),btScalar(0.),btScalar(0.)),
+				m_lateralFrictionDir2(btScalar(0.),btScalar(0.),btScalar(0.))
 			{
 			}
 
@@ -47,10 +63,16 @@ class btManifoldPoint
 					btScalar distance ) :
 					m_localPointA( pointA ), 
 					m_localPointB( pointB ), 
+					m_positionWorldOnB(btScalar(0.),btScalar(0.),btScalar(0.)),
+					m_positionWorldOnA(btScalar(0.),btScalar(0.),btScalar(0.)),
 					m_normalWorldOnB( normal ), 
 					m_distance1( distance ),
 					m_combinedFriction(btScalar(0.)),
 					m_combinedRestitution(btScalar(0.)),
+					m_partId0(0),
+					m_partId1(0),
+					m_index0(0),
+					m_index1(0),
 					m_userPersistentData(0),
 					m_appliedImpulse(0.f),
 					m_lateralFrictionInitialized(false),
@@ -60,7 +82,9 @@ class btManifoldPoint
 					m_contactMotion2(0.f),
 					m_contactCFM1(0.f),
 					m_contactCFM2(0.f),
-					m_lifeTime(0)
+					m_lifeTime(0),
+					m_lateralFrictionDir1(btScalar(0.),btScalar(0.),btScalar(0.)),
+					m_lateralFrictionDir2(btScalar(0.),btScalar(0.),btScalar(0.))
 			{
 				
 					

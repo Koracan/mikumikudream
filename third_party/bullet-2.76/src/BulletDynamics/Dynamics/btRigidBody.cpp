@@ -12,6 +12,8 @@ subject to the following restrictions:
 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
 */
+// Altered for deterministic physics (zlib clause 2): no global body-id counter or deactivation
+// globals; the body id is fixed and deactivation disabling is a per-body flag.
 
 #include "btRigidBody.h"
 #include "BulletCollision/CollisionShapes/btConvexShape.h"
@@ -21,10 +23,6 @@ subject to the following restrictions:
 #include "BulletDynamics/ConstraintSolver/btTypedConstraint.h"
 #include "LinearMath/btSerializer.h"
 
-//'temporarily' global variables
-btScalar	gDeactivationTime = btScalar(2.);
-bool	gDisableDeactivation = false;
-static int uniqueId = 0;
 
 
 btRigidBody::btRigidBody(const btRigidBody::btRigidBodyConstructionInfo& constructionInfo)
@@ -81,13 +79,14 @@ void	btRigidBody::setupRigidBody(const btRigidBody::btRigidBodyConstructionInfo&
 	m_restitution = constructionInfo.m_restitution;
 
 	setCollisionShape( constructionInfo.m_collisionShape );
-	m_debugBodyId = uniqueId++;
+	m_debugBodyId = 0;
 	
 	setMassProps(constructionInfo.m_mass, constructionInfo.m_localInertia);
     setDamping(constructionInfo.m_linearDamping, constructionInfo.m_angularDamping);
 	updateInertiaTensor();
 
 	m_rigidbodyFlags = 0;
+	m_disableDeactivation = false;
 
 
 	m_deltaLinearVelocity.setZero();
@@ -396,5 +395,4 @@ void btRigidBody::serializeSingleObject(class btSerializer* serializer) const
 	const char* structType = serialize(chunk->m_oldPtr, serializer);
 	serializer->finalizeChunk(chunk,structType,BT_RIGIDBODY_CODE,(void*)this);
 }
-
 

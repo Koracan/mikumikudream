@@ -25,6 +25,34 @@ vendored Bullet 2.76 溯源
     BulletCollision/BroadphaseCollision/btOverlappingPairCache.h
     改后 sha256 49b803d87da985e53805113aded490193afd315e02432c4922ccd672cee2f04e
     加 btHashedOverlappingPairCache::rebuildHashTable()：调用方重排 pair 数组后重建哈希索引，其余函数不动。
+  0003-deterministic-physics-state.diff
+    BulletCollision/BroadphaseCollision/btBroadphaseProxy.h
+    改后 sha256 497336370f9ba8d8ca408a94441be050dba3277e6ddb6cecde001c58c592851d
+    BulletCollision/BroadphaseCollision/btDbvt.cpp
+    改后 sha256 d6d8b77e118bcdd98f81916d95852938d26a396c7a927f2537db4a91faeb8afd
+    BulletCollision/CollisionDispatch/btCollisionObject.cpp
+    改后 sha256 fc52b6dcce552131390156249efe26e51f088f3e332a6cb17e9ee4b9fbe736aa
+    BulletCollision/CollisionDispatch/btManifoldResult.cpp
+    改后 sha256 ac91ae5c31f2852fe315b6bd53cfe6ca4437c06fbc44defc2627125d330c4edd
+    BulletCollision/CollisionDispatch/btManifoldResult.h
+    改后 sha256 6447f0ca298c59e18d9872dd6ef636b4fe64475a9955ece39b43f3e187803969
+    BulletCollision/NarrowPhaseCollision/btManifoldPoint.h
+    改后 sha256 fe321ec0a2e289fdcba14cf500e8def8d6f6c440da16269098798a779e251dc1
+    BulletCollision/NarrowPhaseCollision/btPersistentManifold.cpp
+    改后 sha256 e73b05cb1e81bbb0a21d0420143057d35699d0f641f49b4dbac47683cb4c49a6
+    BulletCollision/NarrowPhaseCollision/btPersistentManifold.h
+    改后 sha256 61216d590d8ebc211482b1ca167a3b4d3a66ab427a5cc84851227d14c331b968
+    BulletDynamics/Dynamics/btDiscreteDynamicsWorld.cpp
+    改后 sha256 eb1383b72a97af01bbee25e9cfa84746f232e371d6bf13be1d2c7c08d9435cb8
+    BulletDynamics/Dynamics/btRigidBody.cpp
+    改后 sha256 c90b838bbdc1106cdc409162930cb4440d1083f68794b2450d21280a4916a9e6
+    BulletDynamics/Dynamics/btRigidBody.h
+    改后 sha256 fca2500520f82b6e0ad26055e9de9e02afb25307223a9d8b0084921fa0c31563
+    btDbvt::sort 不再比较节点指针，旋转决定取自 m_opath 位；btBroadphasePairSortPredicate 只按 proxy uid 排序；
+    broadphase proxy、btCollisionObject 插值量、btManifoldPoint、btManifoldResult 的 partId/index、
+    btPersistentManifold 的 m_index1a 与阈值全部初始化；去掉 gDeactivationTime / gDisableDeactivation
+    与 rigid body 调试 id 计数器，禁失活改为逐 body 标记。
   登记表之外的 vendored 源码与 tarball 逐字节一致。按 zlib 条款 2，改动在源文件头标了 Altered。
 
+  非源码的 CMakeLists.txt 是本仓包装：bullet276 编译时定义 BT_NO_PROFILE，去掉进程级 Bullet profiler 树。
   本目录 .gitattributes 是 * -text，避免换行归一化改写 vendored 字节。

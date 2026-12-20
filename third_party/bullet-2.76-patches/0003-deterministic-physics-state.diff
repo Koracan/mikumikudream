@@ -1,0 +1,461 @@
+diff --git a/BulletCollision/BroadphaseCollision/btBroadphaseProxy.h b/BulletCollision/BroadphaseCollision/btBroadphaseProxy.h
+index 62d34973..c6ab9b5e 100644
+--- a/BulletCollision/BroadphaseCollision/btBroadphaseProxy.h
++++ b/BulletCollision/BroadphaseCollision/btBroadphaseProxy.h
+@@ -12,6 +12,8 @@ subject to the following restrictions:
+ 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ 3. This notice may not be removed or altered from any source distribution.
+ */
++// Altered for deterministic physics (zlib clause 2): proxy constructors initialize every field, and
++// btBroadphasePairSortPredicate orders pairs by proxy uid instead of comparing algorithm pointers.
+ 
+ #ifndef BROADPHASE_PROXY_H
+ #define BROADPHASE_PROXY_H
+@@ -115,7 +117,14 @@ BT_DECLARE_ALIGNED_ALLOCATOR();
+ 	}
+ 
+ 	//used for memory pools
+-	btBroadphaseProxy() :m_clientObject(0),m_multiSapParentProxy(0)
++	btBroadphaseProxy()
++		:	m_clientObject(0),
++			m_collisionFilterGroup(DefaultFilter),
++			m_collisionFilterMask(AllFilter),
++			m_multiSapParentProxy(0),
++			m_uniqueId(0),
++			m_aabbMin(0,0,0),
++			m_aabbMax(0,0,0)
+ 	{
+ 	}
+ 
+@@ -127,6 +136,7 @@ BT_DECLARE_ALIGNED_ALLOCATOR();
+ 		m_aabbMax(aabbMax)
+ 	{
+ 		m_multiSapParentProxy = multiSapParentProxy;
++		m_uniqueId = 0;
+ 	}
+ 
+ 	
+@@ -253,9 +263,9 @@ class btBroadphasePairSortPredicate
+ 			const int uidA1 = a.m_pProxy1 ? a.m_pProxy1->m_uniqueId : -1;
+ 			const int uidB1 = b.m_pProxy1 ? b.m_pProxy1->m_uniqueId : -1;
+ 
+-			 return uidA0 > uidB0 || 
+-				(a.m_pProxy0 == b.m_pProxy0 && uidA1 > uidB1) ||
+-				(a.m_pProxy0 == b.m_pProxy0 && a.m_pProxy1 == b.m_pProxy1 && a.m_algorithm > b.m_algorithm); 
++			if (uidA0 != uidB0)
++				return uidA0 > uidB0;
++			return uidA1 > uidB1;
+ 		}
+ };
+ 
+@@ -267,4 +277,3 @@ SIMD_FORCE_INLINE bool operator==(const btBroadphasePair& a, const btBroadphaseP
+ 
+ 
+ #endif //BROADPHASE_PROXY_H
+-
+diff --git a/BulletCollision/BroadphaseCollision/btDbvt.cpp b/BulletCollision/BroadphaseCollision/btDbvt.cpp
+index ff32ec1d..6dc0a5cf 100644
+--- a/BulletCollision/BroadphaseCollision/btDbvt.cpp
++++ b/BulletCollision/BroadphaseCollision/btDbvt.cpp
+@@ -12,6 +12,8 @@ subject to the following restrictions:
+ 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ 3. This notice may not be removed or altered from any source distribution.
+ */
++// Altered for address-independent physics (zlib clause 2): btDbvt::sort() no longer compares node
++// pointers; the incremental optimizer supplies a deterministic rotation decision from m_opath.
+ ///btDbvt implementation by Nathanael Presson
+ 
+ #include "btDbvt.h"
+@@ -366,11 +368,11 @@ static btDbvtNode*			topdown(btDbvt* pdbvt,
+ }
+ 
+ //
+-static DBVT_INLINE btDbvtNode*	sort(btDbvtNode* n,btDbvtNode*& r)
++static DBVT_INLINE btDbvtNode*	sort(btDbvtNode* n,btDbvtNode*& r,bool rotate)
+ {
+ 	btDbvtNode*	p=n->parent;
+ 	btAssert(n->isinternal());
+-	if(p>n)
++	if(p&&rotate)
+ 	{
+ 		const int		i=indexof(n);
+ 		const int		j=1-i;
+@@ -470,7 +472,8 @@ void			btDbvt::optimizeIncremental(int passes)
+ 			unsigned	bit=0;
+ 			while(node->isinternal())
+ 			{
+-				node=sort(node,m_root)->childs[(m_opath>>bit)&1];
++				const unsigned int branch=(m_opath>>bit)&1u;
++				node=sort(node,m_root,branch!=0)->childs[branch];
+ 				bit=(bit+1)&(sizeof(unsigned)*8-1);
+ 			}
+ 			update(node);
+diff --git a/BulletCollision/CollisionDispatch/btCollisionObject.cpp b/BulletCollision/CollisionDispatch/btCollisionObject.cpp
+index ffb2d1ed..c92f3656 100644
+--- a/BulletCollision/CollisionDispatch/btCollisionObject.cpp
++++ b/BulletCollision/CollisionDispatch/btCollisionObject.cpp
+@@ -12,6 +12,8 @@ subject to the following restrictions:
+ 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ 3. This notice may not be removed or altered from any source distribution.
+ */
++// Altered for deterministic physics (zlib clause 2): the constructor initializes the interpolation
++// transform and velocities instead of leaving them uninitialized.
+ 
+ 
+ #include "btCollisionObject.h"
+@@ -39,6 +41,9 @@ btCollisionObject::btCollisionObject()
+ 		m_checkCollideWith(false)
+ {
+ 	m_worldTransform.setIdentity();
++	m_interpolationWorldTransform.setIdentity();
++	m_interpolationLinearVelocity.setValue(btScalar(0.), btScalar(0.), btScalar(0.));
++	m_interpolationAngularVelocity.setValue(btScalar(0.), btScalar(0.), btScalar(0.));
+ }
+ 
+ btCollisionObject::~btCollisionObject()
+diff --git a/BulletCollision/CollisionDispatch/btManifoldResult.cpp b/BulletCollision/CollisionDispatch/btManifoldResult.cpp
+index e607bdbe..15cac6c0 100644
+--- a/BulletCollision/CollisionDispatch/btManifoldResult.cpp
++++ b/BulletCollision/CollisionDispatch/btManifoldResult.cpp
+@@ -12,6 +12,8 @@ subject to the following restrictions:
+ 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ 3. This notice may not be removed or altered from any source distribution.
+ */
++// Altered for deterministic physics (zlib clause 2): the body constructor initializes the
++// part/index identifiers that addContactPoint copies into contact points.
+ 
+ 
+ #include "btManifoldResult.h"
+@@ -47,12 +49,10 @@ btManifoldResult::btManifoldResult(btCollisionObject* body0,btCollisionObject* b
+ 		:m_manifoldPtr(0),
+ 		m_body0(body0),
+ 		m_body1(body1)
+-#ifdef DEBUG_PART_INDEX
+-		,m_partId0(-1),
+-	m_partId1(-1),
+-	m_index0(-1),
+-	m_index1(-1)
+-#endif //DEBUG_PART_INDEX
++		,m_partId0(0),
++		m_partId1(0),
++		m_index0(0),
++		m_index1(0)
+ {
+ 	m_rootTransA = body0->getWorldTransform();
+ 	m_rootTransB = body1->getWorldTransform();
+@@ -131,4 +131,3 @@ void btManifoldResult::addContactPoint(const btVector3& normalOnBInWorld,const b
+ 	}
+ 
+ }
+-
+diff --git a/BulletCollision/CollisionDispatch/btManifoldResult.h b/BulletCollision/CollisionDispatch/btManifoldResult.h
+index 927e2bc4..1ef6aeb1 100644
+--- a/BulletCollision/CollisionDispatch/btManifoldResult.h
++++ b/BulletCollision/CollisionDispatch/btManifoldResult.h
+@@ -12,6 +12,8 @@ subject to the following restrictions:
+ 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ 3. This notice may not be removed or altered from any source distribution.
+ */
++// Altered for deterministic physics (zlib clause 2): both constructors initialize every result
++// field, including part/index identifiers that addContactPoint copies into contact points.
+ 
+ 
+ #ifndef MANIFOLD_RESULT_H
+@@ -53,14 +55,16 @@ protected:
+ public:
+ 
+ 	btManifoldResult()
+-#ifdef DEBUG_PART_INDEX
+-		:
+-	m_partId0(-1),
+-	m_partId1(-1),
+-	m_index0(-1),
+-	m_index1(-1)
+-#endif //DEBUG_PART_INDEX
++		:m_manifoldPtr(0),
++		m_body0(0),
++		m_body1(0),
++		m_partId0(0),
++		m_partId1(0),
++		m_index0(0),
++		m_index1(0)
+ 	{
++		m_rootTransA.setIdentity();
++		m_rootTransB.setIdentity();
+ 	}
+ 
+ 	btManifoldResult(btCollisionObject* body0,btCollisionObject* body1);
+diff --git a/BulletCollision/NarrowPhaseCollision/btManifoldPoint.h b/BulletCollision/NarrowPhaseCollision/btManifoldPoint.h
+index 5987699f..8788a625 100644
+--- a/BulletCollision/NarrowPhaseCollision/btManifoldPoint.h
++++ b/BulletCollision/NarrowPhaseCollision/btManifoldPoint.h
+@@ -12,6 +12,8 @@ subject to the following restrictions:
+ 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ 3. This notice may not be removed or altered from any source distribution.
+ */
++// Altered for deterministic physics (zlib clause 2): both constructors initialize every member so
++// contact data never carries uninitialized values into the solver or state capture.
+ 
+ #ifndef MANIFOLD_CONTACT_POINT_H
+ #define MANIFOLD_CONTACT_POINT_H
+@@ -29,7 +31,19 @@ class btManifoldPoint
+ 	{
+ 		public:
+ 			btManifoldPoint()
+-				:m_userPersistentData(0),
++				:m_localPointA(btScalar(0.),btScalar(0.),btScalar(0.)),
++				m_localPointB(btScalar(0.),btScalar(0.),btScalar(0.)),
++				m_positionWorldOnB(btScalar(0.),btScalar(0.),btScalar(0.)),
++				m_positionWorldOnA(btScalar(0.),btScalar(0.),btScalar(0.)),
++				m_normalWorldOnB(btScalar(0.),btScalar(0.),btScalar(0.)),
++				m_distance1(btScalar(0.)),
++				m_combinedFriction(btScalar(0.)),
++				m_combinedRestitution(btScalar(0.)),
++				m_partId0(0),
++				m_partId1(0),
++				m_index0(0),
++				m_index1(0),
++				m_userPersistentData(0),
+ 				m_appliedImpulse(0.f),
+ 				m_lateralFrictionInitialized(false),
+ 				m_appliedImpulseLateral1(0.f),
+@@ -38,7 +52,9 @@ class btManifoldPoint
+ 				m_contactMotion2(0.f),
+ 				m_contactCFM1(0.f),
+ 				m_contactCFM2(0.f),
+-				m_lifeTime(0)
++				m_lifeTime(0),
++				m_lateralFrictionDir1(btScalar(0.),btScalar(0.),btScalar(0.)),
++				m_lateralFrictionDir2(btScalar(0.),btScalar(0.),btScalar(0.))
+ 			{
+ 			}
+ 
+@@ -47,10 +63,16 @@ class btManifoldPoint
+ 					btScalar distance ) :
+ 					m_localPointA( pointA ), 
+ 					m_localPointB( pointB ), 
++					m_positionWorldOnB(btScalar(0.),btScalar(0.),btScalar(0.)),
++					m_positionWorldOnA(btScalar(0.),btScalar(0.),btScalar(0.)),
+ 					m_normalWorldOnB( normal ), 
+ 					m_distance1( distance ),
+ 					m_combinedFriction(btScalar(0.)),
+ 					m_combinedRestitution(btScalar(0.)),
++					m_partId0(0),
++					m_partId1(0),
++					m_index0(0),
++					m_index1(0),
+ 					m_userPersistentData(0),
+ 					m_appliedImpulse(0.f),
+ 					m_lateralFrictionInitialized(false),
+@@ -60,7 +82,9 @@ class btManifoldPoint
+ 					m_contactMotion2(0.f),
+ 					m_contactCFM1(0.f),
+ 					m_contactCFM2(0.f),
+-					m_lifeTime(0)
++					m_lifeTime(0),
++					m_lateralFrictionDir1(btScalar(0.),btScalar(0.),btScalar(0.)),
++					m_lateralFrictionDir2(btScalar(0.),btScalar(0.),btScalar(0.))
+ 			{
+ 				
+ 					
+diff --git a/BulletCollision/NarrowPhaseCollision/btPersistentManifold.cpp b/BulletCollision/NarrowPhaseCollision/btPersistentManifold.cpp
+index 924a8af8..86dd1177 100644
+--- a/BulletCollision/NarrowPhaseCollision/btPersistentManifold.cpp
++++ b/BulletCollision/NarrowPhaseCollision/btPersistentManifold.cpp
+@@ -12,6 +12,8 @@ subject to the following restrictions:
+ 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ 3. This notice may not be removed or altered from any source distribution.
+ */
++// Altered for deterministic physics (zlib clause 2): the default constructor initializes the
++// contact thresholds as well as the cache index.
+ 
+ 
+ #include "btPersistentManifold.h"
+@@ -29,6 +31,8 @@ btPersistentManifold::btPersistentManifold()
+ m_body0(0),
+ m_body1(0),
+ m_cachedPoints (0),
++m_contactBreakingThreshold(btScalar(0.)),
++m_contactProcessingThreshold(btScalar(0.)),
+ m_index1a(0)
+ {
+ }
+@@ -257,4 +261,3 @@ void btPersistentManifold::refreshContactPoints(const btTransform& trA,const btT
+ 
+ 
+ 
+-
+diff --git a/BulletCollision/NarrowPhaseCollision/btPersistentManifold.h b/BulletCollision/NarrowPhaseCollision/btPersistentManifold.h
+index c075c548..86a759be 100644
+--- a/BulletCollision/NarrowPhaseCollision/btPersistentManifold.h
++++ b/BulletCollision/NarrowPhaseCollision/btPersistentManifold.h
+@@ -12,6 +12,7 @@ subject to the following restrictions:
+ 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ 3. This notice may not be removed or altered from any source distribution.
+ */
++// Altered for deterministic physics (zlib clause 2): the body constructor initializes m_index1a.
+ 
+ #ifndef PERSISTENT_MANIFOLD_H
+ #define PERSISTENT_MANIFOLD_H
+@@ -80,7 +81,8 @@ public:
+ 		: btTypedObject(BT_PERSISTENT_MANIFOLD_TYPE),
+ 	m_body0(body0),m_body1(body1),m_cachedPoints(0),
+ 		m_contactBreakingThreshold(contactBreakingThreshold),
+-		m_contactProcessingThreshold(contactProcessingThreshold)
++		m_contactProcessingThreshold(contactProcessingThreshold),
++		m_index1a(0)
+ 	{
+ 	}
+ 
+diff --git a/BulletDynamics/Dynamics/btDiscreteDynamicsWorld.cpp b/BulletDynamics/Dynamics/btDiscreteDynamicsWorld.cpp
+index a88ed1ca..f27ae5c7 100644
+--- a/BulletDynamics/Dynamics/btDiscreteDynamicsWorld.cpp
++++ b/BulletDynamics/Dynamics/btDiscreteDynamicsWorld.cpp
+@@ -12,6 +12,8 @@ subject to the following restrictions:
+ 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ 3. This notice may not be removed or altered from any source distribution.
+ */
++// Altered for deterministic physics (zlib clause 2): the debug drawer's no-deactivation flag is
++// applied to this world's bodies instead of a process-global variable.
+ 
+ 
+ #include "btDiscreteDynamicsWorld.h"
+@@ -258,12 +260,6 @@ int	btDiscreteDynamicsWorld::stepSimulation( btScalar timeStep,int maxSubSteps,
+ 		}
+ 	}
+ 
+-	//process some debugging flags
+-	if (getDebugDrawer())
+-	{
+-		btIDebugDraw* debugDrawer = getDebugDrawer ();
+-		gDisableDeactivation = (debugDrawer->getDebugMode() & btIDebugDraw::DBG_NoDeactivation) != 0;
+-	}
+ 	if (numSimulationSubSteps)
+ 	{
+ 
+@@ -443,11 +439,15 @@ void	btDiscreteDynamicsWorld::updateActivationState(btScalar timeStep)
+ {
+ 	BT_PROFILE("updateActivationState");
+ 
++	bool disableDeactivation = false;
++	if (getDebugDrawer())
++		disableDeactivation = (getDebugDrawer()->getDebugMode() & btIDebugDraw::DBG_NoDeactivation) != 0;
+ 	for ( int i=0;i<m_nonStaticRigidBodies.size();i++)
+ 	{
+ 		btRigidBody* body = m_nonStaticRigidBodies[i];
+ 		if (body)
+ 		{
++			body->setDisableDeactivation(disableDeactivation);
+ 			body->updateDeactivation(timeStep);
+ 
+ 			if (body->wantsSleeping())
+@@ -1158,4 +1158,3 @@ void	btDiscreteDynamicsWorld::serialize(btSerializer* serializer)
+ 
+ 	serializer->finishSerialization();
+ }
+-
+diff --git a/BulletDynamics/Dynamics/btRigidBody.cpp b/BulletDynamics/Dynamics/btRigidBody.cpp
+index 35de8e47..e58cbef9 100644
+--- a/BulletDynamics/Dynamics/btRigidBody.cpp
++++ b/BulletDynamics/Dynamics/btRigidBody.cpp
+@@ -12,6 +12,8 @@ subject to the following restrictions:
+ 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ 3. This notice may not be removed or altered from any source distribution.
+ */
++// Altered for deterministic physics (zlib clause 2): no global body-id counter or deactivation
++// globals; the body id is fixed and deactivation disabling is a per-body flag.
+ 
+ #include "btRigidBody.h"
+ #include "BulletCollision/CollisionShapes/btConvexShape.h"
+@@ -21,10 +23,6 @@ subject to the following restrictions:
+ #include "BulletDynamics/ConstraintSolver/btTypedConstraint.h"
+ #include "LinearMath/btSerializer.h"
+ 
+-//'temporarily' global variables
+-btScalar	gDeactivationTime = btScalar(2.);
+-bool	gDisableDeactivation = false;
+-static int uniqueId = 0;
+ 
+ 
+ btRigidBody::btRigidBody(const btRigidBody::btRigidBodyConstructionInfo& constructionInfo)
+@@ -81,13 +79,14 @@ void	btRigidBody::setupRigidBody(const btRigidBody::btRigidBodyConstructionInfo&
+ 	m_restitution = constructionInfo.m_restitution;
+ 
+ 	setCollisionShape( constructionInfo.m_collisionShape );
+-	m_debugBodyId = uniqueId++;
++	m_debugBodyId = 0;
+ 	
+ 	setMassProps(constructionInfo.m_mass, constructionInfo.m_localInertia);
+     setDamping(constructionInfo.m_linearDamping, constructionInfo.m_angularDamping);
+ 	updateInertiaTensor();
+ 
+ 	m_rigidbodyFlags = 0;
++	m_disableDeactivation = false;
+ 
+ 
+ 	m_deltaLinearVelocity.setZero();
+@@ -397,4 +396,3 @@ void btRigidBody::serializeSingleObject(class btSerializer* serializer) const
+ 	serializer->finalizeChunk(chunk,structType,BT_RIGIDBODY_CODE,(void*)this);
+ }
+ 
+-
+diff --git a/BulletDynamics/Dynamics/btRigidBody.h b/BulletDynamics/Dynamics/btRigidBody.h
+index 571a30ce..3f01df1f 100644
+--- a/BulletDynamics/Dynamics/btRigidBody.h
++++ b/BulletDynamics/Dynamics/btRigidBody.h
+@@ -12,6 +12,8 @@ subject to the following restrictions:
+ 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ 3. This notice may not be removed or altered from any source distribution.
+ */
++// Altered for deterministic physics (zlib clause 2): deactivation disabling is a per-body flag
++// instead of a process-global variable, and the global deactivation time is a fixed constant.
+ 
+ #ifndef RIGIDBODY_H
+ #define RIGIDBODY_H
+@@ -26,8 +28,6 @@ class btMotionState;
+ class btTypedConstraint;
+ 
+ 
+-extern btScalar gDeactivationTime;
+-extern bool gDisableDeactivation;
+ 
+ #ifdef BT_USE_DOUBLE_PRECISION
+ #define btRigidBodyData	btRigidBodyDoubleData
+@@ -89,6 +89,7 @@ class btRigidBody  : public btCollisionObject
+ 	int				m_rigidbodyFlags;
+ 	
+ 	int				m_debugBodyId;
++	bool			m_disableDeactivation;
+ 
+ 
+ protected:
+@@ -426,18 +427,22 @@ public:
+ 			return false;
+ 
+ 		//disable deactivation
+-		if (gDisableDeactivation || (gDeactivationTime == btScalar(0.)))
++		if (m_disableDeactivation)
+ 			return false;
+ 
+ 		if ( (getActivationState() == ISLAND_SLEEPING) || (getActivationState() == WANTS_DEACTIVATION))
+ 			return true;
+ 
+-		if (m_deactivationTime> gDeactivationTime)
++		if (m_deactivationTime > btScalar(2.))
+ 		{
+ 			return true;
+ 		}
+ 		return false;
+ 	}
++	void	setDisableDeactivation(bool disable)
++	{
++		m_disableDeactivation = disable;
++	}
+ 
+ 
+ 	
+@@ -667,4 +672,3 @@ struct	btRigidBodyDoubleData
+ 
+ 
+ #endif
+-

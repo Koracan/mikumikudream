@@ -12,6 +12,8 @@ subject to the following restrictions:
 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
 */
+// Altered for deterministic physics (zlib clause 2): proxy constructors initialize every field, and
+// btBroadphasePairSortPredicate orders pairs by proxy uid instead of comparing algorithm pointers.
 
 #ifndef BROADPHASE_PROXY_H
 #define BROADPHASE_PROXY_H
@@ -115,7 +117,14 @@ BT_DECLARE_ALIGNED_ALLOCATOR();
 	}
 
 	//used for memory pools
-	btBroadphaseProxy() :m_clientObject(0),m_multiSapParentProxy(0)
+	btBroadphaseProxy()
+		:	m_clientObject(0),
+			m_collisionFilterGroup(DefaultFilter),
+			m_collisionFilterMask(AllFilter),
+			m_multiSapParentProxy(0),
+			m_uniqueId(0),
+			m_aabbMin(0,0,0),
+			m_aabbMax(0,0,0)
 	{
 	}
 
@@ -127,6 +136,7 @@ BT_DECLARE_ALIGNED_ALLOCATOR();
 		m_aabbMax(aabbMax)
 	{
 		m_multiSapParentProxy = multiSapParentProxy;
+		m_uniqueId = 0;
 	}
 
 	
@@ -253,9 +263,9 @@ class btBroadphasePairSortPredicate
 			const int uidA1 = a.m_pProxy1 ? a.m_pProxy1->m_uniqueId : -1;
 			const int uidB1 = b.m_pProxy1 ? b.m_pProxy1->m_uniqueId : -1;
 
-			 return uidA0 > uidB0 || 
-				(a.m_pProxy0 == b.m_pProxy0 && uidA1 > uidB1) ||
-				(a.m_pProxy0 == b.m_pProxy0 && a.m_pProxy1 == b.m_pProxy1 && a.m_algorithm > b.m_algorithm); 
+			if (uidA0 != uidB0)
+				return uidA0 > uidB0;
+			return uidA1 > uidB1;
 		}
 };
 
@@ -267,4 +277,3 @@ SIMD_FORCE_INLINE bool operator==(const btBroadphasePair& a, const btBroadphaseP
 
 
 #endif //BROADPHASE_PROXY_H
-
