@@ -266,8 +266,6 @@ struct DerivedStore {
         long long builds = 0;
         //   The account of the world this cell holds: whether the last read was a hit, and what the reads cost.
         bool hit = false;
-        long long snapshot_restores = 0;
-        long long replayed_frames = 0;
         long long substeps = 0;
         double elapsed_ms = 0.0;
 

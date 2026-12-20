@@ -137,16 +137,19 @@ say({"settled": asked("_derived_store"), "back": asked("_derived_store_budget", 
 ''')
 WORLD_REAL_TIME = script('''
 asked("set_preview", name="real-time")
+asked("set_frame", frame=11)
 reset = asked("reset_physics")
 dropped = asked("_world_diagnostics")
+second_reset = asked("reset_physics")
+after_second = asked("_world_diagnostics")
 went = asked("set_frame", frame=11)
 rebuilt = asked("_world_diagnostics")
 asked("set_frame", frame=11)
 hit = asked("_world_diagnostics")
 asked("step_frame", frames=1)
 stepped = asked("_world_diagnostics")
-say({"reset": reset, "dropped": dropped, "went": went, "rebuilt": rebuilt, "hit": hit, "stepped": stepped,
-     "standing": cells()})
+say({"reset": reset, "dropped": dropped, "second_reset": second_reset, "after_second": after_second,
+     "went": went, "rebuilt": rebuilt, "hit": hit, "stepped": stepped, "standing": cells()})
 ''')
 
 EDITS = script('''
@@ -348,7 +351,12 @@ def world_problems(arm):
     if not reset["ok"]:
         problems.append("in the real-time preview reset_physics threw the world away, and this one answered %r"
                         % (reset.get("refusal"),))
+    if again["second_reset"]["ok"]:
+        problems.append("a second reset_physics after the real-time world was thrown away was answered instead of refused")
     dropped_now = again["dropped"]["data"] or {}
+    after_second = again["after_second"]["data"] or {}
+    if any(after_second.get(field) != dropped_now.get(field) for field in ("world_builds", "substeps", "steps")):
+        problems.append("the refused second reset changed the account from %r to %r" % (dropped_now, after_second))
     if dropped_now.get("world_builds") != tenth.get("world_builds"):
         problems.append("the store holds no world after the reset, and the build count it dropped reads %r where it"
                         " stood at %r" % (dropped_now.get("world_builds"), tenth.get("world_builds")))

@@ -37,11 +37,7 @@ SettledFramePose the_settled_pose_of_a_frame(const EditData &edit, const session
 struct ExportWorldRead {
     std::shared_ptr<const WorldFrameOutput> output;
     bool hit = false;
-    bool rebuilt = false;
     FrameIndex walked_from = -1;
-    long long substeps_taken = 0;
-    FrameIndex resumed_from = -1;
-    long long replayed_frames = 0;
 };
 
 struct ExportWorldSummary {
