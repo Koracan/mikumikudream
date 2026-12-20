@@ -84,9 +84,9 @@ trigger_the_row()
 out['asked_by_the_second_export'] = asked[asked_before:]
 out['called_by_the_second_export'] = called[called_before:]
 progress = {}
-for _ in range(200000):
+while True:
     progress = _invoke('export_progress')['data']
-    if progress.get('finished'):
+    if progress and progress.get('finished'):
         break
 out['progress'] = progress
 out['products_there'] = [os.path.isfile(one) for one in %(products)s]

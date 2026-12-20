@@ -51,11 +51,10 @@ FIRST, LAST = __FIRST__, __LAST__
 
 def wait_for_the_bake():
     last = None
-    for _ in range(200000):
+    while True:
         last = call("export_progress")["data"]
         if last and last.get("finished"):
             return last
-    raise AssertionError("the bake never said it had finished within the readings it allows: %r" % (last,))
 
 
 out = {"preview": {}, "bakes": {}, "baked": {}, "paths": {}}

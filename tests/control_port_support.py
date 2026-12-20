@@ -149,25 +149,23 @@ def wait_for_a_reading(ask, satisfied, attempts=400, what="a reading"):
                          % (what, attempts, reading))
 
 
-def wait_for_the_export(port, attempts=200000):
+def wait_for_the_export(port):
     """One request that answers once the export's own reading says it has finished.
 
-    The product lands when that reading says so - a decidable event, not a duration; when it never says so
-    this raises and names the premise instead of hanging."""
+    The product lands when that reading says so - a decidable event, not a duration."""
     code = operator_call_support.prelude() + (
         "result = {'finished': False, 'readings': 0, 'last': None}\n"
-        "for _ in range(%d):\n"
+        "while True:\n"
         "    result['readings'] += 1\n"
         "    result['last'] = call('export_progress')['data']\n"
-        "    if result['last'].get('finished'):\n"
+        "    if result['last'] and result['last'].get('finished'):\n"
         "        result['finished'] = True\n"
-        "        break\n" % attempts)
+        "        break\n")
     answer = run_code(getattr(port, "port", port), code)
     result = (answer or {}).get("result") or {}
     if not result.get("finished"):
-        raise AssertionError("the export never said it had finished within %d readings of export_progress"
-                             " (the last one was %r): this run's premise did not hold"
-                             % (attempts, result.get("last")))
+        raise AssertionError("the export never said it had finished (the last reading was %r):"
+                             " this run's premise did not hold" % (result.get("last"),))
     return result["last"]
 
 

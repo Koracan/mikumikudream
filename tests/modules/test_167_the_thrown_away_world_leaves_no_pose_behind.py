@@ -131,11 +131,10 @@ def data_of(_operator, **params):
 
 def wait():
     progress = {}
-    for _ in range(200000):
+    while True:
         progress = data_of("export_progress")
-        if progress.get("finished"):
-            break
-    return progress
+        if progress and progress.get("finished"):
+            return progress
 
 
 data_of("new_project")

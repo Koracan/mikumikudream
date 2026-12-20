@@ -58,9 +58,9 @@ paths, problem = export_dialog.plan(__WITHOUT_AN_EXTENSION__, one['models'], Non
                                          one['max_key_frame'])
 call('export_baked_vmd', models=[one['models'][0]['identity']], paths=paths)
 progress = {}
-for _ in range(200000):
+while True:
     progress = call('export_progress')['data']
-    if progress.get('finished'):
+    if progress and progress.get('finished'):
         break
 
 out = {

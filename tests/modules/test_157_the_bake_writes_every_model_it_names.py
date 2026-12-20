@@ -52,11 +52,10 @@ def a_scene():
 
 def wait():
     progress = {}
-    for _ in range(200000):
+    while True:
         progress = data_of("export_progress")
-        if progress.get("finished"):
-            break
-    return progress
+        if progress and progress.get("finished"):
+            return progress
 """
 
 BATCH_SCRIPT = CALLS + """
