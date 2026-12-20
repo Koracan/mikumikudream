@@ -60,10 +60,6 @@ struct GestureStep {
     bool moved_camera = false;
 };
 
-//   The gizmo machine: the algorithms a gesture and the two calls that consume it are made of. It owns no value and
-//   holds no cache: every cell it reads is one of the three values, and the answers it computes are the store's to keep
-//   (the pose table, the gesture step). It is one per process, like the state and the store, and it is asked by the
-//   operator layer, never by a front end.
 class GizmoMachine {
   public:
     //   The pointer went down. Armed, the drag begins on what the click picked; a handle under the pointer is grabbed

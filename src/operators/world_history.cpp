@@ -165,7 +165,7 @@ struct WorldHistorySlot::Impl {
     struct Node {
         FrameIndex frame = 0;
         std::shared_ptr<const WorldFrameOutput> output;
-        std::shared_ptr<const WorldState> state_after;
+        std::shared_ptr<const WorldState> checkpoint;
         std::shared_ptr<const WorldState> root_state;
         Identity state_identity;
         bool has_account = false;
@@ -192,6 +192,10 @@ struct WorldHistorySlot::Impl {
 
     std::unique_ptr<PhysicsStepper> stepper;
     Identity stepper_configuration;
+    std::shared_ptr<const WorldState> cursor_state;
+    Identity cursor_prefix;
+    FrameIndex cursor_frame = -1;
+    std::unordered_map<const WorldState *, int> state_uses;
 
     std::unordered_map<Identity, Node, IdentityHash> nodes;
     std::list<Identity> output_lru;
@@ -248,10 +252,30 @@ struct WorldHistorySlot::Impl {
 
     void maybe_erase(std::unordered_map<Identity, Node, IdentityHash>::iterator it) {
         Node &node = it->second;
-        if (node.output != nullptr || node.state_after != nullptr || node.root_state != nullptr)
+        if (node.output != nullptr || node.checkpoint != nullptr || node.root_state != nullptr)
             return;
         bytes -= static_cast<long long>(sizeof(Node));
         nodes.erase(it);
+    }
+
+    void account_state(const std::shared_ptr<const WorldState> &state) {
+        if (state == nullptr)
+            return;
+        int &uses = state_uses[state.get()];
+        if (uses++ == 0)
+            bytes += static_cast<long long>(state->bytes());
+    }
+
+    void unaccount_state(const std::shared_ptr<const WorldState> &state) {
+        if (state == nullptr)
+            return;
+        auto found = state_uses.find(state.get());
+        if (found == state_uses.end())
+            return;
+        if (--found->second == 0) {
+            bytes -= static_cast<long long>(state->bytes());
+            state_uses.erase(found);
+        }
     }
 
     void evict_output_front() {
@@ -283,14 +307,14 @@ struct WorldHistorySlot::Impl {
         if (token.root) {
             node.root_listed = false;
             if (node.root_state != nullptr) {
-                bytes -= static_cast<long long>(node.root_state->bytes());
+                unaccount_state(node.root_state);
                 node.root_state.reset();
             }
         } else {
             node.state_listed = false;
-            if (node.state_after != nullptr) {
-                bytes -= static_cast<long long>(node.state_after->bytes());
-                node.state_after.reset();
+            if (node.checkpoint != nullptr) {
+                unaccount_state(node.checkpoint);
+                node.checkpoint.reset();
             }
         }
         maybe_erase(it);
@@ -384,20 +408,28 @@ struct WorldHistorySlot::Impl {
         auto it = node_for(prefix, frame);
         Node &node = it->second;
         note_node_state(node, state.get());
+        account_state(state);
         if (root) {
-            if (node.root_state != nullptr)
-                bytes -= static_cast<long long>(node.root_state->bytes());
+            unaccount_state(node.root_state);
             node.root_state = std::move(state);
-            bytes += static_cast<long long>(node.root_state->bytes());
             touch_state(prefix, node, true);
         } else {
-            if (node.state_after != nullptr)
-                bytes -= static_cast<long long>(node.state_after->bytes());
-            node.state_after = std::move(state);
-            bytes += static_cast<long long>(node.state_after->bytes());
+            unaccount_state(node.checkpoint);
+            node.checkpoint = std::move(state);
             touch_state(prefix, node, false);
         }
         prune_states();
+        prune_bytes();
+    }
+
+    void store_cursor(const Identity &prefix, FrameIndex frame, std::shared_ptr<const WorldState> state) {
+        if (state == nullptr)
+            return;
+        account_state(state);
+        unaccount_state(cursor_state);
+        cursor_state = std::move(state);
+        cursor_prefix = prefix;
+        cursor_frame = frame;
         prune_bytes();
     }
 
@@ -486,7 +518,8 @@ long long WorldHistorySlot::bytes() const { return impl == nullptr ? 0 : impl->b
 bool WorldHistorySlot::let_it_go() {
     if (impl == nullptr)
         return false;
-    const bool held = !impl->nodes.empty() || !impl->leaves.empty() || impl->stepper != nullptr;
+    const bool held =
+        !impl->nodes.empty() || !impl->leaves.empty() || impl->stepper != nullptr || impl->cursor_state != nullptr;
     if (!held)
         return false;
     impl->nodes.clear();
@@ -494,6 +527,10 @@ bool WorldHistorySlot::let_it_go() {
     impl->state_lru.clear();
     impl->leaves.clear();
     impl->leaf_index.clear();
+    impl->cursor_state.reset();
+    impl->cursor_prefix = Identity{};
+    impl->cursor_frame = -1;
+    impl->state_uses.clear();
     impl->bytes = 0;
     impl->leaves_bytes = 0;
     impl->stepper.reset();
@@ -590,28 +627,30 @@ ExportWorldRead export_world_frame(const EditData &edit, const GestureOverride &
     if (hit != impl.nodes.end() && hit->second.frame == frame && hit->second.output != nullptr) {
         WorldHistorySlot::Impl::Node &node = hit->second;
         impl.touch_output(target_prefix, node);
-        if (node.state_after != nullptr)
+        if (node.checkpoint != nullptr)
             impl.touch_state(target_prefix, node, false);
         out.output = node.output;
         out.hit = true;
         out.walked_from = -1;
         impl.last_hit = true;
         impl.last_substeps = 0;
-        impl.note_answered(frame, target_prefix, &node, node.state_after.get());
+        impl.note_answered(frame, target_prefix, &node, node.checkpoint.get());
         impl.elapsed_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
         return out;
     }
     impl.ensure_stepper(configuration, profile, edit.project().gravity(), step);
     std::shared_ptr<const WorldState> resume_state;
     FrameIndex first_to_step = start;
+    FrameIndex resume_frame = start - 1;
     bool have_state = false;
     bool restarted_from_state = false;
     for (FrameIndex at = frame - 1; at >= start; --at) {
         const Identity prefix = leaf_it->prefixes[static_cast<std::size_t>(at - start)];
         auto found = impl.nodes.find(prefix);
-        if (found != impl.nodes.end() && found->second.state_after != nullptr) {
-            resume_state = found->second.state_after;
+        if (found != impl.nodes.end() && found->second.checkpoint != nullptr) {
+            resume_state = found->second.checkpoint;
             first_to_step = static_cast<FrameIndex>(at + 1);
+            resume_frame = at;
             have_state = true;
             impl.touch_state(prefix, found->second, false);
             restarted_from_state = true;
@@ -626,8 +665,19 @@ ExportWorldRead export_world_frame(const EditData &edit, const GestureOverride &
         if (root != impl.nodes.end() && root->second.root_state != nullptr) {
             resume_state = root->second.root_state;
             first_to_step = start;
+            resume_frame = start;
             have_state = true;
             impl.touch_state(start_prefix, root->second, true);
+            restarted_from_state = true;
+        }
+    }
+    if (impl.cursor_state != nullptr && impl.cursor_frame >= start && impl.cursor_frame < frame &&
+        (!have_state || impl.cursor_frame > resume_frame)) {
+        const std::size_t cursor_at = static_cast<std::size_t>(impl.cursor_frame - start);
+        if (cursor_at < leaf_it->prefixes.size() && leaf_it->prefixes[cursor_at] == impl.cursor_prefix) {
+            resume_state = impl.cursor_state;
+            first_to_step = static_cast<FrameIndex>(impl.cursor_frame + 1);
+            have_state = true;
             restarted_from_state = true;
         }
     }
@@ -674,9 +724,9 @@ ExportWorldRead export_world_frame(const EditData &edit, const GestureOverride &
         const std::shared_ptr<const WorldState> state = impl.stepper->world_state();
         impl.store_output(prefix, at, output, state.get());
         const bool checkpoint =
-            at == start ||
+            at > start &&
             (impl.state_interval > 0 && static_cast<long long>(at) % static_cast<long long>(impl.state_interval) == 0);
-        if (checkpoint || at == frame)
+        if (checkpoint)
             impl.store_state(prefix, at, state, false);
         if (at == frame) {
             target_output_local = output;
@@ -693,6 +743,7 @@ ExportWorldRead export_world_frame(const EditData &edit, const GestureOverride &
         impl.snapshot_restores += 1;
         impl.replayed_frames += static_cast<long long>(frame - first_to_step) + 1;
     }
+    impl.store_cursor(target_prefix, frame, target_state_local);
     auto answered = impl.nodes.find(target_prefix);
     WorldHistorySlot::Impl::Node *answer_node = nullptr;
     if (answered != impl.nodes.end()) {
@@ -749,12 +800,11 @@ std::string the_export_rule_refusal(std::string_view op, const session::View &vi
         return {};
     return TextBuilder()
         .literal(op)
-        .literal(": refusing: this reading answers the pose the export preview has already simulated at this frame,"
-                 " and this session is in the '")
+        .literal(": refusing: this reading requires the export preview, but the current preview is '")
         .literal(view.preview())
-        .literal("' preview (set_preview('")
+        .literal("'. Use set_preview('")
         .literal(session::kPreviewExport)
-        .literal("') puts it in the one this call answers); nothing was done")
+        .literal("') first; nothing was done")
         .take();
 }
 

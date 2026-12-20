@@ -144,8 +144,6 @@ Answer bone_worlds_at_one_frame(const op::bone_world_matrices &args, OperatorDat
         answer.refuse(names_refused(op, *asset, missing));
         return answer;
     }
-    //   The one expensive step: the frame's settled pose, read through the table crossings reads, so the first call
-    //   per value pays the world walk once and every later call reads the frame it names.
     const SettledFramePose settled = the_settled_pose_of_a_frame(edit, view, asked);
     if (settled.poses == nullptr) {
         answer.refuse(TextBuilder()
@@ -212,7 +210,8 @@ MMDM_BIND(bone_world_matrices, bone_worlds_at_one_frame, bone_world_rules, decla
           " 11. keyed says the edit data's motion carries a key on that bone at that frame, not"
           " that the value holds: a key the world or a chain overwrites is what crossings' overwritten answers. A name"
           " that is not a bone of the model, a frame outside the keys' range, and a session not in the export preview"
-          " are refused by name. It writes nothing; the first call per value walks the preview's world once.")
+          " are refused by name. This read shares export history with crossings. If simulation is needed, it stops at"
+          " the requested frame.")
 
 }
 }

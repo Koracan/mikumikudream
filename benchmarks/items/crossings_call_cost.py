@@ -14,8 +14,7 @@ WHY = ("the price of one crossings call on the real miku.pmx + lamb-long.vmd ses
        " the difference between those two arms is the skin, the preparation of its points and the walk of every pair."
        " One more arm is the same frame's own reading over a named pair of groups at a deeper reach, so the price of"
        " buying depth with a narrower domain is a reading of this item and not an argument."
-       " The first call's walk of the export preview's world over the whole range is timed once and kept out of the"
-       " samples. The frames are sampled, not extrapolated from one.")
+       " The first call is timed separately. Each sampled frame is warmed before measuring its candidates.")
 PARAMS = {"rounds": 2, "calls": 1, "frames": "0,300,1200,2400,3600,6000,7191",
           "angles-degrees": "2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36", "single-degrees": 24.0,
           "axis": "1,0,0", "reach-cm": 2.0, "min-depth-cm": 0.25, "k": 0,
@@ -101,8 +100,6 @@ def spent_on(frame, candidates, by_groups=False):
 
 
 cold = mmdm.ops._derived_store()
-#   The one call every later one reads for free: the export preview's world walked over the whole range, and the first
-#   placement of this asset's surface. It is timed here, it is reported on its own line, and it is in no sample below.
 one_time, _answer = spent_on(frames[0], None)
 warm = mmdm.ops._derived_store()
 samples = {name: [] for name, _candidates, _by_groups in ARMS}
@@ -111,8 +108,6 @@ groups_of = {}
 for _round in range(rounds):
     per_frame = {name: [] for name, _candidates, _by_groups in ARMS}
     for frame in frames:
-        #   One untimed call per frame: the frame's pose is read through the table once before its samples, so every
-        #   sample below is the same warm call and no arm pays for the first read of a frame the others do not.
         a_call(frame, None)
         for name, candidates, by_groups in ARMS:
             for _call in range(calls):
@@ -130,10 +125,10 @@ result = {'samples': samples,
                                   for name, candidates, _by_groups in ARMS},
           'one_time_us': one_time,
           'store': {'cold': {'builds': cold.get('crossings_geometry_builds'),
-                             'pose_table': (cold.get('held') or {}).get('pose_table'),
+                             'world': cold['held']['world'],
                              'geometry': (cold.get('held') or {}).get('crossings_geometry')},
                     'warm': {'builds': warm.get('crossings_geometry_builds'),
-                             'pose_table': (warm.get('held') or {}).get('pose_table'),
+                             'world': warm['held']['world'],
                              'geometry': (warm.get('held') or {}).get('crossings_geometry')}},
           'names': {str(index): NAMES.get(index) for index in (wrist_bone, foot_bone, root_bone)},
           'groups': {'arm': len(ARM), 'torso': len(TORSO), 'answers': groups_of},
@@ -167,8 +162,7 @@ NOTES = {
                              " arm, with the call's fixed work spread over one candidate instead of over the scan",
     "foot_single_one_call": "the same one-candidate call for the foot bone",
     "root_single_one_call": "the same one-candidate call for the root bone",
-    "settle_only": "one call that names no candidate at all: the frame's settle through the pose table and nothing"
-                   " else, with no candidate to skin, prepare or query",
+    "settle_only": "read the settled frame without skinning or measuring candidates",
 }
 
 UNIT_OF_A_CANDIDATE = "us/candidate"
@@ -313,7 +307,8 @@ def measure(env):
     readings = {"one_time.us": payload.get("one_time_us"),
                 "one_time.builds_after": warm.get("builds"),
                 "one_time.builds_before": cold.get("builds"),
-                "store.pose_table_bytes": warm.get("pose_table"),
+                "store.world_bytes_before": cold["world"],
+                "store.world_bytes_after_first_call": warm["world"],
                 "store.crossings_geometry_bytes": warm.get("geometry"),
                 "params.rounds": rounds, "params.calls": calls, "params.frames": frames,
                 "params.angles_degrees": angles, "params.single_degrees": single_degrees,

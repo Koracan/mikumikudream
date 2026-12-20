@@ -447,14 +447,7 @@ struct DerivedStore {
     //   because letting it go costs one write of each instance's vertex stream and the hash of this beat's bone rows -
     //   the pose it is spelled from is a cell of its own and outlives it - and after the evidence because the widget in
     //   hand holds the batch it took until the next beat replaces it. The pose of one frame goes next because letting it
-    //   go lets go of the answer and not of the machine that gave it. One asset's surface goes before the pose table
-    //   because rebuilding it is one pass over that asset's triangles: cheaper than a walk of the world, and not free.
-    //   The pose table goes last because walking it again is one walk of the world, and every cell before it is cheaper to
-    //   rebuild than that. Two cells are not in this
-    //   table at all. The state snapshot is what a later call asks for. The world is not either: rebuilding it is the
-    //   most expensive thing this store holds - every body, every snapshot and every frame between the seed and where
-    //   the session stands - so a cap never takes it away. The parsed assets are not here for a third reason: they have
-    //   no door of their own.
+    //   go lets go of the answer and not of the machine that gave it.
     static const std::array<ADroppedCell, kDroppableCellCount> &order_a_cap_drops_them();
 
     //   Settle the store to its budget: while it holds more than budget_bytes, walk that table and let cells go.

@@ -1,5 +1,9 @@
+#define MMDM_ANALYSIS_SETTLED_FRAME(X) \
+    X(Required, long long, frame, "export preview frame from start_frame through max_key_frame, inclusive. Reads the edited " \
+        "motion, not an uncommitted gesture. The cursor does not move")
+
 #define MMDM_ANALYSIS_BONE_WORLD(X) \
-    X(Required, long long, frame, "the frame to answer: any frame the value's keys cover, else refused by name.") \
+    MMDM_ANALYSIS_SETTLED_FRAME(X) \
     X(Required, Texts, bones, "the bones this call reads, by the names the model carries, in the order the answer keeps: at most" \
         " 32. A name the model does not carry is refused and named, not answered as zero; a controller this" \
         " model's chains name has a value, not a world matrix") \
@@ -8,24 +12,22 @@ MMDM_CALL(bone_world_matrices, NoReport, MMDM_ANALYSIS_BONE_WORLD)
 #undef MMDM_ANALYSIS_BONE_WORLD
 
 #define MMDM_ANALYSIS_CROSSINGS(X) \
-    X(Required, long long, frame, "the frame to answer: any frame the value's keys cover, else refused by name") \
-    X(Optional, PoseGroups, candidates, "one entry per candidate: a dict of bone name to the x,y,z,w rotation a key on that bone carries, " \
-        "e.g. candidates=[{\"foot\": [0, 0, 0, 1]}, {}]. A bone already reading that rotation is not a " \
-        "turn; {} is the frame as it stands. At most 32 entries, 96 turns") \
-    X(Optional, double, reach_cm, "how deep a crossing is read, in centimetres: deeper reads zero, so a crossing buried deeper " \
-        "than this is invisible - read at or past the depth you chase. 2 is what a whole-model call " \
-        "affords; name groups to buy a deep reach") \
-    X(Optional, TextGroups, groups, "the bone groups this call reads, e.g. groups=[[\"arm\"], [\"torso\", \"chest\"]]: a crossing " \
-        "is read only between two bones of two different groups. An unknown bone, a bone in two groups, " \
-        "and a group with no vertex or triangle are refused. At most 8 groups, 128 names") \
-    X(Required, double, min_depth_cm, "how shallow a crossing still counts, in centimetres: the band a crossing stands in is " \
-        "(min_depth_cm, reach_cm), so shallow contacts do not count and \"no crossing left\" becomes a " \
-        "pose a call can reach. No default: 0 is every seam. Must be below reach_cm") \
-    X(Optional, long long, k, "how many bone-pair records each pair list carries, the one that changed most first. 0, the " \
-        "default, keeps the sums alone; group pairs are never cut. At most 16, refused rather " \
-        "than given a shorter answer")
+    MMDM_ANALYSIS_SETTLED_FRAME(X) \
+    X(Optional, PoseGroups, candidates, "bone names mapped to key-space rotations [x, y, z, w], e.g. [{\"foot\": [0, 0, 0, 1]}, {}]. " \
+        "Use [{}] to measure the frame itself. Unchanged rotations also count as no turn. Omit or pass [] for no " \
+        "candidate measurements. At most 32 candidates and 96 rotations in total") \
+    X(Optional, double, reach_cm, "exclusive upper depth limit in centimetres (default 2). Deeper crossings are not counted. " \
+        "Larger values cost more; use groups to narrow the search") \
+    X(Optional, TextGroups, groups, "compare only bones in different groups, e.g. [[\"arm\"], [\"torso\", \"chest\"]]. Omit or pass [] " \
+        "for the whole model. Otherwise specify 2 to 8 groups and at most 128 names in total. Each group needs " \
+        "vertices and triangles. Unknown bones and bones shared across groups are refused") \
+    X(Required, double, min_depth_cm, "exclusive lower depth limit in centimetres. Must be nonnegative and less than reach_cm. " \
+        "Use 0 to count all positive depths below reach_cm") \
+    X(Optional, long long, k, "maximum bone pairs per list, from 0 (default, totals only) to 16. Largest absolute change in " \
+        "depth first, then deepest crossing, then most points. Group pairs are never truncated")
 MMDM_CALL(crossings, NoReport, MMDM_ANALYSIS_CROSSINGS)
 #undef MMDM_ANALYSIS_CROSSINGS
+#undef MMDM_ANALYSIS_SETTLED_FRAME
 
 #define MMDM_ANALYSIS_IK_CHAINS(X) \
     X(Optional, std::string_view, model, "which model this call is about, by the identity the readings report (#3); left out (or None)" \

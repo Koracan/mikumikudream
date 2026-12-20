@@ -480,8 +480,6 @@ Answer crossings_of_one_frame(const op::crossings &args, OperatorData data, cons
         answer.refuse(preview_refusal);
         return answer;
     }
-    //   The table's own door refuses a frame outside the range its poses cover, and names both ends of that range while
-    //   doing it.
     const long long asked = *args.frame;
     const SettledFramePose settled = the_settled_pose_of_a_frame(edit, view, asked);
     if (settled.poses == nullptr) {
@@ -640,20 +638,19 @@ Answer crossings_of_one_frame(const op::crossings &args, OperatorData data, cons
 }
 
 MMDM_BIND(crossings, crossings_of_one_frame, the_call_this_names, declare_crossings_data,
-          "the crossing one candidate pose leaves at one frame of the export preview. A crossing is read "
-          "between two bones, as two directions (A's vertices against B's surface, and the reverse); a vertex "
+          "measure self-intersections of the current model at one export preview frame. This read shares physics "
+          "history with bone_world_matrices and simulates only as far as the requested frame when needed. "
+          "Candidates reuse that frame's physics write-back without rerunning physics or editing the motion. "
+          "Each bone pair is measured in both directions (A's vertices against B's surface, and the reverse); a vertex "
           "belongs to the bone its largest weight names, so a bone never pairs with itself. A point stands "
           "inside that face only where its perpendicular foot falls on the face itself and it "
           "stands no deeper than twice the room behind that face. A face with no room behind it - a sheet - "
           "has no inside, so nothing stands in it. A depth counts only inside (min_depth_cm, reach_cm): "
-          "deeper reads zero, shallower does not count. Naming groups "
-          "reads only the pairs between them, which is what makes a deep reach affordable; without groups, 2 "
-          "cm is what a whole-model read buys. Candidates compare poses; {} is the frame as it stands and the "
-          "only shape that answers frame_hits and frame_deepest_cm, and its pair list is this frame's own "
-          "directions. Each candidate answers its pairs touched, its hits and depths, the pose it cost, the same "
-          "crossing by group pair, the bones a key would not hold, and at most k bone pairs; every row also "
-          "carries push_cm, the mean way out of the surface. Reach, depths and both directions are centimetres, "
-          "a model unit being 8. It writes nothing; the first call walks the preview's world once.")
+          "deeper reads zero, shallower does not count. Only candidates with no effective turn, such as {}, also "
+          "report frame_hits and frame_deepest_cm and list the frame's own crossing directions. Each candidate "
+          "reports the pairs touched, hits and depths, pose cost, results by group pair, bones whose key would be "
+          "overwritten and up to k bone pairs. Each row includes push_cm, the mean displacement out of the surface. "
+          "Distances are in centimetres (8 cm per model unit).")
 
 }
 }
