@@ -1,0 +1,271 @@
+diff --git a/BulletCollision/BroadphaseCollision/btOverlappingPairCache.cpp b/BulletCollision/BroadphaseCollision/btOverlappingPairCache.cpp
+index 041bbe05..c1d1804b 100644
+--- a/BulletCollision/BroadphaseCollision/btOverlappingPairCache.cpp
++++ b/BulletCollision/BroadphaseCollision/btOverlappingPairCache.cpp
+@@ -12,6 +12,9 @@ subject to the following restrictions:
+ 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ 3. This notice may not be removed or altered from any source distribution.
+ */
++// Altered for deterministic physics (zlib clause 2): pair add, find and removal no longer mutate the
++// process-global diagnostic pair counters.
++
+ 
+ 
+ 
+@@ -135,7 +138,6 @@ void	btHashedOverlappingPairCache::removeOverlappingPairsContainingProxy(btBroad
+ 
+ btBroadphasePair* btHashedOverlappingPairCache::findPair(btBroadphaseProxy* proxy0, btBroadphaseProxy* proxy1)
+ {
+-	gFindPairs++;
+ 	if(proxy0->m_uniqueId>proxy1->m_uniqueId) 
+ 		btSwap(proxy0,proxy1);
+ 	int proxyId1 = proxy0->getUid();
+@@ -272,7 +274,6 @@ btBroadphasePair* btHashedOverlappingPairCache::internalAddPair(btBroadphaseProx
+ 
+ void* btHashedOverlappingPairCache::removeOverlappingPair(btBroadphaseProxy* proxy0, btBroadphaseProxy* proxy1,btDispatcher* dispatcher)
+ {
+-	gRemovePairs++;
+ 	if(proxy0->m_uniqueId>proxy1->m_uniqueId) 
+ 		btSwap(proxy0,proxy1);
+ 	int proxyId1 = proxy0->getUid();
+@@ -388,7 +389,6 @@ void	btHashedOverlappingPairCache::processAllOverlappingPairs(btOverlapCallback*
+ 		{
+ 			removeOverlappingPair(pair->m_pProxy0,pair->m_pProxy1,dispatcher);
+ 
+-			gOverlappingPairs--;
+ 		} else
+ 		{
+ 			i++;
+@@ -436,7 +436,6 @@ void*	btSortedOverlappingPairCache::removeOverlappingPair(btBroadphaseProxy* pro
+ 		int findIndex = m_overlappingPairArray.findLinearSearch(findPair);
+ 		if (findIndex < m_overlappingPairArray.size())
+ 		{
+-			gOverlappingPairs--;
+ 			btBroadphasePair& pair = m_overlappingPairArray[findIndex];
+ 			void* userData = pair.m_internalInfo1;
+ 			cleanOverlappingPair(pair,dispatcher);
+@@ -470,9 +469,6 @@ btBroadphasePair*	btSortedOverlappingPairCache::addOverlappingPair(btBroadphaseP
+ 	void* mem = &m_overlappingPairArray.expandNonInitializing();
+ 	btBroadphasePair* pair = new (mem) btBroadphasePair(*proxy0,*proxy1);
+ 	
+-	gOverlappingPairs++;
+-	gAddedPairs++;
+-	
+ 	if (m_ghostPairCallback)
+ 		m_ghostPairCallback->addOverlappingPair(proxy0, proxy1);
+ 	return pair;
+@@ -527,7 +523,6 @@ void	btSortedOverlappingPairCache::processAllOverlappingPairs(btOverlapCallback*
+ 			pair->m_pProxy1 = 0;
+ 			m_overlappingPairArray.swap(i,m_overlappingPairArray.size()-1);
+ 			m_overlappingPairArray.pop_back();
+-			gOverlappingPairs--;
+ 		} else
+ 		{
+ 			i++;
+@@ -560,7 +555,6 @@ void	btSortedOverlappingPairCache::cleanOverlappingPair(btBroadphasePair& pair,b
+ 			pair.m_algorithm->~btCollisionAlgorithm();
+ 			dispatcher->freeCollisionAlgorithm(pair.m_algorithm);
+ 			pair.m_algorithm=0;
+-			gRemovePairs--;
+ 		}
+ 	}
+ }
+@@ -630,4 +624,3 @@ void	btSortedOverlappingPairCache::sortOverlappingPairs(btDispatcher* dispatcher
+ {
+ 	//should already be sorted
+ }
+-
+diff --git a/BulletCollision/BroadphaseCollision/btOverlappingPairCache.h b/BulletCollision/BroadphaseCollision/btOverlappingPairCache.h
+index 3945afb8..926a7838 100644
+--- a/BulletCollision/BroadphaseCollision/btOverlappingPairCache.h
++++ b/BulletCollision/BroadphaseCollision/btOverlappingPairCache.h
+@@ -12,6 +12,8 @@ subject to the following restrictions:
+ 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ 3. This notice may not be removed or altered from any source distribution.
+ */
++// Altered for deterministic physics (zlib clause 2): inline addOverlappingPair() no longer mutates the
++// process-global diagnostic pair counter.
+ 
+ #ifndef OVERLAPPING_PAIR_CACHE_H
+ #define OVERLAPPING_PAIR_CACHE_H
+@@ -121,8 +123,6 @@ public:
+ 	// no new pair is created and the old one is returned.
+ 	virtual btBroadphasePair* 	addOverlappingPair(btBroadphaseProxy* proxy0,btBroadphaseProxy* proxy1)
+ 	{
+-		gAddedPairs++;
+-
+ 		if (!needsBroadphaseCollision(proxy0,proxy1))
+ 			return 0;
+ 
+@@ -465,5 +465,3 @@ public:
+ 
+ 
+ #endif //OVERLAPPING_PAIR_CACHE_H
+-
+-
+diff --git a/BulletCollision/CollisionDispatch/btCollisionDispatcher.cpp b/BulletCollision/CollisionDispatch/btCollisionDispatcher.cpp
+index 9fed44a1..31aebc55 100644
+--- a/BulletCollision/CollisionDispatch/btCollisionDispatcher.cpp
++++ b/BulletCollision/CollisionDispatch/btCollisionDispatcher.cpp
+@@ -12,6 +12,8 @@ subject to the following restrictions:
+ 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ 3. This notice may not be removed or altered from any source distribution.
+ */
++// Altered for deterministic physics (zlib clause 2): manifold creation and release no longer mutate
++// the process-global manifold counter.
+ 
+ 
+ 
+@@ -69,7 +71,6 @@ btCollisionDispatcher::~btCollisionDispatcher()
+ 
+ btPersistentManifold*	btCollisionDispatcher::getNewManifold(void* b0,void* b1) 
+ { 
+-	gNumManifold++;
+ 	
+ 	//btAssert(gNumManifold < 65535);
+ 	
+@@ -111,7 +112,6 @@ void btCollisionDispatcher::clearManifold(btPersistentManifold* manifold)
+ void btCollisionDispatcher::releaseManifold(btPersistentManifold* manifold)
+ {
+ 	
+-	gNumManifold--;
+ 
+ 	//printf("releaseManifold: gNumManifold %d\n",gNumManifold);
+ 	clearManifold(manifold);
+diff --git a/BulletCollision/NarrowPhaseCollision/btGjkPairDetector.cpp b/BulletCollision/NarrowPhaseCollision/btGjkPairDetector.cpp
+index 1a561957..8c0d1b17 100644
+--- a/BulletCollision/NarrowPhaseCollision/btGjkPairDetector.cpp
++++ b/BulletCollision/NarrowPhaseCollision/btGjkPairDetector.cpp
+@@ -12,6 +12,8 @@ subject to the following restrictions:
+ 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ 3. This notice may not be removed or altered from any source distribution.
+ */
++// Altered for deterministic physics (zlib clause 2): the GJK and deep-penetration checks no longer
++// increment their process-global diagnostic counters.
+ 
+ #include "btGjkPairDetector.h"
+ #include "BulletCollision/CollisionShapes/btConvexShape.h"
+@@ -98,8 +100,6 @@ void btGjkPairDetector::getClosestPointsNonVirtual(const ClosestPointInput& inpu
+ 	btScalar marginA = m_marginA;
+ 	btScalar marginB = m_marginB;
+ 
+-	gNumGjkChecks++;
+-
+ #ifdef DEBUG_SPU_COLLISION_DETECTION
+ 	spu_printf("inside gjk\n");
+ #endif
+@@ -344,7 +344,6 @@ void btGjkPairDetector::getClosestPointsNonVirtual(const ClosestPointInput& inpu
+ 				// Penetration depth case.
+ 				btVector3 tmpPointOnA,tmpPointOnB;
+ 				
+-				gNumDeepPenetrationChecks++;
+ 				m_cachedSeparatingAxis.setZero();
+ 
+ 				bool isValid2 = m_penetrationDepthSolver->calcPenDepth( 
+@@ -453,4 +452,3 @@ void btGjkPairDetector::getClosestPointsNonVirtual(const ClosestPointInput& inpu
+ 
+ 
+ 
+-
+diff --git a/BulletDynamics/ConstraintSolver/btSequentialImpulseConstraintSolver.h b/BulletDynamics/ConstraintSolver/btSequentialImpulseConstraintSolver.h
+index a26fbad7..45333850 100644
+--- a/BulletDynamics/ConstraintSolver/btSequentialImpulseConstraintSolver.h
++++ b/BulletDynamics/ConstraintSolver/btSequentialImpulseConstraintSolver.h
+@@ -12,6 +12,8 @@ subject to the following restrictions:
+ 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ 3. This notice may not be removed or altered from any source distribution.
+ */
++// Altered for deterministic physics (zlib clause 2): getFixedBody() no longer rewrites the shared
++// fixed body on every call; its constructor already initialized the zero mass properties.
+ 
+ #ifndef SEQUENTIAL_IMPULSE_CONSTRAINT_SOLVER_H
+ #define SEQUENTIAL_IMPULSE_CONSTRAINT_SOLVER_H
+@@ -84,7 +86,6 @@ protected:
+ 	static btRigidBody& getFixedBody()
+ 	{
+ 		static btRigidBody s_fixed(0, 0,0);
+-		s_fixed.setMassProps(btScalar(0.),btVector3(btScalar(0.),btScalar(0.),btScalar(0.)));
+ 		return s_fixed;
+ 	}	
+ 	virtual void solveGroupCacheFriendlySplitImpulseIterations(btCollisionObject** bodies,int numBodies,btPersistentManifold** manifoldPtr, int numManifolds,btTypedConstraint** constraints,int numConstraints,const btContactSolverInfo& infoGlobal,btIDebugDraw* debugDrawer,btStackAlloc* stackAlloc);
+@@ -129,4 +130,3 @@ typedef btSequentialImpulseConstraintSolver btSequentialImpulseConstraintSolverP
+ 
+ 
+ #endif //SEQUENTIAL_IMPULSE_CONSTRAINT_SOLVER_H
+-
+diff --git a/BulletDynamics/ConstraintSolver/btTypedConstraint.h b/BulletDynamics/ConstraintSolver/btTypedConstraint.h
+index b24dc4a4..97481a51 100644
+--- a/BulletDynamics/ConstraintSolver/btTypedConstraint.h
++++ b/BulletDynamics/ConstraintSolver/btTypedConstraint.h
+@@ -12,6 +12,8 @@ subject to the following restrictions:
+ 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ 3. This notice may not be removed or altered from any source distribution.
+ */
++// Altered for deterministic physics (zlib clause 2): getFixedBody() no longer rewrites the shared
++// fixed body on every call; its constructor already initialized the zero mass properties.
+ 
+ #ifndef TYPED_CONSTRAINT_H
+ #define TYPED_CONSTRAINT_H
+@@ -75,7 +77,6 @@ protected:
+ 	static btRigidBody& getFixedBody()
+ 	{
+ 		static btRigidBody s_fixed(0, 0,0);
+-		s_fixed.setMassProps(btScalar(0.),btVector3(btScalar(0.),btScalar(0.),btScalar(0.)));
+ 		return s_fixed;
+ 	}	
+ 
+diff --git a/BulletDynamics/Dynamics/btActionInterface.h b/BulletDynamics/Dynamics/btActionInterface.h
+index 1b446134..b3ea2070 100644
+--- a/BulletDynamics/Dynamics/btActionInterface.h
++++ b/BulletDynamics/Dynamics/btActionInterface.h
+@@ -12,6 +12,8 @@ subject to the following restrictions:
+ 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ 3. This notice may not be removed or altered from any source distribution.
+ */
++// Altered for deterministic physics (zlib clause 2): getFixedBody() no longer rewrites the shared
++// fixed body on every call; its constructor already initialized the zero mass properties.
+ 
+ #ifndef _BT_ACTION_INTERFACE_H
+ #define _BT_ACTION_INTERFACE_H
+@@ -30,7 +32,6 @@ protected:
+ 	static btRigidBody& getFixedBody()
+ 	{
+ 		static btRigidBody s_fixed(0, 0,0);
+-		s_fixed.setMassProps(btScalar(0.),btVector3(btScalar(0.),btScalar(0.),btScalar(0.)));
+ 		return s_fixed;
+ 	}	
+ 	
+diff --git a/LinearMath/btAlignedAllocator.cpp b/LinearMath/btAlignedAllocator.cpp
+index a3d790f8..61d92514 100644
+--- a/LinearMath/btAlignedAllocator.cpp
++++ b/LinearMath/btAlignedAllocator.cpp
+@@ -12,6 +12,8 @@ subject to the following restrictions:
+ 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+ 3. This notice may not be removed or altered from any source distribution.
+ */
++// Altered for deterministic physics (zlib clause 2): the active allocation and free paths no longer
++// increment the process-global diagnostic counters.
+ 
+ #include "btAlignedAllocator.h"
+ 
+@@ -159,7 +161,6 @@ void    btAlignedFreeInternal   (void* ptr,int line,char* filename)
+ 
+ void*	btAlignedAllocInternal	(size_t size, int alignment)
+ {
+-	gNumAlignedAllocs++;
+   void* ptr;
+ #if defined (BT_HAS_ALIGNED_ALLOCATOR) || defined(__CELLOS_LV2__)
+ 	ptr = sAlignedAllocFunc(size, alignment);
+@@ -187,7 +188,6 @@ void	btAlignedFreeInternal	(void* ptr)
+ 		return;
+ 	}
+ 
+-	gNumAlignedFree++;
+ //	printf("btAlignedFreeInternal %x\n",ptr);
+ #if defined (BT_HAS_ALIGNED_ALLOCATOR) || defined(__CELLOS_LV2__)
+ 	sAlignedFreeFunc(ptr);
+@@ -202,4 +202,3 @@ void	btAlignedFreeInternal	(void* ptr)
+ }
+ 
+ #endif //BT_DEBUG_MEMORY_ALLOCATIONS
+-

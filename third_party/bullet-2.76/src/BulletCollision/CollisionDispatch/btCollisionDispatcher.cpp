@@ -12,6 +12,8 @@ subject to the following restrictions:
 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
 */
+// Altered for deterministic physics (zlib clause 2): manifold creation and release no longer mutate
+// the process-global manifold counter.
 
 
 
@@ -69,7 +71,6 @@ btCollisionDispatcher::~btCollisionDispatcher()
 
 btPersistentManifold*	btCollisionDispatcher::getNewManifold(void* b0,void* b1) 
 { 
-	gNumManifold++;
 	
 	//btAssert(gNumManifold < 65535);
 	
@@ -111,7 +112,6 @@ void btCollisionDispatcher::clearManifold(btPersistentManifold* manifold)
 void btCollisionDispatcher::releaseManifold(btPersistentManifold* manifold)
 {
 	
-	gNumManifold--;
 
 	//printf("releaseManifold: gNumManifold %d\n",gNumManifold);
 	clearManifold(manifold);

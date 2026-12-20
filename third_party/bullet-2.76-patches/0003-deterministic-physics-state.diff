@@ -308,19 +308,20 @@ index c075c548..86a759be 100644
  	}
  
 diff --git a/BulletDynamics/Dynamics/btDiscreteDynamicsWorld.cpp b/BulletDynamics/Dynamics/btDiscreteDynamicsWorld.cpp
-index a88ed1ca..f27ae5c7 100644
+index a88ed1ca..4ca17f49 100644
 --- a/BulletDynamics/Dynamics/btDiscreteDynamicsWorld.cpp
 +++ b/BulletDynamics/Dynamics/btDiscreteDynamicsWorld.cpp
-@@ -12,6 +12,8 @@ subject to the following restrictions:
+@@ -12,6 +12,9 @@ subject to the following restrictions:
  2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
  3. This notice may not be removed or altered from any source distribution.
  */
 +// Altered for deterministic physics (zlib clause 2): the debug drawer's no-deactivation flag is
 +// applied to this world's bodies instead of a process-global variable.
++// The CCD clamp counter is no longer incremented either.
  
  
  #include "btDiscreteDynamicsWorld.h"
-@@ -258,12 +260,6 @@ int	btDiscreteDynamicsWorld::stepSimulation( btScalar timeStep,int maxSubSteps,
+@@ -258,12 +261,6 @@ int	btDiscreteDynamicsWorld::stepSimulation( btScalar timeStep,int maxSubSteps,
  		}
  	}
  
@@ -333,7 +334,7 @@ index a88ed1ca..f27ae5c7 100644
  	if (numSimulationSubSteps)
  	{
  
-@@ -443,11 +439,15 @@ void	btDiscreteDynamicsWorld::updateActivationState(btScalar timeStep)
+@@ -443,11 +440,15 @@ void	btDiscreteDynamicsWorld::updateActivationState(btScalar timeStep)
  {
  	BT_PROFILE("updateActivationState");
  
@@ -349,6 +350,14 @@ index a88ed1ca..f27ae5c7 100644
  			body->updateDeactivation(timeStep);
  
  			if (body->wantsSleeping())
+@@ -844,7 +845,6 @@ void	btDiscreteDynamicsWorld::integrateTransforms(btScalar timeStep)
+ 				BT_PROFILE("CCD motion clamping");
+ 				if (body->getCollisionShape()->isConvex())
+ 				{
+-					gNumClampedCcdMotions++;
+ 					
+ 					btClosestNotMeConvexResultCallback sweepResults(body,body->getWorldTransform().getOrigin(),predictedTrans.getOrigin(),getBroadphase()->getOverlappingPairCache(),getDispatcher());
+ 					//btConvexShape* convexShape = static_cast<btConvexShape*>(body->getCollisionShape());
 @@ -1158,4 +1158,3 @@ void	btDiscreteDynamicsWorld::serialize(btSerializer* serializer)
  
  	serializer->finishSerialization();

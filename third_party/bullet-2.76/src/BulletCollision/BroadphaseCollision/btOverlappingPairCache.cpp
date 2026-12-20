@@ -12,11 +12,9 @@ subject to the following restrictions:
 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
 */
+// Altered for deterministic physics (zlib clause 2): pair add, find and removal no longer mutate the
+// process-global diagnostic pair counters.
 
-// Altered for the physics world snapshot (zlib clause 2): btHashedOverlappingPairCache::rebuildHashTable()
-// is added below and declared in btOverlappingPairCache.h. Nothing else in this file changed: the pair
-// array, addOverlappingPair, removeOverlappingPair, findPair, sortOverlappingPairs and growTables are
-// untouched. Registered in tools/verify_bullet_vendor.py.
 
 
 
@@ -140,7 +138,6 @@ void	btHashedOverlappingPairCache::removeOverlappingPairsContainingProxy(btBroad
 
 btBroadphasePair* btHashedOverlappingPairCache::findPair(btBroadphaseProxy* proxy0, btBroadphaseProxy* proxy1)
 {
-	gFindPairs++;
 	if(proxy0->m_uniqueId>proxy1->m_uniqueId) 
 		btSwap(proxy0,proxy1);
 	int proxyId1 = proxy0->getUid();
@@ -275,31 +272,8 @@ btBroadphasePair* btHashedOverlappingPairCache::internalAddPair(btBroadphaseProx
 
 
 
-void	btHashedOverlappingPairCache::rebuildHashTable()
-{
-	int	i;
-	for(i=0;i<m_hashTable.size();++i)
-	{
-		m_hashTable[i]=BT_NULL_PAIR;
-	}
-	for(i=0;i<m_next.size();++i)
-	{
-		m_next[i]=BT_NULL_PAIR;
-	}
-	for(i=0;i<m_overlappingPairArray.size();++i)
-	{
-		const btBroadphasePair&	pair=m_overlappingPairArray[i];
-		int	proxyId1=pair.m_pProxy0->getUid();
-		int	proxyId2=pair.m_pProxy1->getUid();
-		int	hashValue=static_cast<int>(getHash(static_cast<unsigned int>(proxyId1),static_cast<unsigned int>(proxyId2))&(m_overlappingPairArray.capacity()-1));
-		m_next[i]=m_hashTable[hashValue];
-		m_hashTable[hashValue]=i;
-	}
-}
-
 void* btHashedOverlappingPairCache::removeOverlappingPair(btBroadphaseProxy* proxy0, btBroadphaseProxy* proxy1,btDispatcher* dispatcher)
 {
-	gRemovePairs++;
 	if(proxy0->m_uniqueId>proxy1->m_uniqueId) 
 		btSwap(proxy0,proxy1);
 	int proxyId1 = proxy0->getUid();
@@ -415,7 +389,6 @@ void	btHashedOverlappingPairCache::processAllOverlappingPairs(btOverlapCallback*
 		{
 			removeOverlappingPair(pair->m_pProxy0,pair->m_pProxy1,dispatcher);
 
-			gOverlappingPairs--;
 		} else
 		{
 			i++;
@@ -463,7 +436,6 @@ void*	btSortedOverlappingPairCache::removeOverlappingPair(btBroadphaseProxy* pro
 		int findIndex = m_overlappingPairArray.findLinearSearch(findPair);
 		if (findIndex < m_overlappingPairArray.size())
 		{
-			gOverlappingPairs--;
 			btBroadphasePair& pair = m_overlappingPairArray[findIndex];
 			void* userData = pair.m_internalInfo1;
 			cleanOverlappingPair(pair,dispatcher);
@@ -496,9 +468,6 @@ btBroadphasePair*	btSortedOverlappingPairCache::addOverlappingPair(btBroadphaseP
 	
 	void* mem = &m_overlappingPairArray.expandNonInitializing();
 	btBroadphasePair* pair = new (mem) btBroadphasePair(*proxy0,*proxy1);
-	
-	gOverlappingPairs++;
-	gAddedPairs++;
 	
 	if (m_ghostPairCallback)
 		m_ghostPairCallback->addOverlappingPair(proxy0, proxy1);
@@ -554,7 +523,6 @@ void	btSortedOverlappingPairCache::processAllOverlappingPairs(btOverlapCallback*
 			pair->m_pProxy1 = 0;
 			m_overlappingPairArray.swap(i,m_overlappingPairArray.size()-1);
 			m_overlappingPairArray.pop_back();
-			gOverlappingPairs--;
 		} else
 		{
 			i++;
@@ -587,7 +555,6 @@ void	btSortedOverlappingPairCache::cleanOverlappingPair(btBroadphasePair& pair,b
 			pair.m_algorithm->~btCollisionAlgorithm();
 			dispatcher->freeCollisionAlgorithm(pair.m_algorithm);
 			pair.m_algorithm=0;
-			gRemovePairs--;
 		}
 	}
 }
@@ -657,4 +624,3 @@ void	btSortedOverlappingPairCache::sortOverlappingPairs(btDispatcher* dispatcher
 {
 	//should already be sorted
 }
-
