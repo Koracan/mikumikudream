@@ -30,15 +30,16 @@ namespace gui {
 
 namespace {
 
-struct PortWish {
+struct WindowWish {
     bool given = false;
     bool none = false;
     int port = 0;
+    std::vector<std::string> paths;
     std::string problem;
 };
 
-PortWish wish_this_line_names(int argc, char **argv) {
-    PortWish wish;
+WindowWish wish_this_line_names(int argc, char **argv) {
+    WindowWish wish;
     for (int at = 1; at < argc; at++) {
         const std::string token = argv[at];
         if (token == "--no-port") {
@@ -50,12 +51,17 @@ PortWish wish_this_line_names(int argc, char **argv) {
             continue;
         }
         if (token != "--port") {
-            wish.problem = TextBuilder()
-                               .literal("'")
-                               .literal(token)
-                               .literal("' is not an argument of this gesture (it takes --port <n> and --no-port)")
-                               .take();
-            return wish;
+            if (!token.empty() && token[0] == '-') {
+                wish.problem = TextBuilder()
+                                   .literal("'")
+                                   .literal(token)
+                                   .literal("' is not an argument of this gesture (it takes --port <n>, --no-port and"
+                                            " file paths)")
+                                   .take();
+                return wish;
+            }
+            wish.paths.push_back(token);
+            continue;
         }
         if (at + 1 >= argc) {
             wish.problem = "--port needs a number after it (0 lets the system pick a free one)";
@@ -165,7 +171,7 @@ std::string port_line(bool listening, const PortWireStart &wire, const std::stri
 }
 
 int window_runs(int argc, char **argv) {
-    const PortWish wish = wish_this_line_names(argc, argv);
+    const WindowWish wish = wish_this_line_names(argc, argv);
     if (!wish.problem.empty()) {
         std::fprintf(stderr, "[FAIL] mmdm_gui: %s; nothing was done\n", wish.problem.c_str());
         std::fflush(stderr);
@@ -207,6 +213,8 @@ int window_runs(int argc, char **argv) {
 
     MainWindow window;
     app.processEvents();
+    if (!wish.paths.empty())
+        window.open_paths(wish.paths);
 
     std::string reason;
     std::string source;

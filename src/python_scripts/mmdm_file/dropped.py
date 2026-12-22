@@ -11,13 +11,13 @@ def _stderr(text):
 
 
 def _no_door(name):
-    _stderr('the dropped path %s is not one this window opens' % name)
+    _stderr('the path %s is not one this window opens' % name)
     window.toast(i18n.tr('toast.problem.drop_unknown') % name, 'failure')
 
 
 def _refused(path, failure):
     why = str(failure)
-    _stderr('the dropped file %s could not be opened: %s' % (path, why))
+    _stderr('the file %s could not be opened: %s' % (path, why))
     window.toast(i18n.tr('toast.problem.drop_failed') % (path, why), 'failure')
 
 
@@ -40,16 +40,24 @@ def _landed(door, path, data):
         window.toast(i18n.tr('toast.drop.project') % (name, data['instances']))
 
 
+def open_path(path):
+    if not path or opening.kind_of(path) is None:
+        _no_door(path)
+        return
+    try:
+        door, data = opening.open_a_path(path)
+    except RuntimeError as failure:
+        _refused(path, failure)
+        return
+    _landed(door, path, data)
+
+
+def open_paths(paths):
+    """Open every path named, one after the other: what fails is said, and the paths after it still land."""
+    for path in paths:
+        open_path(path)
+
+
 def open_dropped(urls):
     """Open every file of one drop, one after the other: what fails is said, and the files after it still land."""
-    for one in urls:
-        path = one.toLocalFile()
-        if not path or opening.kind_of(path) is None:
-            _no_door(path or one.toString())
-            continue
-        try:
-            door, data = opening.open_a_path(path)
-        except RuntimeError as failure:
-            _refused(path, failure)
-            continue
-        _landed(door, path, data)
+    open_paths([one.toLocalFile() or one.toString() for one in urls])

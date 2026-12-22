@@ -38,5 +38,21 @@ void MainWindow::load_plugins() {
         command_failed(problem);
 }
 
+void MainWindow::open_paths(const std::vector<std::string> &paths) {
+    if (paths.empty())
+        return;
+    TextBuilder code;
+    code.literal("from mmdm_file import dropped\ndropped.open_paths([");
+    for (std::size_t at = 0; at < paths.size(); ++at) {
+        if (at != 0)
+            code.literal(", ");
+        code.text(paths[at]);
+    }
+    code.literal("])\n");
+    const ScriptReport report = interpreter().run_fresh(code.take());
+    if (const std::string problem = startup_problem(report); !problem.empty())
+        command_failed(problem);
+}
+
 }
 }

@@ -18,7 +18,7 @@ namespace {
 int no_such_option(const std::string &name) {
     std::fprintf(stderr,
                  "[FAIL] mmdm_gui: there is no option '%s' in this front end; the command line is --help, --version,"
-                 " --api-json, python, --port and --no-port; nothing was done\n",
+                 " --api-json, python, --port, --no-port and file paths; nothing was done\n",
                  name.c_str());
     std::fflush(stderr);
     return mmdm::operators::kRefused;
@@ -54,6 +54,7 @@ int print_help() {
                "  mmdm_gui --port N       the same window, listening on that port (0 lets the system pick a free"
                " one)\n"
                "  mmdm_gui --no-port      the same window with no port at all for this run\n"
+               "  mmdm_gui [path...]      the same window, opening every path it names the way a drop opens one\n"
                "\n"
                "  Everything else this window can do is a name in its operator table: read it with --api-json, and"
                " call it from a script.\n",
@@ -94,5 +95,7 @@ int main(int argc, char **argv) {
             return a_flag_that_takes_nothing_else(first, args[1]);
         return print_api_json();
     }
-    return no_such_option(first);
+    if (!first.empty() && first[0] == '-')
+        return no_such_option(first);
+    return mmdm::gui::window_runs(argc, argv);
 }

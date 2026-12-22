@@ -597,10 +597,10 @@ toast.problem.call_failed	en	the call %1 failed: %2
 toast.problem.call_failed	zh	调用 %1 失败：%2
 toast.problem.command_line	en	a command failed: %1
 toast.problem.command_line	zh	一条命令失败：%1
-toast.problem.drop_failed	en	the dropped file %s could not be opened: %s
-toast.problem.drop_failed	zh	拖进来的文件 %s 打不开：%s
-toast.problem.drop_unknown	en	the dropped path %s is not one this window opens (it opens .pmx, .vmd, .mmdm and .mmdm.json)
-toast.problem.drop_unknown	zh	拖进来的 %s 不是这个窗口能打开的东西（它能打开 .pmx、.vmd、.mmdm 与 .mmdm.json）
+toast.problem.drop_failed	en	the file %s could not be opened: %s
+toast.problem.drop_failed	zh	文件 %s 打不开：%s
+toast.problem.drop_unknown	en	the path %s is not one this window opens (it opens .pmx, .vmd, .mmdm and .mmdm.json)
+toast.problem.drop_unknown	zh	%s 不是这个窗口能打开的东西（它能打开 .pmx、.vmd、.mmdm 与 .mmdm.json）
 toast.problem.key_without_a_row	en	the keymap sends %1 to '%2', which this scene writes no row named
 toast.problem.key_without_a_row	zh	键 %1 指向 %2，这一份场景没有那一行
 toast.problem.menu_row_missing	en	this scene writes no row named '%1'

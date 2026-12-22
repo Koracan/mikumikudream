@@ -203,6 +203,9 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   the one object both roads trigger. A name this scene writes no row for says so and runs nothing.
     std::string run_menu_row(const std::string &name, std::string *problem = nullptr);
 
+    //   The paths this run was handed on its command line, opened the way a drop opens one.
+    void open_paths(const std::vector<std::string> &paths);
+
     //   One publish, and the one entry a scope close, a click and the refresh call all take: the projection is recomputed,
     //   compared whole with the one this window published last, and only the cells that moved are told to the scene.
     //   Nothing moved says nothing.
