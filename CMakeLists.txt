@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.20)
 set(CMAKE_PROJECT_INCLUDE "${CMAKE_CURRENT_SOURCE_DIR}/cmake/mmdm_dep_channel.cmake")
 
 # C 与 CXX 都在顶层 project() 里第一次 enable；注入只挂在这一次调用。
-project(MikuMikuDream VERSION 0.2.2 LANGUAGES C CXX)
+project(MikuMikuDream VERSION 0.2.3 LANGUAGES C CXX)
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/mmdm_dep_channel_guard.cmake")
 
 # 算子表的形状号是唯一的对外承诺，它的唯一来源就是这一个数；其余都是它的读者。
