@@ -133,8 +133,6 @@ class TextEncoder : public Encoder {
 
     bool text(const Path &at, const std::string &bytes) override { return spell(at, bytes); }
 
-    bool bytes(const Path &at, std::string_view bytes) override { return spell(at, bytes); }
-
     bool leaves_defaults_out() const override { return false; }
 
     void refuse(std::string why) override { error_ = std::move(why); }
@@ -401,8 +399,6 @@ class TextDecoder : public Decoder {
     }
 
     bool text(const Path &at, std::string *out) override { return spell(at, out); }
-
-    bool bytes(const Path &at, std::string *out) override { return spell(at, out); }
 
   private:
     bool spell(const Path &at, std::string *out) {

@@ -19,7 +19,7 @@ namespace format {
 
 //   The tag a row's seam is chosen by. The member's type says which one it is, so a table never spells a tag and a
 //   type without a tag is a compile error at the row that names it.
-enum class Tag { Integer, Real, Flag, Text, Bytes, Kind, Vec3, Vec4, Curve, Object, Array };
+enum class Tag { Integer, Real, Flag, Text, Kind, Vec3, Vec4, Curve, Object, Array };
 
 template <class T> struct TagOf;
 
@@ -42,14 +42,6 @@ template <> struct TagOf<bool> {
 template <> struct TagOf<std::string> {
     static constexpr Tag tag = Tag::Text;
     static constexpr std::string_view name = "text";
-};
-template <> struct TagOf<RawRun> {
-    static constexpr Tag tag = Tag::Bytes;
-    static constexpr std::string_view name = "run";
-};
-template <> struct TagOf<std::vector<std::uint8_t>> {
-    static constexpr Tag tag = Tag::Bytes;
-    static constexpr std::string_view name = "bytes";
 };
 template <> struct TagOf<SceneObject::Kind> {
     static constexpr Tag tag = Tag::Kind;
@@ -160,17 +152,6 @@ template <class T> struct TagOf<std::vector<T>> {
     static constexpr std::string_view name = TagOf<T>::name;
 };
 
-//   A run of bytes a key carries is not text, but a text file still has to spell it as one: this is the view the
-//   text encoding's one mapping rule reads, whatever holds the run.
-inline std::string_view bytes_view(const RawRun &run) {
-    const std::span<const std::uint8_t> held = run.view();
-    return std::string_view(reinterpret_cast<const char *>(held.data()), held.size());
-}
-
-inline std::string_view bytes_view(const std::vector<std::uint8_t> &bytes) {
-    return std::string_view(reinterpret_cast<const char *>(bytes.data()), bytes.size());
-}
-
 //   The names a scene object's kind spells, in the order its ordinals run.
 inline constexpr const char *kSceneObjectKinds[] = {"model-instance", "accessory"};
 
@@ -248,8 +229,6 @@ template <class Visitor> void describe(const BoneKeyframe &v, Visitor &f) {
     f.field("irotation", &BoneKeyframe::irotation);
     f.field("physics", &BoneKeyframe::physics_simulation_enabled);
     f.field("file_record", &BoneKeyframe::file_record);
-    f.field("raw_name_field", &BoneKeyframe::raw_name_field);
-    f.field("raw_interpolation", &BoneKeyframe::raw_interpolation);
 }
 
 template <class Visitor> void describe(const MorphTrack &v, Visitor &f) {
@@ -261,7 +240,6 @@ template <class Visitor> void describe(const MorphKeyframe &v, Visitor &f) {
     f.field("frame", &MorphKeyframe::frame);
     f.field("weight", &MorphKeyframe::weight);
     f.field("file_record", &MorphKeyframe::file_record);
-    f.field("raw_name_field", &MorphKeyframe::raw_name_field);
 }
 
 template <class Visitor> void describe(const IkTrack &v, Visitor &f) {
@@ -359,8 +337,6 @@ bool holds_default(int value, int def);
 bool holds_default(std::size_t value, std::size_t def);
 bool holds_default(bool value, bool def);
 bool holds_default(const std::string &value, const std::string &def);
-bool holds_default(const RawRun &value, const RawRun &def);
-bool holds_default(const std::vector<std::uint8_t> &value, const std::vector<std::uint8_t> &def);
 bool holds_default(const Vec3 &value, const Vec3 &def);
 bool holds_default(const Vec4 &value, const Vec4 &def);
 bool holds_default(const InterpolationCurve &value, const InterpolationCurve &def);
@@ -451,8 +427,6 @@ bool encode_value(Encoder &out, const Path &at, std::size_t value, const Rules &
 bool encode_value(Encoder &out, const Path &at, float value, const Rules &rules);
 bool encode_value(Encoder &out, const Path &at, bool value, const Rules &rules);
 bool encode_value(Encoder &out, const Path &at, const std::string &value, const Rules &rules);
-bool encode_value(Encoder &out, const Path &at, const RawRun &value, const Rules &rules);
-bool encode_value(Encoder &out, const Path &at, const std::vector<std::uint8_t> &value, const Rules &rules);
 bool encode_value(Encoder &out, const Path &at, SceneObject::Kind value, const Rules &rules);
 bool encode_value(Encoder &out, const Path &at, PrerollSeed value, const Rules &rules);
 bool encode_value(Encoder &out, const Path &at, const Vec3 &value, const Rules &rules);
@@ -464,8 +438,6 @@ bool decode_value(Decoder &in, const Path &at, std::size_t *out, const Rules &ru
 bool decode_value(Decoder &in, const Path &at, float *out, const Rules &rules);
 bool decode_value(Decoder &in, const Path &at, bool *out, const Rules &rules);
 bool decode_value(Decoder &in, const Path &at, std::string *out, const Rules &rules);
-bool decode_value(Decoder &in, const Path &at, RawRun *out, const Rules &rules);
-bool decode_value(Decoder &in, const Path &at, std::vector<std::uint8_t> *out, const Rules &rules);
 bool decode_value(Decoder &in, const Path &at, SceneObject::Kind *out, const Rules &rules);
 bool decode_value(Decoder &in, const Path &at, PrerollSeed *out, const Rules &rules);
 bool decode_value(Decoder &in, const Path &at, Vec3 *out, const Rules &rules);

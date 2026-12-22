@@ -309,53 +309,6 @@ template <typename Key> std::vector<std::uint32_t> file_frame_sequence(const std
     return frames;
 }
 
-constexpr std::size_t kRawNameFieldSize = 15;
-
-std::vector<std::uint8_t> file_name_field(const std::vector<std::uint8_t> &raw, const std::string &decoded,
-                                          std::size_t size) {
-    if (!raw.empty())
-        return raw;
-    return io::canonical_fixed_text_field(decoded, size, size);
-}
-
-std::vector<std::uint8_t> kept_raw_name_field(const std::vector<std::uint8_t> &raw, const std::string &decoded,
-                                              const std::string &name) {
-    const std::vector<std::uint8_t> field = file_name_field(raw, decoded, kRawNameFieldSize);
-    if (field.size() != kRawNameFieldSize)
-        return {};
-    if (field == io::canonical_fixed_text_field(name, kRawNameFieldSize, kRawNameFieldSize))
-        return {};
-    return field;
-}
-
-void carry_raw_bone_record(const io::VmdFile &snapshot, bool snapshot_ok, std::size_t at, const std::string &name,
-                           BoneKeyframe &keyframe, std::size_t &mismatches) {
-    if (!snapshot_ok || at >= snapshot.bone_keys.size())
-        return;
-    const io::VmdBoneKey &record = snapshot.bone_keys[at];
-    if (record.frame != static_cast<std::uint32_t>(keyframe.frame)) {
-        mismatches++;
-        return;
-    }
-    const std::vector<std::uint8_t> kept = kept_raw_name_field(record.raw_name_field, record.bone_name, name);
-    keyframe.raw_name_field.assign(kept);
-    keyframe.raw_interpolation.assign(record.raw_interpolation);
-}
-
-void carry_raw_morph_record(const io::VmdFile &snapshot, bool snapshot_ok, std::size_t at, const std::string &name,
-                            MorphKeyframe &keyframe, std::size_t &mismatches) {
-    if (!snapshot_ok || at >= snapshot.morph_keys.size())
-        return;
-    const io::VmdMorphKey &record = snapshot.morph_keys[at];
-    if (record.frame != static_cast<std::uint32_t>(keyframe.frame)) {
-        mismatches++;
-        return;
-    }
-    const std::vector<std::uint8_t> kept = kept_raw_name_field(record.raw_name_field, record.morph_name, name);
-    if (!kept.empty())
-        keyframe.raw_name_field = kept;
-}
-
 void set_bone_track_name(BoneTrack &track, const std::string &name) { track.bone_name = name; }
 void set_morph_track_name(MorphTrack &track, const std::string &name) { track.morph_name = name; }
 void set_ik_track_name(IkTrack &track, const std::string &name) { track.bone_name = name; }
@@ -429,7 +382,7 @@ bool load_motion_file(const std::string &path, const ModelAsset &asset, mmdm::Mo
 
     io::VmdFile file_snapshot;
     std::string snapshot_error;
-    const bool snapshot_ok = io::parse_vmd_bytes(bytes.data(), bytes.size(), file_snapshot, &snapshot_error, nullptr);
+    const bool snapshot_ok = io::parse_vmd_bytes(bytes.data(), bytes.size(), file_snapshot, &snapshot_error);
     if (file_out != nullptr) {
         *file_out = snapshot_ok ? file_snapshot : io::VmdFile();
     }
@@ -490,7 +443,6 @@ bool load_motion_file(const std::string &path, const ModelAsset &asset, mmdm::Mo
         block_of.emplace(std::make_pair(interpolation_blocks[i].name, interpolation_blocks[i].frame), i);
     }
     std::size_t interpolation_block_misses = 0;
-    std::size_t raw_record_mismatches = 0;
 
     const std::vector<CameraInterpolationBlock> camera_blocks = collect_camera_interpolation_blocks(bytes);
     std::map<std::uint32_t, std::size_t> camera_block_of;
@@ -529,10 +481,6 @@ bool load_motion_file(const std::string &path, const ModelAsset &asset, mmdm::Mo
         keyframe.file_record = bone_file_order ? static_cast<int>(i) : -1;
         keyframe.frame = static_cast<FrameIndex>(
             nanoemMotionKeyframeObjectGetFrameIndex(nanoemMotionBoneKeyframeGetKeyframeObject(source)));
-        if (keyframe.file_record >= 0) {
-            carry_raw_bone_record(file_snapshot, snapshot_ok, static_cast<std::size_t>(i), name, keyframe,
-                                  raw_record_mismatches);
-        }
         const nanoem_f32_t *translation = nanoemMotionBoneKeyframeGetTranslation(source);
         if (translation != nullptr) {
             keyframe.translation = Vec3{translation[0], translation[1], translation[2]};
@@ -594,10 +542,6 @@ bool load_motion_file(const std::string &path, const ModelAsset &asset, mmdm::Mo
         keyframe.frame = static_cast<FrameIndex>(
             nanoemMotionKeyframeObjectGetFrameIndex(nanoemMotionMorphKeyframeGetKeyframeObject(source)));
         keyframe.weight = nanoemMotionMorphKeyframeGetWeight(source);
-        if (keyframe.file_record >= 0) {
-            carry_raw_morph_record(file_snapshot, snapshot_ok, static_cast<std::size_t>(i), name, keyframe,
-                                   raw_record_mismatches);
-        }
         result.morph_tracks[morph_at].keyframes.push_back(keyframe);
     }
 
@@ -716,17 +660,6 @@ bool load_motion_file(const std::string &path, const ModelAsset &asset, mmdm::Mo
                           "file saw (or that scan failed). Those keys keep nanoem's order, which sorts every "
                           "track's keys by frame index and may therefore reorder keys that share a frame or are "
                           "not ascending in the file")
-                 .take());
-    }
-
-    if (raw_record_mismatches > 0) {
-        warn("vmd.raw_record_not_carried",
-             TextBuilder()
-                 .integer(static_cast<long long>(raw_record_mismatches))
-                 .literal(" keyframe record(s) could not be paired with their raw record in the same file (the "
-                          "record index our byte scan and nanoem's file index agreed on points at a different "
-                          "frame): those keys keep the rebuilt name field / interpolation block, so 'load then "
-                          "write' is not byte for byte for them")
                  .take());
     }
 

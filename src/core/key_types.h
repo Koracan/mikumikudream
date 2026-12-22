@@ -1,11 +1,6 @@
 #pragma once
 
-#include <array>
-#include <cstddef>
 #include <cstdint>
-#include <memory>
-#include <span>
-#include <vector>
 
 namespace mmdm {
 
@@ -32,30 +27,6 @@ struct InterpolationCurve {
     bool linear() const { return x1 == 20 && y1 == 20 && x2 == 107 && y2 == 107; }
 };
 
-//   A run of bytes a key carries and nothing reads as a value: one written body behind a handle, so a copy of a key
-//   copies a pointer and a count and allocates nothing, and the only allocation is the one that writes the run.
-class RawRun {
-  public:
-    RawRun() = default;
-
-    void assign(std::size_t count, std::uint8_t value) {
-        blob_ = std::make_shared<const std::vector<std::uint8_t>>(count, value);
-    }
-    void assign(std::span<const std::uint8_t> run) {
-        blob_ = run.empty() ? nullptr : std::make_shared<const std::vector<std::uint8_t>>(run.begin(), run.end());
-    }
-    void clear() { blob_.reset(); }
-
-    bool empty() const { return size() == 0; }
-    std::size_t size() const { return blob_ == nullptr ? 0 : blob_->size(); }
-    std::span<const std::uint8_t> view() const { return std::span<const std::uint8_t>(data(), size()); }
-
-  private:
-    const std::uint8_t *data() const { return blob_ == nullptr ? nullptr : blob_->data(); }
-
-    std::shared_ptr<const std::vector<std::uint8_t>> blob_;
-};
-
 struct BoneKeyframe {
     FrameIndex frame = 0;
     Vec3 translation;
@@ -64,15 +35,12 @@ struct BoneKeyframe {
     bool physics_simulation_enabled = true;
 
     int file_record = -1;
-    RawRun raw_name_field;
-    RawRun raw_interpolation;
 };
 
 struct MorphKeyframe {
     FrameIndex frame = 0;
     float weight = 0.0f;
     int file_record = -1;
-    std::vector<std::uint8_t> raw_name_field;
 };
 
 struct CameraKeyframe {

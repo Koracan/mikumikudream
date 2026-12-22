@@ -305,7 +305,7 @@ ChannelCurves channel_curves_of(const BoneCurves &given) {
 namespace {
 
 //   The curves one call gave, landed on one key: a channel whose four numbers are exactly the ones the key already
-//   carries is not a write, and a key drops the VMD block it was read with only when one of them really moves.
+//   carries is not a write, and a key leaves its file record behind only when one of them really moves.
 bool land_curves(BoneKeyframe *key, const ChannelCurves &given) {
     bool moved = false;
     for (std::size_t slot = 0; slot < kBoneCurveChannelCount; slot++) {
@@ -321,7 +321,6 @@ bool land_curves(BoneKeyframe *key, const ChannelCurves &given) {
         moved = true;
     }
     if (moved) {
-        key->raw_interpolation.clear();
         key->file_record = -1;
     }
     return moved;

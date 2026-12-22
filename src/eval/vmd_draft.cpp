@@ -2,18 +2,7 @@
 
 #include "io/vmd_camera.h"
 
-#include <algorithm>
-
 namespace mmdm {
-
-std::size_t first_difference(const std::vector<std::uint8_t> &a, const std::vector<std::uint8_t> &b) {
-    const std::size_t common = std::min(a.size(), b.size());
-    for (std::size_t i = 0; i < common; i++) {
-        if (a[i] != b[i])
-            return i;
-    }
-    return common;
-}
 
 io::VmdFile VmdDraft::to_vmd_file() const {
     io::VmdFile file;
@@ -133,8 +122,6 @@ io::VmdBoneKey make_draft_bone_key(const std::string &bone_name, const BoneKeyfr
     key.curve[1] = to_vmd_curve(keyframe.iy);
     key.curve[2] = to_vmd_curve(keyframe.iz);
     key.curve[3] = to_vmd_curve(keyframe.irotation);
-    key.raw_name_field.assign(keyframe.raw_name_field.view().begin(), keyframe.raw_name_field.view().end());
-    key.raw_interpolation.assign(keyframe.raw_interpolation.view().begin(), keyframe.raw_interpolation.view().end());
     return key;
 }
 
@@ -155,7 +142,6 @@ VmdDraft draft_from_motion(const MotionValue &motion, const std::string &model_n
             key.morph_name = track.morph_name;
             key.frame = static_cast<std::uint32_t>(keyframe.frame);
             key.weight = keyframe.weight;
-            key.raw_name_field = keyframe.raw_name_field;
             draft.morph_keys.push_back(std::move(key));
         });
     });
@@ -166,25 +152,6 @@ VmdDraft draft_from_motion(const MotionValue &motion, const std::string &model_n
         });
     });
     return draft;
-}
-
-MotionReproduction reproduce_motion(const VmdDraft &draft, const std::vector<std::uint8_t> &source_bytes) {
-    MotionReproduction out;
-    std::string write_error;
-    if (!io::write_vmd_bytes(draft.to_vmd_file(), out.bytes, &write_error, &out.warnings)) {
-        out.error = write_error;
-        return out;
-    }
-    out.ok = true;
-    out.matches_source = (out.bytes == source_bytes);
-    out.first_difference = first_difference(out.bytes, source_bytes);
-    return out;
-}
-
-MotionReproduction reproduce_motion(const MotionValue &motion, const std::string &model_name,
-                                    const std::vector<CameraKeyframe> &camera_keys,
-                                    const std::vector<std::uint8_t> &source_bytes) {
-    return reproduce_motion(draft_from_motion(motion, model_name, camera_keys), source_bytes);
 }
 
 }

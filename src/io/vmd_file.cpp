@@ -60,13 +60,6 @@ void note_truncation(std::vector<std::string> *warnings, const char *field, cons
 
 }
 
-std::vector<std::uint8_t> canonical_fixed_text_field(const std::string &utf8, std::size_t limit,
-                                                     std::size_t field_size) {
-    ByteSink sink;
-    put_fixed_text(sink, utf8, limit, field_size);
-    return std::vector<std::uint8_t>(sink.data().begin(), sink.data().end());
-}
-
 std::array<std::uint8_t, kVmdBoneInterpolationSize> canonical_bone_interpolation_block(const VmdBezier curve[4]) {
     const std::uint8_t xx1 = curve[0].x1, yx1 = curve[1].x1, zx1 = curve[2].x1, rx1 = curve[3].x1;
     const std::uint8_t xy1 = curve[0].y1, yy1 = curve[1].y1, zy1 = curve[2].y1, ry1 = curve[3].y1;
@@ -115,30 +108,18 @@ bool write_vmd_bytes(const VmdFile &motion, std::vector<std::uint8_t> &out, std:
     for (const VmdBoneKey &key : motion.bone_keys) {
         const std::string name = utf8_to_ansi(key.bone_name);
         note_truncation(warnings, "bone name", key.bone_name, kVmdNameFieldSize, name.size());
-        if (key.raw_name_field.size() == kVmdNameFieldSize) {
-            sink.bytes(key.raw_name_field.data(), kVmdNameFieldSize);
-        } else {
-            put_fixed_text(sink, key.bone_name, kVmdNameFieldSize, kVmdNameFieldSize);
-        }
+        put_fixed_text(sink, key.bone_name, kVmdNameFieldSize, kVmdNameFieldSize);
         sink.u32(key.frame);
         sink.vec3(key.position);
         sink.vec4(key.rotation);
-        if (key.raw_interpolation.size() == kVmdBoneInterpolationSize) {
-            sink.bytes(key.raw_interpolation.data(), kVmdBoneInterpolationSize);
-        } else {
-            put_bone_interpolation(sink, key.curve);
-        }
+        put_bone_interpolation(sink, key.curve);
     }
 
     sink.i32(static_cast<std::int32_t>(motion.morph_keys.size()));
     for (const VmdMorphKey &key : motion.morph_keys) {
         const std::string name = utf8_to_ansi(key.morph_name);
         note_truncation(warnings, "morph name", key.morph_name, kVmdNameFieldSize, name.size());
-        if (key.raw_name_field.size() == kVmdNameFieldSize) {
-            sink.bytes(key.raw_name_field.data(), kVmdNameFieldSize);
-        } else {
-            put_fixed_text(sink, key.morph_name, kVmdNameFieldSize, kVmdNameFieldSize);
-        }
+        put_fixed_text(sink, key.morph_name, kVmdNameFieldSize, kVmdNameFieldSize);
         sink.u32(key.frame);
         sink.f32(key.weight);
     }
@@ -210,14 +191,6 @@ namespace {
 
 std::string read_fixed_text(const std::uint8_t *data, std::size_t size) {
     return ansi_to_utf8(std::string(reinterpret_cast<const char *>(data), size));
-}
-
-void keep_raw_fixed_name(const std::uint8_t *field, std::size_t size, std::size_t limit, const std::string &utf8_name,
-                         std::vector<std::uint8_t> &raw) {
-    const std::vector<std::uint8_t> canonical = canonical_fixed_text_field(utf8_name, limit, size);
-    if (canonical.size() == size && std::memcmp(canonical.data(), field, size) == 0)
-        return;
-    raw.assign(field, field + size);
 }
 
 constexpr std::size_t kBoneKeyStride = 111;
@@ -342,8 +315,7 @@ void read_camera_interpolation(const std::uint8_t *block, VmdBezier curve[6]) {
 
 }
 
-bool parse_vmd_bytes(const std::uint8_t *data, std::size_t size, VmdFile &out, std::string *err,
-                     std::vector<std::string> *warnings) {
+bool parse_vmd_bytes(const std::uint8_t *data, std::size_t size, VmdFile &out, std::string *err) {
     const auto fail = [err](const std::string &message) {
         if (err != nullptr)
             *err = message;
@@ -382,21 +354,13 @@ bool parse_vmd_bytes(const std::uint8_t *data, std::size_t size, VmdFile &out, s
     out.bone_keys.reserve(static_cast<std::size_t>(count));
     for (std::int32_t i = 0; i < count && !section_failed(); ++i) {
         VmdBoneKey key;
-        const std::uint8_t *record = c.data + c.offset;
         key.bone_name = c.fixed(kVmdNameFieldSize);
-        keep_raw_fixed_name(record, kVmdNameFieldSize, kVmdNameFieldSize, key.bone_name, key.raw_name_field);
         key.frame = c.u32();
         c.vec3(key.position);
         c.vec4(key.rotation);
         if (!c.need(kVmdBoneInterpolationSize, "a bone interpolation block"))
             break;
-        const std::uint8_t *block = c.data + c.offset;
-        read_bone_interpolation(block, key.curve);
-        const std::array<std::uint8_t, kVmdBoneInterpolationSize> canonical =
-            canonical_bone_interpolation_block(key.curve);
-        if (std::memcmp(canonical.data(), block, canonical.size()) != 0) {
-            key.raw_interpolation.assign(block, block + canonical.size());
-        }
+        read_bone_interpolation(c.data + c.offset, key.curve);
         c.offset += kVmdBoneInterpolationSize;
         out.bone_keys.push_back(key);
     }
@@ -408,9 +372,7 @@ bool parse_vmd_bytes(const std::uint8_t *data, std::size_t size, VmdFile &out, s
     out.morph_keys.reserve(static_cast<std::size_t>(count));
     for (std::int32_t i = 0; i < count && !section_failed(); ++i) {
         VmdMorphKey key;
-        const std::uint8_t *record = c.data + c.offset;
         key.morph_name = c.fixed(kVmdNameFieldSize);
-        keep_raw_fixed_name(record, kVmdNameFieldSize, kVmdNameFieldSize, key.morph_name, key.raw_name_field);
         key.frame = c.u32();
         key.weight = c.f32();
         out.morph_keys.push_back(key);
@@ -502,43 +464,10 @@ bool parse_vmd_bytes(const std::uint8_t *data, std::size_t size, VmdFile &out, s
                         .take());
     }
 
-    if (warnings != nullptr) {
-        std::vector<std::uint8_t> again;
-        std::string write_error;
-        std::vector<std::string> write_warnings;
-        if (!write_vmd_bytes(out, again, &write_error, &write_warnings)) {
-            warnings->push_back(TextBuilder()
-                                    .literal("cannot re-encode this file (")
-                                    .literal(write_error)
-                                    .literal("): 'load then write' is not a byte for byte copy of it (VMD version ")
-                                    .integer(static_cast<long long>(out.version))
-                                    .literal(" is not the one this writer produces)")
-                                    .take());
-        } else if (again.size() != size || std::memcmp(again.data(), data, size) != 0) {
-            std::size_t at = 0;
-            const std::size_t common = again.size() < size ? again.size() : size;
-            while (at < common && again[at] == data[at])
-                ++at;
-            warnings->push_back(
-                TextBuilder()
-                    .literal("re-encoding this file gives ")
-                    .integer(static_cast<long long>(again.size()))
-                    .literal(" bytes against the source file's ")
-                    .integer(static_cast<long long>(size))
-                    .literal(" and the first difference is at byte ")
-                    .integer(static_cast<long long>(at))
-                    .literal(": 'load then write' is NOT byte for byte here. The 64 byte bone interpolation block, "
-                             "the fixed name fields and the model name field are carried verbatim (ticket 25), so "
-                             "what is left is: the VMD version (0001 is not the one this writer produces) and a non "
-                             "0/1 visible/enabled byte in the model section, which the internal representation keeps "
-                             "as a bool and can therefore only write back as 0/1")
-                    .take());
-        }
-    }
     return true;
 }
 
-bool read_vmd_file(const std::string &path, VmdFile &out, std::string *err, std::vector<std::string> *warnings) {
+bool read_vmd_file(const std::string &path, VmdFile &out, std::string *err) {
     std::ifstream file(from_utf8(path), std::ios::binary);
     if (!file) {
         if (err != nullptr)
@@ -561,7 +490,7 @@ bool read_vmd_file(const std::string &path, VmdFile &out, std::string *err, std:
             *err = TextBuilder().literal("read failed: ").literal(path).take();
         return false;
     }
-    return parse_vmd_bytes(bytes.data(), bytes.size(), out, err, warnings);
+    return parse_vmd_bytes(bytes.data(), bytes.size(), out, err);
 }
 
 }

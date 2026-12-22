@@ -52,20 +52,4 @@ void set_curves(BoneKeyframe &key, const KeyCurves &curves);
 VmdDraft draft_from_motion(const MotionValue &motion, const std::string &model_name,
                            const std::vector<CameraKeyframe> &camera_keys);
 
-struct MotionReproduction {
-    bool ok = false;
-    std::string error;
-    std::vector<std::string> warnings;
-    std::vector<std::uint8_t> bytes;
-    bool matches_source = false;
-    std::size_t first_difference = 0;
-};
-
-MotionReproduction reproduce_motion(const MotionValue &motion, const std::string &model_name,
-                                    const std::vector<CameraKeyframe> &camera_keys,
-                                    const std::vector<std::uint8_t> &source_bytes);
-MotionReproduction reproduce_motion(const VmdDraft &draft, const std::vector<std::uint8_t> &source_bytes);
-
-std::size_t first_difference(const std::vector<std::uint8_t> &a, const std::vector<std::uint8_t> &b);
-
 }

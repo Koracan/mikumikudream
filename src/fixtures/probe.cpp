@@ -644,12 +644,7 @@ bool parse_vmd(const std::vector<std::uint8_t> &bytes, io::VmdFile &out, std::st
     for (std::int32_t i = 0; i < bone_count && !r.bad; ++i) {
         r.item = static_cast<std::size_t>(i);
         io::VmdBoneKey key;
-        const std::size_t name_at = r.o;
         key.bone_name = r.fixed_text(15, "bone_name");
-        if (name_at + 15 <= bytes.size()) {
-            key.raw_name_field.assign(bytes.begin() + static_cast<std::ptrdiff_t>(name_at),
-                                      bytes.begin() + static_cast<std::ptrdiff_t>(name_at) + 15);
-        }
         key.frame = r.u32("frame");
         r.vec(key.position, 3, "position");
         r.vec(key.rotation, 4, "rotation");

@@ -21,7 +21,7 @@ namespace {
 constexpr const char *kDocumentDescription =
     "The document of one MikuMikuDream project. This schema describes the document, not the bytes of either"
     " encoding: the text encoding writes it as the project member of a wrapper that also holds format, the binary"
-    " encoding writes the same format number in its header, and a string or byte run that is not valid UTF-8 is"
+    " encoding writes the same format number in its header, and a string that is not valid UTF-8 is"
     " written in the text encoding as the same member name with the _hex suffix and lower case hex digits (that"
     " suffix is a mapping of the text encoding, not a member of this document). A member whose absent-member value in"
     " the binary encoding falls outside the values it allows carries no default: its description says what an absent"
@@ -223,7 +223,7 @@ template <class M> void append_shape_body(TextBuilder &out, int depth, const Rul
     } else if constexpr (tag == Tag::Flag) {
         key_prefix(out, depth, first, "type");
         out.literal("\"boolean\"");
-    } else if constexpr (tag == Tag::Text || tag == Tag::Bytes) {
+    } else if constexpr (tag == Tag::Text) {
         key_prefix(out, depth, first, "type");
         out.literal("\"string\"");
     } else if constexpr (tag == Tag::Kind) {
@@ -300,8 +300,6 @@ template <class M> void append_instance(TextBuilder &out, const M &value, const 
         out.literal(value ? "true" : "false");
     } else if constexpr (tag == Tag::Text) {
         json::append_quoted(out, value);
-    } else if constexpr (tag == Tag::Bytes) {
-        json::append_quoted(out, bytes_view(value));
     } else if constexpr (tag == Tag::Kind) {
         const int ordinal = static_cast<int>(value);
         if (ordinal >= 0 && static_cast<std::size_t>(ordinal) < rules.closed.count)

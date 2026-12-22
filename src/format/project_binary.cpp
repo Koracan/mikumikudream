@@ -126,8 +126,6 @@ class BinaryEncoder : public Encoder {
 
     bool text(const Path &at, const std::string &bytes) override { return write_bytes(at, bytes); }
 
-    bool bytes(const Path &at, std::string_view bytes) override { return write_bytes(at, bytes); }
-
     bool named(const Path &at, const ClosedSet &names, int ordinal) override {
         if (ordinal < 0 || static_cast<std::size_t>(ordinal) >= names.count) {
             error_ = TextBuilder()
@@ -337,8 +335,6 @@ class BinaryDecoder : public Decoder {
     }
 
     bool text(const Path &at, std::string *out) override { return read_bytes(at, out); }
-
-    bool bytes(const Path &at, std::string *out) override { return read_bytes(at, out); }
 
     bool named(const Path &at, const ClosedSet &names, int *ordinal) override {
         if (!room(1, at))
