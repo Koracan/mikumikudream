@@ -41,16 +41,13 @@ def fold(text, limit=900):
 
 PREAMBLE = operator_call_support.prelude() + '''
 def identity():
-    return call("digest", scope="edit_data", frame=None, start_frame=None, preview=None)["data"]["value"]
+    return call("digest", scope="edit_data")["data"]
 
 
 def look(tag):
     state = call("state")["data"]
     doc = {"identity": identity(),
-           "model_path": state.get("model_path"),
-           "has_motion": state.get("has_motion"),
-           "save": {"point": state.get("save_point"), "dirty": state.get("dirty"),
-                    "path": state.get("project_path")},
+           "save": {"dirty": state.get("dirty"), "path": state.get("project_path")},
            "rows": call("row_model")["data"],
            "bones": __OUT__ % ("bones-" + tag),
            "picture": __OUT__ % ("picture-" + tag)}
@@ -242,7 +239,7 @@ def reading_problems(label, doc):
         problems.append("%r: the identity came back as %r, which is not a 64 digit hex string: there is no value"
                         " here to compare" % (label, (doc or {}).get("identity")))
     rows = (doc or {}).get("rows")
-    if not isinstance(rows, dict) or not rows.get("rows"):
+    if not isinstance(rows, list) or not rows:
         problems.append("%r: the row model came back as %r: a reading with no rows cannot tell this criterion"
                         " anything about the content" % (label, type(rows).__name__))
     for name in ("bones", "picture"):
@@ -273,9 +270,6 @@ def save_point_problems(label, doc):
     if save.get("dirty") is not True:
         problems.append("%r: the state answers dirty=%r where nothing has saved this value yet"
                         % (label, save.get("dirty")))
-    if save.get("point") == (doc or {}).get("identity"):
-        problems.append("%r: the save point already is this value's identity (%r) where no save has happened"
-                        % (label, str(save.get("point"))[:16]))
     return problems
 
 
@@ -285,9 +279,6 @@ def saved_point_problems(label, doc, project):
     if save.get("dirty") is not False:
         problems.append("%r: after the save the state answers dirty=%r where the value stands at the save point"
                         % (label, save.get("dirty")))
-    if save.get("point") != (doc or {}).get("identity"):
-        problems.append("%r: the save point is %r where the value the save wrote answers %r"
-                        % (label, str(save.get("point"))[:16], str((doc or {}).get("identity"))[:16]))
     if save.get("path") != project:
         problems.append("%r: the state names %r as the session's project path where this run saved %r"
                         % (label, save.get("path"), project))

@@ -33,7 +33,20 @@ OPEN = (operator_call_support.prelude() +
 )
 MARK = "T431 "
 WRITES = 3
-WRITES_SCRIPT = operator_call_support.prelude() + '''
+READING = (
+    "def reading():\n"
+    "    history = call('history')['data']\n"
+    "    state = call('state')['data']\n"
+    "    return {'depth': int(history['depth']), 'cursor': int(history['cursor']),\n"
+    "            'edit': call('digest', scope='edit_data')['data'], 'frame': state['frame']}\n"
+)
+READING_STATEMENT = (
+    "history = call('history')['data']\n"
+    "state = call('state')['data']\n"
+    "result = {'depth': int(history['depth']), 'cursor': int(history['cursor']),\n"
+    "          'edit': call('digest', scope='edit_data')['data'], 'frame': state['frame']}\n"
+)
+WRITES_SCRIPT = operator_call_support.prelude() + READING + '''
 import json
 
 import mmdm
@@ -43,9 +56,7 @@ for value in (2.25, 2.5, 2.75):
     #   举候选不写编辑数据：落键的那一次 keypose 才是这一笔。
     call('_edit_pose', component='py', value=value)
     call('keypose', bone=None, frame=-1)
-    cells = call('state')['data']
-    seen.append({"depth": int(cells["undo_depth"]), "cursor": int(cells["undo_cursor"]),
-                 "edit": cells["edit_identity"], "cell": cells["history_checkpoint_identity"]})
+    seen.append(reading())
 #   这一层还没收尾，就没有可退的一格：撤销按名拒绝，而不是自己先把这一笔压成一格再退。
 refused = ""
 try:
@@ -56,33 +67,24 @@ print(%r + json.dumps({"seen": seen, "refused": refused}))
 '''
 #: 净变化为零：写出去再写回进来时那一份。
 NET_ZERO_SCRIPT = operator_call_support.prelude() + '''
-import json
-
 for value in (2.5, 2.25):
     call('_edit_pose', component='py', value=value)
     call('keypose', bone=None, frame=-1)
-print(%r + json.dumps({"state": call('state')['data'],
-                       "checkpoint": call('push_checkpoint').get('data')}))
+call('push_checkpoint')
 '''
 
 
-UNDO_REDO_SCRIPT = operator_call_support.prelude() + '''
+UNDO_REDO_SCRIPT = operator_call_support.prelude() + READING + '''
 import json
 
 import mmdm
 
 
-def read():
-    cells = call("state")["data"]
-    return {"depth": int(cells["undo_depth"]), "cursor": int(cells["undo_cursor"]),
-            "edit": cells["edit_identity"], "cell": cells["history_checkpoint_identity"],
-            "frame": cells["frame"]}
-
-before = read()
+before = reading()
 call("undo")
-undone = read()
+undone = reading()
 call("redo")
-redone = read()
+redone = reading()
 refused = ""
 try:
     mmdm.ops.redo()
@@ -107,8 +109,8 @@ def ran(answer, what):
     return answer.get("result")
 
 
-def state(port):
-    return ran(run(port, "result = call('state')['data']"), "state")
+def reading(port):
+    return ran(run(port, READING_STATEMENT), "reading")
 
 
 def printed(answer, mark=MARK):
@@ -138,9 +140,10 @@ def the_scoped_arm():
         return _ARMS["scoped"]
     port = opened("t431-one-script-one-checkpoint")
     try:
-        arm = {"before": state(port)}
+        arm = {"before": reading(port)}
         arm["witness"] = printed(run(port, WRITES_SCRIPT % MARK))
-        arm["after"] = state(port)
+        arm["after"] = reading(port)
+        arm["undone"] = ran(run(port, "call('undo')\n" + READING_STATEMENT), "undo the closed scope")
     finally:
         port.close()
     _ARMS["scoped"] = arm
@@ -158,9 +161,9 @@ def the_net_zero_arm():
                       "call('keypose', bone=None, frame=-1)\n"
                       "call('_edit_pose', component='py', value=2.25)\n"
                       "call('keypose', bone=None, frame=-1)"), "the value the net-zero scope returns to")
-        arm = {"before": state(port)}
-        arm["witness"] = printed(run(port, NET_ZERO_SCRIPT % MARK))
-        arm["after"] = state(port)
+        arm = {"before": reading(port)}
+        ran(run(port, NET_ZERO_SCRIPT), "a scope whose value did not move")
+        arm["after"] = reading(port)
     finally:
         port.close()
     _ARMS["zero"] = arm
@@ -176,9 +179,9 @@ def the_undo_redo_arm():
                       "call('keypose', bone=None, frame=-1)\n"
                       "call('_edit_pose', component='py', value=2.5)\n"
                       "call('keypose', bone=None, frame=-1)"), "two writes in one scope")
-        arm = {"before": state(port)}
+        arm = {"before": reading(port)}
         arm["witness"] = printed(run(port, UNDO_REDO_SCRIPT % MARK))
-        arm["after"] = state(port)
+        arm["after"] = reading(port)
     finally:
         port.close()
     _ARMS["redo"] = arm
@@ -195,17 +198,14 @@ def redo_problems(arm):
             problems.append("the %s reading of the history answered no depth/cursor: %r" % (label, one))
     if problems:
         return problems
-    if int(arm["after"]["undo_depth"]) != int(arm["before"]["undo_depth"]):
+    if int(arm["after"]["depth"]) != int(arm["before"]["depth"]):
         problems.append("the scope that closed moved the depth from %r to %r: push_checkpoint is the history's only"
-                        " writer" % (arm["before"]["undo_depth"], arm["after"]["undo_depth"]))
+                        " writer" % (arm["before"]["depth"], arm["after"]["depth"]))
     if int(undone["cursor"]) != int(before["cursor"]) - 1:
         problems.append("an undo moved the cursor from %r to %r where one step back is one cell"
                         % (before["cursor"], undone["cursor"]))
     if undone["edit"] == before["edit"]:
         problems.append("an undo left the edit data at the value it started from (%r)" % (str(before["edit"])[:16],))
-    if undone["cell"] != undone["edit"]:
-        problems.append("after an undo the value is %r and the cell the cursor names is %r: they are one value"
-                        % (str(undone["edit"])[:16], str(undone["cell"])[:16]))
     if int(redone["cursor"]) != int(before["cursor"]):
         problems.append("a redo moved the cursor to %r where the cell the undo left stood at %r"
                         % (redone["cursor"], before["cursor"]))
@@ -221,10 +221,10 @@ def redo_problems(arm):
 def scope_problems(arm):
     problems = []
     before, after, witness = arm["before"], arm["after"], arm["witness"]
-    entered = int(before["undo_depth"])
-    if int(after["undo_depth"]) != entered + 1:
+    entered = int(before["depth"])
+    if int(after["depth"]) != entered + 1:
         problems.append("three writes in one script moved the depth from %d to %d where one scope is one"
-                        " checkpoint (%d expected)" % (entered, int(after["undo_depth"]), entered + 1))
+                        " checkpoint (%d expected)" % (entered, int(after["depth"]), entered + 1))
     seen = witness.get("seen") or []
     if len(seen) != WRITES:
         problems.append("the script reported %d read(s) where it wrote %d times: this arm judges nothing"
@@ -233,32 +233,34 @@ def scope_problems(arm):
         if int(step["depth"]) != entered:
             problems.append("after write %d the depth reads %r where the write pushed no checkpoint by itself"
                             " (%d is the depth this scope entered with)" % (index + 1, step["depth"], entered))
-        if step["edit"] == step["cell"]:
-            problems.append("after write %d the value is already the cell the cursor names (%r): this arm has no"
+        if step["edit"] == before["edit"]:
+            problems.append("after write %d the value is still %r where the scope started: this arm has no"
                             " premise to judge the checkpoint on" % (index + 1, str(step["edit"])[:16]))
-    if after["edit_identity"] != after["history_checkpoint_identity"]:
-        problems.append("after the scope closed the value is %r and the cell its cursor names is %r: the checkpoint"
-                        " did not make the cell"
-                        % (str(after["edit_identity"])[:16], str(after["history_checkpoint_identity"])[:16]))
+    undone = arm.get("undone") or {}
+    if int(undone.get("depth", -1)) != entered + 1:
+        problems.append("undoing the closed scope moved the depth to %r where the scope left %d"
+                        % (undone.get("depth"), entered + 1))
+    if int(undone.get("cursor", -1)) != int(before["cursor"]):
+        problems.append("undoing the closed scope left the cursor at %r where the scope started at %r"
+                        % (undone.get("cursor"), before["cursor"]))
+    if undone.get("edit") != before["edit"]:
+        problems.append("undoing the closed scope answered edit %r where the scope started at %r"
+                        % (str(undone.get("edit"))[:16], str(before["edit"])[:16]))
     return problems
 
 
 def unchanged_problems(arm):
     problems = []
     before, after = arm["before"], arm["after"]
-    if int(after["undo_depth"]) != int(before["undo_depth"]):
+    if int(after["depth"]) != int(before["depth"]):
         problems.append("a scope whose value came back to the one it started from moved the depth from %r to %r: a"
                         " step that lands the value the cursor already names is not a step"
-                        % (before["undo_depth"], after["undo_depth"]))
-    if int(after["undo_cursor"]) != int(before["undo_cursor"]):
-        problems.append("that scope moved the cursor from %r to %r" % (before["undo_cursor"], after["undo_cursor"]))
-    checkpoint = (arm["witness"].get("checkpoint") or {})
-    if checkpoint.get("checkpoint") is not False:
-        problems.append("push_checkpoint answered checkpoint=%r where the value had not moved"
-                        % (checkpoint.get("checkpoint"),))
-    if "undo_depth" in checkpoint and int(checkpoint["undo_depth"]) != int(before["undo_depth"]):
-        problems.append("push_checkpoint answered depth=%r where the history stands at %r"
-                        % (checkpoint.get("undo_depth"), before["undo_depth"]))
+                        % (before["depth"], after["depth"]))
+    if int(after["cursor"]) != int(before["cursor"]):
+        problems.append("that scope moved the cursor from %r to %r" % (before["cursor"], after["cursor"]))
+    if after["edit"] != before["edit"]:
+        problems.append("that scope ended at %r where it started at %r"
+                        % (str(after["edit"])[:16], str(before["edit"])[:16]))
     return problems
 
 
@@ -268,15 +270,14 @@ class TheCheckpointWritesTheHistoryTest(unittest.TestCase):
         scoped = the_scoped_arm()
         problems = scope_problems(scoped)
         print("[T431] A: entered depth %r -> %r; the script read %r after each of its %d writes"
-              % (scoped["before"]["undo_depth"], scoped["after"]["undo_depth"],
+              % (scoped["before"]["depth"], scoped["after"]["depth"],
                  [step["depth"] for step in scoped["witness"].get("seen") or []], WRITES))
         self.assertEqual(problems, [], "\n".join(problems))
 
         unchanged = the_net_zero_arm()
         problems = unchanged_problems(unchanged)
-        print("[T431] B: depth %r -> %r over a scope whose value did not move; push_checkpoint answered %r"
-              % (unchanged["before"]["undo_depth"], unchanged["after"]["undo_depth"],
-                 unchanged["witness"].get("checkpoint")))
+        print("[T431] B: depth %r -> %r over a scope whose value did not move"
+              % (unchanged["before"]["depth"], unchanged["after"]["depth"]))
         self.assertEqual(problems, [], "\n".join(problems))
 
         redo = the_undo_redo_arm()

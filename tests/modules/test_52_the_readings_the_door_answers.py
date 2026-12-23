@@ -33,8 +33,8 @@ def asked(the_name, **params):
 def cells():
     state = call("state")["data"]
     look = call("_appearance")["data"]
-    return {"edit": state["edit_identity"], "history": state["history_checkpoint_identity"],
-            "view": look["view_key"], "depth": state["undo_depth"], "frame": state["frame"]}
+    return {"edit": look["edit_identity"], "history": call("history")["data"],
+            "view": look["view_key"], "frame": state["frame"]}
 
 
 def say(payload):
@@ -198,9 +198,9 @@ written("motion_set_key", name=bone, frame=10, interpolation={"rotation": [10, 2
 written("keypose", bone=bone, frame=11)
 written("camera_set_key", frame=30, look_at=[0, 10, 0], rotation=[0, 0, 0, 1], distance=-30, fov=30)
 written("camera_delete_key", frame=30)
-before_the_switch = asked("state")["data"]
+before_the_switch = asked("config")["data"]
 written("_switch_physics", on=False)
-after_the_switch = asked("state")["data"]
+after_the_switch = asked("config")["data"]
 written("set_profile", profile="stable")
 written("motion_set_morph_key", morph=morph, frame=20, weight=0.5)
 asked("push_checkpoint")
@@ -374,17 +374,16 @@ def world_problems(arm):
 
 def digest_problems(arm):
     problems = []
-    edit = arm["edit"]["data"] or {}
-    if arm["edit"]["ok"] and edit.get("scope") != "edit_data":
-        problems.append("the digest answer names the scope %r where this call asked for edit_data"
-                        % (edit.get("scope"),))
-    if edit.get("value") != arm["fresh"]["edit"]:
+    edit = arm["edit"]["data"]
+    if arm["edit"]["ok"] and not isinstance(edit, str):
+        problems.append("the digest answer is %r where this call asked for 64 hex digits" % (edit,))
+    if edit != arm["fresh"]["edit"]:
         problems.append("the edit-data digest is %r where the value this session carries answers %r: the digest is"
-                        " the identity the value was built with" % (str(edit.get("value"))[:16],
+                        " the identity the value was built with" % (str(edit)[:16],
                                                                     str(arm["fresh"]["edit"])[:16]))
-    if (arm["again"]["data"] or {}).get("value") != edit.get("value"):
+    if arm["again"]["data"] != edit:
         problems.append("the same value digests to %r and %r on two calls"
-                        % (str((arm["again"]["data"] or {}).get("value"))[:16], str(edit.get("value"))[:16]))
+                        % (str(arm["again"]["data"])[:16], str(edit)[:16]))
     if arm["batch"]["ok"] or not arm["batch"]["refusal"]:
         problems.append("the digest of a batch this layer cannot assemble was answered instead of refused")
     timeline = arm["timeline"] or {}
@@ -440,12 +439,10 @@ class TheReadingsTheDoorAnswersTest(unittest.TestCase):
                                                              arm["first"]["first"]["data"]["frames_held"]))
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_digest_names_the_scope_it_was_asked_for(self):
+    def test_the_digest_is_the_edit_identity(self):
         arm = the_digest_arm()
         problems = digest_problems(arm)
-        print("[T432] digest: %r over scope %r; timeline %r"
-              % (str((arm["edit"]["data"] or {}).get("value"))[:16], (arm["edit"]["data"] or {}).get("scope"),
-                 arm["timeline"]))
+        print("[T432] digest: %r; timeline %r" % (str(arm["edit"]["data"])[:16], arm["timeline"]))
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_world_is_walked_rewound_and_reset(self):
