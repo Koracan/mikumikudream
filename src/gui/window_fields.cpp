@@ -4,7 +4,7 @@
 #include "gui/panel_fields.h"
 
 #include "core/text_builder.h"
-#include "io/data_sink_text.h"
+#include "io/data_sink.h"
 #include "operators/calls.h"
 
 #include <algorithm>
@@ -22,23 +22,18 @@ namespace {
 constexpr double kTheWeightLow = 0.0;
 constexpr double kTheWeightHigh = 1.0;
 
-class PoseHeldSink : public io::TextSink {
+class PoseHeldSink : public io::NullSink {
   public:
     const std::array<double, 4> *rotation() const { return rotation_count_ == 4 ? &rotation_ : nullptr; }
 
-    void key(std::string_view name) override {
-        io::TextSink::key(name);
-        key_ = name;
-    }
+    void key(std::string_view name) override { key_ = name; }
 
     void begin_array() override {
-        io::TextSink::begin_array();
         if (key_ == "rotation")
             rotation_count_ = 0;
     }
 
     void number(double value) override {
-        io::TextSink::number(value);
         if (key_ == "rotation" && rotation_count_ < 4)
             rotation_[static_cast<std::size_t>(rotation_count_++)] = value;
     }
@@ -106,19 +101,16 @@ bool MainWindow::land_a_field(const std::string &component, double value, EditPh
     const auto cells = properties_->pose_cell_numbers();
     const bool confirming = phase == EditPhase::Commit || phase == EditPhase::Blur;
     PoseHeldSink sink;
-    const auto result = host_.call(
-        operators::op::_hold_pose{
-            .px = cells[static_cast<std::size_t>(PoseComponent::Px)],
-            .py = cells[static_cast<std::size_t>(PoseComponent::Py)],
-            .pz = cells[static_cast<std::size_t>(PoseComponent::Pz)],
-            .rx = cells[static_cast<std::size_t>(PoseComponent::Rx)],
-            .ry = cells[static_cast<std::size_t>(PoseComponent::Ry)],
-            .rz = cells[static_cast<std::size_t>(PoseComponent::Rz)],
-            .rw = cells[static_cast<std::size_t>(PoseComponent::Rw)],
-            .confirming = confirming,
-        },
-        sink);
-    remember_call(operators::op::_hold_pose::operator_name, result, sink);
+    const auto result = call_into(sink, operators::op::_hold_pose{
+                                            .px = cells[static_cast<std::size_t>(PoseComponent::Px)],
+                                            .py = cells[static_cast<std::size_t>(PoseComponent::Py)],
+                                            .pz = cells[static_cast<std::size_t>(PoseComponent::Pz)],
+                                            .rx = cells[static_cast<std::size_t>(PoseComponent::Rx)],
+                                            .ry = cells[static_cast<std::size_t>(PoseComponent::Ry)],
+                                            .rz = cells[static_cast<std::size_t>(PoseComponent::Rz)],
+                                            .rw = cells[static_cast<std::size_t>(PoseComponent::Rw)],
+                                            .confirming = confirming,
+                                        });
     if (!a_call_landed(result, problem))
         return false;
     if (confirming)

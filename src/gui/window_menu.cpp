@@ -49,7 +49,7 @@ std::string MainWindow::run_menu_row(const std::string &name, std::string *probl
     }
     if (row->property("enabled").toBool())
         QMetaObject::invokeMethod(row, "trigger", Q_ARG(QObject *, nullptr));
-    return last_answer_text();
+    return std::string();
 }
 
 std::vector<RowMenuItem> MainWindow::menu_of_row(const values::RowIdentity &row) const {

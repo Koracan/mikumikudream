@@ -2,7 +2,6 @@
 
 #include "gui/curve_section.h"
 #include "gui/language.h"
-#include "gui/reading_text.h"
 
 #include "core/math.h"
 #include "core/text_builder.h"
@@ -276,32 +275,32 @@ void PropertiesPanel::set_cancel_callback(std::function<void(const std::string &
 //   naming an empty model or zero bones. The two lines of the pages name the bone, the morph and the camera the answers
 //   stand on, and they are read here rather than kept, so a new language is the same answers read again.
 void PropertiesPanel::refresh_lines() {
-    const Reading model = state_reading_.section("model");
-    const bool has_model = state_reading_.has_section("model");
-    const QString model_cell = has_model ? QString::fromStdString(model.text_cell("name")) : mmdm::gui::tr("prop.none");
-    const QString bones_cell = has_model ? QString::number(model.integer_cell("bones", 0)) : mmdm::gui::tr("prop.none");
+    const bool has_model = state_reading_.has_model;
+    const QString model_cell =
+        has_model ? QString::fromStdString(state_reading_.model_name) : mmdm::gui::tr("prop.none");
+    const QString bones_cell = has_model ? QString::number(state_reading_.bones) : mmdm::gui::tr("prop.none");
     state_text_ = (mmdm::gui::tr("prop.state.model").arg(model_cell) + QChar('\n') +
                    mmdm::gui::tr("prop.state.bones").arg(bones_cell))
                       .toStdString();
 
-    const Reading pose = properties_reading_.section("pose");
-    const Reading morph = properties_reading_.section("morph");
-    const Reading camera = properties_reading_.section("camera");
-    const std::string pose_problem = pose.text_cell("problem");
+    const PropertiesReading::Pose &pose = properties_reading_.pose;
+    const PropertiesReading::Morph &morph = properties_reading_.morph;
+    const PropertiesReading::Camera &camera = properties_reading_.camera;
+    const std::string &pose_problem = pose.problem;
     //   The one sentence over the seven cells: the name the numbers belong to and the frame they stand on. A bone row and
     //   a controller row are one sentence here, because the cells and the write behind them are one thing.
-    pose_line_ = (pose.truth_cell("ok") ? mmdm::gui::tr("prop.pose_line")
-                                              .arg(QString::fromStdString(pose.text_cell("bone_name")))
-                                              .arg(properties_reading_.integer_cell("frame", -1))
-                                        : (pose_problem.empty() ? mmdm::gui::tr("prop.pose_unreadable")
-                                                                : QString::fromStdString(pose_problem)))
+    pose_line_ = (pose.ok ? mmdm::gui::tr("prop.pose_line")
+                                .arg(QString::fromStdString(pose.bone_name))
+                                .arg(properties_reading_.frame)
+                          : (pose_problem.empty() ? mmdm::gui::tr("prop.pose_unreadable")
+                                                  : QString::fromStdString(pose_problem)))
                      .toStdString();
 
     //   The morph this cell's weight belongs to is the one it was filled from, and it stays that one until the keyboard
     //   leaves the cell: a row clicked into while the weight is being typed does not move the number onto another morph,
     //   and the line names the morph the number will be keyed by.
     if (!cell_holds_keyboard(morph_component()))
-        morph_cell_belongs_to_ = morph.text_cell("morph");
+        morph_cell_belongs_to_ = morph.morph;
     morph_line_ = mmdm::gui::tr("prop.component.morph")
                       .arg(QString::fromStdString(morph_cell_belongs_to_.empty() ? "-" : morph_cell_belongs_to_))
                       .toStdString();
@@ -314,14 +313,14 @@ void PropertiesPanel::refresh_lines() {
 
     //   The IK switch cell's own line: which chain the selection is the goal of, and on which frames that chain carries
     //   a record. The box says this frame; the line says every frame, so the user sees which stretch is off.
-    const Reading ik = properties_reading_.section("ik");
+    const PropertiesReading::Ik &ik = properties_reading_.ik;
     ik_frames_.clear();
-    for (const double frame : ik.numbers_cell("switch_keys"))
-        ik_frames_.push_back(static_cast<FrameIndex>(frame));
-    if (!ik.truth_cell("selected")) {
+    for (const FrameIndex frame : ik.switch_keys)
+        ik_frames_.push_back(frame);
+    if (!ik.selected) {
         ik_records_.clear();
     } else {
-        const QString chain = QString::fromStdString(ik.text_cell("chain"));
+        const QString chain = QString::fromStdString(ik.chain);
         if (ik_frames_.empty()) {
             ik_records_ = mmdm::gui::tr("prop.ik_records_none").arg(chain).toStdString();
         } else {
@@ -337,15 +336,15 @@ void PropertiesPanel::refresh_lines() {
     //   has no line at all, and the bind, the unbind and the delete are the dialog's, behind the Edit menu's row. The
     //   frames are the reading's own bindings, the list the record is indexed by, so the line and the dialog's cell are
     //   one answer.
-    const Reading external_parent = properties_reading_.section("external_parent");
-    external_parent_selected_ = external_parent.truth_cell("selected");
-    external_parent_shown_ = external_parent_selected_ && external_parent.truth_cell("bound");
-    external_parent_problem_ = external_parent.text_cell("problem");
-    external_parent_node_ = external_parent.text_cell("node");
-    external_parent_frame_ = static_cast<FrameIndex>(properties_reading_.integer_cell("frame", 0));
+    const PropertiesReading::ExternalParent &external_parent = properties_reading_.external_parent;
+    external_parent_selected_ = external_parent.selected;
+    external_parent_shown_ = external_parent_selected_ && external_parent.bound;
+    external_parent_problem_ = external_parent.problem;
+    external_parent_node_ = external_parent.node;
+    external_parent_frame_ = static_cast<FrameIndex>(properties_reading_.frame < 0 ? 0 : properties_reading_.frame);
     external_parent_frames_.clear();
-    for (const double frame : external_parent.numbers_cell("bindings"))
-        external_parent_frames_.push_back(static_cast<FrameIndex>(frame));
+    for (const FrameIndex frame : external_parent.bindings)
+        external_parent_frames_.push_back(frame);
     if (!external_parent_shown_) {
         external_parent_records_.clear();
     } else {
@@ -358,30 +357,29 @@ void PropertiesPanel::refresh_lines() {
                 .toStdString();
     }
 
-    const std::string source = camera.text_cell("source");
-    camera_line_ = camera.truth_cell("selected")
-                       ? mmdm::gui::tr("prop.camera_line")
-                             .arg(properties_reading_.integer_cell("frame", -1))
-                             .arg(QString::fromStdString(source.empty() ? std::string("-") : source))
-                             .arg(camera.truth_cell("perspective") ? mmdm::gui::tr("prop.camera.perspective_on")
-                                                                   : mmdm::gui::tr("prop.camera.perspective_off"))
-                             .toStdString()
-                       : std::string();
+    const std::string &source = camera.source;
+    camera_line_ = camera.selected ? mmdm::gui::tr("prop.camera_line")
+                                         .arg(properties_reading_.frame)
+                                         .arg(QString::fromStdString(source.empty() ? std::string("-") : source))
+                                         .arg(camera.perspective ? mmdm::gui::tr("prop.camera.perspective_on")
+                                                                 : mmdm::gui::tr("prop.camera.perspective_off"))
+                                         .toStdString()
+                                   : std::string();
 }
 
 //   The numbers and the two lines come from the properties answer of the selection, and each page opens or closes on
 //   its own subject: the bone's two pages on a bone being selected, the morph's on a morph, the camera's on the scene
 //   camera being the selection.
-void PropertiesPanel::refresh_cells(const Reading &properties_reading) {
-    const Reading pose = properties_reading.section("pose");
-    const Reading morph = properties_reading.section("morph");
-    const Reading camera = properties_reading.section("camera");
-    const bool pose_ok = pose.truth_cell("ok");
-    const bool camera_selected = camera.truth_cell("selected");
-    const bool morph_selected = morph.truth_cell("selected");
+void PropertiesPanel::refresh_cells(const PropertiesReading &properties_reading) {
+    const PropertiesReading::Pose &pose = properties_reading.pose;
+    const PropertiesReading::Morph &morph = properties_reading.morph;
+    const PropertiesReading::Camera &camera = properties_reading.camera;
+    const bool pose_ok = pose.ok;
+    const bool camera_selected = camera.selected;
+    const bool morph_selected = morph.selected;
 
-    const std::vector<double> translation = pose.numbers_cell("translation");
-    const std::vector<double> rotation = pose.numbers_cell("rotation");
+    const std::vector<double> &translation = pose.translation;
+    const std::vector<double> &rotation = pose.rotation;
     const double pose_numbers[static_cast<std::size_t>(PoseComponent::kCount)] = {
         translation.size() == 3 ? translation[0] : 0.0, translation.size() == 3 ? translation[1] : 0.0,
         translation.size() == 3 ? translation[2] : 0.0, rotation.size() == 4 ? rotation[0] : 0.0,
@@ -390,8 +388,8 @@ void PropertiesPanel::refresh_cells(const Reading &properties_reading) {
     //   A refresh never rewrites a number the hand is inside of, and the four rotation cells are one number: while one
     //   of them holds the keyboard the other three keep the values the hand found, and the confirm writes all four.
     const bool typing_a_rotation = a_rotation_cell_holds_keyboard();
-    const bool can_translate = pose_ok && pose.truth_cell("can_translate");
-    const bool can_rotate = pose_ok && pose.truth_cell("can_rotate");
+    const bool can_translate = pose_ok && pose.can_translate;
+    const bool can_rotate = pose_ok && pose.can_rotate;
     for (std::size_t at = 0; at < static_cast<std::size_t>(PoseComponent::kCount); ++at) {
         const PoseComponent one = static_cast<PoseComponent>(at);
         const std::string component = pose_component_name(one);
@@ -402,11 +400,11 @@ void PropertiesPanel::refresh_cells(const Reading &properties_reading) {
     }
 
     const std::string morph_cell = morph_component();
-    model_->put_enabled(model_->row_of(morph_cell), morph.truth_cell("ok"));
-    show_a_number(morph_cell, morph.number_cell("weight"));
+    model_->put_enabled(model_->row_of(morph_cell), morph.ok);
+    show_a_number(morph_cell, morph.weight);
 
-    const std::vector<double> look_at = camera.numbers_cell("look_at");
-    const std::vector<double> camera_rotation_cells = camera.numbers_cell("rotation");
+    const std::vector<double> &look_at = camera.look_at;
+    const std::vector<double> &camera_rotation_cells = camera.rotation;
     //   One slot per cell of the camera's set, in that set's own order: the three look-at, the four rotation, the
     //   distance and the field of view. The switch is read on its own line below, because it is no number.
     std::array<double, static_cast<std::size_t>(CameraComponent::kCount)> camera_numbers{};
@@ -420,8 +418,8 @@ void PropertiesPanel::refresh_cells(const Reading &properties_reading) {
     a_camera_number(CameraComponent::RotationY, camera_rotation_cells.size() == 4 ? camera_rotation_cells[1] : 0.0);
     a_camera_number(CameraComponent::RotationZ, camera_rotation_cells.size() == 4 ? camera_rotation_cells[2] : 0.0);
     a_camera_number(CameraComponent::RotationW, camera_rotation_cells.size() == 4 ? camera_rotation_cells[3] : 0.0);
-    a_camera_number(CameraComponent::Distance, camera.number_cell("distance"));
-    a_camera_number(CameraComponent::Fov, camera.number_cell("fov_degrees"));
+    a_camera_number(CameraComponent::Distance, camera.distance);
+    a_camera_number(CameraComponent::Fov, camera.fov_degrees);
     for (std::size_t at = 0; at < static_cast<std::size_t>(CameraComponent::kCount); ++at) {
         const CameraComponent one = static_cast<CameraComponent>(at);
         if (camera_component_is_a_switch(one))
@@ -429,19 +427,19 @@ void PropertiesPanel::refresh_cells(const Reading &properties_reading) {
         const double stored = camera_selected ? camera_numbers[at] : 0.0;
         show_a_number(camera_component_name(one), as_shown(panel_field_of(one), stored));
     }
-    perspective_ = camera_selected && camera.truth_cell("perspective");
+    perspective_ = camera_selected && camera.perspective;
 
     //   The IK switch stands under the bone page, on the one chain whose goal the selection is - the IK bone of a chain
     //   the model derives, the goal controller of a chain this tool planned - and a selection that is no chain's goal
     //   has no such cell, so the box is not on the panel at all rather than a box about nothing.
-    const Reading ik = properties_reading.section("ik");
-    ik_shown_ = ik.truth_cell("selected");
-    ik_driven_ = ik.truth_cell("driven");
-    ik_chain_ = ik.text_cell("chain");
-    ik_bone_ = ik.text_cell("switch_bone");
+    const PropertiesReading::Ik &ik = properties_reading.ik;
+    ik_shown_ = ik.selected;
+    ik_driven_ = ik.driven;
+    ik_chain_ = ik.chain;
+    ik_bone_ = ik.switch_bone;
     //   The three cells say which record this frame carries: a frame the line names holds the record the driven bit says,
     //   and a frame it does not name carries none - which reads on, but is not the same fact as a record that says on.
-    ik_frame_ = static_cast<FrameIndex>(properties_reading.integer_cell("frame", 0));
+    ik_frame_ = static_cast<FrameIndex>(properties_reading.frame < 0 ? 0 : properties_reading.frame);
     const bool carries = ik_shown_ && std::find(ik_frames_.begin(), ik_frames_.end(), ik_frame_) != ik_frames_.end();
     ik_state_ = !carries ? ik_none_component() : (ik_driven_ ? ik_on_component() : ik_off_component());
 
@@ -451,9 +449,9 @@ void PropertiesPanel::refresh_cells(const Reading &properties_reading) {
     visible_.camera = camera_selected;
 }
 
-void PropertiesPanel::refresh(const std::string &state_reading, const std::string &properties_reading) {
-    state_reading_ = Reading(state_reading);
-    properties_reading_ = Reading(properties_reading);
+void PropertiesPanel::refresh(const StateReading &state_reading, const PropertiesReading &properties_reading) {
+    state_reading_ = state_reading;
+    properties_reading_ = properties_reading;
     refresh_lines();
     refresh_cells(properties_reading_);
     emit changed();
