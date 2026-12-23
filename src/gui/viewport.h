@@ -9,6 +9,7 @@
 
 #include <QtCore/QSize>
 #include <QtCore/QString>
+#include <QtCore/QVariantMap>
 #include <QtQuick/QQuickRhiItem>
 #include <QtQuick/QQuickWindow>
 #include <rhi/qrhi.h>
@@ -100,7 +101,7 @@ class Viewport : public QQuickRhiItem {
     };
     BeatCost beat_cost() const;
     long long beat_rounds() const;
-    Q_INVOKABLE QString ledgerJson() const;
+    Q_INVOKABLE QVariantMap ledgerReading() const;
 
     Report report() const;
     const std::string &last_picture() const { return identity_; }

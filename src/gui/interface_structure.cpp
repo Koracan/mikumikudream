@@ -2,7 +2,7 @@
 
 #include "gui/window.h"
 
-#include "io/data_sink_text.h"
+#include "gui/variant_sink.h"
 #include "operators/operator.h"
 
 #include <string>
@@ -108,13 +108,13 @@ void write_structure_view_data(OperatorData &data, const StructureView::LiveRead
 
 }
 
-QString StructureView::liveReadingJson() const {
-    io::TextSink sink;
+QVariantMap StructureView::liveReading() const {
+    QtVariantSink sink;
     operators::OperatorData data(sink);
     const MainWindow *window = window_of_this_run();
     write_structure_view_data(data, live_reading(window != nullptr ? window->panel_inset() : MainWindow::kPanelInset),
                               window != nullptr, top_level_rows());
-    return QString::fromStdString(sink.take());
+    return sink.take().toMap();
 }
 
 }

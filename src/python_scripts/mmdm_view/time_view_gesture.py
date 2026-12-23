@@ -1,5 +1,3 @@
-import json
-
 import mmdm
 from mmdm import window
 from mmdm_edit.key_writes import selection_state
@@ -92,7 +90,7 @@ def ruler(gesture):
 
 
 def respond():
-    gesture = json.loads(window.window().property('timeView').gestureJson())
+    gesture = window.window().property('timeView').gestureReading()
     if gesture['region'] == 'ruler':
         ruler(gesture)
     elif gesture['region'] == 'grid' and gesture['phase'] == 'release':

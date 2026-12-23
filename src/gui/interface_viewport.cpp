@@ -2,8 +2,8 @@
 
 #include "gui/window.h"
 
+#include "gui/variant_sink.h"
 #include "core/text_builder.h"
-#include "io/data_sink_text.h"
 #include "operators/operator.h"
 
 #include <QtQuick/QQuickWindow>
@@ -120,11 +120,11 @@ LedgerFacts ledger_facts_of(const Viewport &viewport) {
 }
 }
 
-QString Viewport::ledgerJson() const {
-    io::TextSink sink;
+QVariantMap Viewport::ledgerReading() const {
+    QtVariantSink sink;
     OperatorData data(sink);
     write_ledger_data(data, ledger_facts_of(*this));
-    return QString::fromStdString(sink.take());
+    return sink.take().toMap();
 }
 
 }

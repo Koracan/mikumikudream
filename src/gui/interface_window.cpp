@@ -2,10 +2,10 @@
 
 #include "gui/keymap.h"
 #include "gui/properties_panel.h"
+#include "gui/variant_sink.h"
 
 #include "core/editor_camera.h"
 #include "core/text_builder.h"
-#include "io/data_sink_text.h"
 #include "operators/operator.h"
 #include "operators/text_lists.h"
 
@@ -209,11 +209,11 @@ void put_error(QVariantMap &facts, const std::string &sentence) {
 
 }
 
-QString PropertiesPanel::liveFieldsJson() const {
-    io::TextSink sink;
+QVariantMap PropertiesPanel::liveFieldsReading() const {
+    QtVariantSink sink;
     operators::OperatorData data(sink);
     write_properties_panel(data, live_fields());
-    return QString::fromStdString(sink.take());
+    return sink.take().toMap();
 }
 
 //   The window facilities a script reaches without an operator: each answers the cells of the call it replaced, and a

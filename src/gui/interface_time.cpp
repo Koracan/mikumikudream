@@ -1,6 +1,6 @@
 #include "gui/time_view.h"
 
-#include "io/data_sink_text.h"
+#include "gui/variant_sink.h"
 #include "operators/operator.h"
 
 #include <QtCore/QRect>
@@ -132,11 +132,11 @@ GestureFacts gesture_facts_of(const TimeView &view) {
 
 }
 
-QString TimeView::gestureJson() const {
-    io::TextSink sink;
+QVariantMap TimeView::gestureReading() const {
+    QtVariantSink sink;
     operators::OperatorData data(sink);
     write_gesture_data(data, gesture_facts_of(*this));
-    return QString::fromStdString(sink.take());
+    return sink.take().toMap();
 }
 
 }
