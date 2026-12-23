@@ -157,6 +157,13 @@ struct KeySelectionReport {
     void write(OperatorData data) const;
 };
 
+struct ExternalParentTargetsReport {
+    std::string model;
+    std::string name;
+    std::vector<std::string> bones;
+    void write(OperatorData data) const;
+};
+
 struct PoseComponentReport {
     std::string bone;
     FrameIndex frame = 0;

@@ -125,18 +125,6 @@ void declare_external_parents_data(io::DataSink &sink) {
     write_external_parents_data(data, {});
 }
 
-void write_external_parent_targets_data(OperatorData data, const std::vector<std::string> &bones) {
-    data.begin_array();
-    for (const std::string &bone : data.each(bones))
-        data.text(bone);
-    data.end_array();
-}
-
-void declare_external_parent_targets_data(io::DataSink &sink) {
-    OperatorData data(sink);
-    write_external_parent_targets_data(data, {});
-}
-
 void declare_no_data(io::DataSink &) {}
 
 //   One node, one frame: a call that names a target writes this frame's record, and one that names none writes the record
@@ -266,9 +254,9 @@ Answer external_parents_of_one_model(const op::external_parents &params, Operato
 
 //   The bones one model offers as a parent, in skeleton order: the write refuses a target only when that model or that
 //   name is not there, so every bone this model parsed is a candidate and nothing is filtered a second time here.
-Answer external_parent_targets_of_one_model(const op::_external_parent_targets &params, OperatorData data,
-                                            const EditData &edit, const session::View &view,
-                                            const session::EditStack &) {
+Answer external_parent_targets_of_one_model(const op::_external_parent_targets &params,
+                                            ReportTo<ExternalParentTargetsReport> output, const EditData &edit,
+                                            const session::View &view, const session::EditStack &) {
     Answer answer;
     const std::string op = "_external_parent_targets";
     std::size_t model = 0;
@@ -290,11 +278,13 @@ Answer external_parent_targets_of_one_model(const op::_external_parent_targets &
                           .take());
         return answer;
     }
-    std::vector<std::string> bones;
-    bones.reserve(asset->skeleton.bones.size());
+    ExternalParentTargetsReport reading;
+    reading.model = model_identity_text(held->model_identity());
+    reading.name = asset->name;
+    reading.bones.reserve(asset->skeleton.bones.size());
     for (const Bone &bone : asset->skeleton.bones)
-        bones.push_back(bone.name);
-    write_external_parent_targets_data(data, bones);
+        reading.bones.push_back(bone.name);
+    output(std::move(reading));
     return answer;
 }
 
@@ -409,8 +399,17 @@ MMDM_BIND(external_parents, external_parents_of_one_model, nullptr, declare_exte
           "still stands - a record whose model is gone or whose bone the skeleton no longer names is dead, and says "
           "so rather than reading as never bound. Nothing is written")
 
-MMDM_BIND(_external_parent_targets, external_parent_targets_of_one_model, nullptr, declare_external_parent_targets_data,
-          "the bones one model offers a node to hang on, as a list of names in skeleton order; a model whose file "
-          "could not be parsed is refused by name")
+void ExternalParentTargetsReport::write(OperatorData data) const {
+    data.key("model").text(model);
+    data.key("name").text(name);
+    data.key("bones").begin_array();
+    for (const std::string &bone : bones)
+        data.text(bone);
+    data.end_array();
+}
+
+MMDM_BIND(_external_parent_targets, external_parent_targets_of_one_model, nullptr, declare_report<Report>,
+          "the bones one model offers a node to hang on: that model's identity, its name and every bone its "
+          "skeleton names, in skeleton order; a model whose file could not be parsed is refused by name")
 }
 }

@@ -45,7 +45,7 @@ void write_a_point(OperatorData data, const Vec3 &point) {
 //   stands on every frame, a controller's only while its own track carries a key, its ends extrapolated the way a PMX IK
 //   bone's position is.
 void write_one_chain(OperatorData data, const IkChain &chain, const MotionValue &motion, FrameIndex frame,
-                     const Vec3 &goal_world, const Vec3 &pole_world) {
+                     const Vec3 &goal_world, const Vec3 &pole_world, const IkApplyEntry *solved) {
     std::vector<FrameIndex> goal_keys;
     if (chain.goal_home == IkGoalKind::kBone) {
         if (const BoneTrackValue *track = bone_track_named(motion, chain.goal))
@@ -86,6 +86,9 @@ void write_one_chain(OperatorData data, const IkChain &chain, const MotionValue 
         data.text(bone);
     data.end_array();
     data.key("driven").truth(driven);
+    data.key("outcome").text(solved != nullptr ? solved->outcome : std::string());
+    data.key("residual").number(solved != nullptr ? solved->residual : 0.0f);
+    data.key("problem").text(solved != nullptr ? solved->problem : std::string());
     data.key("goal_keys").begin_array();
     for (const FrameIndex key : goal_keys)
         data.integer(static_cast<long long>(key));
@@ -105,15 +108,22 @@ struct IkChainsReading {
     //   一条链一格：这一帧目标与极向量各自站在世界的哪一点。
     std::vector<Vec3> goal_world;
     std::vector<Vec3> pole_world;
+    //   一条链一格：控制器半这一帧给它的结算在读数里的第几条（-1 = 这一半没解这条链）。
+    std::vector<long long> solve_of_chain;
 };
 
-void write_ik_chains_data(OperatorData data, const IkChainsReading &reading, const MotionValue &motion) {
+void write_ik_chains_data(OperatorData data, const IkChainsReading &reading, const MotionValue &motion,
+                          const IkApplyReadings &half) {
     data.begin_array();
     std::size_t i = 0;
     for (const IkChain &chain : data.each(reading.list.chains)) {
         const Vec3 goal = i < reading.goal_world.size() ? reading.goal_world[i] : Vec3{};
         const Vec3 pole = i < reading.pole_world.size() ? reading.pole_world[i] : Vec3{};
-        write_one_chain(data, chain, motion, reading.frame, goal, pole);
+        const long long at = i < reading.solve_of_chain.size() ? reading.solve_of_chain[i] : -1;
+        const IkApplyEntry *solved = at >= 0 && static_cast<std::size_t>(at) < half.entries.size()
+                                         ? &half.entries[static_cast<std::size_t>(at)]
+                                         : nullptr;
+        write_one_chain(data, chain, motion, reading.frame, goal, pole, solved);
         i++;
     }
     data.end_array();
@@ -121,7 +131,7 @@ void write_ik_chains_data(OperatorData data, const IkChainsReading &reading, con
 
 void declare_ik_chains_data(io::DataSink &sink) {
     OperatorData data(sink);
-    write_ik_chains_data(data, IkChainsReading{}, MotionValue{});
+    write_ik_chains_data(data, IkChainsReading{}, MotionValue{}, IkApplyReadings{});
 }
 
 Answer chains_of_one_model(const op::ik_chains &args, OperatorData data, const EditData &edit,
@@ -190,7 +200,19 @@ Answer chains_of_one_model(const op::ik_chains &args, OperatorData data, const E
             reading.pole_world.push_back(pole);
         }
     }
-    write_ik_chains_data(data, reading, held->motion());
+    //   这一帧的结算来自求值的那一步：姿态是这一帧算出来的，读数就带着算出它的那一次控制器半。
+    const IkApplyReadings &half = derived_store().ik_half();
+    reading.solve_of_chain.assign(reading.list.chains.size(), -1);
+    for (std::size_t at = 0; at < reading.list.chains.size(); at++) {
+        for (std::size_t entry = 0; entry < half.entries.size(); entry++) {
+            if (half.entries[entry].model != model ||
+                half.entries[entry].constraint != reading.list.chains[at].constraint)
+                continue;
+            reading.solve_of_chain[at] = static_cast<long long>(entry);
+            break;
+        }
+    }
+    write_ik_chains_data(data, reading, held->motion(), half);
     return answer;
 }
 
@@ -201,8 +223,8 @@ MMDM_BIND(ik_chains, chains_of_one_model, nullptr, declare_ik_chains_data,
           "the model's own PMX IK or was generated for one arm, the bone it moves, the goal and where that value "
           "lives, its pole controller, the space the controllers are captured in with both captured positions, "
           "the bones it drives and the twists beside them, the bone whose motion IK switch says whether this "
-          "frame drives it, the frames carrying the goal's and switch's keys, and where the goal and pole stand in "
-          "the world now")
+          "frame drives it, this frame's solve outcome, residual and problem, the frames carrying the goal's and "
+          "switch's keys, and where the goal and pole stand in the world now")
 
 }
 }

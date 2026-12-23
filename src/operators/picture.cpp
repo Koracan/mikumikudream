@@ -65,7 +65,14 @@ void declare_pick_data(io::DataSink &sink) {
     write_pick_data(data, PickReading{});
 }
 
-void write_pixel_of_data(OperatorData data, const BonePixel &where) {
+//   The pixel one bone stands on: which bone of which model, the frame, the pair of pixels it was laid out on and the
+//   world position it was drawn at.
+void write_pixel_of_data(OperatorData &data, const BonePixel &where) {
+    data.key("model").text(where.model_cell);
+    data.key("bone").integer(where.bone);
+    data.key("bone_name").text(where.bone_name);
+    data.key("frame").integer(where.frame);
+    data.key("size").text(TextBuilder().integer(where.width).literal("x").integer(where.height).take());
     data.key("pixel_x").number(where.pixel_x);
     data.key("pixel_y").number(where.pixel_y);
     data.key("world").begin_array();
@@ -73,11 +80,6 @@ void write_pixel_of_data(OperatorData data, const BonePixel &where) {
     data.number(where.world.y);
     data.number(where.world.z);
     data.end_array();
-}
-
-void declare_pixel_of_data(io::DataSink &sink) {
-    OperatorData data(sink);
-    write_pixel_of_data(data, BonePixel{});
 }
 
 //   The candidate the decision came out of: the same bone (or the same controller) and a marker the pixel is inside,
@@ -439,7 +441,7 @@ Answer frame_drawn_to_a_file(const op::render_frame &params, OperatorData data, 
 //   Where one bone of the model this session stands on lands in the canvas this call names, at the frame the session
 //   stands on. The canvas belongs to the caller - the window's own viewport widget, a script's own declaration - so a
 //   call that names none is refused instead of being handed one nobody asked for.
-Answer pixel_one_bone_stands_on(const op::_pixel_of &params, OperatorData data, const EditData &edit,
+Answer pixel_one_bone_stands_on(const op::_pixel_of &params, ReportTo<PixelOfReport> output, const EditData &edit,
                                 const session::View &view, const session::EditStack &) {
     Answer answer;
     const int bone = static_cast<int>(*params.bone);
@@ -455,7 +457,7 @@ Answer pixel_one_bone_stands_on(const op::_pixel_of &params, OperatorData data, 
             TextBuilder().literal("_pixel_of: refusing: ").literal(where.refusal).literal("; nothing was read"));
         return answer;
     }
-    write_pixel_of_data(data, where);
+    output(PixelOfReport{where});
     return answer;
 }
 
@@ -494,8 +496,10 @@ MMDM_BIND(render_frame, frame_drawn_to_a_file, frame_call_names, declare_rendere
           "size and digest and dimensions, any renderer warnings, and the part colour table when part_colours is "
           "asked for. The same value at the same frame draws the same bytes")
 
-MMDM_BIND(_pixel_of, pixel_one_bone_stands_on, nullptr, declare_pixel_of_data,
-          "the pixel and the world position one bone stands on in this view at the frame the session stands on")
+void PixelOfReport::write(OperatorData data) const { write_pixel_of_data(data, where); }
+
+MMDM_BIND(_pixel_of, pixel_one_bone_stands_on, nullptr, declare_report<Report>,
+          "the pixel one bone stands on in this view at the frame the session stands on")
 
 BonePixel pixel_of_a_bone(const EditData &edit, const session::View &view, ViewportSite site, int bone) {
     BonePixel out;

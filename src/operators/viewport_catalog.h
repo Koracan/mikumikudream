@@ -126,6 +126,11 @@ struct DisplayReport {
     void write(OperatorData data) const;
 };
 
+struct PixelOfReport {
+    BonePixel where;
+    void write(OperatorData data) const;
+};
+
 struct PropertiesReport {
     PropertiesReading reading;
     void write(OperatorData data) const;
