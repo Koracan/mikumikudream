@@ -48,38 +48,25 @@ void ExportProduct::write(OperatorData data) const {
 
 void ExportProgress::write(OperatorData data) const {
     data.key("running").truth(running());
-    data.key("started").truth(started);
     data.key("finished").truth(finished);
     data.key("ok").truth(ok);
     data.key("cancelled").truth(cancelled);
-    data.key("frames").integer(frames);
-    data.key("frame_first").integer(frame_first);
     data.key("frame_last").integer(frame_last);
     data.key("frame_total").integer(frame_total);
-    data.key("per_frame").truth(per_frame);
-    data.key("monotone").truth(monotone);
-    data.key("stages").integer(stages);
     data.key("stage").text(stage);
     data.key("stage_step").integer(stage_step);
     data.key("stage_steps").integer(stage_steps);
-    data.key("cancel_frame").integer(cancel_frame);
     data.key("products_wanted").integer(products_wanted);
-    data.key("products_landed").integer(products_landed);
-    data.key("models").begin_array();
-    for (const std::string &one : models)
-        data.text(one);
-    data.end_array();
     data.key("products").begin_array();
     for (const ExportProduct &one : data.each(products))
         one.write(data);
     data.end_array();
-    data.key("scratch").text(scratch);
     data.key("problem").text(problem);
-    data.key("world_models").integer(world_models);
-    data.key("world_rigid_bodies").integer(world_rigid_bodies);
 }
 
 namespace {
+
+void declare_none(io::DataSink &) {}
 
 TextsView texts_given(const Texts &texts) { return TextsView{texts.value.data(), texts.count}; }
 
@@ -637,8 +624,8 @@ Answer progress_of_export(const op::export_progress &params, ReportTo<ExportProg
     return answer;
 }
 
-Answer cancel_the_export(const op::cancel_export &, ReportTo<ExportProgress> output, const EditData &,
-                         const session::View &, const session::EditStack &, State &state) {
+Answer cancel_the_export(const op::cancel_export &, OperatorData, const EditData &, const session::View &,
+                         const session::EditStack &, State &state) {
     Answer answer;
     const bool asked = ask_flights_to_stop(state.exports);
     if (!asked) {
@@ -647,12 +634,11 @@ Answer cancel_the_export(const op::cancel_export &, ReportTo<ExportProgress> out
                                   " running), so there is nothing to cancel; nothing was done"));
         return answer;
     }
-    output(last_report(state.exports));
     return answer;
 }
 
-Answer bake_to_vmd(const op::export_baked_vmd &params, ReportTo<ExportProgress> output, const EditData &edit,
-                   const session::View &view, const session::EditStack &, State &state) {
+Answer bake_to_vmd(const op::export_baked_vmd &params, OperatorData, const EditData &edit, const session::View &view,
+                   const session::EditStack &, State &state) {
     Answer answer;
     ExportTable &table = state.exports;
     if (one_in_flight(table) != nullptr) {
@@ -914,31 +900,23 @@ Answer bake_to_vmd(const op::export_baked_vmd &params, ReportTo<ExportProgress> 
         table.flying.push_back(flight);
         table.last = flight;
     }
-    output(last_report(table));
     return answer;
 }
 
 }
 
 MMDM_BIND(export_progress, progress_of_export, nullptr, declare_report<Report>,
-          "where the export this run is running (or the one it ran last) stands: whether one is running at "
-          "all, the frames delivered, the stage it is inside, whether it has finished, was cancelled or "
-          "failed, the models it was asked for, the products that landed (each with its path, its manifest, "
-          "its bytes, its sha256 and the model it carries), the temporary directory, and the problem when "
-          "it did not. It writes nothing. With no export started in this run it is refused by name")
+          "read where the export this run is running (or the one it ran last) stands: its status, frame and "
+          "stage progress, the products that landed and the problem when it did not; with no export "
+          "started in this run it is refused by name")
 
-MMDM_BIND(cancel_export, cancel_the_export, nullptr, declare_report<Report>,
-          "ask the running export to stop: it installs no product, leaves files already on disk as they "
-          "are, and frees the run for another export. With no export running there is nothing to cancel "
-          "and the call is refused by name")
+MMDM_BIND(cancel_export, cancel_the_export, nullptr, declare_none,
+          "ask the running export to stop; nothing is answered, and with no export running there is nothing "
+          "to cancel so the call is refused by name")
 
-MMDM_BIND(export_baked_vmd, bake_to_vmd, bake_rules, declare_report<Report>,
-          "bake the named models with the motion each has in this scene, writing one VMD per model and a "
-          "manifest beside it that says what it was baked from. The world the bake simulates is the whole "
-          "scene's, so the other models' rigid bodies collide with every written one; each product carries "
-          "its own model's bones and shapes and no camera key. A manifest lands beside its product under "
-          "that product's own name with .manifest.json. A model with no motion of its own still bakes: the "
-          "world can move it")
+MMDM_BIND(export_baked_vmd, bake_to_vmd, bake_rules, declare_none,
+          "bake the named models with the motion each has in this scene, writing one VMD per model with a "
+          "manifest beside it under .manifest.json; nothing is answered")
 
 }
 }
