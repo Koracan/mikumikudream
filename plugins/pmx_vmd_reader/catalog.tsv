@@ -1,0 +1,602 @@
+# This plugin's own words: key<TAB>lang<TAB>text, appended through the host's add_catalog.
+# Rows are sorted by (key, lang) with en before zh, and every row ends with LF.
+plugin.pmx_vmd_reader.column.data	en	Data
+plugin.pmx_vmd_reader.column.data	zh	数据
+plugin.pmx_vmd_reader.column.name	en	Name
+plugin.pmx_vmd_reader.column.name	zh	名称
+plugin.pmx_vmd_reader.column.type	en	Type
+plugin.pmx_vmd_reader.column.type	zh	类型
+plugin.pmx_vmd_reader.empty	en	Open a PMX or VMD file to inspect its contents.
+plugin.pmx_vmd_reader.empty	zh	打开一个 PMX 或 VMD 文件查看内容。
+plugin.pmx_vmd_reader.enum.frame_target.bone	en	Bone
+plugin.pmx_vmd_reader.enum.frame_target.bone	zh	骨骼
+plugin.pmx_vmd_reader.enum.frame_target.morph	en	Morph
+plugin.pmx_vmd_reader.enum.frame_target.morph	zh	形态
+plugin.pmx_vmd_reader.enum.joint_type.cone_twist	en	Cone twist
+plugin.pmx_vmd_reader.enum.joint_type.cone_twist	zh	锥形扭转
+plugin.pmx_vmd_reader.enum.joint_type.dof6	en	6DOF
+plugin.pmx_vmd_reader.enum.joint_type.dof6	zh	6 自由度
+plugin.pmx_vmd_reader.enum.joint_type.hinge	en	Hinge
+plugin.pmx_vmd_reader.enum.joint_type.hinge	zh	铰链
+plugin.pmx_vmd_reader.enum.joint_type.point	en	Point to point
+plugin.pmx_vmd_reader.enum.joint_type.point	zh	点对点
+plugin.pmx_vmd_reader.enum.joint_type.slider	en	Slider
+plugin.pmx_vmd_reader.enum.joint_type.slider	zh	滑动
+plugin.pmx_vmd_reader.enum.joint_type.spring6dof	en	6DOF spring
+plugin.pmx_vmd_reader.enum.joint_type.spring6dof	zh	6 自由度弹簧
+plugin.pmx_vmd_reader.enum.morph_category.eye	en	Eye
+plugin.pmx_vmd_reader.enum.morph_category.eye	zh	目
+plugin.pmx_vmd_reader.enum.morph_category.eyebrow	en	Eyebrow
+plugin.pmx_vmd_reader.enum.morph_category.eyebrow	zh	眉
+plugin.pmx_vmd_reader.enum.morph_category.mouth	en	Mouth
+plugin.pmx_vmd_reader.enum.morph_category.mouth	zh	口
+plugin.pmx_vmd_reader.enum.morph_category.other	en	Other
+plugin.pmx_vmd_reader.enum.morph_category.other	zh	其他
+plugin.pmx_vmd_reader.enum.morph_category.system	en	System
+plugin.pmx_vmd_reader.enum.morph_category.system	zh	系统
+plugin.pmx_vmd_reader.enum.morph_operation.add	en	Add
+plugin.pmx_vmd_reader.enum.morph_operation.add	zh	加
+plugin.pmx_vmd_reader.enum.morph_operation.multiply	en	Multiply
+plugin.pmx_vmd_reader.enum.morph_operation.multiply	zh	乘
+plugin.pmx_vmd_reader.enum.morph_type.additional_uv1	en	Additional UV 1
+plugin.pmx_vmd_reader.enum.morph_type.additional_uv1	zh	附加 UV 1
+plugin.pmx_vmd_reader.enum.morph_type.additional_uv2	en	Additional UV 2
+plugin.pmx_vmd_reader.enum.morph_type.additional_uv2	zh	附加 UV 2
+plugin.pmx_vmd_reader.enum.morph_type.additional_uv3	en	Additional UV 3
+plugin.pmx_vmd_reader.enum.morph_type.additional_uv3	zh	附加 UV 3
+plugin.pmx_vmd_reader.enum.morph_type.additional_uv4	en	Additional UV 4
+plugin.pmx_vmd_reader.enum.morph_type.additional_uv4	zh	附加 UV 4
+plugin.pmx_vmd_reader.enum.morph_type.bone	en	Bone
+plugin.pmx_vmd_reader.enum.morph_type.bone	zh	骨骼
+plugin.pmx_vmd_reader.enum.morph_type.flip	en	Flip
+plugin.pmx_vmd_reader.enum.morph_type.flip	zh	翻转
+plugin.pmx_vmd_reader.enum.morph_type.group	en	Group
+plugin.pmx_vmd_reader.enum.morph_type.group	zh	分组
+plugin.pmx_vmd_reader.enum.morph_type.impulse	en	Impulse
+plugin.pmx_vmd_reader.enum.morph_type.impulse	zh	冲量
+plugin.pmx_vmd_reader.enum.morph_type.material	en	Material
+plugin.pmx_vmd_reader.enum.morph_type.material	zh	材质
+plugin.pmx_vmd_reader.enum.morph_type.uv	en	UV
+plugin.pmx_vmd_reader.enum.morph_type.uv	zh	UV
+plugin.pmx_vmd_reader.enum.morph_type.vertex	en	Vertex
+plugin.pmx_vmd_reader.enum.morph_type.vertex	zh	顶点
+plugin.pmx_vmd_reader.enum.physics_mode.dynamic	en	Dynamic
+plugin.pmx_vmd_reader.enum.physics_mode.dynamic	zh	动态
+plugin.pmx_vmd_reader.enum.physics_mode.dynamic_bone	en	Dynamic with bone position
+plugin.pmx_vmd_reader.enum.physics_mode.dynamic_bone	zh	动态且跟随骨骼位置
+plugin.pmx_vmd_reader.enum.physics_mode.static	en	Follow bone
+plugin.pmx_vmd_reader.enum.physics_mode.static	zh	跟随骨骼
+plugin.pmx_vmd_reader.enum.projection.orthographic	en	Orthographic
+plugin.pmx_vmd_reader.enum.projection.orthographic	zh	正交
+plugin.pmx_vmd_reader.enum.projection.perspective	en	Perspective
+plugin.pmx_vmd_reader.enum.projection.perspective	zh	透视
+plugin.pmx_vmd_reader.enum.shadow_mode.mode1	en	Mode 1
+plugin.pmx_vmd_reader.enum.shadow_mode.mode1	zh	模式 1
+plugin.pmx_vmd_reader.enum.shadow_mode.mode2	en	Mode 2
+plugin.pmx_vmd_reader.enum.shadow_mode.mode2	zh	模式 2
+plugin.pmx_vmd_reader.enum.shadow_mode.off	en	Off
+plugin.pmx_vmd_reader.enum.shadow_mode.off	zh	关闭
+plugin.pmx_vmd_reader.enum.shape.box	en	Box
+plugin.pmx_vmd_reader.enum.shape.box	zh	盒
+plugin.pmx_vmd_reader.enum.shape.capsule	en	Capsule
+plugin.pmx_vmd_reader.enum.shape.capsule	zh	胶囊
+plugin.pmx_vmd_reader.enum.shape.sphere	en	Sphere
+plugin.pmx_vmd_reader.enum.shape.sphere	zh	球
+plugin.pmx_vmd_reader.enum.soft_shape.rope	en	Rope
+plugin.pmx_vmd_reader.enum.soft_shape.rope	zh	绳
+plugin.pmx_vmd_reader.enum.soft_shape.tri_mesh	en	TriMesh
+plugin.pmx_vmd_reader.enum.soft_shape.tri_mesh	zh	三角网格
+plugin.pmx_vmd_reader.enum.sphere_mode.add	en	Add
+plugin.pmx_vmd_reader.enum.sphere_mode.add	zh	加算
+plugin.pmx_vmd_reader.enum.sphere_mode.multiply	en	Multiply
+plugin.pmx_vmd_reader.enum.sphere_mode.multiply	zh	乘算
+plugin.pmx_vmd_reader.enum.sphere_mode.none	en	None
+plugin.pmx_vmd_reader.enum.sphere_mode.none	zh	无
+plugin.pmx_vmd_reader.enum.sphere_mode.subtexture	en	Sub-texture
+plugin.pmx_vmd_reader.enum.sphere_mode.subtexture	zh	子纹理
+plugin.pmx_vmd_reader.error.unknown_format	en	this file is neither a PMX model nor a VMD motion
+plugin.pmx_vmd_reader.error.unknown_format	zh	这个文件既不是 PMX 模型也不是 VMD 动作
+plugin.pmx_vmd_reader.field.additional_uv	en	Additional UV %d
+plugin.pmx_vmd_reader.field.additional_uv	zh	附加 UV %d
+plugin.pmx_vmd_reader.field.additional_uv_count	en	Additional UV count
+plugin.pmx_vmd_reader.field.additional_uv_count	zh	附加 UV 数量
+plugin.pmx_vmd_reader.field.aero_model	en	Aero model
+plugin.pmx_vmd_reader.field.aero_model	zh	空气模型
+plugin.pmx_vmd_reader.field.ahr	en	AHR
+plugin.pmx_vmd_reader.field.ahr	zh	AHR
+plugin.pmx_vmd_reader.field.ambient	en	Ambient
+plugin.pmx_vmd_reader.field.ambient	zh	环境色
+plugin.pmx_vmd_reader.field.anchor_count	en	Anchor count
+plugin.pmx_vmd_reader.field.anchor_count	zh	锚点数
+plugin.pmx_vmd_reader.field.angular_damping	en	Angular damping
+plugin.pmx_vmd_reader.field.angular_damping	zh	角阻尼
+plugin.pmx_vmd_reader.field.append_parent	en	Append parent
+plugin.pmx_vmd_reader.field.append_parent	zh	追加父级
+plugin.pmx_vmd_reader.field.append_weight	en	Append weight
+plugin.pmx_vmd_reader.field.append_weight	zh	追加权重
+plugin.pmx_vmd_reader.field.ast	en	AST
+plugin.pmx_vmd_reader.field.ast	zh	AST
+plugin.pmx_vmd_reader.field.blink_distance	en	Blink distance
+plugin.pmx_vmd_reader.field.blink_distance	zh	闪烁距离
+plugin.pmx_vmd_reader.field.bone_count	en	Bone count
+plugin.pmx_vmd_reader.field.bone_count	zh	骨骼数
+plugin.pmx_vmd_reader.field.bone_flags	en	Flags
+plugin.pmx_vmd_reader.field.bone_flags	zh	标志位
+plugin.pmx_vmd_reader.field.bone_index	en	Bone index
+plugin.pmx_vmd_reader.field.bone_index	zh	骨骼索引
+plugin.pmx_vmd_reader.field.bone_index_size	en	Bone index size
+plugin.pmx_vmd_reader.field.bone_index_size	zh	骨骼索引大小
+plugin.pmx_vmd_reader.field.bone_name	en	Bone name
+plugin.pmx_vmd_reader.field.bone_name	zh	骨骼名
+plugin.pmx_vmd_reader.field.bone_number	en	Bone %d
+plugin.pmx_vmd_reader.field.bone_number	zh	骨骼 %d
+plugin.pmx_vmd_reader.field.c_it	en	C_IT
+plugin.pmx_vmd_reader.field.c_it	zh	C_IT
+plugin.pmx_vmd_reader.field.category	en	Category
+plugin.pmx_vmd_reader.field.category	zh	分类
+plugin.pmx_vmd_reader.field.chr	en	CHR
+plugin.pmx_vmd_reader.field.chr	zh	CHR
+plugin.pmx_vmd_reader.field.cluster_count	en	Cluster count
+plugin.pmx_vmd_reader.field.cluster_count	zh	簇数
+plugin.pmx_vmd_reader.field.collision_margin	en	Collision margin
+plugin.pmx_vmd_reader.field.collision_margin	zh	碰撞边距
+plugin.pmx_vmd_reader.field.collision_mask	en	Collision mask
+plugin.pmx_vmd_reader.field.collision_mask	zh	碰撞掩码
+plugin.pmx_vmd_reader.field.color	en	Color
+plugin.pmx_vmd_reader.field.color	zh	颜色
+plugin.pmx_vmd_reader.field.comment	en	Comment
+plugin.pmx_vmd_reader.field.comment	zh	注释
+plugin.pmx_vmd_reader.field.comment_en	en	Comment (English)
+plugin.pmx_vmd_reader.field.comment_en	zh	注释（英文）
+plugin.pmx_vmd_reader.field.count	en	Count
+plugin.pmx_vmd_reader.field.count	zh	数量
+plugin.pmx_vmd_reader.field.curve_distance	en	Distance curve
+plugin.pmx_vmd_reader.field.curve_distance	zh	距离曲线
+plugin.pmx_vmd_reader.field.curve_fov	en	Field of view curve
+plugin.pmx_vmd_reader.field.curve_fov	zh	视野角曲线
+plugin.pmx_vmd_reader.field.curve_rotation	en	Rotation curve
+plugin.pmx_vmd_reader.field.curve_rotation	zh	旋转曲线
+plugin.pmx_vmd_reader.field.curve_x	en	X curve
+plugin.pmx_vmd_reader.field.curve_x	zh	X 曲线
+plugin.pmx_vmd_reader.field.curve_y	en	Y curve
+plugin.pmx_vmd_reader.field.curve_y	zh	Y 曲线
+plugin.pmx_vmd_reader.field.curve_z	en	Z curve
+plugin.pmx_vmd_reader.field.curve_z	zh	Z 曲线
+plugin.pmx_vmd_reader.field.d_it	en	D_IT
+plugin.pmx_vmd_reader.field.d_it	zh	D_IT
+plugin.pmx_vmd_reader.field.df	en	DF
+plugin.pmx_vmd_reader.field.df	zh	DF
+plugin.pmx_vmd_reader.field.dg	en	DG
+plugin.pmx_vmd_reader.field.dg	zh	DG
+plugin.pmx_vmd_reader.field.diffuse	en	Diffuse
+plugin.pmx_vmd_reader.field.diffuse	zh	漫反射
+plugin.pmx_vmd_reader.field.diffuse_texture	en	Diffuse texture
+plugin.pmx_vmd_reader.field.diffuse_texture	zh	漫反射贴图
+plugin.pmx_vmd_reader.field.direction	en	Direction
+plugin.pmx_vmd_reader.field.direction	zh	方向
+plugin.pmx_vmd_reader.field.distance	en	Distance
+plugin.pmx_vmd_reader.field.distance	zh	距离
+plugin.pmx_vmd_reader.field.dp	en	DP
+plugin.pmx_vmd_reader.field.dp	zh	DP
+plugin.pmx_vmd_reader.field.draw_flags	en	Drawing flags
+plugin.pmx_vmd_reader.field.draw_flags	zh	绘制标志
+plugin.pmx_vmd_reader.field.edge_color	en	Edge color
+plugin.pmx_vmd_reader.field.edge_color	zh	轮廓颜色
+plugin.pmx_vmd_reader.field.edge_scale	en	Edge scale
+plugin.pmx_vmd_reader.field.edge_scale	zh	边缘缩放
+plugin.pmx_vmd_reader.field.edge_size	en	Edge size
+plugin.pmx_vmd_reader.field.edge_size	zh	轮廓大小
+plugin.pmx_vmd_reader.field.enabled	en	Enabled
+plugin.pmx_vmd_reader.field.enabled	zh	启用
+plugin.pmx_vmd_reader.field.encoding	en	Encoding
+plugin.pmx_vmd_reader.field.encoding	zh	编码
+plugin.pmx_vmd_reader.field.entry_count	en	Entry count
+plugin.pmx_vmd_reader.field.entry_count	zh	条目数
+plugin.pmx_vmd_reader.field.external_key	en	External parent key
+plugin.pmx_vmd_reader.field.external_key	zh	外部父级键
+plugin.pmx_vmd_reader.field.file_path	en	File path
+plugin.pmx_vmd_reader.field.file_path	zh	文件路径
+plugin.pmx_vmd_reader.field.file_size	en	File size
+plugin.pmx_vmd_reader.field.file_size	zh	文件大小
+plugin.pmx_vmd_reader.field.fixed_axis	en	Fixed axis
+plugin.pmx_vmd_reader.field.fixed_axis	zh	轴固定
+plugin.pmx_vmd_reader.field.flags	en	Flags
+plugin.pmx_vmd_reader.field.flags	zh	标志位
+plugin.pmx_vmd_reader.field.format	en	Format
+plugin.pmx_vmd_reader.field.format	zh	格式
+plugin.pmx_vmd_reader.field.fov	en	Field of view
+plugin.pmx_vmd_reader.field.fov	zh	视野角
+plugin.pmx_vmd_reader.field.frame	en	Frame
+plugin.pmx_vmd_reader.field.frame	zh	帧
+plugin.pmx_vmd_reader.field.friction	en	Friction
+plugin.pmx_vmd_reader.field.friction	zh	摩擦力
+plugin.pmx_vmd_reader.field.group	en	Group
+plugin.pmx_vmd_reader.field.group	zh	组
+plugin.pmx_vmd_reader.field.ik_angle_limit	en	IK angle limit
+plugin.pmx_vmd_reader.field.ik_angle_limit	zh	IK 角度限制
+plugin.pmx_vmd_reader.field.ik_link	en	IK link %d bone
+plugin.pmx_vmd_reader.field.ik_link	zh	IK 链接 %d 骨骼
+plugin.pmx_vmd_reader.field.ik_link_limit	en	IK link %d angle limit
+plugin.pmx_vmd_reader.field.ik_link_limit	zh	IK 链接 %d 角度限制
+plugin.pmx_vmd_reader.field.ik_loop	en	IK loop count
+plugin.pmx_vmd_reader.field.ik_loop	zh	IK 循环次数
+plugin.pmx_vmd_reader.field.ik_target	en	IK target
+plugin.pmx_vmd_reader.field.ik_target	zh	IK 目标
+plugin.pmx_vmd_reader.field.index	en	Index
+plugin.pmx_vmd_reader.field.index	zh	索引
+plugin.pmx_vmd_reader.field.index_count	en	Index count
+plugin.pmx_vmd_reader.field.index_count	zh	索引数
+plugin.pmx_vmd_reader.field.joint_type	en	Joint type
+plugin.pmx_vmd_reader.field.joint_type	zh	关节类型
+plugin.pmx_vmd_reader.field.keyframe_count	en	Keyframe count
+plugin.pmx_vmd_reader.field.keyframe_count	zh	关键帧数
+plugin.pmx_vmd_reader.field.khr	en	KHR
+plugin.pmx_vmd_reader.field.khr	zh	KHR
+plugin.pmx_vmd_reader.field.layer	en	Layer
+plugin.pmx_vmd_reader.field.layer	zh	图层
+plugin.pmx_vmd_reader.field.lf	en	LF
+plugin.pmx_vmd_reader.field.lf	zh	LF
+plugin.pmx_vmd_reader.field.linear_damping	en	Linear damping
+plugin.pmx_vmd_reader.field.linear_damping	zh	线性阻尼
+plugin.pmx_vmd_reader.field.local	en	Local
+plugin.pmx_vmd_reader.field.local	zh	本地
+plugin.pmx_vmd_reader.field.local_axis_x	en	Local axis X
+plugin.pmx_vmd_reader.field.local_axis_x	zh	本地轴 X
+plugin.pmx_vmd_reader.field.local_axis_z	en	Local axis Z
+plugin.pmx_vmd_reader.field.local_axis_z	zh	本地轴 Z
+plugin.pmx_vmd_reader.field.look_at	en	Look-at
+plugin.pmx_vmd_reader.field.look_at	zh	注视点
+plugin.pmx_vmd_reader.field.lst	en	LST
+plugin.pmx_vmd_reader.field.lst	zh	LST
+plugin.pmx_vmd_reader.field.magic	en	Magic
+plugin.pmx_vmd_reader.field.magic	zh	魔数
+plugin.pmx_vmd_reader.field.mass	en	Mass
+plugin.pmx_vmd_reader.field.mass	zh	质量
+plugin.pmx_vmd_reader.field.material_index	en	Material index
+plugin.pmx_vmd_reader.field.material_index	zh	材质索引
+plugin.pmx_vmd_reader.field.material_index_size	en	Material index size
+plugin.pmx_vmd_reader.field.material_index_size	zh	材质索引大小
+plugin.pmx_vmd_reader.field.memo	en	Memo
+plugin.pmx_vmd_reader.field.memo	zh	备注
+plugin.pmx_vmd_reader.field.mode	en	Mode
+plugin.pmx_vmd_reader.field.mode	zh	模式
+plugin.pmx_vmd_reader.field.model_name	en	Model name
+plugin.pmx_vmd_reader.field.model_name	zh	模型名
+plugin.pmx_vmd_reader.field.morph_count	en	Morph count
+plugin.pmx_vmd_reader.field.morph_count	zh	形态数
+plugin.pmx_vmd_reader.field.morph_index	en	Morph index
+plugin.pmx_vmd_reader.field.morph_index	zh	形态索引
+plugin.pmx_vmd_reader.field.morph_index_size	en	Morph index size
+plugin.pmx_vmd_reader.field.morph_index_size	zh	形态索引大小
+plugin.pmx_vmd_reader.field.morph_name	en	Morph name
+plugin.pmx_vmd_reader.field.morph_name	zh	形态名
+plugin.pmx_vmd_reader.field.morph_type	en	Type
+plugin.pmx_vmd_reader.field.morph_type	zh	类型
+plugin.pmx_vmd_reader.field.mt	en	MT
+plugin.pmx_vmd_reader.field.mt	zh	MT
+plugin.pmx_vmd_reader.field.name	en	Name
+plugin.pmx_vmd_reader.field.name	zh	名称
+plugin.pmx_vmd_reader.field.name_en	en	Name (English)
+plugin.pmx_vmd_reader.field.name_en	zh	名称（英文）
+plugin.pmx_vmd_reader.field.near_mode	en	Near mode
+plugin.pmx_vmd_reader.field.near_mode	zh	近邻模式
+plugin.pmx_vmd_reader.field.normal	en	Normal
+plugin.pmx_vmd_reader.field.normal	zh	法线
+plugin.pmx_vmd_reader.field.offset	en	Offset
+plugin.pmx_vmd_reader.field.offset	zh	偏移
+plugin.pmx_vmd_reader.field.offset_count	en	Offset count
+plugin.pmx_vmd_reader.field.offset_count	zh	偏移数
+plugin.pmx_vmd_reader.field.operation	en	Operation
+plugin.pmx_vmd_reader.field.operation	zh	操作
+plugin.pmx_vmd_reader.field.p_it	en	P_IT
+plugin.pmx_vmd_reader.field.p_it	zh	P_IT
+plugin.pmx_vmd_reader.field.parent	en	Parent
+plugin.pmx_vmd_reader.field.parent	zh	父级
+plugin.pmx_vmd_reader.field.path	en	Path
+plugin.pmx_vmd_reader.field.path	zh	路径
+plugin.pmx_vmd_reader.field.physics_mode	en	Physics mode
+plugin.pmx_vmd_reader.field.physics_mode	zh	物理模式
+plugin.pmx_vmd_reader.field.pinned_count	en	Pinned vertex count
+plugin.pmx_vmd_reader.field.pinned_count	zh	固定顶点数
+plugin.pmx_vmd_reader.field.position	en	Position
+plugin.pmx_vmd_reader.field.position	zh	位置
+plugin.pmx_vmd_reader.field.pr	en	PR
+plugin.pmx_vmd_reader.field.pr	zh	PR
+plugin.pmx_vmd_reader.field.projection	en	Projection
+plugin.pmx_vmd_reader.field.projection	zh	投影
+plugin.pmx_vmd_reader.field.raw_bytes	en	Raw bytes
+plugin.pmx_vmd_reader.field.raw_bytes	zh	原始字节
+plugin.pmx_vmd_reader.field.remaining_indices	en	Remaining indices
+plugin.pmx_vmd_reader.field.remaining_indices	zh	剩余索引数
+plugin.pmx_vmd_reader.field.restitution	en	Restitution
+plugin.pmx_vmd_reader.field.restitution	zh	弹性
+plugin.pmx_vmd_reader.field.rigid_body_a	en	Rigid body A
+plugin.pmx_vmd_reader.field.rigid_body_a	zh	刚体 A
+plugin.pmx_vmd_reader.field.rigid_body_b	en	Rigid body B
+plugin.pmx_vmd_reader.field.rigid_body_b	zh	刚体 B
+plugin.pmx_vmd_reader.field.rigid_body_index	en	Rigid body index
+plugin.pmx_vmd_reader.field.rigid_body_index	zh	刚体索引
+plugin.pmx_vmd_reader.field.rigid_index_size	en	Rigid body index size
+plugin.pmx_vmd_reader.field.rigid_index_size	zh	刚体索引大小
+plugin.pmx_vmd_reader.field.rotation	en	Rotation
+plugin.pmx_vmd_reader.field.rotation	zh	旋转
+plugin.pmx_vmd_reader.field.rotation_limit_max	en	Rotation limit max
+plugin.pmx_vmd_reader.field.rotation_limit_max	zh	旋转上限
+plugin.pmx_vmd_reader.field.rotation_limit_min	en	Rotation limit min
+plugin.pmx_vmd_reader.field.rotation_limit_min	zh	旋转下限
+plugin.pmx_vmd_reader.field.sdef_c	en	SDEF C
+plugin.pmx_vmd_reader.field.sdef_c	zh	SDEF C
+plugin.pmx_vmd_reader.field.sdef_r0	en	SDEF R0
+plugin.pmx_vmd_reader.field.sdef_r0	zh	SDEF R0
+plugin.pmx_vmd_reader.field.sdef_r1	en	SDEF R1
+plugin.pmx_vmd_reader.field.sdef_r1	zh	SDEF R1
+plugin.pmx_vmd_reader.field.settings_count	en	Settings count
+plugin.pmx_vmd_reader.field.settings_count	zh	设置数
+plugin.pmx_vmd_reader.field.shape	en	Shape
+plugin.pmx_vmd_reader.field.shape	zh	形状
+plugin.pmx_vmd_reader.field.shr	en	SHR
+plugin.pmx_vmd_reader.field.shr	zh	SHR
+plugin.pmx_vmd_reader.field.signature	en	Signature
+plugin.pmx_vmd_reader.field.signature	zh	签名
+plugin.pmx_vmd_reader.field.size	en	Size
+plugin.pmx_vmd_reader.field.size	zh	大小
+plugin.pmx_vmd_reader.field.sk_splt_cl	en	SK_SPLT_CL
+plugin.pmx_vmd_reader.field.sk_splt_cl	zh	SK_SPLT_CL
+plugin.pmx_vmd_reader.field.skhr_cl	en	SKHR_CL
+plugin.pmx_vmd_reader.field.skhr_cl	zh	SKHR_CL
+plugin.pmx_vmd_reader.field.skinning	en	Skinning
+plugin.pmx_vmd_reader.field.skinning	zh	蒙皮
+plugin.pmx_vmd_reader.field.special_flag	en	Special flag
+plugin.pmx_vmd_reader.field.special_flag	zh	特殊标志
+plugin.pmx_vmd_reader.field.specular	en	Specular
+plugin.pmx_vmd_reader.field.specular	zh	高光
+plugin.pmx_vmd_reader.field.specularity	en	Specular strength
+plugin.pmx_vmd_reader.field.specularity	zh	高光强度
+plugin.pmx_vmd_reader.field.sphere_blend	en	Sphere blend
+plugin.pmx_vmd_reader.field.sphere_blend	zh	球面混合
+plugin.pmx_vmd_reader.field.sphere_mode	en	Sphere mode
+plugin.pmx_vmd_reader.field.sphere_mode	zh	球面模式
+plugin.pmx_vmd_reader.field.sphere_texture	en	Sphere texture
+plugin.pmx_vmd_reader.field.sphere_texture	zh	球面贴图
+plugin.pmx_vmd_reader.field.spring_rotation	en	Spring rotation
+plugin.pmx_vmd_reader.field.spring_rotation	zh	旋转弹簧
+plugin.pmx_vmd_reader.field.spring_translation	en	Spring translation
+plugin.pmx_vmd_reader.field.spring_translation	zh	平移弹簧
+plugin.pmx_vmd_reader.field.sr_splt_cl	en	SR_SPLT_CL
+plugin.pmx_vmd_reader.field.sr_splt_cl	zh	SR_SPLT_CL
+plugin.pmx_vmd_reader.field.srhr_cl	en	SRHR_CL
+plugin.pmx_vmd_reader.field.srhr_cl	zh	SRHR_CL
+plugin.pmx_vmd_reader.field.ss_splt_cl	en	SS_SPLT_CL
+plugin.pmx_vmd_reader.field.ss_splt_cl	zh	SS_SPLT_CL
+plugin.pmx_vmd_reader.field.sshr_cl	en	SSHR_CL
+plugin.pmx_vmd_reader.field.sshr_cl	zh	SSHR_CL
+plugin.pmx_vmd_reader.field.tail	en	Tail
+plugin.pmx_vmd_reader.field.tail	zh	尾端
+plugin.pmx_vmd_reader.field.tail_offset	en	Tail offset
+plugin.pmx_vmd_reader.field.tail_offset	zh	尾端偏移
+plugin.pmx_vmd_reader.field.target	en	Target
+plugin.pmx_vmd_reader.field.target	zh	目标
+plugin.pmx_vmd_reader.field.texture_blend	en	Texture blend
+plugin.pmx_vmd_reader.field.texture_blend	zh	贴图混合
+plugin.pmx_vmd_reader.field.texture_index_size	en	Texture index size
+plugin.pmx_vmd_reader.field.texture_index_size	zh	贴图索引大小
+plugin.pmx_vmd_reader.field.toon_blend	en	Toon blend
+plugin.pmx_vmd_reader.field.toon_blend	zh	卡通混合
+plugin.pmx_vmd_reader.field.toon_index	en	Toon index
+plugin.pmx_vmd_reader.field.toon_index	zh	卡通索引
+plugin.pmx_vmd_reader.field.toon_shared	en	Shared toon
+plugin.pmx_vmd_reader.field.toon_shared	zh	共享卡通
+plugin.pmx_vmd_reader.field.torque	en	Torque
+plugin.pmx_vmd_reader.field.torque	zh	扭矩
+plugin.pmx_vmd_reader.field.total_mass	en	Total mass
+plugin.pmx_vmd_reader.field.total_mass	zh	总质量
+plugin.pmx_vmd_reader.field.trailing_bytes	en	Trailing bytes
+plugin.pmx_vmd_reader.field.trailing_bytes	zh	尾部字节数
+plugin.pmx_vmd_reader.field.translation	en	Translation
+plugin.pmx_vmd_reader.field.translation	zh	平移
+plugin.pmx_vmd_reader.field.translation_limit_max	en	Translation limit max
+plugin.pmx_vmd_reader.field.translation_limit_max	zh	平移上限
+plugin.pmx_vmd_reader.field.translation_limit_min	en	Translation limit min
+plugin.pmx_vmd_reader.field.translation_limit_min	zh	平移下限
+plugin.pmx_vmd_reader.field.triangle_count	en	Triangle count
+plugin.pmx_vmd_reader.field.triangle_count	zh	三角形数
+plugin.pmx_vmd_reader.field.uv	en	UV
+plugin.pmx_vmd_reader.field.uv	zh	UV
+plugin.pmx_vmd_reader.field.v_it	en	V_IT
+plugin.pmx_vmd_reader.field.v_it	zh	V_IT
+plugin.pmx_vmd_reader.field.vc	en	VC
+plugin.pmx_vmd_reader.field.vc	zh	VC
+plugin.pmx_vmd_reader.field.vcf	en	VCF
+plugin.pmx_vmd_reader.field.vcf	zh	VCF
+plugin.pmx_vmd_reader.field.velocity	en	Velocity
+plugin.pmx_vmd_reader.field.velocity	zh	速度
+plugin.pmx_vmd_reader.field.version	en	Version
+plugin.pmx_vmd_reader.field.version	zh	版本
+plugin.pmx_vmd_reader.field.vertex_index	en	Vertex index
+plugin.pmx_vmd_reader.field.vertex_index	zh	顶点索引
+plugin.pmx_vmd_reader.field.vertex_index_size	en	Vertex index size
+plugin.pmx_vmd_reader.field.vertex_index_size	zh	顶点索引大小
+plugin.pmx_vmd_reader.field.vertex_number	en	Vertex %d
+plugin.pmx_vmd_reader.field.vertex_number	zh	顶点 %d
+plugin.pmx_vmd_reader.field.visible	en	Visible
+plugin.pmx_vmd_reader.field.visible	zh	可见
+plugin.pmx_vmd_reader.field.vst	en	VST
+plugin.pmx_vmd_reader.field.vst	zh	VST
+plugin.pmx_vmd_reader.field.weight	en	Weight
+plugin.pmx_vmd_reader.field.weight	zh	权重
+plugin.pmx_vmd_reader.field.weight_number	en	Weight %d
+plugin.pmx_vmd_reader.field.weight_number	zh	权重 %d
+plugin.pmx_vmd_reader.file.label	en	File
+plugin.pmx_vmd_reader.file.label	zh	文件
+plugin.pmx_vmd_reader.file.open	en	Open…
+plugin.pmx_vmd_reader.file.open	zh	打开…
+plugin.pmx_vmd_reader.file.open_caption	en	Open PMX or VMD
+plugin.pmx_vmd_reader.file.open_caption	zh	打开 PMX 或 VMD
+plugin.pmx_vmd_reader.file.reload	en	Reload
+plugin.pmx_vmd_reader.file.reload	zh	重新载入
+plugin.pmx_vmd_reader.filter.all	en	All files (*)
+plugin.pmx_vmd_reader.filter.all	zh	所有文件 (*)
+plugin.pmx_vmd_reader.filter.both	en	PMX / VMD (*.pmx *.vmd)
+plugin.pmx_vmd_reader.filter.both	zh	PMX / VMD (*.pmx *.vmd)
+plugin.pmx_vmd_reader.filter.pmx	en	PMX model (*.pmx)
+plugin.pmx_vmd_reader.filter.pmx	zh	PMX 模型 (*.pmx)
+plugin.pmx_vmd_reader.filter.vmd	en	VMD motion (*.vmd)
+plugin.pmx_vmd_reader.filter.vmd	zh	VMD 动作 (*.vmd)
+plugin.pmx_vmd_reader.flag.bone.append_move	en	Inherit translation
+plugin.pmx_vmd_reader.flag.bone.append_move	zh	继承平移
+plugin.pmx_vmd_reader.flag.bone.append_rotate	en	Inherit rotation
+plugin.pmx_vmd_reader.flag.bone.append_rotate	zh	继承旋转
+plugin.pmx_vmd_reader.flag.bone.controllable	en	Controllable
+plugin.pmx_vmd_reader.flag.bone.controllable	zh	可操作
+plugin.pmx_vmd_reader.flag.bone.deform_after_physics	en	Deform after physics
+plugin.pmx_vmd_reader.flag.bone.deform_after_physics	zh	物理后变形
+plugin.pmx_vmd_reader.flag.bone.external_parent	en	External parent
+plugin.pmx_vmd_reader.flag.bone.external_parent	zh	外部父级
+plugin.pmx_vmd_reader.flag.bone.fixed_axis	en	Fixed axis
+plugin.pmx_vmd_reader.flag.bone.fixed_axis	zh	轴固定
+plugin.pmx_vmd_reader.flag.bone.ik	en	IK
+plugin.pmx_vmd_reader.flag.bone.ik	zh	IK
+plugin.pmx_vmd_reader.flag.bone.local_axis	en	Local axis
+plugin.pmx_vmd_reader.flag.bone.local_axis	zh	本地轴
+plugin.pmx_vmd_reader.flag.bone.movable	en	Movable
+plugin.pmx_vmd_reader.flag.bone.movable	zh	可移动
+plugin.pmx_vmd_reader.flag.bone.rotatable	en	Rotatable
+plugin.pmx_vmd_reader.flag.bone.rotatable	zh	可旋转
+plugin.pmx_vmd_reader.flag.bone.tail_is_bone	en	Tail is a bone index
+plugin.pmx_vmd_reader.flag.bone.tail_is_bone	zh	尾端为骨骼索引
+plugin.pmx_vmd_reader.flag.bone.visible	en	Visible
+plugin.pmx_vmd_reader.flag.bone.visible	zh	可见
+plugin.pmx_vmd_reader.flag.material.double_sided	en	Double sided
+plugin.pmx_vmd_reader.flag.material.double_sided	zh	双面绘制
+plugin.pmx_vmd_reader.flag.material.edge	en	Edge
+plugin.pmx_vmd_reader.flag.material.edge	zh	轮廓
+plugin.pmx_vmd_reader.flag.material.ground_shadow	en	Ground shadow
+plugin.pmx_vmd_reader.flag.material.ground_shadow	zh	地面阴影
+plugin.pmx_vmd_reader.flag.material.self_shadow	en	Self shadow
+plugin.pmx_vmd_reader.flag.material.self_shadow	zh	自阴影
+plugin.pmx_vmd_reader.flag.material.self_shadow_map	en	Self shadow map
+plugin.pmx_vmd_reader.flag.material.self_shadow_map	zh	自阴影贴图
+plugin.pmx_vmd_reader.flag.soft_body.b_lnk	en	B-Lnk
+plugin.pmx_vmd_reader.flag.soft_body.b_lnk	zh	B-Lnk
+plugin.pmx_vmd_reader.flag.soft_body.cluster	en	Cluster
+plugin.pmx_vmd_reader.flag.soft_body.cluster	zh	簇
+plugin.pmx_vmd_reader.flag.soft_body.link	en	Link
+plugin.pmx_vmd_reader.flag.soft_body.link	zh	链接
+plugin.pmx_vmd_reader.format.pmx	en	PMX %s model
+plugin.pmx_vmd_reader.format.pmx	zh	PMX %s 模型
+plugin.pmx_vmd_reader.format.vmd	en	VMD %d motion
+plugin.pmx_vmd_reader.format.vmd	zh	VMD %d 动作
+plugin.pmx_vmd_reader.node.anchor	en	Anchor %d
+plugin.pmx_vmd_reader.node.anchor	zh	锚点 %d
+plugin.pmx_vmd_reader.node.bone	en	Bone %d
+plugin.pmx_vmd_reader.node.bone	zh	骨骼 %d
+plugin.pmx_vmd_reader.node.display_frame	en	Display Frame %d
+plugin.pmx_vmd_reader.node.display_frame	zh	显示框 %d
+plugin.pmx_vmd_reader.node.entry	en	Entry %d
+plugin.pmx_vmd_reader.node.entry	zh	条目 %d
+plugin.pmx_vmd_reader.node.face	en	Face %d
+plugin.pmx_vmd_reader.node.face	zh	面 %d
+plugin.pmx_vmd_reader.node.frame	en	Frame %d
+plugin.pmx_vmd_reader.node.frame	zh	帧 %d
+plugin.pmx_vmd_reader.node.incomplete_face	en	Incomplete face
+plugin.pmx_vmd_reader.node.incomplete_face	zh	不完整的面
+plugin.pmx_vmd_reader.node.joint	en	Joint %d
+plugin.pmx_vmd_reader.node.joint	zh	关节 %d
+plugin.pmx_vmd_reader.node.material	en	Material %d
+plugin.pmx_vmd_reader.node.material	zh	材质 %d
+plugin.pmx_vmd_reader.node.morph	en	Morph %d
+plugin.pmx_vmd_reader.node.morph	zh	形态 %d
+plugin.pmx_vmd_reader.node.offset	en	Offset %d
+plugin.pmx_vmd_reader.node.offset	zh	偏移 %d
+plugin.pmx_vmd_reader.node.pinned_vertex	en	Pinned Vertex %d
+plugin.pmx_vmd_reader.node.pinned_vertex	zh	固定顶点 %d
+plugin.pmx_vmd_reader.node.rigid_body	en	Rigid Body %d
+plugin.pmx_vmd_reader.node.rigid_body	zh	刚体 %d
+plugin.pmx_vmd_reader.node.soft_body	en	Soft Body %d
+plugin.pmx_vmd_reader.node.soft_body	zh	柔体 %d
+plugin.pmx_vmd_reader.node.texture	en	Texture %d
+plugin.pmx_vmd_reader.node.texture	zh	贴图 %d
+plugin.pmx_vmd_reader.node.vertex	en	Vertex %d
+plugin.pmx_vmd_reader.node.vertex	zh	顶点 %d
+plugin.pmx_vmd_reader.read_failed	en	Cannot read %s: %s
+plugin.pmx_vmd_reader.read_failed	zh	无法读取 %s：%s
+plugin.pmx_vmd_reader.ready	en	%s, %d bytes
+plugin.pmx_vmd_reader.ready	zh	%s，%d 字节
+plugin.pmx_vmd_reader.row	en	PMX / VMD Reader…
+plugin.pmx_vmd_reader.row	zh	PMX 与 VMD 阅读器…
+plugin.pmx_vmd_reader.section.bone_keys	en	Bone Keyframes (%d)
+plugin.pmx_vmd_reader.section.bone_keys	zh	骨骼关键帧 (%d)
+plugin.pmx_vmd_reader.section.bones	en	Bones (%d)
+plugin.pmx_vmd_reader.section.bones	zh	骨骼 (%d)
+plugin.pmx_vmd_reader.section.camera_keys	en	Camera Keyframes (%d)
+plugin.pmx_vmd_reader.section.camera_keys	zh	镜头关键帧 (%d)
+plugin.pmx_vmd_reader.section.faces	en	Faces (%d)
+plugin.pmx_vmd_reader.section.faces	zh	面 (%d)
+plugin.pmx_vmd_reader.section.frames	en	Display Frames (%d)
+plugin.pmx_vmd_reader.section.frames	zh	显示框 (%d)
+plugin.pmx_vmd_reader.section.header	en	Header
+plugin.pmx_vmd_reader.section.header	zh	文件头
+plugin.pmx_vmd_reader.section.ik_keys	en	IK Keyframes (%d)
+plugin.pmx_vmd_reader.section.ik_keys	zh	IK 关键帧 (%d)
+plugin.pmx_vmd_reader.section.joints	en	Joints (%d)
+plugin.pmx_vmd_reader.section.joints	zh	关节 (%d)
+plugin.pmx_vmd_reader.section.light_keys	en	Light Keyframes (%d)
+plugin.pmx_vmd_reader.section.light_keys	zh	灯光关键帧 (%d)
+plugin.pmx_vmd_reader.section.materials	en	Materials (%d)
+plugin.pmx_vmd_reader.section.materials	zh	材质 (%d)
+plugin.pmx_vmd_reader.section.model_info	en	Model Info
+plugin.pmx_vmd_reader.section.model_info	zh	模型信息
+plugin.pmx_vmd_reader.section.morph_keys	en	Morph Keyframes (%d)
+plugin.pmx_vmd_reader.section.morph_keys	zh	形态关键帧 (%d)
+plugin.pmx_vmd_reader.section.morphs	en	Morphs (%d)
+plugin.pmx_vmd_reader.section.morphs	zh	形态 (%d)
+plugin.pmx_vmd_reader.section.rigid_bodies	en	Rigid Bodies (%d)
+plugin.pmx_vmd_reader.section.rigid_bodies	zh	刚体 (%d)
+plugin.pmx_vmd_reader.section.shadow_keys	en	Self Shadow Keyframes (%d)
+plugin.pmx_vmd_reader.section.shadow_keys	zh	自阴影关键帧 (%d)
+plugin.pmx_vmd_reader.section.soft_bodies	en	Soft Bodies (%d)
+plugin.pmx_vmd_reader.section.soft_bodies	zh	柔体 (%d)
+plugin.pmx_vmd_reader.section.textures	en	Textures (%d)
+plugin.pmx_vmd_reader.section.textures	zh	贴图 (%d)
+plugin.pmx_vmd_reader.section.trailing_bytes	en	Trailing Bytes
+plugin.pmx_vmd_reader.section.trailing_bytes	zh	尾部字节
+plugin.pmx_vmd_reader.section.vertices	en	Vertices (%d)
+plugin.pmx_vmd_reader.section.vertices	zh	顶点 (%d)
+plugin.pmx_vmd_reader.title	en	PMX / VMD Reader
+plugin.pmx_vmd_reader.title	zh	PMX 与 VMD 阅读器
+plugin.pmx_vmd_reader.tree.header	en	Key
+plugin.pmx_vmd_reader.tree.header	zh	项
+plugin.pmx_vmd_reader.type.boolean	en	Boolean
+plugin.pmx_vmd_reader.type.boolean	zh	布尔
+plugin.pmx_vmd_reader.type.bytes	en	Bytes
+plugin.pmx_vmd_reader.type.bytes	zh	字节
+plugin.pmx_vmd_reader.type.curve	en	Curve
+plugin.pmx_vmd_reader.type.curve	zh	曲线
+plugin.pmx_vmd_reader.type.enum	en	Enum
+plugin.pmx_vmd_reader.type.enum	zh	枚举
+plugin.pmx_vmd_reader.type.flags	en	Flags
+plugin.pmx_vmd_reader.type.flags	zh	标志位
+plugin.pmx_vmd_reader.type.float	en	Float
+plugin.pmx_vmd_reader.type.float	zh	浮点数
+plugin.pmx_vmd_reader.type.hex	en	Hex
+plugin.pmx_vmd_reader.type.hex	zh	十六进制
+plugin.pmx_vmd_reader.type.index	en	Index
+plugin.pmx_vmd_reader.type.index	zh	索引
+plugin.pmx_vmd_reader.type.integer	en	Integer
+plugin.pmx_vmd_reader.type.integer	zh	整数
+plugin.pmx_vmd_reader.type.quaternion	en	Quaternion
+plugin.pmx_vmd_reader.type.quaternion	zh	四元数
+plugin.pmx_vmd_reader.type.string	en	String
+plugin.pmx_vmd_reader.type.string	zh	字符串
+plugin.pmx_vmd_reader.type.vector2	en	Vector 2
+plugin.pmx_vmd_reader.type.vector2	zh	二维向量
+plugin.pmx_vmd_reader.type.vector3	en	Vector 3
+plugin.pmx_vmd_reader.type.vector3	zh	三维向量
+plugin.pmx_vmd_reader.type.vector4	en	Vector 4
+plugin.pmx_vmd_reader.type.vector4	zh	四维向量
+plugin.pmx_vmd_reader.value.no	en	No
+plugin.pmx_vmd_reader.value.no	zh	否
+plugin.pmx_vmd_reader.value.unnamed	en	(unnamed)
+plugin.pmx_vmd_reader.value.unnamed	zh	（未命名）
+plugin.pmx_vmd_reader.value.yes	en	Yes
+plugin.pmx_vmd_reader.value.yes	zh	是
