@@ -7,19 +7,28 @@ PythonSink::~PythonSink() { release(); }
 
 void PythonSink::release() {
     Py_CLEAR(pending_key_);
-    for (PyObject *one : containers_)
-        Py_XDECREF(one);
     containers_.clear();
-    root_ = nullptr;
+    Py_CLEAR(root_);
+}
+
+void PythonSink::set_failed(const char *why) {
+    if (failed_)
+        return;
+    failed_ = true;
+    PyErr_SetString(PyExc_RuntimeError, why);
 }
 
 PyObject *PythonSink::take() {
-    if (failed_ || root_ == nullptr) {
-        release();
+    containers_.clear();
+    Py_CLEAR(pending_key_);
+    if (failed_) {
+        Py_CLEAR(root_);
         return nullptr;
     }
-    PyObject *root = Py_NewRef(root_);
-    release();
+    PyObject *root = root_;
+    root_ = nullptr;
+    if (root == nullptr)
+        return Py_NewRef(Py_None);
     return root;
 }
 
@@ -28,21 +37,40 @@ void PythonSink::put(PyObject *value) {
         failed_ = true;
         return;
     }
-    if (failed_ || containers_.empty()) {
+    if (failed_) {
         Py_DECREF(value);
-        if (!failed_) {
-            failed_ = true;
-            PyErr_SetString(PyExc_RuntimeError,
-                            "an answer's data is one object, and this call wrote a value outside one");
+        return;
+    }
+    if (containers_.empty()) {
+        if (root_ != nullptr) {
+            Py_DECREF(value);
+            set_failed("an answer is one value, and this call wrote another at the top level");
+            return;
         }
+        root_ = value;
         return;
     }
     PyObject *top = containers_.back();
+    if (pending_key_ != nullptr) {
+        if (!PyDict_Check(top)) {
+            Py_CLEAR(pending_key_);
+            Py_DECREF(value);
+            set_failed("a key can only name a member of an object");
+            return;
+        }
+    } else if (!PyList_Check(top)) {
+        Py_DECREF(value);
+        set_failed("a value in an object needs a key");
+        return;
+    }
     const int written = pending_key_ != nullptr ? PyDict_SetItem(top, pending_key_, value) : PyList_Append(top, value);
     Py_CLEAR(pending_key_);
-    Py_DECREF(value);
-    if (written != 0)
+    if (written != 0) {
         failed_ = true;
+        Py_DECREF(value);
+        return;
+    }
+    Py_DECREF(value);
 }
 
 void PythonSink::open(PyObject *container) {
@@ -50,26 +78,53 @@ void PythonSink::open(PyObject *container) {
         failed_ = true;
         return;
     }
-    if (containers_.empty()) {
-        Py_DECREF(container);
-        failed_ = true;
-        PyErr_SetString(PyExc_RuntimeError,
-                        "an answer's data is one object, and this call opened another one beside it");
-        return;
-    }
-    Py_INCREF(container);
-    put(container);
     if (failed_) {
         Py_DECREF(container);
         return;
     }
+    if (containers_.empty()) {
+        if (root_ != nullptr) {
+            Py_DECREF(container);
+            set_failed("an answer is one value, and this call wrote another at the top level");
+            return;
+        }
+        root_ = container;
+        containers_.push_back(container);
+        return;
+    }
+    PyObject *top = containers_.back();
+    if (pending_key_ != nullptr) {
+        if (!PyDict_Check(top)) {
+            Py_CLEAR(pending_key_);
+            Py_DECREF(container);
+            set_failed("a key can only name a member of an object");
+            return;
+        }
+    } else if (!PyList_Check(top)) {
+        Py_DECREF(container);
+        set_failed("a value in an object needs a key");
+        return;
+    }
+    const int written =
+        pending_key_ != nullptr ? PyDict_SetItem(top, pending_key_, container) : PyList_Append(top, container);
+    Py_CLEAR(pending_key_);
+    if (written != 0) {
+        failed_ = true;
+        Py_DECREF(container);
+        return;
+    }
     containers_.push_back(container);
+    Py_DECREF(container);
 }
 
-void PythonSink::close() {
-    if (containers_.size() < 2)
+void PythonSink::close(bool array) {
+    if (failed_ || containers_.empty())
         return;
-    Py_DECREF(containers_.back());
+    PyObject *top = containers_.back();
+    if (array ? !PyList_Check(top) : !PyDict_Check(top)) {
+        set_failed(array ? "an array closed where an object was open" : "an object closed where an array was open");
+        return;
+    }
     containers_.pop_back();
 }
 
@@ -78,17 +133,30 @@ void PythonSink::key(std::string_view name) {
     if (failed_)
         return;
     if (containers_.empty()) {
-        root_ = PyDict_New();
-        if (root_ == nullptr) {
+        if (root_ != nullptr) {
+            set_failed("a key can only name a member of an object");
+            return;
+        }
+        PyObject *root = PyDict_New();
+        if (root == nullptr) {
             failed_ = true;
             return;
         }
-        containers_.push_back(root_);
+        root_ = root;
+        containers_.push_back(root);
+    }
+    PyObject *top = containers_.back();
+    if (!PyDict_Check(top)) {
+        set_failed("a key can only name a member of an object");
+        return;
+    }
+    PyObject *key = PyUnicode_FromStringAndSize(name.data(), static_cast<Py_ssize_t>(name.size()));
+    if (key == nullptr) {
+        failed_ = true;
+        return;
     }
     Py_CLEAR(pending_key_);
-    pending_key_ = PyUnicode_FromStringAndSize(name.data(), static_cast<Py_ssize_t>(name.size()));
-    if (pending_key_ == nullptr)
-        failed_ = true;
+    pending_key_ = key;
 }
 
 void PythonSink::text(std::string_view value) {
@@ -133,7 +201,7 @@ void PythonSink::begin_object() {
     open(PyDict_New());
 }
 
-void PythonSink::end_object() { close(); }
+void PythonSink::end_object() { close(false); }
 
 void PythonSink::begin_array() {
     note_written();
@@ -142,7 +210,7 @@ void PythonSink::begin_array() {
     open(PyList_New(0));
 }
 
-void PythonSink::end_array() { close(); }
+void PythonSink::end_array() { close(true); }
 
 }
 }

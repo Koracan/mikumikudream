@@ -37,7 +37,8 @@ struct Writes {
 
 //   The handle an answer's typed values are written through: the front end that will consume the answer supplies the
 //   sink before the call, the operator writes into it while it runs, and the door appends its own keys afterwards. Nobody
-//   on this path builds text, and a number stays a number all the way to the other side.
+//   on this path builds text, and a number stays a number all the way to the other side. A scalar or array written with
+//   no key is the root result; nothing written is None; keys open an object result.
 struct OperatorData {
     io::DataSink *sink = nullptr;
 
@@ -82,6 +83,11 @@ struct OperatorData {
     OperatorData null() const {
         if (sink != nullptr)
             sink->null();
+        return *this;
+    }
+    OperatorData nullable() const {
+        if (sink != nullptr)
+            sink->nullable();
         return *this;
     }
     OperatorData begin_object() const {

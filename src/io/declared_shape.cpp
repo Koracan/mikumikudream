@@ -4,100 +4,148 @@
 
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace mmdm {
 namespace io {
 namespace {
 
-//   A declared path read as the segments this tree spells: 'a.b' is a key of an object, 'a[]' is one element of a list
-//   (a step that names no key) and 'a[].b' is a key of the object each element of that list carries.
-std::vector<std::string> segments_of_path(const std::string &path) {
-    std::vector<std::string> out;
-    std::string segment;
-    for (const char one : path) {
-        if (one == ']') {
-            out.push_back(std::string());
+struct PathStep {
+    bool element = false;
+    std::string key;
+};
+
+std::vector<PathStep> steps_of(const std::string &path) {
+    std::vector<PathStep> out;
+    std::size_t at = 0;
+    while (at < path.size()) {
+        if (path[at] == '.') {
+            ++at;
             continue;
         }
-        if (one == '.' || one == '[') {
-            if (!segment.empty()) {
-                out.push_back(segment);
-                segment.clear();
-            }
+        if (path[at] == '[' && at + 1 < path.size() && path[at + 1] == ']') {
+            out.push_back(PathStep{true, std::string()});
+            at += 2;
             continue;
         }
-        segment.push_back(one);
+        const std::size_t begin = at;
+        while (at < path.size() && path[at] != '.' && path[at] != '[')
+            ++at;
+        out.push_back(PathStep{false, path.substr(begin, at - begin)});
     }
-    if (!segment.empty())
-        out.push_back(segment);
     return out;
 }
 
-void insert_declared_key(std::vector<DeclaredNode> &fields, const std::vector<std::string> &segments, std::size_t at,
-                         const char *type) {
-    while (at < segments.size() && segments[at].empty())
-        ++at;
-    if (at >= segments.size())
-        return;
-    DeclaredNode *node = nullptr;
-    for (DeclaredNode &one : fields) {
-        if (one.name == segments[at])
-            node = &one;
-    }
-    if (node == nullptr) {
-        fields.push_back(DeclaredNode{segments[at], std::string(), std::string(), {}});
-        node = &fields.back();
-    }
-    std::size_t next = at + 1;
-    while (next < segments.size() && segments[next].empty())
-        ++next;
-    if (next >= segments.size()) {
-        if (at + 1 < segments.size()) {
-            if (node->element.empty())
-                node->element = type;
-        } else if (node->type.empty()) {
-            node->type = type;
-        }
+void apply_kind(DeclaredNode &node, const DeclaringSink::Written &one) {
+    if (one.type.empty()) {
+        node.nullable = true;
         return;
     }
-    insert_declared_key(node->fields, segments, next, type);
+    if (node.type.empty() || node.type == DeclaringSink::kNone) {
+        node.type = one.type;
+        node.nullable = node.nullable || one.nullable;
+        return;
+    }
+    if (one.type == node.type) {
+        node.nullable = node.nullable || one.nullable;
+        return;
+    }
+    if (node.type == DeclaringSink::kNull) {
+        node.type = one.type;
+        node.nullable = true;
+        return;
+    }
+    if (one.type == DeclaringSink::kNull) {
+        node.nullable = true;
+        return;
+    }
+    node.type = DeclaringSink::kAny;
+    node.nullable = node.nullable || one.nullable;
 }
 
-void write_flat_shape(TextBuilder &out, const std::vector<DeclaredNode> &fields);
+DeclaredNode &field_named(DeclaredNode &node, const std::string &name) {
+    if (node.type.empty() || node.type == DeclaringSink::kNone)
+        node.type = DeclaringSink::kObject;
+    else if (node.type == DeclaringSink::kNull) {
+        node.type = DeclaringSink::kObject;
+        node.nullable = true;
+    }
+    for (DeclaredNode &field : node.fields) {
+        if (field.name == name)
+            return field;
+    }
+    DeclaredNode field;
+    field.name = name;
+    node.fields.push_back(std::move(field));
+    return node.fields.back();
+}
 
-void write_flat_type(TextBuilder &out, const DeclaredNode &node) {
+DeclaredNode &element_of(DeclaredNode &node) {
+    if (node.type.empty() || node.type == DeclaringSink::kNone)
+        node.type = DeclaringSink::kList;
+    else if (node.type == DeclaringSink::kNull) {
+        node.type = DeclaringSink::kList;
+        node.nullable = true;
+    }
+    if (node.element.empty())
+        node.element.push_back(DeclaredNode{});
+    return node.element[0];
+}
+
+void normalize(DeclaredNode &node) {
+    if (node.type.empty())
+        node.type = DeclaringSink::kAny;
+    if (node.type == DeclaringSink::kList && node.element.empty()) {
+        DeclaredNode any;
+        any.type = DeclaringSink::kAny;
+        node.element.push_back(std::move(any));
+    }
+    for (DeclaredNode &field : node.fields)
+        normalize(field);
+    for (DeclaredNode &element : node.element)
+        normalize(element);
+}
+
+void write_expression(TextBuilder &out, const DeclaredNode &node) {
     if (node.type == DeclaringSink::kObject && !node.fields.empty()) {
-        write_flat_shape(out, node.fields);
-        return;
-    }
-    if (node.type == DeclaringSink::kList && !node.fields.empty()) {
+        out.literal("{");
+        for (std::size_t i = 0; i < node.fields.size(); ++i) {
+            if (i != 0)
+                out.literal(", ");
+            out.literal(node.fields[i].name).literal(": ");
+            write_expression(out, node.fields[i]);
+        }
+        out.literal("}");
+    } else if (node.type == DeclaringSink::kList) {
         out.literal("list[");
-        write_flat_shape(out, node.fields);
+        if (node.element.empty())
+            out.literal("_typing.Any");
+        else
+            write_expression(out, node.element[0]);
         out.literal("]");
-        return;
+    } else {
+        out.literal(python_type_name(node.type));
     }
-    out.literal(python_type_name(node.type));
+    if (node.nullable && node.type != DeclaringSink::kNull && node.type != DeclaringSink::kNone &&
+        node.type != DeclaringSink::kAny)
+        out.literal(" | None");
 }
 
-void write_flat_shape(TextBuilder &out, const std::vector<DeclaredNode> &fields) {
-    out.literal("{");
-    for (std::size_t i = 0; i < fields.size(); ++i) {
-        if (i != 0)
-            out.literal(", ");
-        out.text(fields[i].name).literal(": ");
-        write_flat_type(out, fields[i]);
+}
+
+DeclaredNode declared_shape(const std::vector<DeclaringSink::Written> &written) {
+    DeclaredNode root;
+    root.type = DeclaringSink::kNone;
+    for (const DeclaringSink::Written &one : written) {
+        const std::vector<PathStep> steps = steps_of(one.path);
+        DeclaredNode *node = &root;
+        for (const PathStep &step : steps)
+            node = step.element ? &element_of(*node) : &field_named(*node, step.key);
+        apply_kind(*node, one);
     }
-    out.literal("}");
-}
-
-}
-
-std::vector<DeclaredNode> declared_nodes(const std::vector<DeclaringSink::Written> &written) {
-    std::vector<DeclaredNode> fields;
-    for (const DeclaringSink::Written &one : written)
-        insert_declared_key(fields, segments_of_path(one.path), 0, one.type);
-    return fields;
+    normalize(root);
+    return root;
 }
 
 std::string python_type_name(const std::string &declared) {
@@ -109,7 +157,7 @@ std::string python_type_name(const std::string &declared) {
         return "float";
     if (declared == DeclaringSink::kTruth)
         return "bool";
-    if (declared == DeclaringSink::kNull)
+    if (declared == DeclaringSink::kNull || declared == DeclaringSink::kNone)
         return "None";
     if (declared == DeclaringSink::kObject)
         return "dict";
@@ -118,9 +166,9 @@ std::string python_type_name(const std::string &declared) {
     return "_typing.Any";
 }
 
-std::string declared_python_expression(const std::vector<DeclaredNode> &fields) {
+std::string declared_python_expression(const DeclaredNode &root) {
     TextBuilder out;
-    write_flat_shape(out, fields);
+    write_expression(out, root);
     return out.take();
 }
 
