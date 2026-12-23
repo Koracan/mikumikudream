@@ -1,4 +1,5 @@
 #include "gui/viewport.h"
+#include "gui/gizmo_layer.h"
 
 #include "gui/window.h"
 
@@ -55,17 +56,6 @@ RenderCoreWire wire_of(const Vec3 &from, const Vec3 &to, const float *colour) {
     return wire;
 }
 
-//   The handle wires are laid out by the calls in the item's logical pixels, and the drawing folds a screen line into
-//   NDC as device pixels: only x and y move to device pixels, because the drawing reads no z.
-RenderCoreWire handle_wire_of(const operators::HandleWire &handle, float ratio) {
-    RenderCoreWire wire = wire_of(handle.from, handle.to, handle.colour);
-    wire.from.x = handle.from.x * ratio;
-    wire.from.y = handle.from.y * ratio;
-    wire.to.x = handle.to.x * ratio;
-    wire.to.y = handle.to.y * ratio;
-    return wire;
-}
-
 }
 
 std::string pointer_button_values(std::string_view separator) {
@@ -74,7 +64,7 @@ std::string pointer_button_values(std::string_view separator) {
     return values.take();
 }
 
-Viewport::Viewport(QQuickItem *parent) : QQuickRhiItem(parent) {
+Viewport::Viewport(QQuickItem *parent) : QQuickRhiItem(parent), gizmo_(new GizmoLayer(this)) {
     //   The render target is the scene graph's own: this path has no second device, so it reads nothing back.
     setImplicitSize(64, 64);
     setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton | Qt::MiddleButton);
@@ -86,9 +76,9 @@ Viewport::Viewport(QQuickItem *parent) : QQuickRhiItem(parent) {
 Viewport::~Viewport() = default;
 
 void Viewport::take_batch(session::ViewportScene scene, const cpu_render::DisplayOptions &display,
-                          const std::vector<operators::HandleWire> &handles, const std::string &key,
-                          const ViewportSite &site) {
-    auto fresh = std::make_shared<const ViewportBatch>(ViewportBatch{std::move(scene), display, handles});
+                          operators::HandleOverlay handles, const std::string &key, const ViewportSite &site) {
+    auto fresh = std::make_shared<const ViewportBatch>(ViewportBatch{std::move(scene), display});
+    gizmo_->show_handles(fresh->scene.ok ? std::move(handles) : operators::HandleOverlay{});
     batch_key_ = key;
     batch_site_ = site;
     identity_ = fresh->scene.identity;
@@ -128,8 +118,6 @@ QSize Viewport::pixels() const {
 
 QSize Viewport::canvas() const { return QSize(static_cast<int>(width()), static_cast<int>(height())); }
 
-//   How many target pixels one canvas pixel takes up: the handle wires are laid out in canvas pixels, and the drawing
-//   folds a screen line into NDC as target pixels.
 float Viewport::device_ratio_at(const QSize &pixels) const {
     const QSize painted = canvas();
     if (painted.width() <= 0 || pixels.width() <= 0)
@@ -139,7 +127,7 @@ float Viewport::device_ratio_at(const QSize &pixels) const {
 
 //   This batch as the drawing takes it: the vertices, the skin attributes, the morph offsets, one beat's bone
 //   matrices and morph weights, the index stream and the material segments, the lines in the world (the grid and the
-//   axes), the handle wires on the screen, and the bone overlay's facts. The camera and the pixel pair come from the
+//   axes), and the bone overlay's facts. The camera and the pixel pair come from the
 //   batch that was handed down; this item computes neither.
 RenderCoreFrame Viewport::frame_of(const ViewportBatch &batch, const QSize &pixels) {
     const session::ViewportScene &scene = batch.scene;
@@ -188,8 +176,6 @@ RenderCoreFrame Viewport::frame_of(const ViewportBatch &batch, const QSize &pixe
     frame.batch_identity = scene.identity;
     for (const cpu_render::LineSegment &segment : cpu_render::overlay_segments(batch.display))
         frame.in_world.push_back(wire_of(segment.from, segment.to, segment.colour));
-    for (const operators::HandleWire &handle : batch.handles)
-        frame.on_screen.push_back(handle_wire_of(handle, ratio));
     frame.bone_overlay = scene.bone_overlay;
     frame.bone_overlay_scale = ratio;
     //   窗口这一路没有那张对照表：染色是 render_frame 这一次调用的参数，这里明写"没有"，而不是把这一格留给
@@ -278,8 +264,14 @@ void Viewport::releaseResources() {
 
 //   The pointer cells this item keeps for its own readings: the event it last received and how many it has received.
 void Viewport::note_pointer(const PointerEvent &event) {
+    gizmo_->hover(Vec2{static_cast<float>(event.x), static_cast<float>(event.y)});
     last_pointer_ = event;
     ++pointer_events_;
+}
+
+void Viewport::hoverLeaveEvent(QHoverEvent *event) {
+    gizmo_->hover(std::nullopt);
+    QQuickRhiItem::hoverLeaveEvent(event);
 }
 
 void Viewport::mousePressEvent(QMouseEvent *event) {

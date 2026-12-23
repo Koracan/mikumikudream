@@ -291,7 +291,7 @@ BeatBatchSlot a_batch_of(const EditData &edit, const View &stepped, const Viewpo
     batch.site = site;
     batch.display = stepped.display();
     if (stepped.display().gizmo)
-        batch.handles = handle_wires(handles_of(edit, stepped, static_cast<FrameIndex>(batch.scene.frame), site));
+        batch.handles = handle_overlay_of(edit, stepped, static_cast<FrameIndex>(batch.scene.frame), site);
     return batch;
 }
 

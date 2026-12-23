@@ -4,6 +4,7 @@
 #include "core/math.h"
 #include "session/selection.h"
 
+#include <array>
 #include <string>
 #include <vector>
 
@@ -120,13 +121,19 @@ Vec3 gizmo_key_axis(const Vec3 &world_axis, const Quat &parent_world_rotation);
 Vec3 gizmo_world_axis(const Vec3 &key_axis, const Quat &parent_world_rotation);
 
 constexpr float kGizmoHandlePixels = 90.0f;
-constexpr float kGizmoHitTolerancePixels = 8.0f;
+constexpr float kGizmoHitTolerancePixels = 6.0f;
 
 enum class GizmoHandleMode { Translate, Rotate };
 const char *gizmo_handle_mode_name(GizmoHandleMode mode);
 std::vector<GizmoHandle> gizmo_handle_mode_handles(GizmoHandleMode mode);
 
+std::array<GizmoHandle, 2> gizmo_plane_axes(GizmoHandle plane);
+
 struct GizmoHitRequest {
+    Vec3 sightline() const;
+    Vec2 screen_vector(Vec3 vector) const;
+
+    Vec3 fixed_axis;
     Mat4 view;
     Mat4 projection;
     int width = 0, height = 0;
@@ -144,7 +151,9 @@ struct GizmoHitCandidate {
     Vec2 screen_a;
     Vec2 screen_b;
     float radius = -1.0f;
-    float distance = -1.0f;
+    std::vector<Vec2> path;
+    float opacity = 1.0f;
+    GizmoConstraint constraint = GizmoConstraint::Axis;
     bool degenerate = false;
 };
 
@@ -178,33 +187,14 @@ struct GizmoHandleFamilyReading {
 };
 
 struct GizmoHandleHit {
-    bool attempted = false;
     bool ok = false;
-    std::string error;
-    float px = 0.0f, py = 0.0f;
-    GizmoHandleMode mode = GizmoHandleMode::Translate;
-    std::string mode_name;
-    int width = 0, height = 0;
-    float handle_pixels = kGizmoHandlePixels;
-    float tolerance_pixels = kGizmoHitTolerancePixels;
-    Vec3 pivot;
-    Quat basis;
-    Vec2 pivot_screen;
-    Vec3 view_forward;
     bool hit = false;
     GizmoHandle handle = GizmoHandle::TranslateX;
-    std::string handle_name;
     GizmoConstraint constraint = GizmoConstraint::Axis;
     float distance = -1.0f;
-    int winner_index = -1;
-    int degenerate_count = 0;
-    std::vector<GizmoHitCandidate> candidates;
 };
 
-GizmoHandleHit decide_handle_hit_core(const GizmoHitRequest &request, const std::vector<GizmoHitCandidate> &candidates,
-                                      bool ignore_tolerance);
-
-GizmoHandleHit gizmo_hit_handle(const GizmoHitRequest &request, float px, float py);
+GizmoHandleHit gizmo_hit_handle(const GizmoHandleGeometry &translate, const GizmoHandleGeometry &rotate, Vec2 point);
 
 //   HUD 读的那一份实际手势反馈：模式、空间、约束、轴、实际量、精调/吸附状态与可动数量。
 struct GizmoFeedback {

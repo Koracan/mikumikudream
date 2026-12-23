@@ -12,6 +12,7 @@
 #include "operators/gizmo_machine_detail.h"
 #include "operators/values.h"
 #include "operators/world.h"
+#include "operators/rig_family.h"
 #include "session/gizmo.h"
 #include "session/gizmo_gesture.h"
 #include "session/model_assets.h"
@@ -1456,15 +1457,8 @@ GestureStep GizmoMachine::gesture_is_cancelled(const EditData &edit, const View 
 
 values::GizmoHandleHit GizmoMachine::handle_under_pointer(const GestureAt &request, const EditData &edit,
                                                           const View &view) const {
-    values::GizmoHitRequest hit_request;
-    std::string why;
-    const FrameIndex frame = frame_of(edit, view);
-    if (!gizmo_detail::hit_request_of(edit, view, frame, request.site, view.gesture().grab_mode, &hit_request, &why)) {
-        values::GizmoHandleHit failed;
-        failed.error = why;
-        return failed;
-    }
-    return values::gizmo_hit_handle(hit_request, request.px, request.py);
+    const auto overlay = handle_overlay_of(edit, view, frame_of(edit, view), request.site);
+    return values::gizmo_hit_handle(overlay.translate, overlay.rotate, {request.px, request.py});
 }
 
 }

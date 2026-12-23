@@ -40,10 +40,11 @@ struct PointerEvent {
 //   The buttons a pointer call may name, in the spelling a declaration lists them.
 std::string pointer_button_values(std::string_view separator);
 
+class GizmoLayer;
 class ViewportRenderer;
 
 //   One beat's batch, as the thread that assembles it publishes it and the thread that draws borrows it: the scene, the
-//   display switches and the handle wires in one object that nobody writes once it is published.
+//   display switches in one object that nobody writes once it is published.
 //   The drawing thread holds this object for as long as it draws from it. The frame it builds out of it borrows the
 //   scene's own arrays and the byte strings of its texture paths, so a batch that is replaced while a round reads it
 //   would hand that round memory that is already back in the heap - the batch therefore lives in a shared snapshot and
@@ -51,7 +52,6 @@ class ViewportRenderer;
 struct ViewportBatch {
     session::ViewportScene scene;
     cpu_render::DisplayOptions display;
-    std::vector<operators::HandleWire> handles;
 };
 
 //   The viewport draws into its own render target: the batch the store assembled goes up to the device in the round
@@ -66,13 +66,12 @@ class Viewport : public QQuickRhiItem {
     explicit Viewport(QQuickItem *parent = nullptr);
     ~Viewport() override;
 
-    //   One beat's answer: the batch, the display switches and the handle wires. The item only keeps them and marks
+    //   One beat's answer: the batch, the display switches and the handles. The item only keeps them and marks
     //   itself to be drawn: the drawing happens in the round the window presents, not inside this call.
     //   The key says which picture this batch is, and the pair which canvas it was assembled for: together they are
     //   what the next beat compares against to decide whether it has anything to do.
     void take_batch(session::ViewportScene scene, const cpu_render::DisplayOptions &display,
-                    const std::vector<operators::HandleWire> &handles, const std::string &key,
-                    const ViewportSite &site);
+                    operators::HandleOverlay handles, const std::string &key, const ViewportSite &site);
     //   The key of the batch this item holds, as the beat that assembled it spelled it: a beat that composes the same
     //   key again has nothing to hand over and assembles nothing.
     const std::string &batch_key() const { return batch_key_; }
@@ -136,11 +135,13 @@ class Viewport : public QQuickRhiItem {
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
+    void hoverLeaveEvent(QHoverEvent *event) override;
     void hoverMoveEvent(QHoverEvent *event) override;
 
   private:
     friend class ViewportRenderer;
 
+    GizmoLayer *gizmo_;
     float device_ratio_at(const QSize &pixels) const;
 
     //   What the drawing round leaves behind, written on the thread that draws and read by the calls of this window.

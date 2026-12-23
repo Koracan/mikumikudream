@@ -120,8 +120,6 @@ struct RenderCoreFrame {
     std::size_t world_line_identity = 0;
     //   这一批的身份：账与读数按它说"这是哪一批"（顶点流本身按资产几何的身份决定传不传）。
     std::string batch_identity;
-    // 像素坐标的线（左上角原点、y 向下）：手柄，不写也不看深度。
-    std::vector<RenderCoreWire> on_screen;
     //   骨骼叠加层的事实：为空 = 这一帧不画这一层。逻辑像素到设备像素的那一个比例也在这一格里
     //   （离屏那一帧是 1，窗口那一侧是渲染目标 / 控件那一对）。
     mmdm::values::BoneOverlayFacts bone_overlay;
@@ -223,14 +221,9 @@ class RenderCore {
     };
     ModelPipelines model_pipelines_;
     QRhiGraphicsPipeline *model_pipeline(bool culling_disabled, bool translucent) const;
-    // 世界的那些线（网格与坐标轴）读上面那一份相机；手柄那一份读像素矩阵，于是两处各有一份 uniform。
-    QRhiBuffer *pixel_uniform_buffer_ = nullptr;
-    QRhiShaderResourceBindings *pixel_shader_resources_ = nullptr;
     QRhiGraphicsPipeline *world_wire_pipeline_ = nullptr;
-    QRhiGraphicsPipeline *screen_wire_pipeline_ = nullptr;
     QRhiBuffer *world_wire_buffer_ = nullptr;
     std::uint32_t world_wire_vertices_ = 0;
-    QRhiBuffer *screen_wire_buffer_ = nullptr;
     //   骨骼叠加层：模板 + 每骨一份实例，它自己的管线、uniform 与两块动态顶点缓冲。
     BoneOverlayLayer bone_overlay_;
     //   一份实例在设备上的那几族缓冲：不变的那一半按资产几何的身份命中，每拍变的那一半按版本号命中。

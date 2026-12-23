@@ -91,7 +91,7 @@ void MainWindow::beat_once() {
         //   A batch laid out for another canvas is not this item's: a script that named its own pair assembled one, and
         //   handing it over would draw a picture laid out for pixels this item does not have.
         if (batch.holds && batch.site.width == canvas.width() && batch.site.height == canvas.height())
-            widget->take_batch(std::move(batch.scene), batch.display, batch.handles, batch.key, batch.site);
+            widget->take_batch(std::move(batch.scene), batch.display, std::move(batch.handles), batch.key, batch.site);
     }
     in_beat_ = beat_was_running;
     //   The one cell the beat moves is the playhead, because the clock is the picture's clock and the time view draws

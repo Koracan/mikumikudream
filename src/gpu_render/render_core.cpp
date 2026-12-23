@@ -111,9 +111,6 @@ constexpr const char *kModelFragmentResource = ":/shaders/model.frag.qsb";
 
 constexpr int kCameraUniformBytes = 256;
 
-// 手柄那一层的顶点数上限：三个轴向手柄各一段线加一个端点方块、加上一个视图环，一百多个顶点就够。
-constexpr std::size_t kMaxScreenWireVertices = 8192;
-
 std::vector<float> wire_stream(const std::vector<RenderCoreWire> &wires) {
     std::vector<float> vertices;
     vertices.reserve(wires.size() * 2 * kWireFloats);
@@ -182,16 +179,8 @@ void RenderCore::drop_device_layer() {
         for (QRhiGraphicsPipeline *&pipeline : row)
             pipeline = nullptr;
     }
-    delete pixel_uniform_buffer_;
-    pixel_uniform_buffer_ = nullptr;
-    delete pixel_shader_resources_;
-    pixel_shader_resources_ = nullptr;
     delete world_wire_pipeline_;
     world_wire_pipeline_ = nullptr;
-    delete screen_wire_pipeline_;
-    screen_wire_pipeline_ = nullptr;
-    delete screen_wire_buffer_;
-    screen_wire_buffer_ = nullptr;
     bone_overlay_.release();
     //   贴图与采样器是这台设备的资源：核心放下它们之前，逐段的着色资源（引用它们的那一批）已经在上一步删掉了。
     textures_.release();
@@ -380,19 +369,6 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
         return false;
     }
 
-    pixel_uniform_buffer_ = graphics->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, kCameraUniformBytes);
-    if (!pixel_uniform_buffer_->create()) {
-        *failure = "[FAIL] viewport: cannot create the pixel uniform buffer of the handle layer";
-        return false;
-    }
-    pixel_shader_resources_ = graphics->newShaderResourceBindings();
-    pixel_shader_resources_->setBindings(
-        {QRhiShaderResourceBinding::uniformBuffer(0, QRhiShaderResourceBinding::VertexStage, pixel_uniform_buffer_)});
-    if (!pixel_shader_resources_->create()) {
-        *failure = "[FAIL] viewport: cannot create the shader resource bindings of the handle layer";
-        return false;
-    }
-
     std::string wire_shader_failure;
     const QShader wire_vertex = load_shader(wire_source::kVertexResource, QShader::VertexStage, wire_shader_failure);
     if (!wire_vertex.isValid()) {
@@ -406,28 +382,19 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
         return false;
     }
 
-    const auto make_wire_pipeline = [&](QRhiShaderResourceBindings *resources, bool depth_test) {
-        QRhiGraphicsPipeline *pipeline = graphics->newGraphicsPipeline();
-        pipeline->setTopology(QRhiGraphicsPipeline::Lines);
-        pipeline->setShaderStages({QRhiShaderStage(QRhiShaderStage::Vertex, wire_vertex),
-                                   QRhiShaderStage(QRhiShaderStage::Fragment, wire_fragment)});
-        pipeline->setVertexInputLayout(wire_layout());
-        pipeline->setShaderResourceBindings(resources);
-        pipeline->setRenderPassDescriptor(target_->renderPassDescriptor());
-        pipeline->setDepthTest(depth_test);
-        pipeline->setDepthWrite(depth_test);
-        pipeline->setDepthOp(QRhiGraphicsPipeline::Less);
-        pipeline->setCullMode(QRhiGraphicsPipeline::None);
-        pipeline->setSampleCount(target_->sampleCount());
-        if (!pipeline->create()) {
-            delete pipeline;
-            return static_cast<QRhiGraphicsPipeline *>(nullptr);
-        }
-        return pipeline;
-    };
-    world_wire_pipeline_ = make_wire_pipeline(shader_resources_, true);
-    screen_wire_pipeline_ = make_wire_pipeline(pixel_shader_resources_, false);
-    if (world_wire_pipeline_ == nullptr || screen_wire_pipeline_ == nullptr) {
+    world_wire_pipeline_ = graphics->newGraphicsPipeline();
+    world_wire_pipeline_->setTopology(QRhiGraphicsPipeline::Lines);
+    world_wire_pipeline_->setShaderStages({QRhiShaderStage(QRhiShaderStage::Vertex, wire_vertex),
+                                           QRhiShaderStage(QRhiShaderStage::Fragment, wire_fragment)});
+    world_wire_pipeline_->setVertexInputLayout(wire_layout());
+    world_wire_pipeline_->setShaderResourceBindings(shader_resources_);
+    world_wire_pipeline_->setRenderPassDescriptor(target_->renderPassDescriptor());
+    world_wire_pipeline_->setDepthTest(true);
+    world_wire_pipeline_->setDepthWrite(true);
+    world_wire_pipeline_->setDepthOp(QRhiGraphicsPipeline::Less);
+    world_wire_pipeline_->setCullMode(QRhiGraphicsPipeline::None);
+    world_wire_pipeline_->setSampleCount(target_->sampleCount());
+    if (!world_wire_pipeline_->create()) {
         *failure = "[FAIL] viewport: cannot create the line pipelines of the overlays: the device rejected"
                    " wire.vert or wire.frag against the wire layout";
         return false;
@@ -435,12 +402,6 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
     //   骨骼叠加层自成一族：模板 + 每骨一份实例。它的管线与缓冲归它自己，换设备或换目标才重建。
     if (!bone_overlay_.prepare(graphics, target_, target_->sampleCount(), failure))
         return false;
-    screen_wire_buffer_ = graphics->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::VertexBuffer,
-                                              static_cast<quint32>(kMaxScreenWireVertices * kWireStride));
-    if (!screen_wire_buffer_->create()) {
-        *failure = "[FAIL] viewport: cannot create the vertex buffer of the handle layer";
-        return false;
-    }
     ready_ = true;
     return true;
 }
@@ -1092,9 +1053,7 @@ bool RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, std::
         model_pipelines_.cells[1][1] == nullptr)
         return true;
 
-    std::vector<float> handles;
     {
-        //   这一帧的相机与手柄那几格，加上把这两格与骨骼叠加层那一条送进设备：交接里"提交"的那一半。
         const CostClock committing(&RenderCoreCost::hand_over_us, cost);
         //   两张矩阵各喂一半的读者：frame.view_projection 还是"NDC y 向上"那一份（CPU 那一侧按它把叠加层的
         //   记录摆到像素里），交进设备的那一份按这块设备的 NDC 方向镜像过。
@@ -1108,10 +1067,6 @@ bool RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, std::
         uniform[33] = frame.eye.y;
         uniform[34] = frame.eye.z;
 
-        handles = wire_stream(frame.on_screen);
-        if (handles.size() / kWireFloats > kMaxScreenWireVertices) {
-            handles.clear();
-        }
         QRhiResourceUpdateBatch *batch = graphics_->nextResourceUpdateBatch();
         if (batch == nullptr) {
             *failure = "[FAIL] viewport: the device handed out no resource update batch for this round's drawing"
@@ -1119,10 +1074,6 @@ bool RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, std::
             return false;
         }
         batch->updateDynamicBuffer(uniform_buffer_, 0, sizeof(uniform), uniform);
-        if (pixel_uniform_buffer_ != nullptr)
-            batch->updateDynamicBuffer(pixel_uniform_buffer_, 0, sizeof(pixel_matrix.m), pixel_matrix.m);
-        if (screen_wire_buffer_ != nullptr && !handles.empty())
-            batch->updateDynamicBuffer(screen_wire_buffer_, 0, handles.size() * sizeof(float), handles.data());
         //   骨骼叠加层那一拍：输入没变就一次也不重建（那一笔由它自己数），更新记进同一个 batch。
         bone_overlay_.record_beat(batch, frame.bone_overlay, frame.pixels, frame.bone_overlay_scale,
                                   frame.view_projection, clip_camera, pixel_matrix);
@@ -1181,13 +1132,6 @@ bool RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, std::
         cb->draw(world_wire_vertices_);
     }
     bone_overlay_.draw(cb);
-    if (screen_wire_pipeline_ != nullptr && screen_wire_buffer_ != nullptr && !handles.empty()) {
-        cb->setGraphicsPipeline(screen_wire_pipeline_);
-        cb->setShaderResources(pixel_shader_resources_);
-        const QRhiCommandBuffer::VertexInput input(screen_wire_buffer_, 0);
-        cb->setVertexInput(0, 1, &input);
-        cb->draw(static_cast<quint32>(handles.size() / kWireFloats));
-    }
     cb->endPass();
     return true;
 }
