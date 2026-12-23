@@ -117,7 +117,8 @@ struct OperatorData {
 
 using Error = std::optional<std::string>;
 
-struct Answer {
+//   这里只有错误信息；返回值用 DataSink 取。
+struct Verdict {
     Error error;
 
     void refuse(std::string why) { error = std::move(why); }
@@ -125,16 +126,16 @@ struct Answer {
 };
 
 //   A call that wrote those cells and only those: the face is the template's arguments.
-template <class... Written> struct AnswerWith : Answer {
+template <class... Written> struct VerdictWith : Verdict {
     static_assert(((std::same_as<Written, EditData> || std::same_as<Written, session::View> ||
                     std::same_as<Written, session::EditStack>) &&
                    ...));
     static_assert(sizeof...(Written) == carries<EditData, Written...> + carries<session::View, Written...> +
                                             carries<session::EditStack, Written...>);
-    AnswerWith() = default;
+    VerdictWith() = default;
     //   The cells a call lands on, built once where the answer is made: an answer that hands back a value it already
     //   has would otherwise default-construct a second one only to overwrite it.
-    explicit AnswerWith(Written... written) : cells(std::move(written)...) {}
+    explicit VerdictWith(Written... written) : cells(std::move(written)...) {}
 
     std::tuple<Written...> cells;
 
@@ -145,31 +146,31 @@ template <class... Written> struct AnswerWith : Answer {
 
 //   The answer a call that wrote nothing hands back: a landing has no way to skip a cell an answer wrote, so the only
 //   value a refusal of an edit-data writer can carry is the one that stood when the call came in.
-AnswerWith<EditData> keep_edit_data(AnswerWith<EditData> answer, const EditData &edit, const std::string &why);
-AnswerWith<EditData> keep_edit_data(AnswerWith<EditData> answer, const EditData &edit, const TextBuilder &why);
+VerdictWith<EditData> keep_edit_data(VerdictWith<EditData> answer, const EditData &edit, const std::string &why);
+VerdictWith<EditData> keep_edit_data(VerdictWith<EditData> answer, const EditData &edit, const TextBuilder &why);
 
 //   The same for a call that writes two cells: a refusal hands both of them back as they came in, because a landing has
 //   no way to skip a cell an answer wrote.
-AnswerWith<EditData, session::View> keep_both(AnswerWith<EditData, session::View> answer, const EditData &edit,
-                                              const session::View &view, const std::string &why);
-AnswerWith<EditData, session::View> keep_both(AnswerWith<EditData, session::View> answer, const EditData &edit,
-                                              const session::View &view, const TextBuilder &why);
+VerdictWith<EditData, session::View> keep_both(VerdictWith<EditData, session::View> answer, const EditData &edit,
+                                               const session::View &view, const std::string &why);
+VerdictWith<EditData, session::View> keep_both(VerdictWith<EditData, session::View> answer, const EditData &edit,
+                                               const session::View &view, const TextBuilder &why);
 
 //   The face an answer type names: read off its own arguments, so a declaration has no second place to be wrong.
 template <class AnswerType> struct writes_of;
 
-template <> struct writes_of<Answer> {
+template <> struct writes_of<Verdict> {
     static constexpr Writes value{};
 };
 
-template <class... Written> struct writes_of<AnswerWith<Written...>> {
+template <class... Written> struct writes_of<VerdictWith<Written...>> {
     static constexpr Writes value{carries<EditData, Written...>, carries<session::View, Written...>,
                                   carries<session::EditStack, Written...>};
 };
 
-static_assert(writes_of<Answer>::value.empty());
-static_assert(writes_of<AnswerWith<session::View>>::value == Writes{false, true, false});
-static_assert(writes_of<AnswerWith<EditData, session::EditStack>>::value == Writes{true, false, true});
+static_assert(writes_of<Verdict>::value.empty());
+static_assert(writes_of<VerdictWith<session::View>>::value == Writes{false, true, false});
+static_assert(writes_of<VerdictWith<EditData, session::EditStack>>::value == Writes{true, false, true});
 
 enum class CallStatus {
     Ran,

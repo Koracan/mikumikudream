@@ -32,9 +32,9 @@ void declare_playback_data(io::DataSink &sink) {
     write_playback_data(data, false);
 }
 
-Answer switches_read(const op::_display_switches &, OperatorData data, const EditData &, const View &view,
-                     const session::EditStack &) {
-    Answer answer;
+Verdict switches_read(const op::_display_switches &, OperatorData data, const EditData &, const View &view,
+                      const session::EditStack &) {
+    Verdict answer;
     const cpu_render::DisplayOptions &display = view.display();
     write_display_switches(data, display.gizmo, display.grid, display.axes, view.overlay());
     return answer;
@@ -54,16 +54,16 @@ void declare_panel_switches(io::DataSink &sink) {
     write_panel_switches(data, session::AppViewFlags{});
 }
 
-Answer panels_read(const op::_panel_switches &, OperatorData data, const EditData &, const View &view,
-                   const session::EditStack &) {
-    Answer answer;
+Verdict panels_read(const op::_panel_switches &, OperatorData data, const EditData &, const View &view,
+                    const session::EditStack &) {
+    Verdict answer;
     write_panel_switches(data, view.panels());
     return answer;
 }
 
-Answer playback_read(const op::playback &, OperatorData data, const EditData &, const View &view,
-                     const session::EditStack &) {
-    Answer answer;
+Verdict playback_read(const op::playback &, OperatorData data, const EditData &, const View &view,
+                      const session::EditStack &) {
+    Verdict answer;
     write_playback_data(data, view.playing());
     return answer;
 }

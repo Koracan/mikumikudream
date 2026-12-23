@@ -205,11 +205,11 @@ const EditProductEvidence &evidence_of(const EditData &edit, std::size_t model) 
     return derived.note_product_evidence(model, key, std::move(product));
 }
 
-Answer state_of_session(const op::state &, OperatorData data, const EditData &edit, const session::View &view,
-                        const session::EditStack &history, State &state) {
+Verdict state_of_session(const op::state &, OperatorData data, const EditData &edit, const session::View &view,
+                         const session::EditStack &history, State &state) {
     const auto &value = state_this_value_carries(edit, view, history);
     write_state_data(data, value, state.project_path, edit.identity() != state.save_point.identity);
-    return Answer{};
+    return Verdict{};
 }
 
 void write_selection_data(OperatorData data, const values::AppState &value) {
@@ -230,10 +230,10 @@ void write_selection_data(OperatorData data, const values::AppState &value) {
 
 void declare_selection_data(io::DataSink &sink) { write_selection_data(OperatorData(sink), values::AppState{}); }
 
-Answer selection_of_session(const op::selection &, OperatorData data, const EditData &edit, const session::View &view,
-                            const session::EditStack &history) {
+Verdict selection_of_session(const op::selection &, OperatorData data, const EditData &edit, const session::View &view,
+                             const session::EditStack &history) {
     write_selection_data(data, state_this_value_carries(edit, view, history));
-    return Answer{};
+    return Verdict{};
 }
 
 void write_history_data(OperatorData data, std::size_t depth, std::size_t cursor) {
@@ -243,10 +243,10 @@ void write_history_data(OperatorData data, std::size_t depth, std::size_t cursor
 
 void declare_history_data(io::DataSink &sink) { write_history_data(OperatorData(sink), 0, 0); }
 
-Answer history_of_session(const op::history &, OperatorData data, const EditData &, const session::View &,
-                          const session::EditStack &history) {
+Verdict history_of_session(const op::history &, OperatorData data, const EditData &, const session::View &,
+                           const session::EditStack &history) {
     write_history_data(data, history.depth(), history.cursor());
-    return Answer{};
+    return Verdict{};
 }
 
 void write_config_data(OperatorData data, const values::AppState &value) {
@@ -276,10 +276,10 @@ void write_config_data(OperatorData data, const values::AppState &value) {
 
 void declare_config_data(io::DataSink &sink) { write_config_data(OperatorData(sink), values::AppState{}); }
 
-Answer config_of_session(const op::config &, OperatorData data, const EditData &edit, const session::View &view,
-                         const session::EditStack &history) {
+Verdict config_of_session(const op::config &, OperatorData data, const EditData &edit, const session::View &view,
+                          const session::EditStack &history) {
     write_config_data(data, state_this_value_carries(edit, view, history));
-    return Answer{};
+    return Verdict{};
 }
 
 void write_candidate_pose_data(OperatorData data, const values::AppState &value) {
@@ -297,15 +297,15 @@ void declare_candidate_pose_data(io::DataSink &sink) {
     write_candidate_pose_data(OperatorData(sink), values::AppState{});
 }
 
-Answer candidate_pose_of_session(const op::candidate_pose &, OperatorData data, const EditData &edit,
-                                 const session::View &view, const session::EditStack &history) {
+Verdict candidate_pose_of_session(const op::candidate_pose &, OperatorData data, const EditData &edit,
+                                  const session::View &view, const session::EditStack &history) {
     write_candidate_pose_data(data, state_this_value_carries(edit, view, history));
-    return Answer{};
+    return Verdict{};
 }
 
-Answer phase_ledger(const op::_phases &params, OperatorData data, const EditData &, const session::View &,
-                    const session::EditStack &) {
-    Answer answer;
+Verdict phase_ledger(const op::_phases &params, OperatorData data, const EditData &, const session::View &,
+                     const session::EditStack &) {
+    Verdict answer;
     const long long samples = params.samples.value_or(0);
     if (samples < 0) {
         answer.refuse(
@@ -317,19 +317,19 @@ Answer phase_ledger(const op::_phases &params, OperatorData data, const EditData
     return answer;
 }
 
-Answer picture(const op::_appearance &, OperatorData data, const EditData &edit, const session::View &view,
-               const session::EditStack &) {
+Verdict picture(const op::_appearance &, OperatorData data, const EditData &edit, const session::View &view,
+                const session::EditStack &) {
     const int displayed = display_frame(edit, view);
     const int frame = displayed >= 0 ? displayed : static_cast<int>(edit.start_frame());
     const auto *record = derived_store().frame_recorded_at(static_cast<FrameIndex>(frame), edit.identity());
     write_appearance_data(data, frame, edit.identity().hex(), view.picture_key().hex(), record);
-    Answer answer;
+    Verdict answer;
     return answer;
 }
 
-Answer product_of_one_model(const op::evidence &params, OperatorData data, const EditData &edit,
-                            const session::View &view, const session::EditStack &) {
-    Answer answer;
+Verdict product_of_one_model(const op::evidence &params, OperatorData data, const EditData &edit,
+                             const session::View &view, const session::EditStack &) {
+    Verdict answer;
     std::size_t model = 0;
     std::string refusal;
     if (!model_a_call_names(edit, view, static_cast<bool>(params.model), params.model.value_or(std::string_view{}),

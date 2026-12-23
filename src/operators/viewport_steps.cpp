@@ -342,9 +342,9 @@ BeatBatchSlot a_batch_of(const EditData &edit, const View &stepped, const Viewpo
 
 //   The one beat: the playback walks one frame, a stopped view carries the real-time world one frame on, and the batch
 //   this frame stands on is assembled for the canvas the call names - unless the caller's own picture already holds it.
-AnswerWith<View> beat_this_call_walks(const op::beat &params, OperatorData data, const EditData &edit, const View &view,
-                                      const session::EditStack &) {
-    AnswerWith<View> answer;
+VerdictWith<View> beat_this_call_walks(const op::beat &params, OperatorData data, const EditData &edit,
+                                       const View &view, const session::EditStack &) {
+    VerdictWith<View> answer;
     answer.view() = view;
     std::string no_canvas;
     const ViewportSite site = canvas_a_call_names(params, "beat", &no_canvas);
@@ -383,9 +383,9 @@ AnswerWith<View> beat_this_call_walks(const op::beat &params, OperatorData data,
 
 //   One phase of a pointer at one pixel of the canvas the call names: a middle drag navigates the camera this view
 //   looks through, and the left or the right button takes one step of the gizmo's own state machine.
-AnswerWith<View> pointer_this_call_steps(const op::_pointer_step &params, OperatorData data, const EditData &edit,
-                                         const View &view, const session::EditStack &history) {
-    AnswerWith<View> answer;
+VerdictWith<View> pointer_this_call_steps(const op::_pointer_step &params, OperatorData data, const EditData &edit,
+                                          const View &view, const session::EditStack &history) {
+    VerdictWith<View> answer;
     answer.view() = view;
     const std::string_view spelled_phase{*params.phase};
     ViewPointerPhase phase = ViewPointerPhase::Press;
@@ -528,10 +528,10 @@ std::string a_drag_stands_on_a_pixel_of_a_canvas(const op::_drag_key &params, co
 //   One key of the viewport's own key set: g and r open a drag on the pixel the pointer last stood at, x, y and z lock
 //   the axis of the drag that runs, escape lets it go, space plays, and return is refused here because the key pose call
 //   writes a candidate and this one never has.
-AnswerWith<EditData, View> drag_key_this_call_types(const op::_drag_key &params, OperatorData data,
-                                                    const EditData &edit, const View &view,
-                                                    const session::EditStack &history) {
-    AnswerWith<EditData, View> answer;
+VerdictWith<EditData, View> drag_key_this_call_types(const op::_drag_key &params, OperatorData data,
+                                                     const EditData &edit, const View &view,
+                                                     const session::EditStack &history) {
+    VerdictWith<EditData, View> answer;
     answer.edit() = edit;
     answer.view() = view;
     const std::string key{*params.key};

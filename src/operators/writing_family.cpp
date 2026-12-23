@@ -171,19 +171,19 @@ std::string target_is_a_directory(const std::string &what, const std::string &pa
 }
 
 //   A call that wrote nothing refuses in its own words: the answer carries no cell, so there is nothing to hand back.
-Answer refused_answer(Answer answer, const TextBuilder &why) {
+Verdict refused_answer(Verdict answer, const TextBuilder &why) {
     answer.refuse(why);
     return answer;
 }
 
-Answer refused_answer(Answer answer, const std::string &why) {
+Verdict refused_answer(Verdict answer, const std::string &why) {
     answer.refuse(why);
     return answer;
 }
 
-Answer save_the_project(const op::save_project &params, OperatorData, const EditData &edit, const session::View &view,
-                        const session::EditStack &, State &state) {
-    Answer answer;
+Verdict save_the_project(const op::save_project &params, OperatorData, const EditData &edit, const session::View &view,
+                         const session::EditStack &, State &state) {
+    Verdict answer;
     const std::string path{*params.path};
     if (path.empty())
         return refused_answer(answer, TextBuilder().literal("save_project: refusing: this call names no path,"
@@ -231,9 +231,9 @@ Answer save_the_project(const op::save_project &params, OperatorData, const Edit
     return answer;
 }
 
-Answer export_camera_track(const op::export_camera &params, const EditData &edit, const session::View &,
-                           const session::EditStack &) {
-    Answer answer;
+Verdict export_camera_track(const op::export_camera &params, const EditData &edit, const session::View &,
+                            const session::EditStack &) {
+    Verdict answer;
     const std::string path{*params.path};
     if (path.empty())
         return refused_answer(answer, TextBuilder().literal("export camera: refusing: this call names no path,"
@@ -275,9 +275,9 @@ Answer export_camera_track(const op::export_camera &params, const EditData &edit
     return answer;
 }
 
-Answer generate_fixtures(const op::_generate_fixtures &params, const EditData &, const session::View &,
-                         const session::EditStack &) {
-    Answer answer;
+Verdict generate_fixtures(const op::_generate_fixtures &params, const EditData &, const session::View &,
+                          const session::EditStack &) {
+    Verdict answer;
     const std::string output_dir{*params.output_dir};
     if (output_dir.empty())
         return refused_answer(answer, TextBuilder().literal("_generate_fixtures: refusing: this call names no output"

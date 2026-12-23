@@ -42,13 +42,13 @@ using session::View;
 
 //   A refused view write lands the view it was handed: the cells a landing takes are the answer's own, so a refusal
 //   that carried no view would have nothing to hand the session it refused to change.
-AnswerWith<View> keep_view(AnswerWith<View> answer, const View &view, const TextBuilder &why) {
+VerdictWith<View> keep_view(VerdictWith<View> answer, const View &view, const TextBuilder &why) {
     answer.view() = view;
     answer.refuse(why);
     return answer;
 }
 
-AnswerWith<View> view_this_call_wrote(AnswerWith<View> answer, View next) {
+VerdictWith<View> view_this_call_wrote(VerdictWith<View> answer, View next) {
     answer.view() = std::move(next);
     return answer;
 }
@@ -225,9 +225,9 @@ void declare_view_movement_data(io::DataSink &sink) {
 
 //   The attachment cell: attached, the viewport looks through the scene camera and the gestures write it; detached,
 //   the framing is handed back to the editor camera seated on that same framing, so the picture does not jump.
-AnswerWith<View> view_attachment_this_call_names(const op::attach_view &params, const EditData &edit, const View &view,
-                                                 const session::EditStack &) {
-    AnswerWith<View> answer;
+VerdictWith<View> view_attachment_this_call_names(const op::attach_view &params, const EditData &edit, const View &view,
+                                                  const session::EditStack &) {
+    VerdictWith<View> answer;
     const bool was = view.attached();
     const bool now = *params.attached;
     if (now == was) {
@@ -242,9 +242,9 @@ AnswerWith<View> view_attachment_this_call_names(const op::attach_view &params, 
 }
 
 //   The candidate pose thrown away: the candidate cell and the drag cells of the gesture go, and no key is written.
-AnswerWith<View> candidate_pose_thrown_away(const op::discard_candidate_pose &, const EditData &, const View &view,
-                                            const session::EditStack &) {
-    AnswerWith<View> answer;
+VerdictWith<View> candidate_pose_thrown_away(const op::discard_candidate_pose &, const EditData &, const View &view,
+                                             const session::EditStack &) {
+    VerdictWith<View> answer;
     View next = session::write_candidate(view, GestureOverride{});
     next = session::write_gesture(next, gizmo_detail::gesture_after_drag_let_go(view.gesture()));
     return view_this_call_wrote(std::move(answer), std::move(next));
@@ -253,9 +253,9 @@ AnswerWith<View> candidate_pose_thrown_away(const op::discard_candidate_pose &, 
 //   One navigation of the camera the view is looking through: free, that is the editor camera and the step is
 //   immediate; attached, that is the scene camera and the step is held as a candidate until Return lands one key.
 //   Neither branch writes a byte of the edit data.
-AnswerWith<View> camera_this_call_moves(const op::_move_view &params, OperatorData data, const EditData &edit,
-                                        const View &view, const session::EditStack &) {
-    AnswerWith<View> answer;
+VerdictWith<View> camera_this_call_moves(const op::_move_view &params, OperatorData data, const EditData &edit,
+                                         const View &view, const session::EditStack &) {
+    VerdictWith<View> answer;
     EditorCameraGesture gesture = EditorCameraGesture::Orbit;
     const std::string asked{*params.gesture};
     if (!mmdm::editor_camera_gesture_from(asked, &gesture))
@@ -367,9 +367,9 @@ AnswerWith<View> camera_this_call_moves(const op::_move_view &params, OperatorDa
 //   ones the frame the session stands on already reads. Free, the editor camera takes it and the picture jumps there at
 //   once; attached, the scene camera holds it as that frame's candidate, which keypose lands as the frame's key. Neither
 //   branch writes a byte of the edit data.
-AnswerWith<View> view_framing_this_call_sets(const op::set_view &params, const EditData &edit, const View &view,
-                                             const session::EditStack &) {
-    AnswerWith<View> answer;
+VerdictWith<View> view_framing_this_call_sets(const op::set_view &params, const EditData &edit, const View &view,
+                                              const session::EditStack &) {
+    VerdictWith<View> answer;
     const FrameIndex at = frame_this_session_stands_on(edit, view);
     const CameraParameters shown = camera_viewport_looks_through(edit, view, at).camera;
     CameraParameters framing = shown;
@@ -394,9 +394,9 @@ AnswerWith<View> view_framing_this_call_sets(const op::set_view &params, const E
 //   The playback cell this call names: the target is the target, so asking for the state the cell already stands in
 //   changes nothing and is not an error. Starting is refused by name while a gesture is still held: a beat would walk
 //   the cursor off the frame the gesture was started on and take the drag away under the pointer.
-AnswerWith<View> playback_this_call_turns(const op::play_pause &params, OperatorData data, const EditData &edit,
-                                          const View &view, const session::EditStack &) {
-    AnswerWith<View> answer;
+VerdictWith<View> playback_this_call_turns(const op::play_pause &params, OperatorData data, const EditData &edit,
+                                           const View &view, const session::EditStack &) {
+    VerdictWith<View> answer;
     const bool wanted = *params.playing;
     const bool was = view.playing();
     if (wanted == was) {
@@ -419,9 +419,9 @@ AnswerWith<View> playback_this_call_turns(const op::play_pause &params, Operator
 
 //   One bone by index: the selection is one model's, so a call that names another model first puts the selection there
 //   and then clicks the bone in it.
-AnswerWith<View> bone_this_call_names(const op::_select_bone &params, OperatorData data, const EditData &edit,
-                                      const View &view, const session::EditStack &) {
-    AnswerWith<View> answer;
+VerdictWith<View> bone_this_call_names(const op::_select_bone &params, OperatorData data, const EditData &edit,
+                                       const View &view, const session::EditStack &) {
+    VerdictWith<View> answer;
     const long long index = *params.index;
     if (index < 0)
         return keep_view(std::move(answer), view,
@@ -512,9 +512,9 @@ const values::Row *a_row_a_key_call_names(const char *name, std::string_view giv
 //   One key by row and frame: the key set takes it in, which is what the key-writing calls act on, and the cursor
 //   stays where it stands - a pick is not a move, the same as a press on a diamond in the time view. The mode says how
 //   this one key changes the set; a block of one row's keys is key_block_this_call_names.
-AnswerWith<View> key_this_call_names(const op::_select_key &params, OperatorData data, const EditData &edit,
-                                     const View &view, const session::EditStack &) {
-    AnswerWith<View> answer;
+VerdictWith<View> key_this_call_names(const op::_select_key &params, OperatorData data, const EditData &edit,
+                                      const View &view, const session::EditStack &) {
+    VerdictWith<View> answer;
     values::RowIdentity identity;
     TextBuilder why;
     const values::Row *found = a_row_a_key_call_names("_select_key", *params.row, edit, &identity, &why);
@@ -555,9 +555,9 @@ AnswerWith<View> key_this_call_names(const op::_select_key &params, OperatorData
 //   A block of one row's keys: every key the row holds inside one frame window, taken in one write and in frame order,
 //   so the set it leaves is the one the same clicks leave. A dense motion is what says it has to be one call: a key at a
 //   time is a set scanned and a value rebuilt per key, which is seconds where the write is a moment.
-AnswerWith<View> key_block_this_call_names(const op::_select_keys &params, OperatorData data, const EditData &edit,
-                                           const View &view, const session::EditStack &) {
-    AnswerWith<View> answer;
+VerdictWith<View> key_block_this_call_names(const op::_select_keys &params, OperatorData data, const EditData &edit,
+                                            const View &view, const session::EditStack &) {
+    VerdictWith<View> answer;
     values::RowIdentity identity;
     TextBuilder why;
     const values::Row *found = a_row_a_key_call_names("_select_keys", *params.row, edit, &identity, &why);
@@ -603,18 +603,18 @@ AnswerWith<View> key_block_this_call_names(const op::_select_keys &params, Opera
 //   The key set and the anchor it extends from, gone in one write: a key set is a set, so emptying it is one call and
 //   not one remove per key. Every other mark of the selection stays, and so does the cursor, because a pick is not a
 //   move.
-AnswerWith<View> key_set_this_call_empties(const op::clear_key_selection &, const EditData &, const View &view,
-                                           const session::EditStack &) {
-    AnswerWith<View> answer;
+VerdictWith<View> key_set_this_call_empties(const op::clear_key_selection &, const EditData &, const View &view,
+                                            const session::EditStack &) {
+    VerdictWith<View> answer;
     const Selection next = session::keys_cleared(view.selection());
     const View written = session::write_selection(view, next);
     return view_this_call_wrote(std::move(answer), written);
 }
 
 //   The model itself and no bone: the selection keeps the model it stands on and every mark goes.
-AnswerWith<View> model_selection_stands_on(const op::_select_model &, OperatorData data, const EditData &edit,
-                                           const View &view, const session::EditStack &) {
-    AnswerWith<View> answer;
+VerdictWith<View> model_selection_stands_on(const op::_select_model &, OperatorData data, const EditData &edit,
+                                            const View &view, const session::EditStack &) {
+    VerdictWith<View> answer;
     if (edit.models() == 0)
         return keep_view(std::move(answer), view,
                          TextBuilder().literal("select model: this scene holds no model, so there is no model row"
@@ -635,9 +635,9 @@ AnswerWith<View> model_selection_stands_on(const op::_select_model &, OperatorDa
 
 //   One row of the row model: a model row selects the model itself, a bone row selects that bone, a morph, a
 //   controller and the camera row select themselves, and a group row stands for no selection at all.
-AnswerWith<View> row_this_call_names(const op::select_row &params, const EditData &edit, const View &view,
-                                     const session::EditStack &) {
-    AnswerWith<View> answer;
+VerdictWith<View> row_this_call_names(const op::select_row &params, const EditData &edit, const View &view,
+                                      const session::EditStack &) {
+    VerdictWith<View> answer;
     values::RowIdentity identity;
     const std::string text{*params.row};
     if (!values::parse_row_identity(text, &identity)) {
@@ -763,9 +763,9 @@ AnswerWith<View> row_this_call_names(const op::select_row &params, const EditDat
 
 //   Which preview this session is in: one cell of the view. The world's start point is derived from that cell by the
 //   layer that walks a world, so this call writes the cell and no world.
-AnswerWith<View> preview_this_call_names(const op::set_preview &params, const EditData &, const View &view,
-                                         const session::EditStack &) {
-    AnswerWith<View> answer;
+VerdictWith<View> preview_this_call_names(const op::set_preview &params, const EditData &, const View &view,
+                                          const session::EditStack &) {
+    VerdictWith<View> answer;
     const std::string name{*params.name};
     if (name != session::kPreviewExport && name != session::kPreviewRealTime)
         return keep_view(std::move(answer), view,
@@ -787,9 +787,9 @@ AnswerWith<View> preview_this_call_names(const op::set_preview &params, const Ed
 //   The renderer the frames of this run are drawn with: one cell of the view, so a call that chooses another one
 //   writes the view and nothing else. Which names exist and which of them can be brought up right now is the renderer
 //   table's answer, and it is asked once, here.
-AnswerWith<View> render_device_this_call_names(const op::set_render_device &params, const EditData &, const View &view,
-                                               const session::EditStack &) {
-    AnswerWith<View> answer;
+VerdictWith<View> render_device_this_call_names(const op::set_render_device &params, const EditData &, const View &view,
+                                                const session::EditStack &) {
+    VerdictWith<View> answer;
     const std::string device{*params.device};
     install_cpu_renderer_once();
     const std::string why = cpu_render::RendererRegistry::instance().why_not_available(device);
@@ -809,9 +809,9 @@ AnswerWith<View> render_device_this_call_names(const op::set_render_device &para
 
 //   One panel shown or hidden: the target is the target, so asking for the state a panel already has changes nothing
 //   and is not an error, and a name outside the closed set is refused by name instead of guessed.
-AnswerWith<View> panel_this_call_puts_in_place(const op::switch_panel &params, const EditData &, const View &view,
-                                               const session::EditStack &) {
-    AnswerWith<View> answer;
+VerdictWith<View> panel_this_call_puts_in_place(const op::switch_panel &params, const EditData &, const View &view,
+                                                const session::EditStack &) {
+    VerdictWith<View> answer;
     AppPanel panel = AppPanel::Viewport;
     const std::string which{*params.panel};
     if (!session::app_panel_from_name(which, &panel))
@@ -839,9 +839,9 @@ AnswerWith<View> panel_this_call_puts_in_place(const op::switch_panel &params, c
 //   layer (the selected model's bone markers together with the scene camera's gizmo). They are one cell of the view, so
 //   they are written through that cell's door, and a call that names none of them is refused rather than counted as a
 //   press.
-AnswerWith<View> display_this_call_shows(const op::render_display &params, const EditData &, const View &view,
-                                         const session::EditStack &) {
-    AnswerWith<View> answer;
+VerdictWith<View> display_this_call_shows(const op::render_display &params, const EditData &, const View &view,
+                                          const session::EditStack &) {
+    VerdictWith<View> answer;
     cpu_render::DisplayOptions wanted = view.display();
     bool overlay = view.overlay();
     if (params.gizmo)

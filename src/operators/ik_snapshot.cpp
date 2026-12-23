@@ -48,8 +48,8 @@ Mat4 capture_world_of(const ModelAsset &asset, const ModelEvaluation &pose, cons
 //   cell's translation, and - for a goal whose home carries an orientation - the turn that keeps the end bone's
 //   orientation lands in its rotation. The write goes through the one door a key is written through, so one call is one
 //   key at one frame and one step of the history.
-AnswerWith<EditData> ik_snapshot_written(const op::ik_snapshot &args, const EditData &edit, const session::View &view,
-                                         const session::EditStack &) {
+VerdictWith<EditData> ik_snapshot_written(const op::ik_snapshot &args, const EditData &edit, const session::View &view,
+                                          const session::EditStack &) {
     const std::string &op = operators::op::ik_snapshot::operator_name;
     std::size_t model = 0;
     std::string why;

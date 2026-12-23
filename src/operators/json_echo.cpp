@@ -155,10 +155,10 @@ void write_document(OperatorData data, const json::Value &document) { write_a_no
 
 void declare_a_node(io::DataSink &sink) { write_document(OperatorData(sink), a_node_of_every_kind()); }
 
-Answer json_echo(const op::_json_echo &params, OperatorData data, const EditData &, const session::View &,
-                 const session::EditStack &) {
+Verdict json_echo(const op::_json_echo &params, OperatorData data, const EditData &, const session::View &,
+                  const session::EditStack &) {
     std::string bytes;
-    Answer answer;
+    Verdict answer;
     if (!bytes_of_hex(*params.hex, &bytes)) {
         answer.refuse(TextBuilder()
                           .literal("_json_echo: refusing: hex must be the text's bytes spelled as an even run of"

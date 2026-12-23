@@ -32,13 +32,13 @@ void declare_frame_step_data(io::DataSink &sink) { write_frame_step_data(Operato
 //   The one writable end of the timeline. The edit data's own cell is written, and the cursor is brought along in the
 //   same write when it stood before the new start frame: the view is moved so that the session never stands on a frame
 //   its timeline no longer begins at. The undo step this makes carries the edit data and not the cursor.
-AnswerWith<EditData, session::View> start_frame_written(const op::set_start_frame &params, const EditData &edit,
-                                                        const session::View &view, const session::EditStack &) {
+VerdictWith<EditData, session::View> start_frame_written(const op::set_start_frame &params, const EditData &edit,
+                                                         const session::View &view, const session::EditStack &) {
     const std::string op = "set_start_frame";
     const long long asked = *params.frame;
     const long long most = static_cast<long long>(std::numeric_limits<FrameIndex>::max());
     if (asked < 0 || asked > most) {
-        AnswerWith<EditData, session::View> answer;
+        VerdictWith<EditData, session::View> answer;
         answer.edit() = edit;
         answer.view() = view;
         answer.refuse(TextBuilder()
@@ -54,7 +54,7 @@ AnswerWith<EditData, session::View> start_frame_written(const op::set_start_fram
     const FrameIndex start = static_cast<FrameIndex>(asked);
     const TimelineValue &timeline = edit.project().timeline();
     const FrameIndex standing = static_cast<FrameIndex>(display_frame(edit, view));
-    AnswerWith<EditData, session::View> answer;
+    VerdictWith<EditData, session::View> answer;
     answer.edit() = edit;
     answer.view() = view;
     if (start == timeline.start_frame()) {
@@ -72,13 +72,13 @@ AnswerWith<EditData, session::View> start_frame_written(const op::set_start_fram
 
 //   One move of the frame cursor, and the world brought to the frame it lands on. The world is a cache: it changes what
 //   the next read costs and nothing this answer carries.
-AnswerWith<session::View> cursor_stands_on_frame(const op::set_frame &params, const EditData &edit,
-                                                 const session::View &view, const session::EditStack &) {
+VerdictWith<session::View> cursor_stands_on_frame(const op::set_frame &params, const EditData &edit,
+                                                  const session::View &view, const session::EditStack &) {
     const long long asked = *params.frame;
     const FrameIndex frame = static_cast<FrameIndex>(asked);
     const FrameIndex start = edit.start_frame();
     if (frame < start) {
-        AnswerWith<session::View> answer;
+        VerdictWith<session::View> answer;
         answer.view() = view;
         answer.refuse(TextBuilder()
                           .literal("set_frame: refusing: frame ")
@@ -90,7 +90,7 @@ AnswerWith<session::View> cursor_stands_on_frame(const op::set_frame &params, co
         return answer;
     }
     const bool moved = display_frame(edit, view) != asked;
-    AnswerWith<session::View> answer;
+    VerdictWith<session::View> answer;
     answer.view() = view_standing_on(view, frame, moved);
     world_stands_on_frame(edit, answer.view(), frame);
     return answer;
@@ -98,12 +98,12 @@ AnswerWith<session::View> cursor_stands_on_frame(const op::set_frame &params, co
 
 //   The same move by a relative number of frames: the target is clamped into the timeline's own segment, because a step
 //   past the end is a step that stopped at the end and never a silent wrap.
-AnswerWith<session::View> cursor_steps_from_where_it_stands(const op::step_frame &params, OperatorData data,
-                                                            const EditData &edit, const session::View &view,
-                                                            const session::EditStack &) {
+VerdictWith<session::View> cursor_steps_from_where_it_stands(const op::step_frame &params, OperatorData data,
+                                                             const EditData &edit, const session::View &view,
+                                                             const session::EditStack &) {
     const long long frames = *params.frames;
     if (frames == 0) {
-        AnswerWith<session::View> answer;
+        VerdictWith<session::View> answer;
         answer.view() = view;
         answer.refuse(
             TextBuilder().literal("step_frame: refusing: frames 0 walks nowhere (a press that changes nothing is"
@@ -116,7 +116,7 @@ AnswerWith<session::View> cursor_steps_from_where_it_stands(const op::step_frame
     const long long target = asked < static_cast<long long>(start) ? static_cast<long long>(start) : asked;
     const FrameIndex frame = static_cast<FrameIndex>(target);
     const bool moved = display_frame(edit, view) != static_cast<int>(frame);
-    AnswerWith<session::View> answer;
+    VerdictWith<session::View> answer;
     answer.view() = view_standing_on(view, frame, moved);
     world_stands_on_frame(edit, answer.view(), frame);
     write_frame_step_data(data, frame);

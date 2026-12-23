@@ -161,9 +161,9 @@ void write_timeline_data(OperatorData data, long long start_frame, long long fps
 
 void declare_timeline_data(io::DataSink &sink) { write_timeline_data(OperatorData(sink), 0, 0, 0, 0, -1); }
 
-Answer digest_of_session(const op::digest &params, OperatorData data, const EditData &edit, const session::View &view,
-                         const session::EditStack &) {
-    Answer answer;
+Verdict digest_of_session(const op::digest &params, OperatorData data, const EditData &edit, const session::View &view,
+                          const session::EditStack &) {
+    Verdict answer;
     const std::string op = "digest";
     std::string named;
     if (!a_pinned_text(*params.scope, &named)) {
@@ -256,14 +256,14 @@ Answer digest_of_session(const op::digest &params, OperatorData data, const Edit
 //   The timeline itself: the start frame and the frame rate the edit data's own cell carries, the last frame the keys
 //   of every motion and of the camera track reach, and the track beside it. Nothing here assembles a picture or moves
 //   the cursor.
-Answer timeline_of_session(const op::timeline &, OperatorData data, const EditData &edit, const session::View &,
-                           const session::EditStack &) {
+Verdict timeline_of_session(const op::timeline &, OperatorData data, const EditData &edit, const session::View &,
+                            const session::EditStack &) {
     const TimelineValue &timeline_value = edit.project().timeline();
     const long long camera_key_count = static_cast<long long>(camera_keys(edit));
     write_timeline_data(data, static_cast<long long>(timeline_value.start_frame()),
                         static_cast<long long>(timeline_value.fps()), static_cast<long long>(max_key_frame(edit)),
                         camera_key_count, camera_key_count == 0 ? -1 : static_cast<long long>(camera_track_end(edit)));
-    Answer answer;
+    Verdict answer;
     return answer;
 }
 

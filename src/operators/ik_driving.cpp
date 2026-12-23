@@ -39,10 +39,10 @@ void declare_ik_driving_data(io::DataSink &sink) {
 //   One bone of one model on one frame, read through the one judgement the write gate reads too: the chains are the
 //   plan the evaluator solves with, so the answer this call gives and the refusal a rotation key would get are the same
 //   sentence about the same chain.
-Answer which_chain_drives_one_bone(const op::_ik_driving &args, OperatorData data, const EditData &edit,
-                                   const session::View &view, const session::EditStack &) {
+Verdict which_chain_drives_one_bone(const op::_ik_driving &args, OperatorData data, const EditData &edit,
+                                    const session::View &view, const session::EditStack &) {
     const std::string &op = operators::op::_ik_driving::operator_name;
-    Answer answer;
+    Verdict answer;
     std::size_t model = 0;
     std::string refusal;
     if (!model_a_call_names(edit, view, static_cast<bool>(args.model), args.model.value_or({}), &model, &refusal)) {

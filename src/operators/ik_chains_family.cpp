@@ -95,9 +95,9 @@ void declare_ik_chains_data(io::DataSink &sink) {
     sink.end_array();
 }
 
-Answer chains_of_one_model(const op::ik_chains &args, OperatorData data, const EditData &edit,
-                           const session::View &view, const session::EditStack &) {
-    Answer answer;
+Verdict chains_of_one_model(const op::ik_chains &args, OperatorData data, const EditData &edit,
+                            const session::View &view, const session::EditStack &) {
+    Verdict answer;
     const std::string &op = operators::op::ik_chains::operator_name;
     std::size_t model = 0;
     std::string refusal;

@@ -572,9 +572,9 @@ std::string bake_rules(const op::export_baked_vmd &params) {
     return {};
 }
 
-Answer progress_of_export(const op::export_progress &params, OperatorData data, const EditData &, const session::View &,
-                          const session::EditStack &, State &state) {
-    Answer answer;
+Verdict progress_of_export(const op::export_progress &params, OperatorData data, const EditData &,
+                           const session::View &, const session::EditStack &, State &state) {
+    Verdict answer;
     std::shared_ptr<ExportFlight> flight;
     {
         std::lock_guard lock(state.exports.mutex);
@@ -601,9 +601,9 @@ Answer progress_of_export(const op::export_progress &params, OperatorData data, 
     return answer;
 }
 
-Answer cancel_the_export(const op::cancel_export &, OperatorData, const EditData &, const session::View &,
-                         const session::EditStack &, State &state) {
-    Answer answer;
+Verdict cancel_the_export(const op::cancel_export &, OperatorData, const EditData &, const session::View &,
+                          const session::EditStack &, State &state) {
+    Verdict answer;
     const bool asked = ask_flights_to_stop(state.exports);
     if (!asked) {
         answer.refuse(
@@ -614,9 +614,9 @@ Answer cancel_the_export(const op::cancel_export &, OperatorData, const EditData
     return answer;
 }
 
-Answer bake_to_vmd(const op::export_baked_vmd &params, OperatorData, const EditData &edit, const session::View &view,
-                   const session::EditStack &, State &state) {
-    Answer answer;
+Verdict bake_to_vmd(const op::export_baked_vmd &params, OperatorData, const EditData &edit, const session::View &view,
+                    const session::EditStack &, State &state) {
+    Verdict answer;
     ExportTable &table = state.exports;
     if (one_in_flight(table) != nullptr) {
         answer.refuse(

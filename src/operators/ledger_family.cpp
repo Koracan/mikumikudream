@@ -125,10 +125,10 @@ void declare_no_op_data(io::DataSink &sink) { write_no_op_data(OperatorData(sink
 
 //   The world's account, read now. No cell of it is one of the three values: the world belongs to this layer, and this
 //   answer is the cost's own reading - it fills nothing, drops nothing and moves no frame.
-Answer account_of_world(const op::_world_diagnostics &, OperatorData data, const EditData &, const session::View &view,
-                        const session::EditStack &) {
+Verdict account_of_world(const op::_world_diagnostics &, OperatorData data, const EditData &, const session::View &view,
+                         const session::EditStack &) {
     write_world_diagnostics_data(data, world_account_for_view(view), export_world_identity());
-    Answer answer;
+    Verdict answer;
     return answer;
 }
 
@@ -137,9 +137,9 @@ Answer account_of_world(const op::_world_diagnostics &, OperatorData data, const
 //   belongs to the stepper, which is the machine and not the world it built. Only the real-time preview has a world
 //   that carries its own history: the export preview replays it from the start frame on every read, so there is
 //   nothing to reseed there and the call is refused by name.
-Answer world_thrown_away(const op::reset_physics &, const EditData &, const session::View &view,
-                         const session::EditStack &) {
-    Answer answer;
+Verdict world_thrown_away(const op::reset_physics &, const EditData &, const session::View &view,
+                          const session::EditStack &) {
+    Verdict answer;
     if (view.preview() != session::kPreviewRealTime) {
         answer.refuse(TextBuilder()
                           .literal("reset_physics: refusing: this session is in the '")
@@ -166,10 +166,10 @@ Answer world_thrown_away(const op::reset_physics &, const EditData &, const sess
 
 //   The store's own account, read now. Nothing here is one of the three values: the store belongs to this layer, so the
 //   answer is the account of a cache and not a cell of the session, and reading it fills and drops nothing.
-Answer account_of_store(const op::_derived_store &, OperatorData data, const EditData &, const session::View &,
-                        const session::EditStack &) {
+Verdict account_of_store(const op::_derived_store &, OperatorData data, const EditData &, const session::View &,
+                         const session::EditStack &) {
     write_ledger_data(data, derived_store());
-    Answer answer;
+    Verdict answer;
     return answer;
 }
 
@@ -177,12 +177,12 @@ Answer account_of_store(const op::_derived_store &, OperatorData data, const Edi
 //   its own door and not through a parameter: this call writes that cell and nothing else, which is what the
 //   four-parameter form says. The settle itself is the door's, once per scope, so the account this answer carries is
 //   the one that stands at the moment of the call.
-Answer cap_of_store(const op::_derived_store_budget &params, OperatorData data, const EditData &, const session::View &,
-                    const session::EditStack &) {
+Verdict cap_of_store(const op::_derived_store_budget &params, OperatorData data, const EditData &,
+                     const session::View &, const session::EditStack &) {
     DerivedStore &store = derived_store();
     const long long bytes = *params.bytes;
     if (bytes <= 0) {
-        Answer answer;
+        Verdict answer;
         answer.refuse(TextBuilder()
                           .literal("_derived_store_budget: refusing: a cap of '")
                           .integer(bytes)
@@ -192,23 +192,23 @@ Answer cap_of_store(const op::_derived_store_budget &params, OperatorData data, 
     }
     store.budget_bytes = bytes;
     write_moved_ledger_data(data, store);
-    Answer answer;
+    Verdict answer;
     return answer;
 }
 
 //   The cheapest call that still goes through the door: it reads none of the three values, writes none of them, and
 //   answers that it did nothing.
-Answer no_op(const op::_no_op &, OperatorData data, const EditData &, const session::View &,
-             const session::EditStack &) {
+Verdict no_op(const op::_no_op &, OperatorData data, const EditData &, const session::View &,
+              const session::EditStack &) {
     write_no_op_data(data);
-    Answer answer;
+    Verdict answer;
     return answer;
 }
 
 //   The one call that only throws: nothing else in this repo throws on its own, so without it the road a layer takes
 //   when a call throws cannot be judged from outside. It reads and writes nothing, so no value is at stake in it.
-Answer fail_on_purpose(const op::_fail_on_purpose &, const EditData &, const session::View &,
-                       const session::EditStack &) {
+Verdict fail_on_purpose(const op::_fail_on_purpose &, const EditData &, const session::View &,
+                        const session::EditStack &) {
     throw std::runtime_error("this operator throws on purpose, so a layer can be judged on a call that threw");
 }
 

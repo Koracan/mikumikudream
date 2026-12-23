@@ -247,9 +247,9 @@ void declare_rendered_frame_data(io::DataSink &sink) {
                               std::vector<std::string>{});
 }
 
-Answer pick_under_a_pixel(const op::pick &params, OperatorData data, const EditData &edit, const session::View &view,
-                          const session::EditStack &) {
-    Answer answer;
+Verdict pick_under_a_pixel(const op::pick &params, OperatorData data, const EditData &edit, const session::View &view,
+                           const session::EditStack &) {
+    Verdict answer;
     std::string no_canvas;
     const ViewportSite canvas = canvas_a_call_names(params, "pick", &no_canvas);
     if (!no_canvas.empty()) {
@@ -335,9 +335,9 @@ Answer pick_under_a_pixel(const op::pick &params, OperatorData data, const EditD
     return answer;
 }
 
-Answer frame_drawn_to_a_file(const op::render_frame &params, OperatorData data, const EditData &edit,
-                             const session::View &view, const session::EditStack &) {
-    Answer answer;
+Verdict frame_drawn_to_a_file(const op::render_frame &params, OperatorData data, const EditData &edit,
+                              const session::View &view, const session::EditStack &) {
+    Verdict answer;
     install_cpu_renderer_once();
     const std::string path{*params.output};
     const std::string device = device_this_call_names(params, view);
@@ -433,9 +433,9 @@ Answer frame_drawn_to_a_file(const op::render_frame &params, OperatorData data, 
 //   Where one bone of the model this session stands on lands in the canvas this call names, at the frame the session
 //   stands on. The canvas belongs to the caller - the window's own viewport widget, a script's own declaration - so a
 //   call that names none is refused instead of being handed one nobody asked for.
-Answer pixel_one_bone_stands_on(const op::_pixel_of &params, OperatorData data, const EditData &edit,
-                                const session::View &view, const session::EditStack &) {
-    Answer answer;
+Verdict pixel_one_bone_stands_on(const op::_pixel_of &params, OperatorData data, const EditData &edit,
+                                 const session::View &view, const session::EditStack &) {
+    Verdict answer;
     const int bone = static_cast<int>(*params.bone);
     std::string no_canvas;
     const ViewportSite site = canvas_a_call_names(params, "_pixel_of", &no_canvas);

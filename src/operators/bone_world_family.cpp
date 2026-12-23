@@ -66,10 +66,10 @@ std::string bone_world_rules(const op::bone_world_matrices &args) {
     return {};
 }
 
-Answer bone_worlds_at_one_frame(const op::bone_world_matrices &args, OperatorData data, const EditData &edit,
-                                const session::View &view, const session::EditStack &) {
+Verdict bone_worlds_at_one_frame(const op::bone_world_matrices &args, OperatorData data, const EditData &edit,
+                                 const session::View &view, const session::EditStack &) {
     const std::string &op = operators::op::bone_world_matrices::operator_name;
-    Answer answer;
+    Verdict answer;
     if (const std::string preview_refusal = the_export_rule_refusal(op, view); !preview_refusal.empty()) {
         answer.refuse(preview_refusal);
         return answer;

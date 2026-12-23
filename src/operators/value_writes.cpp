@@ -63,8 +63,8 @@ void declare_physics_switch_data(io::DataSink &sink) {
 }
 
 //   ---- the edit data's own two physics cells: the profile name and whether the stepper runs ---------------------
-AnswerWith<EditData> profile_put(const op::set_profile &params, const EditData &edit, const session::View &,
-                                 const session::EditStack &) {
+VerdictWith<EditData> profile_put(const op::set_profile &params, const EditData &edit, const session::View &,
+                                  const session::EditStack &) {
     const std::string op = "set_profile";
     const std::string named = params.profile ? std::string(*params.profile) : std::string();
     const bool physics = named != kTheNoPhysicsSpelling;
@@ -94,8 +94,8 @@ AnswerWith<EditData> profile_put(const op::set_profile &params, const EditData &
     return an_answer(std::move(written));
 }
 
-AnswerWith<EditData> physics_switched(const op::_switch_physics &params, OperatorData data, const EditData &edit,
-                                      const session::View &, const session::EditStack &) {
+VerdictWith<EditData> physics_switched(const op::_switch_physics &params, OperatorData data, const EditData &edit,
+                                       const session::View &, const session::EditStack &) {
     const std::string op = "_switch_physics";
     const bool on = *params.on;
     const ProjectSessionOptions &options = edit.project().session();
@@ -200,8 +200,8 @@ bool preroll_a_call_names(const std::string &op, const op::set_preroll &params, 
 //   The edit data's pre-roll, written whole: the four cells land in the edit data's own physics segment, in one step
 //   of the undo record, and the reading afterwards is what the file will carry. A call that names the cells the edit
 //   data already declares moves nothing.
-AnswerWith<EditData> preroll_written(const op::set_preroll &params, const EditData &edit, const session::View &,
-                                     const session::EditStack &) {
+VerdictWith<EditData> preroll_written(const op::set_preroll &params, const EditData &edit, const session::View &,
+                                      const session::EditStack &) {
     const std::string op = "set_preroll";
     PhysicsPrerollSettings asked;
     std::string why;
@@ -219,8 +219,8 @@ AnswerWith<EditData> preroll_written(const op::set_preroll &params, const EditDa
 
 //   The edit data's pre-roll dropped again: the override goes, so the effective value is the profile's own segment from
 //   here on. Edit data that declared none is already there and moves nothing.
-AnswerWith<EditData> preroll_reset(const op::reset_preroll &, const EditData &edit, const session::View &,
-                                   const session::EditStack &) {
+VerdictWith<EditData> preroll_reset(const op::reset_preroll &, const EditData &edit, const session::View &,
+                                    const session::EditStack &) {
     const bool declared = edit.project().preroll().overridden;
     WrittenEdit written = a_project_written(edit, project_with_preroll(edit.project(), PrerollOverride{}));
     if (!declared)

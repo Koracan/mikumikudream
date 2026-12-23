@@ -346,10 +346,10 @@ void declare_rows_data(io::DataSink &sink) {
     write_rows_data(data, values::RowModel{});
 }
 
-Answer rows_this_value_shows(const op::row_model &, OperatorData data, const EditData &edit, const session::View &,
-                             const session::EditStack &) {
+Verdict rows_this_value_shows(const op::row_model &, OperatorData data, const EditData &edit, const session::View &,
+                              const session::EditStack &) {
     write_rows_data(data, rows_of(edit));
-    Answer answer;
+    Verdict answer;
     return answer;
 }
 

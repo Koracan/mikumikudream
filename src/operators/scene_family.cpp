@@ -26,10 +26,10 @@ void write_added_identity(OperatorData data, const std::string &identity) { data
 
 void declare_added_identity(io::DataSink &sink) { write_added_identity(OperatorData(sink), std::string()); }
 
-AnswerWith<EditData, session::View> model_file_added(const op::add_model &params, OperatorData data,
-                                                     const EditData &edit, const session::View &view,
-                                                     const session::EditStack &) {
-    AnswerWith<EditData, session::View> answer;
+VerdictWith<EditData, session::View> model_file_added(const op::add_model &params, OperatorData data,
+                                                      const EditData &edit, const session::View &view,
+                                                      const session::EditStack &) {
+    VerdictWith<EditData, session::View> answer;
     const std::string path{*params.path};
     if (path.empty())
         return keep_both(std::move(answer), edit, view,
@@ -83,9 +83,9 @@ session::View the_selection_after_a_model_left(const EditData &landing, const se
         view, session::selection_on_model(view.selection(), model_identity_at(landing, taking_its_place)));
 }
 
-AnswerWith<EditData, session::View> model_taken_out(const op::delete_model &params, const EditData &edit,
-                                                    const session::View &view, const session::EditStack &) {
-    AnswerWith<EditData, session::View> answer;
+VerdictWith<EditData, session::View> model_taken_out(const op::delete_model &params, const EditData &edit,
+                                                     const session::View &view, const session::EditStack &) {
+    VerdictWith<EditData, session::View> answer;
     if (edit.models() == 0)
         return keep_both(std::move(answer), edit, view,
                          "delete_model: this scene holds 0 model instance(s) - there is nothing to take out (0"
@@ -120,9 +120,9 @@ AnswerWith<EditData, session::View> model_taken_out(const op::delete_model &para
     return answer;
 }
 
-AnswerWith<EditData> model_moved(const op::move_model &params, const EditData &edit, const session::View &view,
-                                 const session::EditStack &) {
-    AnswerWith<EditData> answer;
+VerdictWith<EditData> model_moved(const op::move_model &params, const EditData &edit, const session::View &view,
+                                  const session::EditStack &) {
+    VerdictWith<EditData> answer;
     std::size_t from = 0;
     std::string refusal;
     if (!model_a_call_names(edit, view, true, *params.identity, &from, &refusal))

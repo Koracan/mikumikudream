@@ -20,8 +20,8 @@ namespace operators {
 //   the frame already reads writes nothing; a call that names nothing takes the record out, so the chain reads on from
 //   that frame the way a track with no record does. The record is the motion's own IK track for the bone the chain
 //   reports as its switch bone.
-AnswerWith<EditData> ik_key_written(const op::ik_set_key &params, const EditData &edit, const session::View &view,
-                                    const session::EditStack &) {
+VerdictWith<EditData> ik_key_written(const op::ik_set_key &params, const EditData &edit, const session::View &view,
+                                     const session::EditStack &) {
     const std::string op = "ik_set_key";
     std::size_t model = 0;
     std::string why;

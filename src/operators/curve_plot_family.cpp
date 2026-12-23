@@ -81,10 +81,10 @@ bool curve_plot_numbers(const std::string &op, const Quad &numbers, Interpolatio
 
 int a_pixel(double value) { return static_cast<int>(std::lround(value)); }
 
-Answer curve_plot_read(const op::curve_plot &args, OperatorData data, const EditData &, const session::View &,
-                       const session::EditStack &) {
+Verdict curve_plot_read(const op::curve_plot &args, OperatorData data, const EditData &, const session::View &,
+                        const session::EditStack &) {
     const std::string &op = operators::op::curve_plot::operator_name;
-    Answer answer;
+    Verdict answer;
     InterpolationCurve curve;
     std::string why;
     if (!curve_plot_numbers(op, *args.curve, &curve, &why)) {

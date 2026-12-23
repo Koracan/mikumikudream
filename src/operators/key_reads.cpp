@@ -163,10 +163,10 @@ bool morph_of_this_call(const std::string &op, const Optional<std::string_view> 
     return false;
 }
 
-Answer a_key_read(const op::motion_key &params, OperatorData data, const EditData &edit, const session::View &view,
-                  const session::EditStack &) {
+Verdict a_key_read(const op::motion_key &params, OperatorData data, const EditData &edit, const session::View &view,
+                   const session::EditStack &) {
     const std::string op = "motion_key";
-    Answer answer;
+    Verdict answer;
     ModelCells cells;
     std::string name;
     std::string refusal;
@@ -189,10 +189,10 @@ Answer a_key_read(const op::motion_key &params, OperatorData data, const EditDat
     return answer;
 }
 
-Answer a_morph_key_read(const op::motion_morph_key &params, OperatorData data, const EditData &edit,
-                        const session::View &view, const session::EditStack &) {
+Verdict a_morph_key_read(const op::motion_morph_key &params, OperatorData data, const EditData &edit,
+                         const session::View &view, const session::EditStack &) {
     const std::string op = "motion_morph_key";
-    Answer answer;
+    Verdict answer;
     ModelCells cells;
     std::string morph;
     std::string refusal;
@@ -211,10 +211,10 @@ Answer a_morph_key_read(const op::motion_morph_key &params, OperatorData data, c
     return answer;
 }
 
-Answer a_camera_key_read(const op::camera_key &params, OperatorData data, const EditData &edit, const session::View &,
-                         const session::EditStack &) {
+Verdict a_camera_key_read(const op::camera_key &params, OperatorData data, const EditData &edit, const session::View &,
+                          const session::EditStack &) {
     const std::string op = "camera_key";
-    Answer answer;
+    Verdict answer;
     const long long frame = *params.frame;
     if (const std::string outside = frame_refused(op, "frame", frame); !outside.empty()) {
         answer.refuse(outside);
@@ -225,10 +225,10 @@ Answer a_camera_key_read(const op::camera_key &params, OperatorData data, const 
     return answer;
 }
 
-Answer key_selection_read(const op::_key_selection &, OperatorData data, const EditData &, const session::View &view,
-                          const session::EditStack &) {
+Verdict key_selection_read(const op::_key_selection &, OperatorData data, const EditData &, const session::View &view,
+                           const session::EditStack &) {
     write_key_selection_data(data, view.selection().keys);
-    return Answer{};
+    return Verdict{};
 }
 
 }

@@ -19,14 +19,14 @@ namespace {
 
 //   One checkpoint: the value this session now holds goes on the history. The value is the only judge: a scope that
 //   landed the value the cursor already names is not a step.
-AnswerWith<session::EditStack> checkpoint_of_this_scope(const op::push_checkpoint &params, const EditData &edit_data,
-                                                        const session::View &, const session::EditStack &history) {
+VerdictWith<session::EditStack> checkpoint_of_this_scope(const op::push_checkpoint &params, const EditData &edit_data,
+                                                         const session::View &, const session::EditStack &history) {
     std::string label(params.label.value_or({}));
     if (label.empty())
         label = "checkpoint";
     session::EditStack pushed = history;
     pushed.push_checkpoint(label, edit_data);
-    AnswerWith<session::EditStack> answer;
+    VerdictWith<session::EditStack> answer;
     answer.history() = std::move(pushed);
     return answer;
 }
@@ -34,14 +34,15 @@ AnswerWith<session::EditStack> checkpoint_of_this_scope(const op::push_checkpoin
 //   Undo and redo are one implementation: the only difference is which way the cursor moves and which checkpoint of the
 //   history that move names. A value the history does not hold yet is refused by name, because a scope that has
 //   written and not closed has no step above or below it.
-AnswerWith<EditData, session::View, session::EditStack> a_step_of_cursor(bool undo_direction, const EditData &edit_data,
-                                                                         const session::View &view,
-                                                                         const session::EditStack &history) {
+VerdictWith<EditData, session::View, session::EditStack> a_step_of_cursor(bool undo_direction,
+                                                                          const EditData &edit_data,
+                                                                          const session::View &view,
+                                                                          const session::EditStack &history) {
     const char *action = undo_direction ? "undo" : "redo";
     const std::size_t depth = history.depth();
     const std::size_t cursor = history.cursor();
     const auto refused = [&](const TextBuilder &why) {
-        AnswerWith<EditData, session::View, session::EditStack> answer;
+        VerdictWith<EditData, session::View, session::EditStack> answer;
         answer.edit() = edit_data;
         answer.view() = view;
         answer.history() = history;
@@ -76,21 +77,21 @@ AnswerWith<EditData, session::View, session::EditStack> a_step_of_cursor(bool un
     session::EditStack stepped = history;
     stepped.set_cursor(undo_direction ? cursor - 1 : cursor + 1);
 
-    AnswerWith<EditData, session::View, session::EditStack> answer;
+    VerdictWith<EditData, session::View, session::EditStack> answer;
     answer.edit() = *target;
     answer.view() = view_on_the_edit_data(*target, view);
     answer.history() = std::move(stepped);
     return answer;
 }
 
-AnswerWith<EditData, session::View, session::EditStack>
+VerdictWith<EditData, session::View, session::EditStack>
 step_back(const op::undo &, const EditData &edit_data, const session::View &view, const session::EditStack &history) {
     return a_step_of_cursor(true, edit_data, view, history);
 }
 
-AnswerWith<EditData, session::View, session::EditStack> step_forward(const op::redo &, const EditData &edit_data,
-                                                                     const session::View &view,
-                                                                     const session::EditStack &history) {
+VerdictWith<EditData, session::View, session::EditStack> step_forward(const op::redo &, const EditData &edit_data,
+                                                                      const session::View &view,
+                                                                      const session::EditStack &history) {
     return a_step_of_cursor(false, edit_data, view, history);
 }
 

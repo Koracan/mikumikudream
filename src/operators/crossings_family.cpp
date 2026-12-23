@@ -345,10 +345,10 @@ std::string the_call_this_names(const op::crossings &args) {
     return {};
 }
 
-Answer crossings_of_one_frame(const op::crossings &args, OperatorData data, const EditData &edit,
-                              const session::View &view, const session::EditStack &) {
+Verdict crossings_of_one_frame(const op::crossings &args, OperatorData data, const EditData &edit,
+                               const session::View &view, const session::EditStack &) {
     const std::string &op = operators::op::crossings::operator_name;
-    Answer answer;
+    Verdict answer;
     if (const std::string preview_refusal = the_export_rule_refusal(op, view); !preview_refusal.empty()) {
         answer.refuse(preview_refusal);
         return answer;

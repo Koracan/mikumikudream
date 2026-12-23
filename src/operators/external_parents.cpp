@@ -142,8 +142,8 @@ void declare_external_parent_targets_data(io::DataSink &sink) {
 //   One node, one frame: a call that names a target writes this frame's record, and one that names none writes the record
 //   that says the node hangs on nothing from here. A record the frame already carries is no write at all, so a scope that
 //   binds twice pushes one step.
-AnswerWith<EditData> external_parent_written(const op::external_parent &params, const EditData &edit,
-                                             const session::View &view, const session::EditStack &) {
+VerdictWith<EditData> external_parent_written(const op::external_parent &params, const EditData &edit,
+                                              const session::View &view, const session::EditStack &) {
     const std::string op = "external_parent";
     ModelCells cells;
     std::string refusal;
@@ -207,9 +207,9 @@ AnswerWith<EditData> external_parent_written(const op::external_parent &params, 
 
 //   One model's nodes as this frame finds them: a track whose name no skeleton answers any more is left out of the plan's
 //   own list but not out of the answer - a record that is dead is a fact the author has to see.
-Answer external_parents_of_one_model(const op::external_parents &params, OperatorData data, const EditData &edit,
-                                     const session::View &view, const session::EditStack &) {
-    Answer answer;
+Verdict external_parents_of_one_model(const op::external_parents &params, OperatorData data, const EditData &edit,
+                                      const session::View &view, const session::EditStack &) {
+    Verdict answer;
     const std::string op = "external_parents";
     std::size_t model = 0;
     std::string refusal;
@@ -266,10 +266,10 @@ Answer external_parents_of_one_model(const op::external_parents &params, Operato
 
 //   The bones one model offers as a parent, in skeleton order: the write refuses a target only when that model or that
 //   name is not there, so every bone this model parsed is a candidate and nothing is filtered a second time here.
-Answer external_parent_targets_of_one_model(const op::_external_parent_targets &params, OperatorData data,
-                                            const EditData &edit, const session::View &view,
-                                            const session::EditStack &) {
-    Answer answer;
+Verdict external_parent_targets_of_one_model(const op::_external_parent_targets &params, OperatorData data,
+                                             const EditData &edit, const session::View &view,
+                                             const session::EditStack &) {
+    Verdict answer;
     const std::string op = "_external_parent_targets";
     std::size_t model = 0;
     std::string refusal;

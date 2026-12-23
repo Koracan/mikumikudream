@@ -441,10 +441,10 @@ std::string the_call_this_names(const op::ik_solve &args) {
     return std::string();
 }
 
-Answer solve_one_chain_towards_a_point(const op::ik_solve &args, OperatorData data, const EditData &edit,
-                                       const session::View &view, const session::EditStack &) {
+Verdict solve_one_chain_towards_a_point(const op::ik_solve &args, OperatorData data, const EditData &edit,
+                                        const session::View &view, const session::EditStack &) {
     const std::string &op = operators::op::ik_solve::operator_name;
-    Answer answer;
+    Verdict answer;
     std::size_t model = 0;
     std::string why;
     if (!model_a_call_names(edit, view, static_cast<bool>(args.model), args.model.value_or({}), &model, &why)) {

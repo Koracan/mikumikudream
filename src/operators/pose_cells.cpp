@@ -77,8 +77,8 @@ std::string rotation_of_the_cells(const Bone *subject, const Quat &cells, bool c
     return std::string();
 }
 
-AnswerWith<session::View> pose_refused(const session::View &view, const std::string &why) {
-    AnswerWith<session::View> answer;
+VerdictWith<session::View> pose_refused(const session::View &view, const std::string &why) {
+    VerdictWith<session::View> answer;
     answer.view() = view;
     answer.refuse(why);
     return answer;
@@ -87,8 +87,8 @@ AnswerWith<session::View> pose_refused(const session::View &view, const std::str
 //   The seven numbers a caller holds, as the candidate of the selection: a bone's own two halves, or the value of the
 //   controller the selection stands on when it stands on no bone. Holding writes no key and moves no step - the Return
 //   that writes keys is keypose, which reads this candidate first.
-AnswerWith<session::View> pose_held(const op::_hold_pose &args, OperatorData data, const EditData &edit,
-                                    const session::View &view, const session::EditStack &) {
+VerdictWith<session::View> pose_held(const op::_hold_pose &args, OperatorData data, const EditData &edit,
+                                     const session::View &view, const session::EditStack &) {
     const std::string &op = operators::op::_hold_pose::operator_name;
     const ModelAsset *asset = gizmo_detail::standing_asset(edit, view);
     if (asset == nullptr)
@@ -149,7 +149,7 @@ AnswerWith<session::View> pose_held(const op::_hold_pose &args, OperatorData dat
         candidate.put(entry);
     }
     write_pose_held_data(data, frame, rotation_held, projection);
-    AnswerWith<session::View> answer;
+    VerdictWith<session::View> answer;
     answer.view() = session::write_candidate(view, candidate);
     return answer;
 }

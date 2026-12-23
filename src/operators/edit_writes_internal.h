@@ -49,10 +49,10 @@ Vec4 vec4(const Quat &rotation);
 ChannelCurves channel_curves_of(const BoneCurves &given);
 
 //   The answer of a call that wrote the edit data: the value and the one line it says.
-AnswerWith<EditData> an_answer(EditData landing);
-AnswerWith<EditData> an_answer(WrittenEdit written);
-AnswerWith<EditData> an_answer_that_moved_nothing(const EditData &edit);
-AnswerWith<EditData> a_refusal(const EditData &edit, const std::string &why);
+VerdictWith<EditData> an_answer(EditData landing);
+VerdictWith<EditData> an_answer(WrittenEdit written);
+VerdictWith<EditData> an_answer_that_moved_nothing(const EditData &edit);
+VerdictWith<EditData> a_refusal(const EditData &edit, const std::string &why);
 
 struct ModelCells {
     std::size_t index = 0;
@@ -132,7 +132,7 @@ bool camera_framing_of_a_call(const std::string &op, const op::set_view &, const
 //   One camera key written into the scene's own track: only the frame is required, and every other field the call names
 //   is the one this write replaces. The caller names itself, because the refusal it can get back is read by whoever
 //   called it and must not name another operator.
-AnswerWith<EditData> camera_key_written(const std::string &op, const op::camera_set_key &, const EditData &);
+VerdictWith<EditData> camera_key_written(const std::string &op, const op::camera_set_key &, const EditData &);
 
 struct MorphKeyOutcome {
     bool ok = false;

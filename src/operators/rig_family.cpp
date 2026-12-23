@@ -815,8 +815,8 @@ IkSwitchCellReading ik_switch_of(const EditData &edit, const session::View &view
     return out;
 }
 
-Answer properties_of_selection(const op::properties &, OperatorData data, const EditData &edit,
-                               const session::View &view, const session::EditStack &) {
+Verdict properties_of_selection(const op::properties &, OperatorData data, const EditData &edit,
+                                const session::View &view, const session::EditStack &) {
     bind_assets(edit);
     const FrameIndex frame = frame_this_session_stands_on(edit, view);
     const PoseReading pose = pose_of_the_selection(edit, view, frame);
@@ -836,14 +836,14 @@ Answer properties_of_selection(const op::properties &, OperatorData data, const 
         node = view.selection().controller;
     const ExternalParentCellReading external_parent = external_parent_cell_of(edit, model, node, frame);
     write_properties_data(data, static_cast<long long>(frame), pose, morph, camera, ik, external_parent);
-    return Answer();
+    return Verdict();
 }
 
 //   The pixel pair this reading lays its handles out on is the pair the call itself names: the canvas belongs to the
 //   front end that asked, and this layer reaches no widget.
-Answer handles_over_selection(const op::_handles &params, OperatorData data, const EditData &edit,
-                              const session::View &view, const session::EditStack &) {
-    Answer answer;
+Verdict handles_over_selection(const op::_handles &params, OperatorData data, const EditData &edit,
+                               const session::View &view, const session::EditStack &) {
+    Verdict answer;
     std::string no_canvas;
     const ViewportSite site = canvas_a_call_names(params, "_handles", &no_canvas);
     if (!no_canvas.empty()) {
@@ -856,8 +856,8 @@ Answer handles_over_selection(const op::_handles &params, OperatorData data, con
     return answer;
 }
 
-Answer cost_of_each_model(const op::_model_usage &, OperatorData data, const EditData &edit, const session::View &view,
-                          const session::EditStack &) {
+Verdict cost_of_each_model(const op::_model_usage &, OperatorData data, const EditData &edit, const session::View &view,
+                           const session::EditStack &) {
     bind_assets(edit);
     const FrameIndex frame = frame_this_session_stands_on(edit, view);
     const SkeletonEvaluator &machine = machine_of(edit, view, frame);
@@ -871,12 +871,12 @@ Answer cost_of_each_model(const op::_model_usage &, OperatorData data, const Edi
     const std::vector<values::ModelUsageRow> rows = values::model_usage_rows(machine, identities, &notes);
     const values::ModelUsageTotals totals = values::model_usage_totals(machine);
     write_model_usage_data(data, rows, totals, notes);
-    return Answer();
+    return Verdict();
 }
 
-Answer bones_of_one_frame(const op::dump_bones &params, const EditData &edit, const session::View &view,
-                          const session::EditStack &) {
-    Answer answer;
+Verdict bones_of_one_frame(const op::dump_bones &params, const EditData &edit, const session::View &view,
+                           const session::EditStack &) {
+    Verdict answer;
     bind_assets(edit);
     const BonesReading reading =
         bones_of(edit, view, std::string{*params.output}, std::string{params.model.value_or(std::string_view{})},

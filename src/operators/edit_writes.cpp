@@ -125,13 +125,13 @@ std::string frame_refused(const std::string &op, FrameIndex frame) {
     return {};
 }
 
-AnswerWith<EditData> an_answer(EditData landing) { return AnswerWith<EditData>(std::move(landing)); }
+VerdictWith<EditData> an_answer(EditData landing) { return VerdictWith<EditData>(std::move(landing)); }
 
-AnswerWith<EditData> an_answer(WrittenEdit written) { return an_answer(std::move(written.value)); }
+VerdictWith<EditData> an_answer(WrittenEdit written) { return an_answer(std::move(written.value)); }
 
 //   A call that ran and left the value where it stood: the identity it hands back is the one it was given, so the scope
 //   that runs it pushes no step. That nothing moved is the operator's own no_op fact, written before this.
-AnswerWith<EditData> an_answer_that_moved_nothing(const EditData &edit) { return AnswerWith<EditData>(edit); }
+VerdictWith<EditData> an_answer_that_moved_nothing(const EditData &edit) { return VerdictWith<EditData>(edit); }
 
 namespace {
 
@@ -185,8 +185,8 @@ void write_camera_key_record(OperatorData &data, const CameraKeyframe &key) {
     data.end_object();
 }
 
-AnswerWith<EditData> a_refusal(const EditData &edit, const std::string &why) {
-    AnswerWith<EditData> answer(edit);
+VerdictWith<EditData> a_refusal(const EditData &edit, const std::string &why) {
+    VerdictWith<EditData> answer(edit);
     answer.refuse(why);
     return answer;
 }

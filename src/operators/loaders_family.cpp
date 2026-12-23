@@ -174,9 +174,10 @@ ProjectLoad load_a_project_file(const std::string &path) {
 //   The edit data a new project stands on, and the view born with it: a session that takes new edit data stands where
 //   that edit data begins, and the preview is the one this run's shape draws, exactly as the session was born the first
 //   time. A view kept from the edit data before would leave the cursor on a frame the new edit data does not begin at.
-AnswerWith<EditData, session::View> fresh_project(const op::new_project &params, OperatorData, const EditData &edit,
-                                                  const session::View &view, const session::EditStack &, State &state) {
-    AnswerWith<EditData, session::View> answer;
+VerdictWith<EditData, session::View> fresh_project(const op::new_project &params, OperatorData, const EditData &edit,
+                                                   const session::View &view, const session::EditStack &,
+                                                   State &state) {
+    VerdictWith<EditData, session::View> answer;
     const bool aspect_named = static_cast<bool>(params.camera_aspect);
     float aspect = edit.project().viewport().camera_aspect;
     if (aspect_named) {
@@ -198,10 +199,10 @@ AnswerWith<EditData, session::View> fresh_project(const op::new_project &params,
     return answer;
 }
 
-AnswerWith<EditData, session::View> project_this_call_names(const op::open_project &params, OperatorData,
-                                                            const EditData &edit, const session::View &view,
-                                                            const session::EditStack &, State &state) {
-    AnswerWith<EditData, session::View> answer;
+VerdictWith<EditData, session::View> project_this_call_names(const op::open_project &params, OperatorData,
+                                                             const EditData &edit, const session::View &view,
+                                                             const session::EditStack &, State &state) {
+    VerdictWith<EditData, session::View> answer;
     const std::string path{*params.path};
     if (path.empty())
         return keep_both(std::move(answer), edit, view,
@@ -232,9 +233,9 @@ constexpr const char *kNoKeyWasWritten =
 
 //   A VMD's bone, morph and IK keys, into the motion of the model the selection stands on. The asset is the one the store
 //   parsed for that model, so the file's tracks are matched against the skeleton this value was built on.
-AnswerWith<EditData> motion_this_call_names(const op::open_motion &params, OperatorData data, const EditData &edit,
-                                            const session::View &view, const session::EditStack &) {
-    AnswerWith<EditData> answer;
+VerdictWith<EditData> motion_this_call_names(const op::open_motion &params, OperatorData data, const EditData &edit,
+                                             const session::View &view, const session::EditStack &) {
+    VerdictWith<EditData> answer;
     const std::string path{*params.path};
     if (path.empty())
         return keep_edit_data(std::move(answer), edit,
@@ -307,10 +308,10 @@ AnswerWith<EditData> motion_this_call_names(const op::open_motion &params, Opera
 
 //   A VMD's camera track, onto the scene: the file is read with no model behind it, because a camera key belongs to the
 //   scene and this call has to work in one that holds no model at all.
-AnswerWith<EditData> camera_track_this_call_names(const op::open_camera &params, OperatorData data,
-                                                  const EditData &edit, const session::View &view,
-                                                  const session::EditStack &) {
-    AnswerWith<EditData> answer;
+VerdictWith<EditData> camera_track_this_call_names(const op::open_camera &params, OperatorData data,
+                                                   const EditData &edit, const session::View &view,
+                                                   const session::EditStack &) {
+    VerdictWith<EditData> answer;
     const std::string path{*params.path};
     if (path.empty())
         return keep_edit_data(std::move(answer), edit,

@@ -26,13 +26,13 @@ namespace mmdm {
 namespace operators {
 
 //   ---- one key of one name: set, delete and the pose the motion's own sampling says ----------------------------
-AnswerWith<EditData> named_key_set(const op::motion_set_key &params, const EditData &edit, const session::View &view,
-                                   const session::EditStack &) {
+VerdictWith<EditData> named_key_set(const op::motion_set_key &params, const EditData &edit, const session::View &view,
+                                    const session::EditStack &) {
     const std::string op = "motion_set_key";
     ModelCells cells;
     std::string why;
     if (!model_of_this_call(params.model, edit, view, &cells, &why))
-        return keep_edit_data(AnswerWith<EditData>{}, edit, TextBuilder().literal(model_refused(op, why)));
+        return keep_edit_data(VerdictWith<EditData>{}, edit, TextBuilder().literal(model_refused(op, why)));
     BoneKeyNumbers numbers;
     if (params.translation) {
         const Triple &given = *params.translation;
@@ -53,23 +53,23 @@ AnswerWith<EditData> named_key_set(const op::motion_set_key &params, const EditD
     const BoneKeyOutcome outcome =
         motion_key_written(edit, cells, op, BoneKeyEditKind::Set, name, static_cast<FrameIndex>(frame), numbers);
     if (!outcome.ok)
-        return keep_edit_data(AnswerWith<EditData>{}, edit, TextBuilder().literal(outcome.refusal));
+        return keep_edit_data(VerdictWith<EditData>{}, edit, TextBuilder().literal(outcome.refusal));
     return an_answer(std::move(*outcome.value));
 }
 
-AnswerWith<EditData> named_key_deleted(const op::motion_delete_key &params, const EditData &edit,
-                                       const session::View &view, const session::EditStack &) {
+VerdictWith<EditData> named_key_deleted(const op::motion_delete_key &params, const EditData &edit,
+                                        const session::View &view, const session::EditStack &) {
     const std::string op = "motion_delete_key";
     ModelCells cells;
     std::string why;
     if (!model_of_this_call(Optional<std::string_view>{}, edit, view, &cells, &why))
-        return keep_edit_data(AnswerWith<EditData>{}, edit, TextBuilder().literal(model_refused(op, why)));
+        return keep_edit_data(VerdictWith<EditData>{}, edit, TextBuilder().literal(model_refused(op, why)));
     const long long frame = *params.frame;
     const std::string name{*params.name};
     BoneKeyOutcome outcome = motion_key_written(edit, cells, op, BoneKeyEditKind::Delete, name,
                                                 static_cast<FrameIndex>(frame), BoneKeyNumbers{});
     if (!outcome.ok)
-        return keep_edit_data(AnswerWith<EditData>{}, edit, TextBuilder().literal(outcome.refusal));
+        return keep_edit_data(VerdictWith<EditData>{}, edit, TextBuilder().literal(outcome.refusal));
     return an_answer(std::move(*outcome.value));
 }
 
@@ -91,8 +91,8 @@ int morph_named(const ModelAsset &asset, const std::string &name) {
 }
 
 //   A call that wrote neither cell: the answer hands back the two values as they came in.
-AnswerWith<EditData, session::View> both_as_they_came(EditData edit, session::View view) {
-    AnswerWith<EditData, session::View> answer;
+VerdictWith<EditData, session::View> both_as_they_came(EditData edit, session::View view) {
+    VerdictWith<EditData, session::View> answer;
     answer.edit() = std::move(edit);
     answer.view() = std::move(view);
     return answer;
@@ -104,11 +104,11 @@ AnswerWith<EditData, session::View> both_as_they_came(EditData edit, session::Vi
 //   gesture candidate holds is written as the numbers the candidate shows, and a row it does not hold as the motion's own
 //   sampling at that frame. Three subjects, three writers: a bone key, a morph key, and the scene camera's own key when
 //   the camera row is the selection.
-AnswerWith<EditData, session::View> pose_pinned(const op::keypose &params, const EditData &edit,
-                                                const session::View &view, const session::EditStack &) {
+VerdictWith<EditData, session::View> pose_pinned(const op::keypose &params, const EditData &edit,
+                                                 const session::View &view, const session::EditStack &) {
     const std::string op = "keypose";
     const auto refused = [&](const TextBuilder &why) {
-        return keep_both(AnswerWith<EditData, session::View>{}, edit, view, why);
+        return keep_both(VerdictWith<EditData, session::View>{}, edit, view, why);
     };
     if (view.playing())
         return refused(TextBuilder().literal(op).literal(
@@ -131,7 +131,7 @@ AnswerWith<EditData, session::View> pose_pinned(const op::keypose &params, const
         framing.frame = at;
         //   A framing a gesture holds is the one this Return lands: it is the framing the picture shows, so the key
         //   written here is exactly it. With no candidate the track's own framing at this frame is the one written.
-        AnswerWith<EditData> written = camera_key_written("keypose", framing_as_a_key(framing), landing);
+        VerdictWith<EditData> written = camera_key_written("keypose", framing_as_a_key(framing), landing);
         if (written.error)
             return keep_both({}, edit, view, *written.error);
         changed = written.edit().identity() != landing.identity();
@@ -276,10 +276,10 @@ AnswerWith<EditData, session::View> pose_pinned(const op::keypose &params, const
 //   The frames are gathered per row before the first one is written and the row is rewritten once: a key deleted on its
 //   own copies and hashes the track it stands in, which is what a set of a hundred thousand keys pays for and a set of
 //   one does not. The rows keep the order their first key was picked in.
-AnswerWith<EditData> selected_key_deleted(const op::_delete_key &, const EditData &edit, const session::View &view,
-                                          const session::EditStack &) {
+VerdictWith<EditData> selected_key_deleted(const op::_delete_key &, const EditData &edit, const session::View &view,
+                                           const session::EditStack &) {
     const std::string op = "_delete_key";
-    const auto refused = [&](const TextBuilder &why) { return keep_edit_data(AnswerWith<EditData>{}, edit, why); };
+    const auto refused = [&](const TextBuilder &why) { return keep_edit_data(VerdictWith<EditData>{}, edit, why); };
     const std::vector<session::SelectedKey> selected = view.selection().keys.keys.to_a_sequence();
     if (selected.empty())
         return refused(TextBuilder().literal(op).literal(
