@@ -9,6 +9,7 @@
 #include <QtCore/QSortFilterProxyModel>
 #include <QtCore/QString>
 #include <QtCore/QStringList>
+#include <QtCore/QVariantMap>
 
 #include <array>
 #include <functional>
@@ -190,7 +191,7 @@ class PropertiesPanel : public QObject {
     void retranslate();
 
     LiveFields live_fields() const;
-    Q_INVOKABLE QString liveFieldsJson() const;
+    Q_INVOKABLE QVariantMap liveFieldsReading() const;
 
     std::string selected_morph() const;
     std::string field_text(const std::string &component) const;

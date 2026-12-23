@@ -5,9 +5,9 @@
 #include "gui/keymap.h"
 #include "gui/language.h"
 #include "gui/scene_graph_backend.h"
+#include "gui/variant_sink.h"
 
 #include "core/text_builder.h"
-#include "io/data_sink_text.h"
 #include "operators/answer.h"
 #include "operators/calls.h"
 
@@ -142,10 +142,10 @@ QString MainWindow::graphicsApiName() const {
                                : QStringLiteral("none");
 }
 
-QString MainWindow::keymapJson() const {
-    io::TextSink sink;
+QVariantMap MainWindow::keymapReading() const {
+    QtVariantSink sink;
     write_keymap_data(operators::OperatorData(sink), window());
-    return QString::fromStdString(sink.take());
+    return sink.take().toMap();
 }
 
 }

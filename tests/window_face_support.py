@@ -190,32 +190,24 @@ def drawn_rows():
     return [one["identity"] for one in _cells(model, ("identity",))]
 
 
-def _json(text):
-    return json.loads(text)
-
-
-def _flag(text, key):
-    return bool(_json(text)[key])
-
-
 def keymap():
-    return _json(window().keymapJson())
+    return window().keymapReading()
 
 
 def structure_view():
-    return _json(window().property("structureView").liveReadingJson())
+    return window().property("structureView").liveReading()
 
 
 def time_gesture():
-    return _json(window().property("timeView").gestureJson())
+    return window().property("timeView").gestureReading()
 
 
 def properties():
-    return _json(window().property("propertiesPanel").liveFieldsJson())
+    return window().property("propertiesPanel").liveFieldsReading()
 
 
 def viewport_ledger():
-    return _json(item(VIEWPORT_ITEM).ledgerJson())
+    return item(VIEWPORT_ITEM).ledgerReading()
 
 
 def screenshot(path):

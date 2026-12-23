@@ -314,7 +314,7 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     Q_INVOKABLE QString showHelpPage(const QString &page);
     Q_INVOKABLE QStringList widgetNames() const;
     Q_INVOKABLE QString graphicsApiName() const;
-    Q_INVOKABLE QString keymapJson() const;
+    Q_INVOKABLE QVariantMap keymapReading() const;
 
     //   The window's own commands as calls, each handed the target it writes: a menu row asks for something to be in
     //   a named state instead of working that state out of the one it finds. A row that holds a cell hands its own new

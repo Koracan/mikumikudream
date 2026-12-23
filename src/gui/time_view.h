@@ -6,6 +6,7 @@
 #include <QtCore/QRect>
 #include <QtCore/QSortFilterProxyModel>
 #include <QtCore/QString>
+#include <QtCore/QVariantMap>
 
 class QTimer;
 
@@ -189,7 +190,7 @@ class TimeView : public QObject {
         bool names_a_row() const { return from_slot >= 0; }
     };
     const Gesture &gesture() const { return gesture_; }
-    Q_INVOKABLE QString gestureJson() const;
+    Q_INVOKABLE QVariantMap gestureReading() const;
     std::string range_text() const;
     std::string time_text() const;
 
