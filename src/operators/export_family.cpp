@@ -51,14 +51,12 @@ void ExportProgress::write(OperatorData data) const {
     data.key("finished").truth(finished);
     data.key("ok").truth(ok);
     data.key("cancelled").truth(cancelled);
-    data.key("frames").integer(frames);
     data.key("frame_last").integer(frame_last);
     data.key("frame_total").integer(frame_total);
     data.key("stage").text(stage);
     data.key("stage_step").integer(stage_step);
     data.key("stage_steps").integer(stage_steps);
     data.key("products_wanted").integer(products_wanted);
-    data.key("products_landed").integer(products_landed);
     data.key("products").begin_array();
     for (const ExportProduct &one : data.each(products))
         one.write(data);
@@ -67,6 +65,8 @@ void ExportProgress::write(OperatorData data) const {
 }
 
 namespace {
+
+void declare_none(io::DataSink &) {}
 
 TextsView texts_given(const Texts &texts) { return TextsView{texts.value.data(), texts.count}; }
 
@@ -624,8 +624,8 @@ Answer progress_of_export(const op::export_progress &params, ReportTo<ExportProg
     return answer;
 }
 
-Answer cancel_the_export(const op::cancel_export &, ReportTo<ExportProgress> output, const EditData &,
-                         const session::View &, const session::EditStack &, State &state) {
+Answer cancel_the_export(const op::cancel_export &, OperatorData, const EditData &, const session::View &,
+                         const session::EditStack &, State &state) {
     Answer answer;
     const bool asked = ask_flights_to_stop(state.exports);
     if (!asked) {
@@ -634,12 +634,11 @@ Answer cancel_the_export(const op::cancel_export &, ReportTo<ExportProgress> out
                                   " running), so there is nothing to cancel; nothing was done"));
         return answer;
     }
-    output(last_report(state.exports));
     return answer;
 }
 
-Answer bake_to_vmd(const op::export_baked_vmd &params, ReportTo<ExportProgress> output, const EditData &edit,
-                   const session::View &view, const session::EditStack &, State &state) {
+Answer bake_to_vmd(const op::export_baked_vmd &params, OperatorData, const EditData &edit, const session::View &view,
+                   const session::EditStack &, State &state) {
     Answer answer;
     ExportTable &table = state.exports;
     if (one_in_flight(table) != nullptr) {
@@ -901,7 +900,6 @@ Answer bake_to_vmd(const op::export_baked_vmd &params, ReportTo<ExportProgress> 
         table.flying.push_back(flight);
         table.last = flight;
     }
-    output(last_report(table));
     return answer;
 }
 
@@ -912,13 +910,13 @@ MMDM_BIND(export_progress, progress_of_export, nullptr, declare_report<Report>,
           "stage progress, the products that landed and the problem when it did not; with no export "
           "started in this run it is refused by name")
 
-MMDM_BIND(cancel_export, cancel_the_export, nullptr, declare_report<Report>,
-          "ask the running export to stop and answer its progress; with no export running there is nothing "
-          "to cancel and the call is refused by name")
+MMDM_BIND(cancel_export, cancel_the_export, nullptr, declare_none,
+          "ask the running export to stop; nothing is answered, and with no export running there is nothing "
+          "to cancel so the call is refused by name")
 
-MMDM_BIND(export_baked_vmd, bake_to_vmd, bake_rules, declare_report<Report>,
+MMDM_BIND(export_baked_vmd, bake_to_vmd, bake_rules, declare_none,
           "bake the named models with the motion each has in this scene, writing one VMD per model with a "
-          "manifest beside it under .manifest.json, and answer the export's progress")
+          "manifest beside it under .manifest.json; nothing is answered")
 
 }
 }

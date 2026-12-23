@@ -45,8 +45,8 @@
     X(Optional, bool, include_physics, "true = every product carries the keys of the physics bones (the host bones of dynamic rigid bodies); false = bake without physics and leave every physics bone's track out; left out means true. With physics off, true still writes those keys")
 
 MMDM_CALL(export_progress, ExportProgress, MMDM_EXPORT_PROGRESS_FIELDS)
-MMDM_CALL(cancel_export, ExportProgress, MMDM_EMPTY)
-MMDM_CALL(export_baked_vmd, ExportProgress, MMDM_EXPORT_BAKED_FIELDS)
+MMDM_CALL(cancel_export, NoReport, MMDM_EMPTY)
+MMDM_CALL(export_baked_vmd, NoReport, MMDM_EXPORT_BAKED_FIELDS)
 MMDM_CALL(new_project, NoReport, MMDM_NEW_PROJECT_FIELDS)
 MMDM_CALL(open_project, NoReport, MMDM_OPEN_PROJECT_FIELDS)
 MMDM_CALL(open_motion, NoReport, MMDM_OPEN_MOTION_FIELDS)
