@@ -574,6 +574,7 @@ AnswerWith<EditData, View> drag_key_this_call_types(const op::_drag_key &params,
         cells.locked = false;
         cells.key = "escape";
         cells.cancelled = true;
+        cells.candidate = step.view.candidate().holds();
         cells.feedback = step.feedback;
         output(std::move(cells));
         return answer;
@@ -765,7 +766,7 @@ void DragKeyReport::write(OperatorData data) const {
     drag_data.key("snapped").truth(feedback.snapped);
     drag_data.key("moved_bones").integer(feedback.moved_bones);
     data.when(cancelled).key("cancelled").truth(true);
-    data.when(cancelled).key("candidate").truth(false);
+    data.when(cancelled).key("candidate").truth(candidate);
     data.when(playing).key("playing").truth(playing_now);
     data.when(axis_letter).key("locked").truth(locked);
     data.when(locked).key("axis").text(axis);

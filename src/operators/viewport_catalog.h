@@ -225,6 +225,7 @@ struct DragKeyReport {
     bool axis_letter = false;
     bool locked = true;
     bool cancelled = false;
+    bool candidate = false;
     bool playing = false;
     bool playing_now = false;
     bool ok = false;
