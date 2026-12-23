@@ -75,46 +75,6 @@ struct SelectionReport {
     void write(OperatorData data) const;
 };
 
-struct PickReport {
-    PickReading reading;
-    void write(OperatorData data) const;
-};
-
-struct RenderedPartColour {
-    long long group = 0;
-    std::string material;
-    long long red = 0;
-    long long green = 0;
-    long long blue = 0;
-};
-
-struct RenderedFrameReport {
-    std::string path;
-    long long bytes = 0;
-    std::string sha256;
-    long long width = 0;
-    long long height = 0;
-    long long frame = 0;
-    long long models = 0;
-    std::string camera;
-    std::string renderer;
-    std::string backend;
-    std::string adapter;
-    long long devices = 0;
-    long long targets = 0;
-    long long pipelines = 0;
-    long long static_geometry_uploads = 0;
-    long long created_beat_buffers = 0;
-    long long uploaded_bone_matrix_bytes = 0;
-    long long bone_overlay_beats = 0;
-    long long bone_overlay_rebuilds = 0;
-    long long bone_overlay_capacity_bytes = 0;
-    bool has_part_colours = true;
-    std::vector<RenderedPartColour> part_colours{RenderedPartColour{}};
-    std::vector<std::string> notes;
-    void write(OperatorData data) const;
-};
-
 struct PixelOfReport {
     BonePixel where;
     void write(OperatorData data) const;

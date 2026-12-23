@@ -58,7 +58,6 @@ void write_one_chain(OperatorData data, const IkChain &chain, const MotionValue 
     if (switches != nullptr)
         note_key_frames(switches->keyframes, switch_keys);
     const bool driven = ik_chain_driven_at(chain, motion, frame);
-    const bool was_solved = solved != nullptr ? solved->applied : driven;
 
     data.begin_object();
     data.key("name").text(chain.name);
@@ -87,12 +86,8 @@ void write_one_chain(OperatorData data, const IkChain &chain, const MotionValue 
         data.text(bone);
     data.end_array();
     data.key("driven").truth(driven);
-    data.key("solved").truth(was_solved);
     data.key("outcome").text(solved != nullptr ? solved->outcome : std::string());
     data.key("residual").number(solved != nullptr ? solved->residual : 0.0f);
-    data.key("requested_distance").number(solved != nullptr ? solved->requested_distance : 0.0f);
-    data.key("requested_goal");
-    write_a_point(data, solved != nullptr ? solved->requested_goal : Vec3{});
     data.key("problem").text(solved != nullptr ? solved->problem : std::string());
     data.key("goal_keys").begin_array();
     for (const FrameIndex key : goal_keys)
@@ -105,15 +100,10 @@ void write_one_chain(OperatorData data, const IkChain &chain, const MotionValue 
     data.end_object();
 }
 
-//   What this reading answers: the model, the frame the driven flags are about, whether the store's cell answered this
-//   call (and how many times it planned those chains), the two counts, the sides the arm plan could not recognize, and
-//   one row per chain.
+//   What this reading answers: the frame the driven flags are about, the chains themselves, and where each chain's goal
+//   and pole stand on this frame.
 struct IkChainsReading {
-    std::string model;
-    std::string model_name;
     FrameIndex frame = 0;
-    bool hit = false;
-    long long builds = 0;
     IkChainList list;
     //   一条链一格：这一帧目标与极向量各自站在世界的哪一点。
     std::vector<Vec3> goal_world;
@@ -124,21 +114,7 @@ struct IkChainsReading {
 
 void write_ik_chains_data(OperatorData data, const IkChainsReading &reading, const MotionValue &motion,
                           const IkApplyReadings &half) {
-    std::size_t derived = 0;
-    for (const IkChain &chain : reading.list.chains)
-        derived += chain.from_the_model ? 1 : 0;
-    data.key("model").text(reading.model);
-    data.key("model_name").text(reading.model_name);
-    data.key("frame").integer(static_cast<long long>(reading.frame));
-    data.key("hit").truth(reading.hit);
-    data.key("builds").integer(reading.builds);
-    data.key("derived").integer(static_cast<long long>(derived));
-    data.key("generated").integer(static_cast<long long>(reading.list.chains.size() - derived));
-    data.key("refused").begin_array();
-    for (const std::string &line : reading.list.refused)
-        data.text(line);
-    data.end_array();
-    data.key("chains").begin_array();
+    data.begin_array();
     std::size_t i = 0;
     for (const IkChain &chain : data.each(reading.list.chains)) {
         const Vec3 goal = i < reading.goal_world.size() ? reading.goal_world[i] : Vec3{};
@@ -192,11 +168,7 @@ Answer chains_of_one_model(const op::ik_chains &args, OperatorData data, const E
         return answer;
     }
     IkChainsReading reading;
-    reading.model = model_identity_cell(edit, model);
-    reading.model_name = asset->name;
     reading.frame = frame_this_session_stands_on(edit, view);
-    reading.hit = planned.hit;
-    reading.builds = planned.builds;
     ik_chains_of(*planned.plan, reading.list);
     //   这一帧的两个点与驱动格是同一帧：按编辑数据的求值读一次，每个住处按它自己的空间搬到世界。手势候选不在答案里，
     //   它是屏幕上的那一份，不是编辑数据的那一份。
@@ -247,14 +219,12 @@ Answer chains_of_one_model(const op::ik_chains &args, OperatorData data, const E
 }
 
 MMDM_BIND(ik_chains, chains_of_one_model, nullptr, declare_ik_chains_data,
-          "the IK chains the named model carries: per chain its name, constraint, whether it comes from the "
-          "model's own PMX IK or was generated for one arm, the bone it moves, the goal and where that value "
+          "the IK chains the named model carries, as a list: per chain its name, constraint, whether it comes from "
+          "the model's own PMX IK or was generated for one arm, the bone it moves, the goal and where that value "
           "lives, its pole controller, the space the controllers are captured in with both captured positions, "
           "the bones it drives and the twists beside them, the bone whose motion IK switch says whether this "
-          "frame drives it, the frames carrying the goal's and switch's keys, where the goal and pole stand in "
-          "the world now, and this frame's solve: solved state, solver outcome, residual, authored goal and "
-          "distance short of it, and why a solve was refused; plus counts of chains each kind, sides the arm plan "
-          "could not recognize, and whether the answer was reused (hit) or built now (builds)")
+          "frame drives it, this frame's solve outcome, residual and problem, the frames carrying the goal's and "
+          "switch's keys, and where the goal and pole stand in the world now")
 
 }
 }

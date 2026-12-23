@@ -93,37 +93,44 @@ void note_binding_frames(const PersistentKeyMap<ExternalParentKeyframe> &records
     });
 }
 
-//   What the binding call answers: where the node hangs on after the call, read off the value the write landed. A record
-//   that names no target is the answer an unbind writes, and a delete hands the frame back to the record before it, so
-//   the one reading of "where does it hang on now" answers all three calls.
-ExternalParentBindingReport binding_after(const EditData &landed, const ExternalParentWrite &write,
-                                          const std::string &model_name) {
-    ExternalParentBindingReport binding;
-    binding.model = model_identity_cell(landed, write.model);
-    binding.model_name = model_name;
-    binding.node = write.node;
-    binding.frame = write.frame;
-    binding.written = true;
-    binding.deleted = write.delete_the_record;
-    const MotionValue *motion = landed.motion_of(write.model);
-    const ExternalParentTrackValue *track =
-        motion == nullptr ? nullptr : external_parent_track_named(*motion, write.node);
-    if (track == nullptr)
-        return binding;
-    const ExternalParentReading at = external_parent_at(*track, write.frame);
-    if (!at.bound)
-        return binding;
-    binding.bound = true;
-    binding.target_model = model_identity_text(at.target_model);
-    binding.target_bone = at.target_bone;
-    return binding;
+struct ExternalParentNodeRow {
+    std::string node;
+    bool bound = false;
+    std::string target_model;
+    std::string target_bone;
+    bool alive = false;
+    std::vector<FrameIndex> records;
+};
+
+void write_external_parents_data(OperatorData data, const std::vector<ExternalParentNodeRow> &rows) {
+    data.begin_array();
+    for (const ExternalParentNodeRow &row : data.each(rows)) {
+        data.begin_object();
+        data.key("node").text(row.node);
+        data.key("bound").truth(row.bound);
+        data.key("target_model").text(row.target_model);
+        data.key("target_bone").text(row.target_bone);
+        data.key("alive").truth(row.alive);
+        data.key("records").begin_array();
+        for (const FrameIndex frame : row.records)
+            data.integer(static_cast<long long>(frame));
+        data.end_array();
+        data.end_object();
+    }
+    data.end_array();
 }
+
+void declare_external_parents_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_external_parents_data(data, {});
+}
+
+void declare_no_data(io::DataSink &) {}
 
 //   One node, one frame: a call that names a target writes this frame's record, and one that names none writes the record
 //   that says the node hangs on nothing from here. A record the frame already carries is no write at all, so a scope that
 //   binds twice pushes one step.
-AnswerWith<EditData> external_parent_written(const op::external_parent &params,
-                                             ReportTo<ExternalParentBindingReport> output, const EditData &edit,
+AnswerWith<EditData> external_parent_written(const op::external_parent &params, const EditData &edit,
                                              const session::View &view, const session::EditStack &) {
     const std::string op = "external_parent";
     ModelCells cells;
@@ -179,21 +186,17 @@ AnswerWith<EditData> external_parent_written(const op::external_parent &params,
                                    .literal(written.problem)
                                    .literal("; nothing was written")
                                    .take());
-    ExternalParentBindingReport binding = binding_after(written.value, write, cells.asset->name);
-    //   The record the frame already carried is what the write hands back: the value reads the same, and the answer says
-    //   so rather than letting a scope push a step that undoes to itself.
+    //   The record the frame already carried is what the write hands back: the value reads the same, so a scope pushes
+    //   no step that undoes to itself.
     if (written.value.identity() == edit.identity())
-        binding.written = false;
-    output(binding);
-    if (!binding.written)
         return an_answer_that_moved_nothing(edit);
     return an_answer(std::move(written.value));
 }
 
 //   One model's nodes as this frame finds them: a track whose name no skeleton answers any more is left out of the plan's
 //   own list but not out of the answer - a record that is dead is a fact the author has to see.
-Answer external_parents_of_one_model(const op::external_parents &params, ReportTo<ExternalParentsReport> output,
-                                     const EditData &edit, const session::View &view, const session::EditStack &) {
+Answer external_parents_of_one_model(const op::external_parents &params, OperatorData data, const EditData &edit,
+                                     const session::View &view, const session::EditStack &) {
     Answer answer;
     const std::string op = "external_parents";
     std::size_t model = 0;
@@ -231,12 +234,9 @@ Answer external_parents_of_one_model(const op::external_parents &params, ReportT
         }
         frame = static_cast<FrameIndex>(asked);
     }
-    ExternalParentsReport reading;
-    reading.model = model_identity_cell(edit, model);
-    reading.model_name = asset->name;
-    reading.frame = frame;
-    held->motion().external_parent_tracks().for_each([&reading, &edit, frame](const ExternalParentTrackValue &track) {
-        ExternalParentNodeReport row;
+    std::vector<ExternalParentNodeRow> rows;
+    held->motion().external_parent_tracks().for_each([&rows, &edit, frame](const ExternalParentTrackValue &track) {
+        ExternalParentNodeRow row;
         row.node = track.node_name;
         note_record_frames(track.keyframes, row.records);
         const ExternalParentReading at = external_parent_at(track, frame);
@@ -246,9 +246,9 @@ Answer external_parents_of_one_model(const op::external_parents &params, ReportT
             row.target_bone = at.target_bone;
             row.alive = target_stands(edit, at.target_model, at.target_bone) == ExternalParentTarget::Stands;
         }
-        reading.rows.push_back(std::move(row));
+        rows.push_back(std::move(row));
     });
-    output(std::move(reading));
+    write_external_parents_data(data, rows);
     return answer;
 }
 
@@ -288,54 +288,6 @@ Answer external_parent_targets_of_one_model(const op::_external_parent_targets &
     return answer;
 }
 
-}
-
-//   The cells a binding call answers with: one node, the frame its record starts at, and where it hangs on after the
-//   call. The answer and the declaration are written by this one function, so what a caller is told the answer carries
-//   and what it carries are one code path.
-void ExternalParentBindingReport::write(OperatorData data) const {
-    data.key("model").text(model);
-    data.key("model_name").text(model_name);
-    data.key("node").text(node);
-    data.key("frame").integer(static_cast<long long>(frame));
-    data.key("bound").truth(bound);
-    data.key("target_model").text(target_model);
-    data.key("target_bone").text(target_bone);
-    data.key("deleted").truth(deleted);
-    data.when(written).key("written").truth(true);
-    data.when(!written).key("no_op").truth(true);
-}
-
-//   One node of one model as the reading answers it: where it hangs on at this frame, whether that target still stands,
-//   and the frames its track carries records on.
-void ExternalParentsReport::write(OperatorData data) const {
-    data.key("model").text(model);
-    data.key("model_name").text(model_name);
-    data.key("frame").integer(static_cast<long long>(frame));
-    data.key("nodes").begin_array();
-    for (const ExternalParentNodeReport &row : data.each(rows)) {
-        data.begin_object();
-        data.key("node").text(row.node);
-        data.key("bound").truth(row.bound);
-        data.key("target_model").text(row.target_model);
-        data.key("target_bone").text(row.target_bone);
-        data.key("alive").truth(row.alive);
-        data.key("records").begin_array();
-        for (const FrameIndex frame : row.records)
-            data.integer(static_cast<long long>(frame));
-        data.end_array();
-        data.end_object();
-    }
-    data.end_array();
-}
-
-void ExternalParentTargetsReport::write(OperatorData data) const {
-    data.key("model").text(model);
-    data.key("name").text(name);
-    data.key("bones").begin_array();
-    for (const std::string &bone : bones)
-        data.text(bone);
-    data.end_array();
 }
 
 //   The cell the dialog and the panel's one line stand on for one node at one frame: whether a record can be indexed by
@@ -432,21 +384,29 @@ ExternalParentCellReading external_parent_cell_of(const EditData &edit, std::siz
     return out;
 }
 
-MMDM_BIND(external_parent, external_parent_written, nullptr, declare_report<Report>,
+MMDM_BIND(external_parent, external_parent_written, nullptr, declare_no_data,
           "bind one node of one model to a bone of any model, its own included, from one frame on, end that "
           "binding there, or take this frame's record of that node away. A node is a bone of its model or a "
           "controller its chain plan names; a target is a model identity and a bone name. A record holds until "
           "the node's next record, and nothing is bound before the first. Refused by name when the node is the "
           "target itself, the target model or bone is missing, the edge would close a ring at that frame, or the "
-          "node is an IK-solved or physics bone. A record already there writes nothing (no_op); asking to take a "
-          "record away at a frame with no record is refused. Its data is the node, the frame, where it hangs on "
-          "afterwards, and whether this call wrote or took one away")
+          "node is an IK-solved or physics bone. A record already there writes nothing; asking to take a record "
+          "away at a frame with no record is refused")
 
-MMDM_BIND(external_parents, external_parents_of_one_model, nullptr, declare_report<Report>,
-          "the nodes of the named model that carry records on the action's fifth track, read at one frame: per "
-          "node where it hangs on at that frame, the frames its records stand on, and whether that target still "
-          "stands - a record whose model is gone or whose bone the skeleton no longer names is dead, and says so "
-          "rather than reading as never bound. Nothing is written")
+MMDM_BIND(external_parents, external_parents_of_one_model, nullptr, declare_external_parents_data,
+          "the nodes of the named model that carry records on the action's fifth track, read at one frame, as a "
+          "list: per node where it hangs on at that frame, the frames its records stand on, and whether that target "
+          "still stands - a record whose model is gone or whose bone the skeleton no longer names is dead, and says "
+          "so rather than reading as never bound. Nothing is written")
+
+void ExternalParentTargetsReport::write(OperatorData data) const {
+    data.key("model").text(model);
+    data.key("name").text(name);
+    data.key("bones").begin_array();
+    for (const std::string &bone : bones)
+        data.text(bone);
+    data.end_array();
+}
 
 MMDM_BIND(_external_parent_targets, external_parent_targets_of_one_model, nullptr, declare_report<Report>,
           "the bones one model offers a node to hang on: that model's identity, its name and every bone its "

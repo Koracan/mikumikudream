@@ -43,37 +43,29 @@ const std::vector<ModelEvaluation> &pose_picture_stands_on(const EditData &edit,
     return derived_store().pose_at(edit, export_rule, frame);
 }
 
-//   What one pick read: the pixel it was asked about, the model it is about, the handle that pixel is under (or that
-//   nothing is) and the candidate that decided it. The depth of a pick that hit is the camera-space depth of the marker
-//   that won, read off the winning candidate, and the parameter along the handle is the one the choice was made on.
+struct PickReading {
+    bool hit = false;
+    std::string model;
+    std::string shape;
+    int bone = -1;
+    std::string bone_name;
+    std::string controller;
+};
+
 void write_pick_data(OperatorData data, const PickReading &reading) {
-    data.key("frame").integer(reading.frame);
-    data.key("pixel").begin_object().key("x").number(reading.x).key("y").number(reading.y).end_object();
-    data.key("viewport")
-        .begin_object()
-        .key("width")
-        .integer(reading.width)
-        .key("height")
-        .integer(reading.height)
-        .end_object();
-    data.key("model_index").integer(reading.model);
-    data.key("model_identity").text(reading.model_identity);
-    data.key("model_name").text(reading.model_name);
-    data.key("hit").truth(reading.hit);
-    data.key("handle").text(reading.handle);
+    data.nullable();
+    if (!reading.hit && !data.declaring())
+        return;
+    data.key("model").text(reading.model);
     data.key("shape").text(reading.shape);
     data.key("bone").integer(reading.bone);
     data.key("bone_name").text(reading.bone_name);
     data.key("controller").text(reading.controller);
-    data.when(reading.t < 0.0).key("t").null();
-    data.when(reading.t >= 0.0).key("t").number(reading.t);
-    data.key("depth").number(reading.depth);
-    data.key("pixel_distance").number(reading.pixel_distance);
-    data.key("marker_reach").number(reading.marker_reach);
-    data.key("candidates").integer(static_cast<long long>(reading.candidates));
-    data.key("hits").integer(static_cast<long long>(reading.hits));
-    data.key("camera_source").text(reading.camera_source);
-    data.key("problem").text(reading.problem);
+}
+
+void declare_pick_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_pick_data(data, PickReading{});
 }
 
 //   The pixel one bone stands on: which bone of which model, the frame, the pair of pixels it was laid out on and the
@@ -195,6 +187,14 @@ cpu_render::RenderRequest request_of(const session::ViewportScene &scene, int wi
     return request;
 }
 
+struct RenderedPartColour {
+    long long group = 0;
+    std::string material;
+    long long red = 0;
+    long long green = 0;
+    long long blue = 0;
+};
+
 //   The table a part-coloured picture is drawn by, one row per material segment of the batch in the order the renderer
 //   draws them. The colour comes out of the one palette the shader reads too, so a patch and the row naming it cannot be
 //   coloured from two places, and a segment index is all it takes to move a colour to another group.
@@ -216,8 +216,51 @@ std::vector<RenderedPartColour> part_colours_of(const session::ViewportScene &sc
     return rows;
 }
 
-Answer pick_under_a_pixel(const op::pick &params, ReportTo<PickReport> output, const EditData &edit,
-                          const session::View &view, const session::EditStack &) {
+struct RenderedFrameReading {
+    std::string path;
+    long long bytes = 0;
+    std::string sha256;
+    long long width = 0;
+    long long height = 0;
+    bool has_part_colours = true;
+    std::vector<RenderedPartColour> part_colours{RenderedPartColour{}};
+    std::vector<std::string> notes;
+};
+
+void write_rendered_frame_data(OperatorData data, const RenderedFrameReading &reading) {
+    data.key("path").text(reading.path);
+    data.key("bytes").integer(reading.bytes);
+    data.key("sha256").text(reading.sha256);
+    data.key("width").integer(reading.width);
+    data.key("height").integer(reading.height);
+    if (reading.has_part_colours) {
+        data.key("part_colours").begin_array();
+        for (const RenderedPartColour &row : data.each(reading.part_colours)) {
+            data.begin_object();
+            data.key("group").integer(row.group);
+            data.key("material").text(row.material);
+            data.key("colour").begin_object();
+            data.key("red").integer(row.red);
+            data.key("green").integer(row.green);
+            data.key("blue").integer(row.blue);
+            data.end_object();
+            data.end_object();
+        }
+        data.end_array();
+    }
+    data.key("notes").begin_array();
+    for (const std::string &note : reading.notes)
+        data.text(note);
+    data.end_array();
+}
+
+void declare_rendered_frame_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_rendered_frame_data(data, RenderedFrameReading{});
+}
+
+Answer pick_under_a_pixel(const op::pick &params, OperatorData data, const EditData &edit, const session::View &view,
+                          const session::EditStack &) {
     Answer answer;
     PickReading reading;
     std::string no_canvas;
@@ -226,10 +269,10 @@ Answer pick_under_a_pixel(const op::pick &params, ReportTo<PickReport> output, c
         answer.refuse(no_canvas);
         return answer;
     }
-    reading.width = canvas.width;
-    reading.height = canvas.height;
-    reading.x = *params.x;
-    reading.y = *params.y;
+    const int width = canvas.width;
+    const int height = canvas.height;
+    const double x = *params.x;
+    const double y = *params.y;
     std::size_t model = 0;
     std::string refusal;
     if (!model_a_call_names(edit, view, static_cast<bool>(params.model), params.model.value_or(std::string_view{}),
@@ -237,22 +280,19 @@ Answer pick_under_a_pixel(const op::pick &params, ReportTo<PickReport> output, c
         answer.refuse(TextBuilder().literal("pick: refusing: ").literal(refusal).literal("; nothing was read"));
         return answer;
     }
-    reading.model = static_cast<int>(model);
-    reading.model_identity = model_identity_cell(edit, model);
+    reading.model = model_identity_cell(edit, model);
     bind_assets(edit);
     const ModelAsset *asset = asset_of(edit, model);
     const MotionValue *motion = edit.motion_of(model);
     if (asset == nullptr || motion == nullptr) {
         answer.refuse(TextBuilder()
                           .literal("pick: refusing: the model this call names (")
-                          .literal(reading.model_identity)
+                          .literal(reading.model)
                           .literal(") names no file this session parsed, so there is no skeleton a pixel could be put"
                                    " under; nothing was read"));
         return answer;
     }
-    reading.model_name = asset->name;
     const FrameIndex frame = frame_this_session_stands_on(edit, view);
-    reading.frame = static_cast<int>(frame);
     const std::vector<ModelEvaluation> &poses = pose_picture_stands_on(edit, view, frame);
     if (model >= poses.size() || poses[model].bones.size() != asset->skeleton.bones.size()) {
         answer.refuse(TextBuilder()
@@ -266,55 +306,39 @@ Answer pick_under_a_pixel(const op::pick &params, ReportTo<PickReport> output, c
         return answer;
     }
     const values::SceneCamera camera = camera_viewport_looks_through(edit, view, frame);
-    reading.camera_source = values::scene_camera_source_name(camera.source);
     //   A candidate pose names its model by the number the edit data gives it, so the pick is asked by that number.
     const Model *held = edit.model_at(model);
     const SkeletonEvaluator *machine = derived_store().rig_machine();
     const HangingWorld hanging = machine == nullptr ? HangingWorld{} : HangingWorld::of(poses, *machine, model);
     const session::PickResult pick = session::pick_bone(
         held == nullptr ? 0 : held->model_identity(), *asset, *motion, planned_controllers_of(*asset), poses[model],
-        camera.camera, reading.width, reading.height, static_cast<float>(reading.x), static_cast<float>(reading.y),
-        frame, view.candidate(), machine == nullptr ? nullptr : &hanging);
+        camera.camera, width, height, static_cast<float>(x), static_cast<float>(y), frame, view.candidate(),
+        machine == nullptr ? nullptr : &hanging);
     if (!pick.ok) {
-        reading.problem = pick.error;
         answer.refuse(TextBuilder().literal("pick: refusing: ").literal(pick.error));
         return answer;
     }
-    reading.candidates = pick.pickable_count;
-    reading.hits = pick.hit_count;
     //   The camera gizmo's gaze dot is judged first, as the gizmo's own press judges it: it is drawn over the frame and
     //   a pixel it holds is the camera's and not a bone's.
     const values::SceneCamera scene = scene_camera_at(edit, view, frame);
-    const session::CameraGazePick gaze =
-        session::pick_camera_gaze(camera.camera, scene.camera.look_at, reading.width, reading.height,
-                                  static_cast<float>(reading.x), static_cast<float>(reading.y));
+    const session::CameraGazePick gaze = session::pick_camera_gaze(camera.camera, scene.camera.look_at, width, height,
+                                                                   static_cast<float>(x), static_cast<float>(y));
     const bool gizmo_is_drawn = values::camera_gizmo_is_drawn(view.editor_camera(), view.attached(), view.overlay());
     if (gaze.inside && gizmo_is_drawn) {
-        const CameraViewProjection matrices = camera_view_projection(
-            camera.camera, static_cast<float>(reading.width) / static_cast<float>(reading.height));
         reading.hit = true;
-        reading.handle = "camera-gaze";
         reading.shape = "gaze-dot";
-        reading.pixel_distance = gaze.pixel_distance;
-        reading.marker_reach = gaze.radius;
-        reading.depth = mat4_transform_point(matrices.view, scene.camera.look_at).z;
     } else if (const session::PickCandidate *won = candidate_that_won(pick); won != nullptr) {
         reading.hit = true;
-        reading.handle = "marker";
         reading.shape = values::marker_shape_name(won->shape);
         reading.bone = won->bone;
         reading.bone_name = won->controller.empty() ? won->name : std::string();
         reading.controller = won->controller;
-        reading.t = won->t;
-        reading.depth = won->depth;
-        reading.pixel_distance = won->pixel_distance;
-        reading.marker_reach = won->marker_reach;
     }
-    output(PickReport{reading});
+    write_pick_data(data, reading);
     return answer;
 }
 
-Answer frame_drawn_to_a_file(const op::render_frame &params, ReportTo<RenderedFrameReport> output, const EditData &edit,
+Answer frame_drawn_to_a_file(const op::render_frame &params, OperatorData data, const EditData &edit,
                              const session::View &view, const session::EditStack &) {
     Answer answer;
     install_cpu_renderer_once();
@@ -403,31 +427,16 @@ Answer frame_drawn_to_a_file(const op::render_frame &params, ReportTo<RenderedFr
                           .literal(")"));
         return answer;
     }
-    RenderedFrameReport report;
-    report.path = path;
-    report.bytes = static_cast<long long>(bytes);
-    report.sha256 = sha256;
-    report.width = image.width;
-    report.height = image.height;
-    report.frame = scene.frame;
-    report.models = static_cast<long long>(request.instances.size());
-    report.camera = scene.camera_source;
-    report.renderer = renderer->name;
-    report.backend = image.backend.empty() ? renderer->backend : image.backend;
-    report.adapter = image.adapter.empty() ? renderer->adapter : image.adapter;
-    report.devices = static_cast<long long>(image.facts.devices);
-    report.targets = static_cast<long long>(image.facts.targets);
-    report.pipelines = static_cast<long long>(image.facts.pipelines);
-    report.static_geometry_uploads = static_cast<long long>(image.facts.static_geometry_uploads);
-    report.created_beat_buffers = static_cast<long long>(image.created_beat_buffers);
-    report.uploaded_bone_matrix_bytes = static_cast<long long>(image.uploaded_bone_matrix_bytes);
-    report.bone_overlay_beats = static_cast<long long>(image.facts.bone_overlay_beats);
-    report.bone_overlay_rebuilds = static_cast<long long>(image.facts.bone_overlay_rebuilds);
-    report.bone_overlay_capacity_bytes = static_cast<long long>(image.facts.bone_overlay_capacity_bytes);
-    report.has_part_colours = coloured;
-    report.part_colours = coloured ? part_colours : std::vector<RenderedPartColour>();
-    report.notes = image.log;
-    output(std::move(report));
+    RenderedFrameReading reading;
+    reading.path = path;
+    reading.bytes = static_cast<long long>(bytes);
+    reading.sha256 = sha256;
+    reading.width = image.width;
+    reading.height = image.height;
+    reading.has_part_colours = coloured;
+    reading.part_colours = coloured ? part_colours : std::vector<RenderedPartColour>();
+    reading.notes = image.log;
+    write_rendered_frame_data(data, reading);
     return answer;
 }
 
@@ -478,67 +487,18 @@ std::vector<std::string> render_frame_device_choices() {
     return cpu_render::RendererRegistry::instance().names();
 }
 
-void PickReport::write(OperatorData data) const { write_pick_data(data, reading); }
+MMDM_BIND(pick, pick_under_a_pixel, nullptr, declare_pick_data,
+          "what one viewport pixel has under it: the model, the marker shape and the bone or controller it belongs "
+          "to, or None when no marker holds that pixel. It picks only the markers the overlay draws; the scene "
+          "camera's gaze dot is answered as shape gaze-dot")
+
+MMDM_BIND(render_frame, frame_drawn_to_a_file, frame_call_names, declare_rendered_frame_data,
+          "draw the frame this session stands on into a PNG: the camera is the one the view looks through, the "
+          "display switches are the ones the view holds, and nothing moves; the answer names the file it wrote, its "
+          "size and digest and dimensions, any renderer warnings, and the part colour table when part_colours is "
+          "asked for. The same value at the same frame draws the same bytes")
 
 void PixelOfReport::write(OperatorData data) const { write_pixel_of_data(data, where); }
-
-void RenderedFrameReport::write(OperatorData data) const {
-    data.key("outputs").begin_array().begin_object();
-    data.key("role").text("png");
-    data.key("path").text(path);
-    data.key("bytes").integer(bytes);
-    data.key("sha256").text(sha256);
-    data.end_object().end_array();
-    data.key("width").integer(width);
-    data.key("height").integer(height);
-    data.key("frame").integer(frame);
-    data.key("models").integer(models);
-    data.key("camera").text(camera);
-    data.key("renderer").text(renderer);
-    data.key("backend").text(backend);
-    data.key("adapter").text(adapter);
-    data.key("devices").integer(devices);
-    data.key("targets").integer(targets);
-    data.key("pipelines").integer(pipelines);
-    data.key("static_geometry_uploads").integer(static_geometry_uploads);
-    data.key("created_beat_buffers").integer(created_beat_buffers);
-    data.key("uploaded_bone_matrix_bytes").integer(uploaded_bone_matrix_bytes);
-    data.key("bone_overlay_beats").integer(bone_overlay_beats);
-    data.key("bone_overlay_rebuilds").integer(bone_overlay_rebuilds);
-    data.key("bone_overlay_capacity_bytes").integer(bone_overlay_capacity_bytes);
-    if (has_part_colours) {
-        data.key("part_colours").begin_array();
-        for (const RenderedPartColour &row : part_colours) {
-            data.begin_object();
-            data.key("group").integer(row.group);
-            data.key("material").text(row.material);
-            data.key("colour").begin_object();
-            data.key("red").integer(row.red);
-            data.key("green").integer(row.green);
-            data.key("blue").integer(row.blue);
-            data.end_object();
-            data.end_object();
-        }
-        data.end_array();
-    }
-    data.key("notes").begin_array();
-    for (const std::string &note : notes)
-        data.text(note);
-    data.end_array();
-}
-
-MMDM_BIND(pick, pick_under_a_pixel, nullptr, declare_report<Report>,
-          "what one viewport pixel has under it: the handle that holds the pixel (a bone marker - a circle for a "
-          "bone that cannot translate and a square for one that can - a controller's marker, or the scene "
-          "camera's gaze dot), the bone or controller it belongs to, the camera-space depth the choice was made "
-          "on, how far the pixel is from that marker's centre, and how many markers this model puts under it. It "
-          "picks only the markers the overlay draws; a pixel holding no marker is answered as empty, which is not "
-          "a failure")
-
-MMDM_BIND(render_frame, frame_drawn_to_a_file, frame_call_names, declare_report<Report>,
-          "draw the frame this session stands on into a PNG: the camera is the one the view looks through, the "
-          "display switches are the ones the view holds, and nothing moves; the answer names the file it wrote "
-          "and the renderer that drew it. The same value at the same frame draws the same bytes")
 
 MMDM_BIND(_pixel_of, pixel_one_bone_stands_on, nullptr, declare_report<Report>,
           "the pixel one bone stands on in this view at the frame the session stands on")

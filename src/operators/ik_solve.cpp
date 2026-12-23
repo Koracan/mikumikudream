@@ -77,17 +77,10 @@ struct IkSolveBone {
 };
 
 struct IkSolveReading {
-    std::string model;
-    std::string model_name;
-    FrameIndex frame = 0;
     std::string chain;
     std::string constraint;
-    std::string goal;
-    std::string goal_home;
     std::string end_bone;
-    bool driven = false;
     std::string outcome;
-    long long loops = 0;
     double residual_cm = 0.0;
     double beyond_reach_cm = 0.0;
     Vec3 goal_world;
@@ -109,17 +102,9 @@ void write_a_quaternion(OperatorData data, const Quat &rotation) {
 }
 
 void write_ik_solve_data(OperatorData data, const IkSolveReading &reading) {
-    data.key("model").text(reading.model);
-    data.key("model_name").text(reading.model_name);
-    data.key("frame").integer(static_cast<long long>(reading.frame));
     data.key("chain").text(reading.chain);
     data.key("constraint").text(reading.constraint);
-    data.key("goal").text(reading.goal);
-    data.key("goal_home").text(reading.goal_home);
-    data.key("end_bone").text(reading.end_bone);
-    data.key("driven").truth(reading.driven);
     data.key("outcome").text(reading.outcome);
-    data.key("loops").integer(reading.loops);
     data.key("residual_cm").number(reading.residual_cm);
     data.key("beyond_reach_cm").number(reading.beyond_reach_cm);
     data.key("goal_world");
@@ -604,17 +589,10 @@ Answer solve_one_chain_towards_a_point(const op::ik_solve &args, OperatorData da
         the_pose_the_write_lands(asset->skeleton, moved, links, link_locals, pose.bones);
 
     IkSolveReading reading;
-    reading.model = model_identity_cell(edit, model);
-    reading.model_name = asset->name;
-    reading.frame = frame;
     reading.chain = chain.name;
     reading.constraint = chain.constraint;
-    reading.goal = chain.goal;
-    reading.goal_home = ik_goal_kind_name(chain.goal_home);
     reading.end_bone = chain.end_bone;
-    reading.driven = ik_chain_driven_at(chain, held->motion(), frame);
     reading.outcome = ik_solve_outcome_name(trial.outcome);
-    reading.loops = trial.loops;
     reading.goal_world = goal_world;
     reading.translation = goal_cell;
 
@@ -704,13 +682,12 @@ Answer solve_one_chain_towards_a_point(const op::ik_solve &args, OperatorData da
 
 MMDM_BIND(ik_solve, solve_one_chain_towards_a_point, the_call_this_names, declare_ik_solve_data,
           "solve one IK chain towards a point the call names, without writing anything. The call names the target "
-          "as a world point or as the chain's goal value; both cells come back, the one given echoed as it stood "
-          "and the other landed in this frame's space. The chain is solved whether or not this frame's switch "
-          "turns it on (driven says whether it does), starting from the pose its own keys give its links. Per "
-          "link the answer carries its world and the cells a key would carry (translation, rotation, normalized "
-          "with w never negative, and limited), together with the solver's outcome, loop count, residual in "
-          "centimetres and beyond_reach_cm, and how far the trial pose moved (pose_farthest_cm, "
-          "pose_mean_travel_cm, pose_farthest_bone). No physics runs and no key is written")
+          "as a world point or as the chain's goal value; both the world point and the goal cell value come back. "
+          "The chain is solved whether or not this frame's switch turns it on, starting from the pose its own keys "
+          "give its links. The answer names the chain and constraint, the solver's outcome, residual in centimetres "
+          "and beyond_reach_cm, the end bone's landed pose, per link its world and the cells a key would carry "
+          "(translation, rotation, normalized with w never negative, and limited), and how far the trial pose moved "
+          "(pose_farthest_cm, pose_mean_travel_cm, pose_farthest_bone). No physics runs and no key is written")
 
 }
 }
