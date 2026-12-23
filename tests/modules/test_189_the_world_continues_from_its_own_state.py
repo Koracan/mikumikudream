@@ -8,13 +8,14 @@ import unittest
 
 TESTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.path.dirname(TESTS)
-for _path in (TESTS, os.path.join(ROOT, "tools")):
+for _path in (TESTS, ROOT):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
 import operator_call_support  # noqa: E402
 import product_exe  # noqa: E402
 import tmp_root  # noqa: E402
+from tools.common import hashing  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t189-the-world-continues-from-its-own-state")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -24,7 +25,6 @@ MMDM = product_exe.cli()
 MARK = "[T189] "
 
 SCRIPT = operator_call_support.prelude() + """
-import hashlib
 import json
 import os
 import sys
@@ -53,10 +53,8 @@ def snapshot(frame, tag):
     if os.path.isfile(path):
         os.remove(path)
     data("dump_bones", output=path)
-    with open(path, "rb") as handle:
-        pose = hashlib.sha256(handle.read()).hexdigest()
     return {"state": diag["state_identity"], "prefix": diag["prefix_identity"],
-            "pose": pose, "world_builds": diag["world_builds"],
+            "world_builds": diag["world_builds"],
             "hit": diag["hit"], "substeps": diag["substeps"], "path": path}
 
 
@@ -93,6 +91,15 @@ def fold(text, limit=900):
     return " / ".join(line.strip() for line in (text or "").splitlines() if line.strip())[:limit]
 
 
+def with_poses(report):
+    if "path" in report:
+        report["pose"] = hashing.sha256_file(report["path"])
+    for value in report.values():
+        if isinstance(value, dict):
+            with_poses(value)
+    return report
+
+
 _RUN = {}
 
 
@@ -119,7 +126,7 @@ def the_run():
                                  % (mode, done.returncode, fold((done.stdout or "") + (done.stderr or ""))))
         for line in reversed((done.stdout or "").splitlines()):
             if line.startswith(MARK):
-                return json.loads(line[len(MARK):])
+                return with_poses(json.loads(line[len(MARK):]))
         raise AssertionError("the %s script printed no reading line: %s"
                              % (mode, fold((done.stdout or "") + (done.stderr or ""))))
 
