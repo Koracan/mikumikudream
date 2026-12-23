@@ -30,77 +30,6 @@ struct BoneCurves {
     const auto &operator[](BoneCurveChannel channel) const { return channels[static_cast<std::size_t>(channel)]; }
 };
 
-struct KeySetReport {
-    std::string name;
-    BoneKeyframe key;
-    bool changed = false;
-    bool inserted = false;
-    void write(OperatorData data) const;
-};
-
-struct DeletedKeyReport {
-    std::string name;
-    FrameIndex frame = 0;
-    std::size_t keys_left = 0;
-    void write(OperatorData data) const;
-};
-
-struct RowWritten {
-    std::string kind;
-    std::string name;
-    FrameIndex frame = -1;
-    bool held = false;
-};
-
-struct PinnedRowsReport {
-    std::vector<RowWritten> rows;
-    bool changed = false;
-    void write(OperatorData data) const;
-};
-
-struct DeletedMorphKeyReport {
-    std::string morph;
-    FrameIndex frame = 0;
-    std::size_t keys_left = 0;
-    void write(OperatorData data) const;
-};
-
-struct DeletedKeysReport {
-    std::size_t keys = 0;
-    void write(OperatorData data) const;
-};
-
-struct MorphKeyReport {
-    std::string morph;
-    FrameIndex frame = 0;
-    double weight = 0.0;
-    bool changed = false;
-    bool inserted = false;
-    void write(OperatorData data) const;
-};
-
-struct FoldCounts {
-    std::size_t bone_frames = 0;
-    std::size_t morph_frames = 0;
-    std::size_t ik_frames = 0;
-    std::size_t controller_frames = 0;
-    std::size_t camera_frames = 0;
-    std::size_t records_removed = 0;
-
-    bool folded() const { return bone_frames + morph_frames + ik_frames + controller_frames + camera_frames != 0; }
-};
-
-struct FoldRecordsReport {
-    FoldCounts counts;
-    void write(OperatorData data) const;
-};
-
-struct DeletedCameraKeyReport {
-    FrameIndex frame = 0;
-    std::size_t keys_left = 0;
-    void write(OperatorData data) const;
-};
-
 struct ProfileReport {
     std::string profile;
     bool stepper = false;
@@ -137,28 +66,23 @@ struct IkKeyReport {
 };
 
 struct KeyReadReport {
-    std::string name;
-    FrameIndex frame = 0;
-    std::optional<BoneKeyframe> key;
+    std::vector<BoneKeyframe> keys;
     std::size_t records = 0;
+    std::optional<BoneKeyframe> key;
     bool found() const { return records >= 1; }
     bool interpolation_from_file() const { return key.has_value() && key->file_record >= 0; }
     void write(OperatorData data) const;
 };
 
 struct MorphKeyReadReport {
-    std::string morph;
-    FrameIndex frame = 0;
-    std::optional<MorphKeyframe> key;
-    std::size_t records = 0;
-    bool found() const { return records >= 1; }
+    std::vector<MorphKeyframe> keys;
     void write(OperatorData data) const;
 };
 
 struct CameraKeyReadReport {
-    FrameIndex frame = 0;
-    std::optional<CameraKeyframe> key;
+    std::vector<CameraKeyframe> keys;
     std::size_t records = 0;
+    std::optional<CameraKeyframe> key;
     bool found() const { return records >= 1; }
     void write(OperatorData data) const;
 };

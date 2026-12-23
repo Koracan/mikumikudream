@@ -142,9 +142,7 @@ void write_one_curve(OperatorData data, const char *channel, const Interpolation
 
 }
 
-void write_key_facts(OperatorData &data, const std::string &name, const BoneKeyframe &key) {
-    data.key("name").text(name);
-    data.key("frame").integer(static_cast<long long>(key.frame));
+void write_bone_key_record(OperatorData &data, const BoneKeyframe &key) {
     data.key("translation")
         .begin_array()
         .number(key.translation.x)
@@ -167,17 +165,7 @@ void write_key_facts(OperatorData &data, const std::string &name, const BoneKeyf
     data.key("interpolation_from_file").truth(key.file_record >= 0);
 }
 
-void write_key_set_data(OperatorData &data, const std::string &name, const BoneKeyframe &key, bool changed,
-                        bool inserted) {
-    write_key_facts(data, name, key);
-    data.when(changed).key("action").text(inserted ? "inserted" : "replaced");
-    data.when(!changed).key("no_op").truth(true);
-}
-
-void KeySetReport::write(OperatorData data) const { write_key_set_data(data, name, key, changed, inserted); }
-
-void write_camera_key_facts(OperatorData &data, const CameraKeyframe &key) {
-    data.key("frame").integer(static_cast<long long>(key.frame));
+void write_camera_key_record(OperatorData &data, const CameraKeyframe &key) {
     data.key("look_at").begin_array().number(key.look_at.x).number(key.look_at.y).number(key.look_at.z).end_array();
     data.key("rotation")
         .begin_array()
@@ -195,14 +183,6 @@ void write_camera_key_facts(OperatorData &data, const CameraKeyframe &key) {
         write_one_curve(data, camera_curve_channel_name(one), camera_curve_of(key, one));
     }
     data.end_object();
-}
-
-//   The answer of one camera key write: the key as it now reads, and either the action that wrote it or the fact that
-//   the key already read exactly these numbers and curves.
-void CameraKeyOutcome::write(OperatorData data) const {
-    write_camera_key_facts(data, key);
-    data.when(changed).key("action").text(inserted ? "inserted" : "replaced");
-    data.when(!changed).key("no_op").truth(true);
 }
 
 AnswerWith<EditData> a_refusal(const EditData &edit, const std::string &why) {
@@ -525,7 +505,6 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
             out.value = edit;
             out.ok = true;
             out.changed = false;
-            out.key = key;
             return out;
         }
     }
@@ -569,7 +548,6 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
         out.value = std::move(written.value);
         out.ok = true;
         out.changed = true;
-        out.key = key;
         return out;
     }
 
@@ -598,8 +576,6 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
     out.value = std::move(written.value);
     out.ok = true;
     out.changed = true;
-    out.inserted = true;
-    out.key = key;
     return out;
 }
 
@@ -664,7 +640,6 @@ BoneKeyOutcome controller_key_written(const EditData &edit, const ModelCells &ce
             out.value = edit;
             out.ok = true;
             out.changed = false;
-            out.key = key;
             return out;
         }
     }
@@ -694,7 +669,6 @@ BoneKeyOutcome controller_key_written(const EditData &edit, const ModelCells &ce
         out.value = std::move(written.value);
         out.ok = true;
         out.changed = true;
-        out.key = key;
         return out;
     }
 
@@ -724,8 +698,6 @@ BoneKeyOutcome controller_key_written(const EditData &edit, const ModelCells &ce
     out.value = std::move(written.value);
     out.ok = true;
     out.changed = true;
-    out.inserted = true;
-    out.key = key;
     return out;
 }
 
@@ -824,7 +796,6 @@ BoneKeyOutcome motion_keys_deleted(const EditData &edit, const ModelCells &cells
                        : controller_track_dropped_if_empty(std::move(written.value), cells.index, name);
     out.ok = true;
     out.changed = true;
-    out.removed = true;
     return out;
 }
 

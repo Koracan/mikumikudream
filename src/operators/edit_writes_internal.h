@@ -23,8 +23,6 @@
 namespace mmdm {
 namespace operators {
 
-template <class Report> struct ReportTo;
-
 //   The write doors of this family and the arithmetic they share, declared once so the four files that carry them are
 //   one family and not four: the keys, the recorded keys and the camera track, and the edit data's own two physics
 //   cells.
@@ -79,21 +77,10 @@ struct BoneKeyOutcome {
     //   project body allocated for no reader.
     std::optional<EditData> value;
     bool changed = false;
-    bool inserted = false;
-    bool removed = false;
-    //   The key the call leaves standing, as it now reads: the answer hands these fields on, and a call that changed
-    //   nothing hands on the key it found where it found it.
-    BoneKeyframe key;
 };
-//   One key written or found: its own fields as they now read, and what the call did to it - the action that wrote it,
-//   or that it wrote nothing because the key already read exactly these numbers and curves. A bone's key and a
-//   controller's key are one record, so one function answers both. The declaring sink runs this same function.
-void write_key_set_data(OperatorData &data, const std::string &name, const BoneKeyframe &key, bool changed,
-                        bool inserted);
-//   The fields of one key, and of one camera key, written once for every answer that carries them: the readings declare
-//   and answer them with this function, and the writes that carry them name the same fields through it.
-void write_key_facts(OperatorData &data, const std::string &name, const BoneKeyframe &key);
-void write_camera_key_facts(OperatorData &data, const CameraKeyframe &key);
+//   One bone key's own record and one camera key's own record, without the address a query asked by.
+void write_bone_key_record(OperatorData &data, const BoneKeyframe &key);
+void write_camera_key_record(OperatorData &data, const CameraKeyframe &key);
 
 //   The numbers one call gives one bone key: the halves it names. A half it does not name keeps what the key already
 //   reads, and a frame with no key reads the motion's own sampling there.
@@ -145,16 +132,13 @@ bool camera_framing_of_a_call(const std::string &op, const op::set_view &, const
 //   One camera key written into the scene's own track: only the frame is required, and every other field the call names
 //   is the one this write replaces. The caller names itself, because the refusal it can get back is read by whoever
 //   called it and must not name another operator.
-AnswerWith<EditData> camera_key_written(const std::string &op, const op::camera_set_key &, ReportTo<CameraKeyOutcome>,
-                                        const EditData &);
+AnswerWith<EditData> camera_key_written(const std::string &op, const op::camera_set_key &, const EditData &);
 
 struct MorphKeyOutcome {
     bool ok = false;
     std::string refusal;
     std::optional<EditData> value;
     bool changed = false;
-    bool inserted = false;
-    float weight = 0;
 };
 MorphKeyOutcome morph_key_written(const EditData &edit, const ModelCells &cells, const std::string &morph,
                                   long long frame, double weight);

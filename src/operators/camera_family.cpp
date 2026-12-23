@@ -15,17 +15,17 @@ std::string camera_interpolation_help() {
 
 namespace {
 
-AnswerWith<EditData> camera_key_set(const op::camera_set_key &params, ReportTo<CameraKeyOutcome> output,
-                                    const EditData &edit, const session::View &, const session::EditStack &) {
-    return camera_key_written(params.operator_name, params, output, edit);
+void declare_none(io::DataSink &) {}
+
+AnswerWith<EditData> camera_key_set(const op::camera_set_key &params, const EditData &edit, const session::View &,
+                                    const session::EditStack &) {
+    return camera_key_written(params.operator_name, params, edit);
 }
 
 }
 
-MMDM_BIND(camera_set_key, camera_key_set, nullptr, declare_report<Report>,
+MMDM_BIND(camera_set_key, camera_key_set, nullptr, declare_none,
           "insert or replace one camera key of the scene's track at one frame, leaving every other camera key "
-          "untouched. The camera track belongs to the scene and not to any model. Its data is the key as it now "
-          "reads - frame, look_at, rotation, distance, fov, perspective and the six curves - plus action (inserted "
-          "or replaced); no_op means the key already read exactly these numbers and curves, so nothing was written")
+          "untouched. The camera track belongs to the scene and not to any model")
 
 }
