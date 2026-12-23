@@ -37,6 +37,6 @@ mise run minimal-pack       # 开发版（MMDM_PORTABLE_BUILD=OFF）+ 最小包�
 - 需要了解构建系统: `docs/build/`.
 - 架构决策记录的目录 `docs/adr/summary.md`.
 - 本机目录（`.local/`、`.tmp/`、`.agents/`）的用法：`docs/agents/workspace-layout.md`
-- 调算子、取某个可执行文件的算子表、`--api-json` 的格式：`docs/agents/operator-usage.md`
+- 调算子：`docs/agents/operator-usage.md`
 - 写性能敏感的实现、拼文本、改不可变值：`docs/agents/performance.md`
 - 术语表 `GLOSSARY-MAP.md` 分场景指向 `docs/glossary/`。见 `docs/agents/domain.md`.
