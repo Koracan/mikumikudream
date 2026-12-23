@@ -408,11 +408,13 @@ def the_packaged_script(model, motion, scrub):
             + door_lines(model, motion)
             + ("mmdm.ops.set_frame(frame=%d)\n"
                "answer = mmdm.ops.state()\n"
-               "print('BONES', answer['bones'])\n"
+               "timeline = mmdm.ops.timeline()\n"
+               "current = answer['model'] or {}\n"
+               "print('BONES', current.get('bones'))\n"
                "print('FRAME', answer['frame'])\n"
-               "print('END', answer['max_key_frame'])\n"
-               "print('MODEL', answer['model_reference'])\n"
-               "print('MOTION', answer['has_motion'])\n" % scrub))
+               "print('END', timeline['max_key_frame'])\n"
+               "print('MODEL', current.get('path'))\n"
+               "print('MOTION', current.get('has_motion'))\n" % scrub))
 
 
 def one_line(text, limit=400):
@@ -616,15 +618,15 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
             raw.append(json.dumps(before, ensure_ascii=False))
             before_state = before.get("result") if isinstance(before.get("result"), dict) else {}
             note(before.get("status") == "ok" and bool(before_state),
-                 "the session can be read over the port before anything is loaded: has_model=%s bones=%s"
-                 % (before_state.get("has_model"), before_state.get("bones")),
+                 "the session can be read over the port before anything is loaded: model=%r models=%r"
+                 % (before_state.get("model"), before_state.get("models")),
                  "the session readings cannot be read over the port (status=%r result=%r): %s"
                  % (before.get("status"), before.get("result"),
                     one_line(json.dumps(before, ensure_ascii=False), 220)))
-            note(before_state.get("has_model") is False and as_count(before_state.get("bones")) == 0,
-                 "nothing is loaded in that reading yet (has_model=false, bones=0): the loading reading below has a baseline",
-                 "the reading taken **before** the model was carried in already says has_model=%r bones=%r: the loading reading below would judge nothing"
-                 % (before_state.get("has_model"), before_state.get("bones")))
+            note(before_state.get("model") is None and before_state.get("models") == [],
+                 "nothing is loaded in that reading yet (model=null, models=[]): the loading reading below has a baseline",
+                 "the reading taken **before** the model was carried in already says model=%r models=%r: the loading reading below would judge nothing"
+                 % (before_state.get("model"), before_state.get("models")))
 
             for name, params in door(brought):
                 step = run_script_at(host_port, operator_code(name, params), read_timeout=timeout)
@@ -638,16 +640,18 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
             after = run_script_at(host_port, STATE_CODE, read_timeout=timeout)
             raw.append(json.dumps(after, ensure_ascii=False))
             after_state = after.get("result") if isinstance(after.get("result"), dict) else {}
-            note(after_state.get("has_model") is True and as_count(after_state.get("bones")) == model["bones"],
-                 "reading the session over the port now says the model is in it: has_model=true, bones=%s"
+            after_model = after_state.get("model") if isinstance(after_state.get("model"), dict) else None
+            note(after_model is not None and as_count(after_model.get("bones")) == model["bones"],
+                 "reading the session over the port now says the model is in it: bones=%s"
                  " (the count the asset gives)" % model["bones"],
-                 "the session reading after the load says has_model=%r bones=%r while the asset says %s bones:"
+                 "the session reading after the load says model=%r while the asset says %s bones:"
                  " that model is not really in that session"
-                 % (after_state.get("has_model"), after_state.get("bones"), model["bones"]))
-            note(os.path.normcase(str(after_state.get("model_reference", ""))) == os.path.normcase(brought),
+                 % (after_state.get("model"), model["bones"]))
+            note(after_model is not None
+                 and os.path.normcase(str(after_model.get("path", ""))) == os.path.normcase(brought),
                  "the session names the very file that was carried in from outside the package (%s)" % brought,
                  "the session names %r as its model while the criterion carried %s in: that is not the file this run fed it"
-                 % (after_state.get("model_reference"), brought))
+                 % (after_model.get("path") if after_model is not None else None, brought))
 
             before_script = run_script_at(host_port, STATE_CODE, read_timeout=timeout)
             raw.append(json.dumps(before_script, ensure_ascii=False))

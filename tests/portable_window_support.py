@@ -185,20 +185,21 @@ try:
     call("select_row", row="model:0")
     call("open_motion", path=motion)
     call("set_frame", frame=scrub)
-    before = call("digest", scope="edit_data")["value"]
+    before = call("digest", scope="edit_data")
     call("save_project", path=project)
     call("set_frame", frame=0)
     call("set_frame", frame=scrub)
-    back = call("digest", scope="edit_data")["value"]
+    back = call("digest", scope="edit_data")
     call("new_project")
     call("open_project", path=project)
     # 新建项目把视图重新出生一次，当前模型因此是空的：这份工程回来了不等于有一份模型站在选区里。
     call("select_row", row="model:0")
     opened = call("state")
+    opened_timeline = call("timeline")
     call("set_frame", frame=scrub)
-    again = call("digest", scope="edit_data")["value"]
+    again = call("digest", scope="edit_data")
     print("[WINDOW-PATH] " + json.dumps({"steps": steps, "before": before, "back": back, "again": again,
-                                        "opened": opened}, ensure_ascii=False))
+                                        "opened": opened, "opened_timeline": opened_timeline}, ensure_ascii=False))
 except Exception as exc:
     print("[WINDOW-PATH] " + json.dumps({"steps": steps, "stopped": "%s: %s" % (type(exc).__name__, exc)},
                                        ensure_ascii=False))
@@ -255,13 +256,15 @@ def check_window_path(root, work_root=None, timeout=WINDOW_PATH_TIMEOUT):
              "the project the window saved is on disk, outside the package: %s" % project,
              "the save the menu offers left no project on disk: %s" % project)
         opened = found.get("opened") or {}
-        note(opened.get("has_model") and opened.get("has_motion")
-             and int(opened.get("max_key_frame") or 0) == motion["end_frame"],
+        opened_model = opened.get("model") if isinstance(opened.get("model"), dict) else None
+        timeline = found.get("opened_timeline") or {}
+        note(opened_model is not None and opened_model.get("has_motion") is True
+             and int(timeline.get("max_key_frame") or 0) == motion["end_frame"],
              "the project came back holding the model and the motion (max key frame %s, the one the motion's own"
-             " keys give: %d)" % (opened.get("max_key_frame"), motion["end_frame"]),
-             "the project came back with has_model=%r has_motion=%r max_key_frame=%r, and the motion's keys end"
+             " keys give: %d)" % (timeline.get("max_key_frame"), motion["end_frame"]),
+             "the project came back with model=%r max_key_frame=%r, and the motion's keys end"
              " at %d"
-             % (opened.get("has_model"), opened.get("has_motion"), opened.get("max_key_frame"), motion["end_frame"]))
+             % (opened.get("model"), timeline.get("max_key_frame"), motion["end_frame"]))
         note(found.get("before") and found.get("before") == found.get("back"),
              "the same frame after saving and rewinding digests to the same 64 hex digits (%s)" % found.get("before"),
              "the value changed on the way to disk and back: before=%r back=%r"
