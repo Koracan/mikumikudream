@@ -2,7 +2,7 @@
 
 #include "gui/curve_reading.h"
 #include "gui/panel_fields.h"
-#include "gui/reading_text.h"
+#include "gui/projection_readings.h"
 
 #include <QtCore/QAbstractListModel>
 #include <QtCore/QObject>
@@ -181,9 +181,9 @@ class PropertiesPanel : public QObject {
     void set_commit_callback(std::function<bool(const std::string &, double, EditPhase, std::string *)> callback);
     void set_step_callback(std::function<bool(const std::string &, double, std::string *)> callback);
     void set_cancel_callback(std::function<void(const std::string &)> callback);
-    //   The panel reads the two answers' own texts: the summary is the state's cells and the numbers are the properties
-    //   of the selection, so the panel shows what those answers say instead of a second copy of them.
-    void refresh(const std::string &state_reading, const std::string &properties_reading);
+    //   The panel reads the two answers' own readings: the summary is the state's cells and the numbers are the
+    //   properties of the selection, so the panel shows what those answers say instead of a second copy of them.
+    void refresh(const StateReading &state_reading, const PropertiesReading &properties_reading);
     //   The curve of the main selected key: the section draws it and the four cells beside it show its active channel.
     void show_curve(const CurveReading &reading);
     CurveSection *curve() const { return curve_; }
@@ -263,7 +263,7 @@ class PropertiesPanel : public QObject {
 
   private:
     void refresh_lines();
-    void refresh_cells(const Reading &properties_reading);
+    void refresh_cells(const PropertiesReading &properties_reading);
     void show_a_number(const std::string &component, double value);
     void show_curve_numbers();
     void put_curve_number(const std::string &component, bool past_the_keyboard);
@@ -278,8 +278,8 @@ class PropertiesPanel : public QObject {
     QSortFilterProxyModel *morph_rows_ = nullptr;
     QSortFilterProxyModel *camera_rows_ = nullptr;
     std::string state_text_;
-    Reading state_reading_;
-    Reading properties_reading_;
+    StateReading state_reading_;
+    PropertiesReading properties_reading_;
     std::string pose_line_;
     std::string morph_line_;
     std::string camera_line_;

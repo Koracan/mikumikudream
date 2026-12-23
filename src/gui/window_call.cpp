@@ -2,7 +2,6 @@
 
 #include "gui/language.h"
 
-#include "io/data_sink_text.h"
 #include "operators/answer.h"
 #include "operators/scope.h"
 
@@ -13,9 +12,8 @@
 namespace mmdm {
 namespace gui {
 
-void MainWindow::remember_call(const std::string &name, const operators::Error &error, io::TextSink &sink) {
+void MainWindow::remember_call(const std::string &name, const operators::Error &error) {
     last_answer_command_ = name;
-    last_answer_text_ = sink.take();
     if (error && !error->empty()) {
         std::fprintf(stderr, "[FAIL] %s\n", error->c_str());
         std::fflush(stderr);

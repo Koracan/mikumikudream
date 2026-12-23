@@ -8,6 +8,7 @@
 #include "gui/viewport.h"
 
 #include "gui/palette.h"
+#include "gui/projection_readings.h"
 #include "gui/selection_paint.h"
 #include "gui/toasts.h"
 #include "gui/window_gesture.h"
@@ -15,7 +16,7 @@
 #include "host/host_hooks.h"
 #include "host/python_script.h"
 #include "host/session_host.h"
-#include "io/data_sink_text.h"
+#include "io/data_sink.h"
 #include "operators/door.h"
 
 #include <QtCore/QHash>
@@ -89,8 +90,8 @@ struct TheProjection {
     std::string preview;
     bool can_undo = false;
     bool can_redo = false;
-    std::string state_reading;
-    std::string properties_reading;
+    StateReading state_reading;
+    PropertiesReading properties_reading;
     CurveReading curve;
 
     bool operator==(const TheProjection &) const = default;
@@ -192,12 +193,12 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     CurveSection *curve() const;
 
     //   One call of this window: the door runs it and lands what it wrote, then the window catches up.
-    template <class Args> auto call(const Args &args) {
-        io::TextSink sink;
+    template <class Args> auto call_into(io::DataSink &sink, const Args &args) {
         auto result = host_.call(args, sink);
-        remember_call(Args::operator_name, result, sink);
+        remember_call(Args::operator_name, result);
         return result;
     }
+    template <class Args> auto call(const Args &args) { return call_into(io::null_sink(), args); }
 
     //   One row of this window's menus, by the stable name a click or a key gives it: the scene's own Action, which is
     //   the one object both roads trigger. A name this scene writes no row for says so and runs nothing.
@@ -230,7 +231,6 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   What this window has to say: one row of its own stack, with the kind the place that says it knows it by. A
     //   failure is a failure wherever it was said, so no row here works a kind out of the words.
     void say(const std::string &text, ToastKind kind);
-    const std::string &last_answer_text() const { return last_answer_text_; }
     const std::string &last_answer_command() const { return last_answer_command_; }
 
     void pointer_arrived(const PointerEvent &event);
@@ -438,7 +438,7 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     std::vector<RowMenuItem> menu_of_row(const values::RowIdentity &row) const;
     std::string run_row_menu_item(const std::string &name, const values::RowIdentity &row);
     //   One call landed the way a menu row lands it: what the answer said, and the line the scene shows when it refused.
-    void remember_call(const std::string &name, const operators::Error &error, io::TextSink &sink);
+    void remember_call(const std::string &name, const operators::Error &error);
     std::string say_call(const std::string &name, const operators::Error &error);
     template <class Args> std::string land_a_call(const Args &args) {
         auto result = call(args);
@@ -524,7 +524,6 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     int beat_lag_ms_ = 0;
     long long beat_drops_ = 0;
 
-    std::string last_answer_text_;
     std::string last_answer_command_;
     //   The one cell this window owns rather than reads: the help text a call handed it, an input of the projection and
     //   not a copy of it.

@@ -12,13 +12,13 @@
 namespace mmdm {
 namespace gui {
 std::string MainWindow::say_call(const std::string &name, const operators::Error &error) {
-    const auto &said = error ? *error : last_answer_text_;
-    if (error)
-        say(mmdm::gui::tr("toast.problem.call_failed")
-                .arg(QString::fromStdString(name), QString::fromStdString(said))
-                .toStdString(),
-            ToastKind::Failure);
-    return said;
+    if (!error)
+        return std::string();
+    say(mmdm::gui::tr("toast.problem.call_failed")
+            .arg(QString::fromStdString(name), QString::fromStdString(*error))
+            .toStdString(),
+        ToastKind::Failure);
+    return *error;
 }
 
 void MainWindow::newProject() { (void)land_a_call(operators::op::new_project{}); }

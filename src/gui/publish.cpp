@@ -2,8 +2,8 @@
 
 #include "gui/curve_section.h"
 #include "gui/language.h"
+#include "gui/projection_readings.h"
 
-#include "io/data_sink_text.h"
 #include "operators/calls.h"
 #include "operators/row_model.h"
 #include "operators/values.h"
@@ -31,26 +31,6 @@
 namespace mmdm {
 namespace gui {
 namespace {
-
-class StateReadingSink : public io::TextSink {
-  public:
-    bool dirty() const { return dirty_; }
-
-    void key(std::string_view name) override {
-        io::TextSink::key(name);
-        key_ = name;
-    }
-
-    void truth(bool value) override {
-        io::TextSink::truth(value);
-        if (key_ == "dirty")
-            dirty_ = value;
-    }
-
-  private:
-    std::string_view key_;
-    bool dirty_ = false;
-};
 
 //   The cells two rows of the publish table share: the rows of the table with the selection they are drawn with, and the
 //   playhead the clock moves between two scopes.
@@ -172,11 +152,11 @@ TheProjection MainWindow::projection_now() {
     now.status = status_text();
 
     StateReadingSink state_sink;
-    io::TextSink properties_sink;
+    PropertiesReadingSink properties_sink;
     const auto state_error = host_.call(operators::op::state{}, state_sink);
     if (!state_error)
         now.state_reading = state_sink.take();
-    const bool dirty = !state_error && state_sink.dirty();
+    const bool dirty = !state_error && now.state_reading.dirty;
     const auto selection_error = host_.call(operators::op::properties{}, properties_sink);
     if (!selection_error)
         now.properties_reading = properties_sink.take();
