@@ -221,6 +221,8 @@ void write_gesture(CanonicalBytes &out, const GizmoGesture &gesture) {
     out.i64(gesture.candidate_seed_bone);
     out.text(gesture.candidate_seed_pose_sha256);
     out.text(gesture.candidate_seed_bone_world);
+    write_candidate(out, gesture.candidate_before_drag);
+    out.flag(gesture.candidate_saved);
 }
 
 void write_editor_camera(CanonicalBytes &out, const EditorCamera &camera) {
@@ -253,6 +255,8 @@ void write_display(CanonicalBytes &out, const cpu_render::DisplayOptions &displa
 void write_playback(CanonicalBytes &out, bool playing) { out.flag(playing); }
 
 }
+
+void write_candidate_bytes(CanonicalBytes &out, const GestureOverride &candidate) { write_candidate(out, candidate); }
 
 View::View() {
     identity_ = compute();

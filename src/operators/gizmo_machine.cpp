@@ -8,6 +8,7 @@
 #include "operators/values.h"
 #include "core/editor_camera.h"
 #include "session/model_assets.h"
+#include "session/view_write.h"
 
 #include <cstddef>
 #include <string>
@@ -269,6 +270,8 @@ session::GizmoGesture gesture_after_drag_let_go(const session::GizmoGesture &ges
     next.candidate_seed_bone = -1;
     next.candidate_seed_pose_sha256.clear();
     next.candidate_seed_bone_world.clear();
+    next.candidate_before_drag = GestureOverride{};
+    next.candidate_saved = false;
     return next;
 }
 
@@ -388,6 +391,8 @@ Identity drag_key_of(const session::GizmoGesture &gesture, const session::View &
     payload.i64(gesture.drag_height);
     payload.flag(gesture.drag_pointer_known);
     payload.text(gesture.numeric_text);
+    session::write_candidate_bytes(payload, gesture.candidate_before_drag);
+    payload.flag(gesture.candidate_saved);
     return merkle_identity("gizmo.drag", nullptr, 0, payload.value());
 }
 

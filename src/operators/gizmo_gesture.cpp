@@ -224,6 +224,10 @@ bool begin_camera_drag(const EditData &edit, const View &view, GizmoGesture &ges
     gesture.candidate_seed_bone = -1;
     gesture.candidate_seed_pose_sha256.clear();
     gesture.candidate_seed_bone_world.clear();
+    if (!gesture.candidate_saved) {
+        gesture.candidate_before_drag = view.candidate();
+        gesture.candidate_saved = true;
+    }
     gesture.dragging = true;
     gesture.local_basis = Quat{};
     gesture.numeric_text.clear();
@@ -403,6 +407,10 @@ bool begin_controller_drag(const EditData &edit, const View &view, GizmoGesture 
     gesture.local_basis = gesture.drag_controller.parent_world;
     if (spec.space == values::GizmoSpace::Local)
         gesture.drag_request.basis = gesture.local_basis;
+    if (!gesture.candidate_saved) {
+        gesture.candidate_before_drag = view.candidate();
+        gesture.candidate_saved = true;
+    }
     gesture.dragging = true;
     gesture.numeric_text.clear();
     update_stored_pointer(gesture, site, px, py);
@@ -415,6 +423,14 @@ bool begin_controller_drag(const EditData &edit, const View &view, GizmoGesture 
 
 //   The names of the selected bones this gesture does not apply to, and why: the bits a bone carries, or the one fixed
 //   axis a bone writes down for itself.
+void write_skipped_brief(TextBuilder &out, bool rotates, const SkippedBone &one) {
+    out.literal(one.name);
+    if (one.why == session::GestureScope::AnotherAxis)
+        out.literal(" (fixed axis)");
+    else
+        out.literal(rotates ? " (cannot rotate)" : " (cannot move)");
+}
+
 void write_skipped(TextBuilder &out, bool rotates, const std::vector<SkippedBone> &skipped) {
     std::size_t by_axis = 0;
     for (const SkippedBone &one : skipped)
@@ -569,6 +585,10 @@ bool begin_bone_drag(const EditData &edit, const View &view, GizmoGesture &gestu
     gesture.group.clear();
     gesture.drags_a_controller = false;
     gesture.drag_controller = GizmoDragController{};
+    if (!gesture.candidate_saved) {
+        gesture.candidate_before_drag = view.candidate();
+        gesture.candidate_saved = true;
+    }
     gesture.dragging = true;
     gesture.numeric_text.clear();
     update_stored_pointer(gesture, site, px, py);
@@ -577,7 +597,7 @@ bool begin_bone_drag(const EditData &edit, const View &view, GizmoGesture &gestu
     for (const SkippedBone &one : skipped) {
         if (!first)
             unavailable.literal(", ");
-        unavailable.literal(one.name);
+        write_skipped_brief(unavailable, rotates, one);
         first = false;
     }
     gesture.move_axis_name = length(gesture.drag_request.turn_around) > 0.0f
@@ -717,6 +737,7 @@ bool apply_drag_outcome(const EditData &edit, const View &view, GizmoGesture &ge
                 if (!first_skipped)
                     skipped_names.literal(", ");
                 skipped_names.literal(asset->skeleton.bones[static_cast<std::size_t>(dragged.bone)].name);
+                skipped_names.literal(" (fixed axis)");
                 first_skipped = false;
             }
             continue;
@@ -1042,6 +1063,10 @@ GestureStep GizmoMachine::gesture_begins_a_modal_drag(const ModalDrag &request, 
     const bool replaces_a_drag = gesture.dragging;
     const GestureOverride started_on =
         replaces_a_drag ? candidate_a_drag_started_from(view, gesture) : GestureOverride{};
+    if (!replaces_a_drag || !gesture.candidate_saved) {
+        gesture.candidate_before_drag = GestureOverride{};
+        gesture.candidate_saved = false;
+    }
     //   A modal drag starts from nothing: the flag it leaves standing is what every later press reads as "this one
     //   drags too", so a begin that fails hands back a gesture whose drag is over.
     gesture.dragging = false;
@@ -1085,6 +1110,10 @@ GestureStep GizmoMachine::gesture_begins_a_modal_drag(const ModalDrag &request, 
     //   press of a drag that was grabbed by a handle keeps its own meaning).
     gesture.modal_dragging = began;
     gesture.feedback.modal = gesture.modal_dragging;
+    if (!began) {
+        gesture.candidate_before_drag = GestureOverride{};
+        gesture.candidate_saved = false;
+    }
     View next = session::write_gesture(starting, gesture);
     result.view = next;
     result.ok = began;
@@ -1206,6 +1235,8 @@ GestureStep GizmoMachine::gesture_moves(const GestureAt &request, const EditData
     if (live >= 0 && live != frame_of(edit, view) && !view.candidate().holds()) {
         gesture.dragging = false;
         gesture.numeric_text.clear();
+        gesture.candidate_before_drag = GestureOverride{};
+        gesture.candidate_saved = false;
         gesture.feedback = values::GizmoFeedback{};
         result.view = session::write_gesture(view, gesture);
         result.ok = false;
@@ -1275,6 +1306,8 @@ GestureStep GizmoMachine::gesture_ends(const GestureAt &request, const EditData 
     gesture.dragging = false;
     gesture.modal_dragging = false;
     gesture.numeric_text.clear();
+    gesture.candidate_before_drag = GestureOverride{};
+    gesture.candidate_saved = false;
     const int live = display_frame(edit, view);
     if (live >= 0 && live != frame_of(edit, view) && !view.candidate().holds()) {
         gesture.feedback = values::GizmoFeedback{};
@@ -1313,14 +1346,17 @@ GestureStep GizmoMachine::gesture_is_cancelled(const EditData &edit, const View 
                                                const session::EditStack &) const {
     GestureStep result;
     result.view = view;
-    if (!view.gesture().dragging && !view.candidate().holds()) {
+    const GizmoGesture &current = view.gesture();
+    if (!current.dragging && !view.candidate().holds()) {
         result.ok = false;
         result.problem = "[FAIL] gizmo: no drag is in progress and no candidate pose is held - there is"
                          " nothing to cancel";
         return result;
     }
-    View next = session::write_gesture(view, gizmo_detail::gesture_after_drag_let_go(view.gesture()));
-    next = session::write_candidate(next, GestureOverride{});
+    const GestureOverride restored =
+        current.dragging && current.candidate_saved ? current.candidate_before_drag : GestureOverride{};
+    View next = session::write_gesture(view, gizmo_detail::gesture_after_drag_let_go(current));
+    next = session::write_candidate(next, restored);
     const FrameIndex frame = frame_of(edit, next);
     evaluate_at(edit, next, frame);
     result.view = next;

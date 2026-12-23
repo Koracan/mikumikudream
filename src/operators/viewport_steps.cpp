@@ -597,6 +597,13 @@ AnswerWith<EditData, View> drag_key_this_call_types(const op::_drag_key &params,
             cells.locked = false;
             cells.key = key;
             cells.axis_letter = true;
+            if (gesture.dragging && gesture.modal_dragging && rotates &&
+                selection_turns_around_a_fixed_axis(edit, view)) {
+                session::GizmoGesture noted = gesture;
+                noted.feedback.unavailable = "fixed axis only";
+                answer.view() = session::write_gesture(view, noted);
+                cells.feedback = noted.feedback;
+            }
             output(std::move(cells));
             return answer;
         }

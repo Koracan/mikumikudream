@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/camera.h"
+#include "core/gesture_override.h"
 #include "session/gizmo.h"
 #include "operators/scene_camera.h"
 
@@ -93,6 +94,8 @@ struct GizmoGesture {
     int candidate_seed_bone = -1;
     std::string candidate_seed_pose_sha256;
     std::string candidate_seed_bone_world;
+    GestureOverride candidate_before_drag;
+    bool candidate_saved = false;
 };
 
 }

@@ -22,6 +22,7 @@ View write_selection(const View &old, const Selection &selection);
 //   An empty candidate is how a candidate is dropped: the value carries its own frame and model, so a cursor or a
 //   model that moved on has already dropped it without anyone writing anything.
 View write_candidate(const View &old, const GestureOverride &candidate);
+void write_candidate_bytes(CanonicalBytes &out, const GestureOverride &candidate);
 //   The gesture the pointer is in the middle of. It is a cell of the view like any other, so a step of it is a
 //   whole view: the picture key that says which picture the gesture drew is derived from the cell, never behind it.
 View write_gesture(const View &old, const GizmoGesture &gesture);
