@@ -25,15 +25,11 @@ void declare_display_switches(io::DataSink &sink) {
     write_display_switches(data, false, false, false, false);
 }
 
-//   How the playback stands and the frame it stands on.
-void write_playback_data(OperatorData &data, bool playing, long long frame) {
-    data.key("playing").truth(playing);
-    data.key("frame").integer(frame);
-}
+void write_playback_data(OperatorData &data, bool playing) { data.truth(playing); }
 
 void declare_playback_data(io::DataSink &sink) {
     OperatorData data(sink);
-    write_playback_data(data, false, 0);
+    write_playback_data(data, false);
 }
 
 Answer switches_read(const op::_display_switches &, OperatorData data, const EditData &, const View &view,
@@ -65,10 +61,10 @@ Answer panels_read(const op::_panel_switches &, OperatorData data, const EditDat
     return answer;
 }
 
-Answer playback_read(const op::playback &, OperatorData data, const EditData &edit, const View &view,
+Answer playback_read(const op::playback &, OperatorData data, const EditData &, const View &view,
                      const session::EditStack &) {
     Answer answer;
-    write_playback_data(data, view.playing(), display_frame(edit, view));
+    write_playback_data(data, view.playing());
     return answer;
 }
 
@@ -79,8 +75,7 @@ MMDM_BIND(_display_switches, switches_read, nullptr, declare_display_switches,
 
 MMDM_BIND(_panel_switches, panels_read, nullptr, declare_panel_switches, "the panel switches this session holds")
 
-MMDM_BIND(playback, playback_read, nullptr, declare_playback_data,
-          "how the playback stands: whether it runs, the frame it stands on and the speed it runs at")
+MMDM_BIND(playback, playback_read, nullptr, declare_playback_data, "whether the playback runs")
 
 }
 }

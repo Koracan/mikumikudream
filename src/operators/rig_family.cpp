@@ -15,7 +15,6 @@
 #include "operators/answer.h"
 #include "operators/reading_text.h"
 #include "operators/values.h"
-#include "report/digest.h"
 #include "session/model_assets.h"
 #include "operators/model_usage_cells.h"
 #include "operators/picture.h"
@@ -45,10 +44,6 @@ const SkeletonEvaluator &machine_of(const EditData &edit, const session::View &v
     DerivedStore &derived = derived_store();
     derived.pose_at(edit, view, frame);
     return *derived.rig_machine();
-}
-
-bool pose_answers_this_frame(const EditData &edit, const session::View &view, FrameIndex frame) {
-    return derived_store().pose_stands_at(edit.identity(), view.frame_key(), frame);
 }
 
 //   The two permission bits this bone carries, read where the gesture reads them: one judgement, so the panel and the
@@ -109,8 +104,7 @@ bool controller_numbers(const EditData &edit, const session::View &view, const M
 //   One subject's seven cells: the translation and the rotation its keys carry, read in key space, which is the space
 //   the panel writes them back in. A controller stands on the same seven cells as a bone - its value is the key its own
 //   track holds - and only the name its sentence carries differs.
-PoseReading pose_of_the_selection(const EditData &edit, const session::View &view, FrameIndex frame,
-                                  bool frame_has_to_be_computed) {
+PoseReading pose_of_the_selection(const EditData &edit, const session::View &view, FrameIndex frame) {
     PoseReading pose;
     pose.frame = static_cast<int>(frame);
     pose.bone = view.selection().main_bone();
@@ -155,11 +149,6 @@ PoseReading pose_of_the_selection(const EditData &edit, const session::View &vie
         pose.problem =
             "nothing is selected (click a bone in the viewport, a controller marker there, or a bone row or a"
             " controller row in the structure view; the model row is the MODEL)";
-        return pose;
-    }
-    if (!frame_has_to_be_computed && !pose_answers_this_frame(edit, view, frame)) {
-        pose.problem = "this frame has not been computed yet (the picture is assembled for it later; the fields show"
-                       " the last computed frame until then)";
         return pose;
     }
     const std::vector<ModelEvaluation> &rows = machine_of(edit, view, frame).poses_before_write_back();
@@ -412,7 +401,6 @@ ModelUsageReading model_usage_of(const EditData &edit, const session::View &view
 BonesReading bones_of(const EditData &edit, const session::View &view, const std::string &path,
                       const std::string &model_pin, const std::string &format) {
     BonesReading out;
-    out.path = path;
     if (path.empty()) {
         out.problem = "the bone exit wants a PRODUCT PATH (the output= parameter of the dump_bones operator) - without"
                       " a path there is nothing to write; not one byte was written.";
@@ -516,7 +504,6 @@ BonesReading bones_of(const EditData &edit, const session::View &view, const std
         product.literal("]}\n");
     }
     const std::string text = product.take();
-    const std::string digest = sha256_of_text(text);
     const std::string part_path = TextBuilder().literal(path).literal(".part").take();
     {
         std::ofstream file(from_utf8(part_path), std::ios::binary | std::ios::trunc);
@@ -560,19 +547,13 @@ BonesReading bones_of(const EditData &edit, const session::View &view, const std
         return out;
     }
     out.ok = true;
-    out.frame = static_cast<int>(frame);
-    out.bones = bones.size();
-    out.bytes = text.size();
-    out.sha256 = digest;
     return out;
 }
 
-//   One bone's seven cells: which bone it is, the translation and the rotation its key carries, the two bits that say
-//   whether a gesture may move it at all, and why the frame answered nothing when it did not.
+//   One bone's cells: whether it answered, its name, the translation and rotation its key carries, the two bits that
+//   say whether a gesture may move it, and why nothing answered.
 void write_pose_data(OperatorData data, const PoseReading &pose) {
     data.key("ok").truth(pose.ok);
-    data.key("frame").integer(pose.frame);
-    data.key("bone").integer(pose.bone);
     data.key("bone_name").text(pose.bone_name);
     data.key("translation").begin_array().number(pose.tx).number(pose.ty).number(pose.tz).end_array();
     data.key("rotation").begin_array().number(pose.rx).number(pose.ry).number(pose.rz).number(pose.rw).end_array();
@@ -583,17 +564,13 @@ void write_pose_data(OperatorData data, const PoseReading &pose) {
 
 void write_morph_weight_data(OperatorData data, const MorphWeightReading &morph) {
     data.key("ok").truth(morph.ok);
-    data.key("selected").truth(morph.selected);
-    data.key("index").integer(morph.index);
     data.key("morph").text(morph.morph);
-    data.key("frame").integer(morph.frame);
     data.key("weight").number(morph.weight);
     data.key("problem").text(morph.problem);
 }
 
 void write_camera_framing_data(OperatorData data, const CameraFramingReading &camera) {
     data.key("selected").truth(camera.selected);
-    data.key("frame").integer(camera.frame);
     data.key("source").text(camera.source);
     data.key("look_at")
         .begin_array()
@@ -617,7 +594,6 @@ void write_ik_switch_cell_data(OperatorData data, const IkSwitchCellReading &ik)
     data.key("selected").truth(ik.selected);
     data.key("chain").text(ik.chain);
     data.key("switch_bone").text(ik.switch_bone);
-    data.key("frame").integer(ik.frame);
     data.key("driven").truth(ik.driven);
     data.key("switch_keys").begin_array();
     for (const FrameIndex key : ik.switch_keys)
@@ -626,14 +602,8 @@ void write_ik_switch_cell_data(OperatorData data, const IkSwitchCellReading &ik)
     data.key("problem").text(ik.problem);
 }
 
-//   The external parent cell: the node it stands on, where that node hangs on at this frame, whether that target still
-//   stands, the frames it is bound on, whether this frame carries a record of its own, and the models it could hang on
-//   here.
 void write_external_parent_cell_data(OperatorData data, const ExternalParentCellReading &cell) {
     data.key("selected").truth(cell.selected);
-    data.key("model").text(cell.model);
-    data.key("node").text(cell.node);
-    data.key("frame").integer(cell.frame);
     data.key("bound").truth(cell.bound);
     data.key("target_model").text(cell.target_model);
     data.key("target_bone").text(cell.target_bone);
@@ -661,9 +631,6 @@ void write_external_parent_cell_data(OperatorData data, const ExternalParentCell
 void write_properties_data(OperatorData data, const PropertiesReading &reading) {
     data.key("pose").begin_object();
     write_pose_data(data, reading.pose);
-    data.end_object();
-    data.key("computed_pose").begin_object();
-    write_pose_data(data, reading.computed);
     data.end_object();
     data.key("morph").begin_object();
     write_morph_weight_data(data, reading.morph);
@@ -791,18 +758,7 @@ void write_model_usage_data(OperatorData data, const ModelUsageReading &usage, c
     data.end_array();
 }
 
-//   The bones one frame wrote: the product on disk and the frame it holds.
-void write_bones_data(OperatorData data, const BonesReading &bones) {
-    data.key("outputs").begin_array().begin_object();
-    data.key("role").text("jsonl");
-    data.key("path").text(bones.path);
-    data.key("bytes").integer(static_cast<long long>(bones.bytes));
-    data.key("sha256").text(bones.sha256);
-    data.end_object().end_array();
-    data.key("frame").integer(bones.frame);
-    data.key("bones").integer(static_cast<long long>(bones.bones));
-    data.key("path").text(bones.path);
-}
+void declare_no_data(io::DataSink &) {}
 
 }
 
@@ -860,8 +816,7 @@ Answer properties_of_selection(const op::properties &, ReportTo<PropertiesReport
     bind_assets(edit);
     const FrameIndex frame = frame_this_session_stands_on(edit, view);
     PropertiesReading reading;
-    reading.pose = pose_of_the_selection(edit, view, frame, true);
-    reading.computed = pose_of_the_selection(edit, view, frame, false);
+    reading.pose = pose_of_the_selection(edit, view, frame);
     reading.morph = morph_weight_of(edit, view, frame);
     reading.camera = camera_framing_of(edit, view, frame);
     reading.ik = ik_switch_of(edit, view, frame);
@@ -908,8 +863,8 @@ Answer cost_of_each_model(const op::_model_usage &, ReportTo<ModelUsageReport> o
     return Answer();
 }
 
-Answer bones_of_one_frame(const op::dump_bones &params, ReportTo<BonesReport> output, const EditData &edit,
-                          const session::View &view, const session::EditStack &) {
+Answer bones_of_one_frame(const op::dump_bones &params, OperatorData, const EditData &edit, const session::View &view,
+                          const session::EditStack &) {
     Answer answer;
     bind_assets(edit);
     const BonesReading reading =
@@ -919,7 +874,6 @@ Answer bones_of_one_frame(const op::dump_bones &params, ReportTo<BonesReport> ou
         answer.refuse(TextBuilder().literal("dump_bones: ").literal(reading.problem));
         return answer;
     }
-    output(BonesReport{reading});
     return answer;
 }
 
@@ -928,8 +882,6 @@ void PropertiesReport::write(OperatorData data) const { write_properties_data(da
 void HandlesReport::write(OperatorData data) const { write_handles_data(data, handles); }
 
 void ModelUsageReport::write(OperatorData data) const { write_model_usage_data(data, usage, notes); }
-
-void BonesReport::write(OperatorData data) const { write_bones_data(data, bones); }
 
 std::string dump_bones_format_help() {
     return TextBuilder()
@@ -941,15 +893,9 @@ std::string dump_bones_format_help() {
 std::vector<std::string> dump_bones_format_choices() { return {kTheOneShapeTheBoneExitWrites}; }
 
 MMDM_BIND(properties, properties_of_selection, nullptr, declare_report<Report>,
-          "the numbers for the selection at this frame: the seven cells of the selected bone (as they stand, and "
-          "only if this frame has been computed) or of the selected controller (the value its own key holds at "
-          "this frame, with the gesture candidate over it), the selected morph's weight, the scene camera's "
-          "framing, the IK switch cell the selection stands on (the one chain whose goal that bone or controller "
-          "is, whether this frame drives it, and the frames carrying that chain's record, which lives on the "
-          "switch bone even when the cell does not), and the external parent cell the selection stands on (where "
-          "that node hangs on at this frame, whether that target still stands, the frames its own track carries "
-          "records on, and the other models of this scene it could hang on). Reading them assembles nothing: a "
-          "frame that has not been computed says so instead")
+          "the numbers for the selection at this frame: the selected bone's or controller's pose, the selected "
+          "morph's weight, the scene camera's framing, the IK switch cell the selection stands on, and the "
+          "external parent cell the selection stands on. Reading them assembles nothing")
 
 MMDM_BIND(_handles, handles_over_selection, nullptr, declare_report<Report>,
           "the handles drawn over the selection at this frame: which families are drawn, the screen-space "
@@ -962,7 +908,7 @@ MMDM_BIND(_model_usage, cost_of_each_model, nullptr, declare_report<Report>,
           "state it was built with, the sampler bound to its motion, and the two batch sums of those rows. A "
           "model's skin count is not included")
 
-MMDM_BIND(dump_bones, bones_of_one_frame, nullptr, declare_report<Report>,
+MMDM_BIND(dump_bones, bones_of_one_frame, nullptr, declare_no_data,
           "write the bones of the frame this session stands on to a JSONL file: one JSON object per bone, "
           "carrying that bone's world matrix")
 

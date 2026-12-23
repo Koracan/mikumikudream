@@ -187,11 +187,6 @@ struct ModelUsageReport {
     void write(OperatorData data) const;
 };
 
-struct BonesReport {
-    BonesReading bones;
-    void write(OperatorData data) const;
-};
-
 struct BeatReport {
     std::string beat;
     bool playing = false;

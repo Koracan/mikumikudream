@@ -22,15 +22,15 @@ std::string analysis_curve_help() {
 
 namespace {
 
-//   One answer of this family: the rectangle the plot is drawn in, the two handles, the polyline, which handle a press
-//   lands on, whether a pointer is still on the plot, and the four numbers a drag of the held handle drafts.
 struct CurvePlotCells {
     CurveRect rect;
     CurvePoint point1;
     CurvePoint point2;
     std::array<CurvePoint, curve_polyline_size()> points{};
+    bool has_pointer = false;
     long long hit = 0;
     bool reaches = false;
+    bool has_draft = false;
     InterpolationCurve drafted;
 };
 
@@ -59,14 +59,16 @@ void write_curve_plot_data(OperatorData &data, const CurvePlotCells &cells) {
         data.end_object();
     }
     data.end_array();
-    data.key("hit").integer(cells.hit);
-    data.key("reaches").truth(cells.reaches);
-    data.key("drafted").begin_array();
-    data.integer(cells.drafted.x1);
-    data.integer(cells.drafted.y1);
-    data.integer(cells.drafted.x2);
-    data.integer(cells.drafted.y2);
-    data.end_array();
+    const OperatorData pointer = data.when(cells.has_pointer);
+    pointer.key("hit").integer(cells.hit);
+    pointer.key("reaches").truth(cells.reaches);
+    const OperatorData draft = data.when(cells.has_draft);
+    draft.key("drafted").begin_array();
+    draft.integer(cells.drafted.x1);
+    draft.integer(cells.drafted.y1);
+    draft.integer(cells.drafted.x2);
+    draft.integer(cells.drafted.y2);
+    draft.end_array();
 }
 
 void declare_curve_plot_data(io::DataSink &sink) {
@@ -81,12 +83,14 @@ CurvePlotCells curve_plot_cells_of(const InterpolationCurve &curve, int width, i
     cells.point1 = curve_handle_point(cells.rect, curve, 1);
     cells.point2 = curve_handle_point(cells.rect, curve, 2);
     curve_polyline(cells.rect, curve, cells.points.data());
+    cells.has_pointer = a_pointer;
     cells.drafted = curve;
     if (!a_pointer)
         return cells;
     cells.hit = curve_handle_at(cells.rect, curve, pointer);
     cells.reaches = curve_reaches_plot(cells.rect, pointer);
     cells.drafted = curve_dragged_to(cells.rect, curve, handle, pointer);
+    cells.has_draft = handle != 0 && cells.reaches;
     return cells;
 }
 
@@ -139,9 +143,9 @@ Answer curve_plot_read(const op::curve_plot &args, OperatorData data, const Edit
 }
 
 MMDM_BIND(curve_plot, curve_plot_read, nullptr, declare_curve_plot_data,
-          "read the plot a curve is drawn in and where a press on it lands: the rectangle inside the given "
-          "extent, the two handles, the sampled polyline, which handle a press at a point lands on, whether that "
-          "point is still on the plot, and the four numbers a drag of the held handle to that point drafts")
+          "read the plot a curve is drawn in: the rectangle inside the given extent, the two handles and the "
+          "sampled polyline; with a point, the handle it lands on and whether it is still on the plot; with a "
+          "handle and a point on the plot, the four numbers a drag of that handle drafts")
 
 }
 }

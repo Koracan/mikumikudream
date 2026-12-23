@@ -11,6 +11,7 @@
 #include "session/phase_ledger.h"
 #include "session/session_state.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -21,10 +22,28 @@ namespace mmdm {
 namespace operators {
 
 void StateReport::write(OperatorData data) const {
-    if (data.writing()) {
-        session::session_state_cells_into(session::SessionState{std::string_view(), cells}, *data.sink);
+    data.key("project_path").text(cells.project_path);
+    data.key("dirty").truth(cells.dirty);
+    data.key("frame").integer(cells.frame);
+    data.key("has_model").truth(cells.has_model);
+    const OperatorData model = data.when(cells.current_model.present);
+    model.key("model_index").integer(static_cast<long long>(cells.current_model.index));
+    model.key("model_identity").text(cells.model_identity);
+    model.key("model_name").text(cells.model_name);
+    model.key("model_path").text(cells.model_path);
+    model.key("bones").integer(cells.bones);
+    model.key("has_motion").truth(cells.has_motion);
+    data.key("models").begin_array();
+    for (const session::ModelRow &row : data.each(cells.models)) {
+        data.begin_object();
+        data.key("position").integer(row.position);
+        data.key("identity").text(row.identity);
+        data.key("name").text(row.name);
+        data.key("master_bone").text(row.master_bone);
+        data.end_object();
     }
-    data.key("save_point").text(save_point.hex());
+    data.end_array();
+    data.key("preview").text(cells.preview);
 }
 
 namespace {
@@ -239,9 +258,6 @@ AppearanceCells appearance_version(const EditData &edit, const session::View &vi
 
 //   The product one model's motion encodes to right now, named by this request.
 struct EvidenceCells {
-    std::size_t model = 0;
-    std::string model_identity;
-    std::size_t bones = 0;
     bool product_ok = false;
     std::size_t product_bytes = 0;
     std::string product_sha256;
@@ -252,16 +268,11 @@ struct EvidenceCells {
 };
 
 void write_evidence_data(OperatorData &data, const EvidenceCells &cells) {
-    data.key("model").integer(static_cast<long long>(cells.model));
-    data.key("model_identity").text(cells.model_identity);
-    data.key("bones").integer(static_cast<long long>(cells.bones));
-    data.key("product_ok").truth(cells.product_ok);
-    data.key("product_bytes").integer(static_cast<long long>(cells.product_bytes));
-    data.key("product_sha256").text(cells.product_sha256);
+    data.key("bytes").integer(static_cast<long long>(cells.product_bytes));
+    data.key("sha256").text(cells.product_sha256);
     data.key("bone_keys").integer(static_cast<long long>(cells.bone_keys));
     data.key("morph_keys").integer(static_cast<long long>(cells.morph_keys));
     data.key("camera_keys").integer(static_cast<long long>(cells.camera_keys));
-    data.key("problem").text(cells.problem);
 }
 
 void declare_evidence_data(io::DataSink &sink) {
@@ -273,10 +284,7 @@ EvidenceCells evidence_of(const EditData &edit, std::size_t model) {
     DerivedStore &derived = derived_store();
     const Identity key = edit.identity();
     EvidenceCells cells;
-    cells.model = model;
-    cells.model_identity = model_identity_cell(edit, model);
     const ModelAsset *asset = asset_of(edit, model);
-    cells.bones = asset != nullptr ? asset->skeleton.bones.size() : 0;
     const EditProductEvidence *held = derived.product_evidence_for(model, key);
     if (held != nullptr) {
         cells.product_ok = held->ok;
@@ -325,17 +333,104 @@ EvidenceCells evidence_of(const EditData &edit, std::size_t model) {
     return cells;
 }
 
-//   The state: the cells the three values decide, plus the three cells of this layer's own state (the save point, the
-//   project path, and whether the value moved since that save point). The state cells are read here and not kept in
-//   the snapshot, so the snapshot answers only what the three values decide.
+//   The state report: the cells the three values decide, the project path, and whether the value moved since the save
+//   point. The state cells are read here and not kept in the snapshot, so the snapshot answers only what the three
+//   values decide.
 Answer state_of_session(const op::state &, ReportTo<StateReport> output, const EditData &edit,
                         const session::View &view, const session::EditStack &history, State &state) {
     StateReport report;
     report.cells = session_cells_of(state_this_value_carries(edit, view, history));
     report.cells.project_path = state.project_path;
     report.cells.dirty = edit.identity() != state.save_point.identity;
-    report.save_point = state.save_point.identity;
     output(std::move(report));
+    return Answer{};
+}
+
+void write_selection_data(OperatorData data, const values::AppState &value) {
+    data.key("bones").begin_array();
+    for (const std::string &name : data.each(value.selected_bones))
+        data.text(name);
+    data.end_array();
+    data.key("morphs").begin_array();
+    for (const std::string &name : data.each(value.selected_morphs))
+        data.text(name);
+    data.end_array();
+    data.key("controller").text(value.selected_controller);
+    data.key("camera").truth(value.selected_camera);
+}
+
+void declare_selection_data(io::DataSink &sink) { write_selection_data(OperatorData(sink), values::AppState{}); }
+
+Answer selection_of_session(const op::selection &, OperatorData data, const EditData &edit, const session::View &view,
+                            const session::EditStack &history) {
+    write_selection_data(data, state_this_value_carries(edit, view, history));
+    return Answer{};
+}
+
+void write_history_data(OperatorData data, std::size_t depth, std::size_t cursor) {
+    data.key("depth").integer(static_cast<long long>(depth));
+    data.key("cursor").integer(static_cast<long long>(cursor));
+}
+
+void declare_history_data(io::DataSink &sink) { write_history_data(OperatorData(sink), 0, 0); }
+
+Answer history_of_session(const op::history &, OperatorData data, const EditData &, const session::View &,
+                          const session::EditStack &history) {
+    write_history_data(data, history.depth(), history.cursor());
+    return Answer{};
+}
+
+void write_config_data(OperatorData data, const values::AppState &value) {
+    data.key("profile").text(value.profile);
+    data.key("profile_origin").text(value.profile_origin);
+    data.key("preroll_seed").text(value.preroll_seed);
+    data.key("preroll_blend_steps").integer(value.preroll_blend_steps);
+    data.key("preroll_hold_steps").integer(value.preroll_hold_steps);
+    data.key("preroll_curve").begin_array();
+    data.integer(value.preroll_curve.x1);
+    data.integer(value.preroll_curve.y1);
+    data.integer(value.preroll_curve.x2);
+    data.integer(value.preroll_curve.y2);
+    data.end_array();
+    data.key("preroll_source").text(value.preroll_source);
+    data.key("substeps").integer(value.substeps);
+    data.key("step_seconds").number(value.step_seconds);
+    data.key("gravity").begin_array();
+    data.number(value.gravity.x);
+    data.number(value.gravity.y);
+    data.number(value.gravity.z);
+    data.end_array();
+    data.key("physics").truth(value.physics);
+    data.key("render_device").text(value.render_device);
+    data.key("view_attached").truth(value.view_attached);
+}
+
+void declare_config_data(io::DataSink &sink) { write_config_data(OperatorData(sink), values::AppState{}); }
+
+Answer config_of_session(const op::config &, OperatorData data, const EditData &edit, const session::View &view,
+                         const session::EditStack &history) {
+    write_config_data(data, state_this_value_carries(edit, view, history));
+    return Answer{};
+}
+
+void write_candidate_pose_data(OperatorData data, const values::AppState &value) {
+    data.key("bones").begin_array();
+    for (const std::string &name : data.each(value.gesture_bones))
+        data.text(name);
+    data.end_array();
+    data.key("morphs").begin_array();
+    for (const std::string &name : data.each(value.gesture_morphs))
+        data.text(name);
+    data.end_array();
+}
+
+void declare_candidate_pose_data(io::DataSink &sink) {
+    write_candidate_pose_data(OperatorData(sink), values::AppState{});
+}
+
+Answer candidate_pose_of_session(const op::candidate_pose &, OperatorData data, const EditData &edit,
+                                 const session::View &view, const session::EditStack &history) {
+    write_candidate_pose_data(data, state_this_value_carries(edit, view, history));
     return Answer{};
 }
 
@@ -372,7 +467,6 @@ Answer product_of_one_model(const op::evidence &params, OperatorData data, const
     }
     bind_assets(edit);
     const EvidenceCells cells = evidence_of(edit, model);
-    write_evidence_data(data, cells);
     const ModelAsset *asset = asset_of(edit, model);
     if (!cells.product_ok) {
         answer.refuse(TextBuilder()
@@ -383,26 +477,41 @@ Answer product_of_one_model(const op::evidence &params, OperatorData data, const
                           .literal("); nothing was done"));
         return answer;
     }
+    write_evidence_data(data, cells);
     return answer;
 }
 
 }
 
 MMDM_BIND(state, state_of_session, nullptr, declare_report<Report>,
-          "the live state of this session: the cells this session's three values decide, one key per cell, "
-          "plus the save point beside them")
+          "an overview of this session: the project path, whether it is dirty, the frame it stands on, the "
+          "current model and the scene's models, and the preview")
+
+MMDM_BIND(selection, selection_of_session, nullptr, declare_selection_data,
+          "the current selection: selected bone names in click order, selected morph names in click order, the "
+          "selected controller and whether the scene camera is selected")
+
+MMDM_BIND(history, history_of_session, nullptr, declare_history_data,
+          "where the undo history stands: how many steps it holds and which one its cursor names")
+
+MMDM_BIND(config, config_of_session, nullptr, declare_config_data,
+          "the session's configuration: profile, pre-roll settings, substeps and step length, gravity, physics, "
+          "render device and whether the view is attached to the scene camera")
+
+MMDM_BIND(candidate_pose, candidate_pose_of_session, nullptr, declare_candidate_pose_data,
+          "the gesture candidate pose in hand: the bones and morphs it holds")
 
 MMDM_BIND(_phases, phase_ledger, nullptr, declare_phases_data,
           "how long each phase of this session's work has taken so far: one object per phase with its call "
           "count and milliseconds, plus the latest requested durations (samples_us), oldest first")
 
 MMDM_BIND(_appearance, picture, nullptr, declare_appearance_data,
-          "the picture in hand: the bytes of the last assembled frame, the frame they were assembled for, "
-          "and whether they are the session's current version")
+          "the version this session's picture is at: the frame, the edit identity, the view picture key, and "
+          "the pose digest and physics flag of that frame")
 
 MMDM_BIND(evidence, product_of_one_model, nullptr, declare_evidence_data,
-          "the encoded product of the named model's motion right now: which model it is, its byte count, "
-          "the sha256 of those bytes, and how many bone / morph / camera keys are in them")
+          "the encoded product of the named model's motion right now: its byte count, the sha256 of those "
+          "bytes, and how many bone / morph / camera keys are in them")
 
 }
 }

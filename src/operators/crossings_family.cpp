@@ -57,15 +57,6 @@ struct GroupCrossings {
     CrossingsReading before;
 };
 
-//   What one group of this call resolved to: how many bones of this skeleton it names, and how many vertices and
-//   triangles those bones own - the two sides a crossing is read between. Zero on a side is refused before the call
-//   runs, so a group that answers here is one that can be read.
-struct GroupSummary {
-    std::size_t bones = 0;
-    std::size_t points = 0;
-    std::size_t triangles = 0;
-};
-
 //   One bone a candidate turned that a key written on this frame would not leave where the candidate put it, with the
 //   reason this frame gives: a chain this frame's own switch leaves on solves the bone, physics wrote the bone back, or
 //   another model holds it. A chain's target is not one of them: the solve reads where that bone stands and never writes
@@ -75,15 +66,14 @@ struct OverwrittenTurn {
     const char *why = "";
 };
 
-//   One candidate's answer: the index the call gave it, the bone pairs its own turn touched with their hits and their
-//   deepest summed one pair at a time - a vertex two pairs both stand inside counts once for each of them, because a
+//   One candidate's answer: the bone pairs its own turn touched with their hits and their deepest summed one pair at a
+//   time - a vertex two pairs both stand inside counts once for each of them, because a
 //   pair's own reading is what a later candidate's reading of that pair is laid against - the signed difference of each
 //   sum against what this frame reads for the same pairs, those pairs in the order they changed, the same reading summed
 //   by group pair, and the bones whose turn a key would not hold. A candidate carrying no turn is this frame as it
 //   stands, so its pairs are this frame's own directions, and it alone also answers this frame's own counts, where such a
 //   vertex is counted once.
 struct CandidateCrossings {
-    std::size_t index = 0;
     std::size_t pairs_touched = 0;
     std::size_t touched_hits = 0;
     double touched_deepest = 0.0;
@@ -102,15 +92,7 @@ struct CandidateCrossings {
     double frame_deepest = 0.0;
 };
 
-//   One call's answer about one frame of one model.
 struct CrossingAnswer {
-    FrameIndex frame = 0;
-    std::string model;
-    std::string preview;
-    double reach_cm = 0.0;
-    double min_depth_cm = 0.0;
-    long long pairs_at_most = 0;
-    std::vector<GroupSummary> groups;
     std::vector<CandidateCrossings> candidates;
 };
 
@@ -210,7 +192,6 @@ std::vector<GroupCrossings> the_group_rows(const std::vector<CrossingsPairRecord
 //   vertex or no triangle are refused by name: a group the call cannot read is not a group that reads nothing.
 struct TheGroupsOfOneCall {
     std::vector<int> bone_group;
-    std::vector<GroupSummary> summary;
     std::string refusal;
 };
 
@@ -228,9 +209,9 @@ TheGroupsOfOneCall the_groups_this_call_names(const TextGroups &named, const Mod
         return out;
     }
     out.bone_group.assign(asset.skeleton.bones.size(), -1);
-    out.summary.assign(groups, GroupSummary{});
     for (std::size_t group = 0; group < groups; group++) {
-        GroupSummary &summary = out.summary[group];
+        std::size_t points = 0;
+        std::size_t triangles = 0;
         for (std::size_t at = named.begin_of(group); at < named.end_of(group); at++) {
             const std::string_view name = named.names[at];
             const BoneIndex bone = asset.skeleton.find(std::string(name));
@@ -260,11 +241,10 @@ TheGroupsOfOneCall the_groups_this_call_names(const TextGroups &named, const Mod
                 return out;
             }
             out.bone_group[index] = static_cast<int>(group);
-            summary.bones += 1;
-            summary.points += geometry.solids[index].dominant_vertices.size();
-            summary.triangles += geometry.solids[index].triangles.count;
+            points += geometry.solids[index].dominant_vertices.size();
+            triangles += geometry.solids[index].triangles.count;
         }
-        if (summary.points == 0) {
+        if (points == 0) {
             out.refusal = TextBuilder()
                               .literal("crossings: refusing: groups names no bone of group ")
                               .integer(static_cast<long long>(group + 1))
@@ -273,7 +253,7 @@ TheGroupsOfOneCall the_groups_this_call_names(const TextGroups &named, const Mod
                               .take();
             return out;
         }
-        if (summary.triangles == 0) {
+        if (triangles == 0) {
             out.refusal = TextBuilder()
                               .literal("crossings: refusing: groups names no bone of group ")
                               .integer(static_cast<long long>(group + 1))
@@ -337,26 +317,9 @@ void write_group_rows(OperatorData data, const std::vector<GroupCrossings> &rows
 }
 
 void write_crossings_data(OperatorData data, const CrossingAnswer &reading) {
-    data.key("frame").integer(static_cast<long long>(reading.frame));
-    data.key("model").text(reading.model);
-    data.key("preview").text(reading.preview);
-    data.key("reach_cm").number(reading.reach_cm);
-    data.key("min_depth_cm").number(reading.min_depth_cm);
-    data.key("k").integer(reading.pairs_at_most);
-    const OperatorData grouped = data.when(!reading.groups.empty());
-    grouped.key("groups").begin_array();
-    for (const GroupSummary &group : grouped.each(reading.groups)) {
-        grouped.begin_object();
-        grouped.key("bones").integer(static_cast<long long>(group.bones));
-        grouped.key("points").integer(static_cast<long long>(group.points));
-        grouped.key("triangles").integer(static_cast<long long>(group.triangles));
-        grouped.end_object();
-    }
-    grouped.end_array();
-    data.key("candidates").begin_array();
+    data.begin_array();
     for (const CandidateCrossings &candidate : data.each(reading.candidates)) {
         data.begin_object();
-        data.key("index").integer(static_cast<long long>(candidate.index));
         data.key("pairs_touched").integer(static_cast<long long>(candidate.pairs_touched));
         data.key("touched_hits").integer(static_cast<long long>(candidate.touched_hits));
         data.key("touched_deepest_cm").number(centimetres_of(candidate.touched_deepest));
@@ -501,12 +464,6 @@ Answer crossings_of_one_frame(const op::crossings &args, OperatorData data, cons
     const double min_depth_cm = *args.min_depth_cm;
     const long long pairs_at_most = args.k.value_or(0);
     CrossingAnswer reading;
-    reading.frame = frame;
-    reading.model = model_identity_cell(edit, model);
-    reading.preview = view.preview();
-    reading.reach_cm = reach_cm;
-    reading.min_depth_cm = min_depth_cm;
-    reading.pairs_at_most = pairs_at_most;
     const CrossingsGeometry &geometry = crossings_geometry_of(*asset);
     const double reach = model_units_of(reach_cm);
     const double min_depth = model_units_of(min_depth_cm);
@@ -522,7 +479,6 @@ Answer crossings_of_one_frame(const op::crossings &args, OperatorData data, cons
             return answer;
         }
         bone_group = std::move(resolved.bone_group);
-        reading.groups = std::move(resolved.summary);
     }
     const PoseGroups *candidates = args.candidates ? &*args.candidates : nullptr;
     const std::size_t groups = candidates == nullptr ? 0 : candidates->groups;
@@ -587,7 +543,6 @@ Answer crossings_of_one_frame(const op::crossings &args, OperatorData data, cons
             measure_candidate(fixture, geometry, deltas[group], static_cast<float>(reach),
                               static_cast<float>(min_depth), &outcome);
             CandidateCrossings candidate;
-            candidate.index = group;
             candidate.pose = costs[group];
             if (costs[group].worst_bone >= 0 &&
                 static_cast<std::size_t>(costs[group].worst_bone) < asset->skeleton.bones.size())
@@ -638,16 +593,13 @@ Answer crossings_of_one_frame(const op::crossings &args, OperatorData data, cons
 }
 
 MMDM_BIND(crossings, crossings_of_one_frame, the_call_this_names, declare_crossings_data,
-          "measure self-intersections of the current model at one export preview frame. Each bone pair is "
-          "measured in both directions; a vertex belongs to the bone its largest weight names, so a bone "
-          "never pairs with itself. A point stands inside a face only where its perpendicular foot falls on "
-          "the face itself and it stands no deeper than twice the room behind that face; a sheet has no "
-          "inside, so nothing stands in it. Depth limits and result caps come from the call's parameters. "
-          "Candidates with no effective turn also report frame_hits, frame_deepest_cm and the frame's own "
-          "crossing directions. Each candidate reports the pairs touched, hits and depths, pose cost, "
-          "results by group pair, bones whose key would be overwritten and up to the requested number of "
-          "bone pairs. Each row includes push_cm, the mean displacement out of the surface. Distances are "
-          "in centimetres (8 cm per model unit)")
+          "measure self-intersections of the current model at one export preview frame: one object per "
+          "candidate in the call's order, with the pairs touched, hits and depths, pose cost, results by group "
+          "pair, bones whose key would be overwritten and up to the requested number of bone pairs. A candidate "
+          "with no effective turn also reports frame_hits, frame_deepest_cm and the frame's own crossing "
+          "directions. A point stands inside a face only where its perpendicular foot falls on the face and it "
+          "stands no deeper than twice the room behind that face; a sheet has no inside. Each row includes "
+          "push_cm, the mean displacement out of the surface. Distances are in centimetres (8 cm per model unit)")
 
 }
 }
