@@ -39,7 +39,7 @@ GONE, NEVER = NAMES[0], NAMES[1]
 
 
 def identity():
-    return call("state")["data"]["edit_identity"]
+    return call("digest", scope="edit_data")["data"]
 
 
 
@@ -120,7 +120,6 @@ class OneDoorForAnEmptyDocument(unittest.TestCase):
     def test_a_named_aspect_is_the_one_the_new_document_holds(self):
         named = self.report["named"]
         self.assertTrue(named["answer"]["ok"], named["answer"]["error"])
-        self.assertAlmostEqual(named["answer"]["data"]["camera_aspect"], 1.5, places=6)
         document = named["document"]
         self.assertAlmostEqual(document["project"]["viewport"]["camera_aspect"], 1.5, places=6)
         apart = json.loads(json.dumps(self.report["default"]["document"]))

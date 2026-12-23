@@ -32,11 +32,11 @@ MODEL, MORPH = sys.argv[1], sys.argv[2]
 
 
 def identity():
-    return call("state")["data"]["edit_identity"]
+    return call("digest", scope="edit_data")["data"]
 
 
 def morph_row():
-    for row in call("row_model")["data"]["rows"]:
+    for row in call("row_model")["data"]:
         if row["kind"] == "morph":
             return row
     return None
@@ -56,25 +56,31 @@ call("motion_set_morph_key", morph=MORPH, frame=20, weight=0.7)
 two_keys = morph_row()["key_frames"]
 first = call("motion_delete_morph_key", morph=MORPH, frame=10)
 after_first = morph_row()["key_frames"]
+at_10 = call("motion_morph_key", morph=MORPH, frame=10)["data"]
 at_missing = identity()
 missing = call("motion_delete_morph_key", morph=MORPH, frame=30)
 missing_moved = identity() != at_missing
 unknown = call("motion_delete_morph_key", morph="no-such-morph", frame=20)
 unknown_moved = identity() != at_missing
 last = call("motion_delete_morph_key", morph=MORPH, frame=20)
-report["door"] = {"two_keys": two_keys, "after_first": after_first, "first": first, "last": last,
-                  "missing": missing, "missing_moved": missing_moved, "unknown": unknown,
-                  "unknown_moved": unknown_moved, "track_gone": identity() == before_any}
+report["door"] = {"two_keys": two_keys, "after_first": after_first, "at_10": at_10,
+                  "after_last": morph_row()["key_frames"],
+                  "first": first, "last": last, "missing": missing, "missing_moved": missing_moved,
+                  "unknown": unknown, "unknown_moved": unknown_moved,
+                  "track_gone": identity() == before_any}
 
 fresh()
 call("motion_set_morph_key", morph=MORPH, frame=40, weight=0.4)
 call("motion_set_morph_key", morph=MORPH, frame=50, weight=0.6)
-call("_select_key", row="model:0/morph:0", frame=40)
-selected = call("_delete_key")["data"]
+selected = call("_select_key", row="model:0/morph:0", frame=40)["data"]
+deleted = call("_delete_key")
 by_selection = identity()
+keys_after_selection = morph_row()["key_frames"]
 call("motion_set_morph_key", morph=MORPH, frame=40, weight=0.4)
 direct = call("motion_delete_morph_key", morph=MORPH, frame=40)
-report["selection"] = {"keys": selected["keys"], "direct": direct, "same_identity": identity() == by_selection,
+report["selection"] = {"keys": selected["keys"], "deleted": deleted, "direct": direct,
+                       "same_identity": identity() == by_selection,
+                       "keys_after_selection": keys_after_selection,
                        "keys_after": morph_row()["key_frames"]}
 
 fresh()
@@ -129,10 +135,9 @@ class TheMorphDeleteDoor(unittest.TestCase):
         door = self.report["door"]
         self.assertEqual(door["two_keys"], [10, 20], "two keys were not on the frames the script wrote")
         self.assertTrue(door["first"]["ok"], "deleting one of two keys: %r" % (door["first"]["error"],))
+        self.assertIsNone(door["first"]["data"], door["first"]["data"])
         self.assertEqual(door["after_first"], [20], "the key that was not named did not stay")
-        self.assertEqual(door["first"]["data"]["keys_left"], 1)
-        self.assertEqual(door["first"]["data"]["morph"], MORPH)
-        self.assertEqual(door["first"]["data"]["frame"], 10)
+        self.assertEqual(door["at_10"], [], "the named frame still reads a morph key")
 
     def test_a_frame_with_no_key_is_refused_by_name_and_writes_nothing(self):
         door = self.report["door"]
@@ -145,16 +150,21 @@ class TheMorphDeleteDoor(unittest.TestCase):
     def test_the_last_key_takes_the_whole_track_away(self):
         door = self.report["door"]
         self.assertTrue(door["last"]["ok"], "deleting the last key: %r" % (door["last"]["error"],))
-        self.assertEqual(door["last"]["data"]["keys_left"], 0)
+        self.assertIsNone(door["last"]["data"], door["last"]["data"])
+        self.assertEqual(door["after_last"], [], "the morph track still carries key frames")
         self.assertTrue(door["track_gone"], "the value did not come back to the one before the track existed")
 
     def test_the_selected_key_and_the_door_land_the_same_value(self):
         selection = self.report["selection"]
         self.assertEqual(selection["keys"], 1)
+        self.assertTrue(selection["deleted"]["ok"], selection["deleted"]["error"])
+        self.assertIsNone(selection["deleted"]["data"], selection["deleted"]["data"])
         self.assertTrue(selection["direct"]["ok"], selection["direct"]["error"])
-        self.assertEqual(selection["direct"]["data"]["keys_left"], 1)
+        self.assertIsNone(selection["direct"]["data"], selection["direct"]["data"])
         self.assertTrue(selection["same_identity"],
                         "_delete_key and the door left different values behind")
+        self.assertEqual(selection["keys_after_selection"], [50],
+                         "the unselected key did not stay after the selection delete")
         self.assertEqual(selection["keys_after"], [50])
 
     def test_the_bone_and_camera_doors_kept_their_answer(self):

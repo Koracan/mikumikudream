@@ -40,7 +40,7 @@ def script(body):
 
 
 def identity_line(tag):
-    return 'report[%r] = call("state")["data"]["edit_identity"]\n' % tag
+    return 'report[%r] = call("digest", scope="edit_data")["data"]\n' % tag
 
 
 class TheRecordRestorersAreGone(unittest.TestCase):
@@ -53,12 +53,16 @@ class TheRecordRestorersAreGone(unittest.TestCase):
         with PortOnAHostWithNoWindow(label="t93-morph-delete-history") as port:
             cls.arm["before_any"] = cls.ask(port, "report = {}\n" + BUILD + identity_line("base"))
             cls.arm["with_the_key"] = cls.ask(port, "report = {}\n" + SET_KEY + "\n" + identity_line("key"))
-            cls.arm["deleted"] = cls.ask(port, 'report = {}\ncall("_select_key", row="morph:0", '
-                                               'frame=20)\nreport["keys"] = call("_delete_key")'
-                                               '["data"]["keys"]\n' + identity_line("after"))
-            cls.arm["undone"] = cls.ask(port, 'report = {}\nreport["answer"] = call("undo")["data"]'
+            cls.arm["deleted"] = cls.ask(port, 'report = {}\n'
+                                              'report["selected"] = call("_select_key", row="morph:0", '
+                                              'frame=20)["data"]\n'
+                                              'call("_delete_key")\n'
+                                              'report["remaining"] = [frame for row in call("row_model")["data"] '
+                                              'if row["identity"] == "morph:0" for frame in row["key_frames"]]\n'
+                                              + identity_line("after"))
+            cls.arm["undone"] = cls.ask(port, 'report = {}\nreport["answer"] = call("undo")'
                                               '\n' + identity_line("after"))
-            cls.arm["redone"] = cls.ask(port, 'report = {}\nreport["answer"] = call("redo")["data"]'
+            cls.arm["redone"] = cls.ask(port, 'report = {}\nreport["answer"] = call("redo")'
                                               '\n' + identity_line("after"))
         with PortOnAHostWithNoWindow(label="t93-two-paths") as port:
             cls.arm["paths"] = cls.ask(port, "report = {}\n" + BUILD + SET_KEY +
@@ -99,7 +103,9 @@ for name in json.loads(%r):
         before = self.arm["before_any"]["base"]
         with_key = self.arm["with_the_key"]["key"]
         self.assertNotEqual(before, with_key, "the key did not move the value")
-        self.assertEqual(self.arm["deleted"]["keys"], 1)
+        self.assertEqual(self.arm["deleted"]["selected"].get("keys"), 1)
+        self.assertEqual(self.arm["deleted"]["remaining"], [],
+                         "deleting the selected key left it in the morph track")
         self.assertEqual(self.arm["deleted"]["after"], before,
                          "deleting the key left a value the door does not leave")
         self.assertEqual(self.arm["undone"]["after"], with_key,

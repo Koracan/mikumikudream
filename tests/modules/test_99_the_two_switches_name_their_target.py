@@ -59,15 +59,15 @@ def say(**cells):
 
 
 def playing():
-    return (call("playback")["data"] or {}).get("playing")
+    return call("playback")["data"]
 
 
 def attached():
-    return call("state")["data"]["view_attached"]
+    return call("config")["data"]["view_attached"]
 
 
 def depth():
-    return call("state")["data"]["undo_depth"]
+    return call("history")["data"]["depth"]
 
 
 def the_tick(name):
@@ -93,16 +93,26 @@ REQUESTS = (
 call("new_project")
 call("add_model", path=MODEL)
 call("select_row", row="model:0")
-say(doors={
+depth_before = depth()
+doors = {
     "play_without_a_target": call("play_pause"),
     "attach_without_a_target": call("attach_view"),
     "play_on": call("play_pause", playing=True),
+    "playing_after_on": playing(),
     "play_on_again": call("play_pause", playing=True),
+    "playing_after_again": playing(),
     "play_off": call("play_pause", playing=False),
+    "playing_after_off": playing(),
     "attach_on": call("attach_view", attached=True),
+    "attached_after_on": attached(),
     "attach_on_again": call("attach_view", attached=True),
+    "attached_after_again": attached(),
     "attach_off": call("attach_view", attached=False),
-})
+    "attached_after_off": attached(),
+    "depth_before": depth_before,
+    "depth_after": depth(),
+}
+say(doors=doors)
 """),
     ("key", """
 before = {"playing": playing(), "tick": the_tick(PLAY_ROW)}
@@ -182,19 +192,27 @@ class TheTwoSwitchesNameTheirTarget(unittest.TestCase):
     def test_play_pause_writes_the_state_it_is_given(self):
         doors = the_window_arm()["doors"]
         self.assertTrue(doors["play_on"]["ok"], doors["play_on"]["error"])
-        self.assertTrue(doors["play_on"]["data"]["playing"])
-        self.assertTrue(doors["play_on"]["data"].get("written"), doors["play_on"]["data"])
-        self.assertTrue(doors["play_on_again"]["data"].get("no_op"), doors["play_on_again"]["data"])
-        self.assertFalse(doors["play_off"]["ok"] and doors["play_off"]["data"]["playing"])
-        self.assertTrue(doors["play_off"]["data"].get("written"))
+        self.assertIs(doors["play_on"]["data"], True, doors["play_on"])
+        self.assertIs(doors["playing_after_on"], True)
+        self.assertTrue(doors["play_on_again"]["ok"], doors["play_on_again"]["error"])
+        self.assertIs(doors["play_on_again"]["data"], True, doors["play_on_again"])
+        self.assertIs(doors["playing_after_again"], True)
+        self.assertTrue(doors["play_off"]["ok"], doors["play_off"]["error"])
+        self.assertIs(doors["play_off"]["data"], False, doors["play_off"])
+        self.assertIs(doors["playing_after_off"], False)
 
     def test_attach_view_writes_the_state_it_is_given(self):
         doors = the_window_arm()["doors"]
-        self.assertTrue(doors["attach_on"]["data"]["attached"])
-        self.assertTrue(doors["attach_on"]["data"].get("written"))
-        self.assertTrue(doors["attach_on_again"]["data"].get("no_op"), doors["attach_on_again"]["data"])
-        self.assertFalse(doors["attach_off"]["data"]["attached"])
-        self.assertTrue(doors["attach_off"]["data"].get("written"))
+        self.assertTrue(doors["attach_on"]["ok"], doors["attach_on"]["error"])
+        self.assertIsNone(doors["attach_on"]["data"], doors["attach_on"])
+        self.assertIs(doors["attached_after_on"], True)
+        self.assertTrue(doors["attach_on_again"]["ok"], doors["attach_on_again"]["error"])
+        self.assertIs(doors["attached_after_again"], True)
+        self.assertTrue(doors["attach_off"]["ok"], doors["attach_off"]["error"])
+        self.assertIsNone(doors["attach_off"]["data"], doors["attach_off"])
+        self.assertIs(doors["attached_after_off"], False)
+        self.assertEqual(doors["depth_after"], doors["depth_before"],
+                         "the two switches are view state and add no undo entry")
 
     def test_the_key_the_button_and_the_row_are_the_same_one_call(self):
         arm = the_window_arm()

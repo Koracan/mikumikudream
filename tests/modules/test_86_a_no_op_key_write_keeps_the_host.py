@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""一次把键写成它已经是的值：答 no_op，值不动，宿主还活着。
+"""一次把键写成它已经是的值：答 None，值不动，宿主还活着。
 
 这一条兜住的是一个只有进程被真的跑起来才看得见的缺陷：那条分支答 ok 却不带值，调用方解了空的可选值。
 """
@@ -36,10 +36,15 @@ call("select_row", row="model:0")
 out = {}
 first = call("motion_set_key", name=__BONE__, frame=7, translation=[0.25, 0.0, 0.0])
 out["first"] = first
-out["after_first"] = call("state")["data"]
+out["digest_after_first"] = call("digest", scope="edit_data")["data"]
+call("push_checkpoint", label="first")
+out["history_after_first"] = call("history")["data"]
 second = call("motion_set_key", name=__BONE__, frame=7, translation=[0.25, 0.0, 0.0])
 out["second"] = second
-out["after_second"] = call("state")["data"]
+out["digest_after_second"] = call("digest", scope="edit_data")["data"]
+out["history_after_second"] = call("history")["data"]
+call("push_checkpoint", label="second")
+out["history_after_second_push"] = call("history")["data"]
 out["still_here"] = call("timeline")["data"]
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
@@ -72,17 +77,22 @@ class AKeyWrittenAsItAlreadyStandsTest(unittest.TestCase):
         self.assertEqual(self.answer.get("status"), "ok", fold(json.dumps(self.answer)))
         self.assertIsNotNone(self.reading, "脚本没有打出读数那一行: %s" % fold(json.dumps(self.answer)))
 
-    def test_the_second_write_answers_no_op_and_writes_nothing(self):
+    def test_the_second_write_answers_none_and_writes_nothing(self):
         second = self.reading["second"]
         self.assertTrue(second["ok"], fold(json.dumps(second)))
-        self.assertEqual((second["data"] or {}).get("no_op"), True, fold(json.dumps(second)))
-        self.assertIsNone((second["data"] or {}).get("written"), fold(json.dumps(second)))
+        self.assertIsNone(second["data"], fold(json.dumps(second)))
+        self.assertEqual(self.reading["digest_after_second"], self.reading["digest_after_first"],
+                         "一次不写值的调用改了编辑数据")
+        self.assertEqual(self.reading["history_after_second"], self.reading["history_after_first"],
+                         "一次不写值的调用动了撤销历史")
 
     def test_the_value_stands_where_it_stood(self):
-        before = self.reading["after_first"]
-        after = self.reading["after_second"]
-        self.assertEqual(after["edit_identity"], before["edit_identity"], fold(json.dumps({"before": before, "after": after})))
-        self.assertEqual(after["undo_cursor"], before["undo_cursor"], "一次不写值的调用不压撤销格")
+        self.assertGreaterEqual(self.reading["history_after_first"]["depth"], 1,
+                                "第一笔写键没有压成撤销格：%r" % (self.reading["history_after_first"],))
+        self.assertEqual(self.reading["history_after_second_push"], self.reading["history_after_first"],
+                         "一次不写值的调用不压撤销格")
+        self.assertEqual(self.reading["digest_after_second"], self.reading["digest_after_first"],
+                         "一次不写值的调用改了编辑数据")
         self.assertEqual(self.reading["still_here"]["max_key_frame"], 7)
 
 

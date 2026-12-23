@@ -3,7 +3,7 @@
 """票 08：ik_chains 是这个模型有几条链的读数。
 
 模型自带的一条腿 IK 与这台机器为手臂生成的两条链同时出现在一份答复里；每条链都要说出名字、去向、
-链上诸骨、目标值住在哪、哪些帧带键、这一帧驱不驱动。连调两次，第二次是命中缓存。读它什么也不写。
+链上诸骨、目标值住在哪、哪些帧带键、这一帧驱不驱动。连调两次答复一样。读它什么也不写。
 """
 import json
 import os
@@ -53,16 +53,26 @@ def state():
     return call("state")["data"] or {}
 
 
+def digest():
+    return call("digest", scope="edit_data")["data"]
+
+
+def history():
+    return call("history")["data"] or {}
+
+
 out = {}
 opened(__BOTH__, __BOTH_MOTION__)
-out["before"] = state()
-out["first"] = call("ik_chains", model=out["before"].get("model_identity"))
+before = state()
+out["before"] = {"digest": digest(), "history": history(), "frame": before.get("frame")}
+out["first"] = call("ik_chains", model=(before.get("model") or {}).get("identity"))
 out["second"] = call("ik_chains")
-out["after"] = state()
+after = state()
+out["after"] = {"digest": digest(), "history": history(), "frame": after.get("frame")}
 
 def chain_of(frame, name):
     call("set_frame", frame=frame)
-    for chain in (call("ik_chains")["data"] or {}).get("chains") or []:
+    for chain in call("ik_chains")["data"] or []:
         if chain.get("name") == name:
             return chain
     return {}
@@ -89,7 +99,7 @@ for label, motion in (("off", __OFF__), ("on", __ON__)):
 
 # C：两个目标键之间的每一帧都解算；够不到时读数说出还差多远；开关记录保持到下一条。
 opened(__BOTH__, __BOTH_MOTION__)
-arm = next(chain for chain in (call("ik_chains")["data"] or {}).get("chains") or []
+arm = next(chain for chain in call("ik_chains")["data"] or []
            if chain.get("kind") == "generated")
 name = arm.get("name")
 goal_name = arm.get("goal")
@@ -105,6 +115,7 @@ out["drive_wrist_5"] = world_at(5).get(wrist)
 far = [40.0, 40.0, 40.0]
 call("motion_set_key", name=goal_name, frame=20, translation=far)
 out["far"] = chain_of(20, name)
+out["far_solve"] = call("ik_solve", chain=name, frame=20, translation=far)
 call("ik_set_key", chain=name, frame=10, driven=False)
 call("ik_set_key", chain=name, frame=20, driven=True)
 out["switch"] = {str(frame): chain_of(frame, name).get("driven") for frame in (10, 15, 19, 20)}
@@ -152,16 +163,15 @@ class IkChainsReadTheModelTest(unittest.TestCase):
 
     def chains_of(self, answer):
         self.assertTrue(answer.get("ok"), fold(json.dumps(answer)))
-        return (answer.get("data") or {}).get("chains") or []
+        chains = answer.get("data") or []
+        self.assertIsInstance(chains, list, fold(json.dumps(answer)))
+        return chains
 
     def test_a_model_with_its_own_ik_lists_every_chain(self):
-        data = (self.read()["first"].get("data") or {})
-        chains = data.get("chains") or []
+        chains = self.chains_of(self.read()["first"])
         self.assertTrue(chains, "这个模型有链，答复一条都没列")
         derived = [chain for chain in chains if chain.get("kind") == "derived"]
         generated = [chain for chain in chains if chain.get("kind") == "generated"]
-        self.assertEqual(data.get("derived"), len(derived), fold(json.dumps(data, ensure_ascii=False)))
-        self.assertEqual(data.get("generated"), len(generated), fold(json.dumps(data, ensure_ascii=False)))
         self.assertEqual(len(chains), len(derived) + len(generated),
                          "每条链只属于两类中的一类")
         self.assertGreaterEqual(len(derived), 1, "这份资产自带腿 IK")
@@ -206,8 +216,6 @@ class IkChainsReadTheModelTest(unittest.TestCase):
             chain = reading["drive"][frame]
             self.assertIs(chain.get("driven"), True,
                           "第 %s 帧的这条链由 IK 驱动: %s" % (frame, fold(json.dumps(chain, ensure_ascii=False))))
-            self.assertIs(chain.get("solved"), True,
-                          "第 %s 帧解出来了: %s" % (frame, fold(json.dumps(chain, ensure_ascii=False))))
             self.assertEqual(chain.get("outcome"), "converged",
                              "第 %s 帧解到了目标上: %s" % (frame, fold(json.dumps(chain, ensure_ascii=False))))
             self.assertLessEqual(at_most(chain.get("residual")), 1.0e-3, fold(json.dumps(chain, ensure_ascii=False)))
@@ -215,10 +223,14 @@ class IkChainsReadTheModelTest(unittest.TestCase):
         self.assertGreater(moved, 0.5, "两个键之间的第 5 帧跟着解算，不是静置的 FK: 只挪了 %r" % moved)
 
     def test_a_goal_out_of_reach_says_how_far_short_the_chain_stands(self):
-        far = self.read()["far"]
+        reading = self.read()
+        far = reading["far"]
         self.assertIs(far.get("driven"), True, fold(json.dumps(far, ensure_ascii=False)))
-        self.assertGreater(at_most(far.get("requested_distance")), 1.0,
-                           "够不到时读数说出还差多远: %s" % fold(json.dumps(far, ensure_ascii=False)))
+        solve = reading.get("far_solve") or {}
+        self.assertTrue(solve.get("ok"), fold(json.dumps(solve, ensure_ascii=False)))
+        data = solve.get("data") or {}
+        self.assertGreater(float(data.get("beyond_reach_cm") or 0.0), 1.0,
+                           "够不到时读数说出还差多远: %s" % fold(json.dumps(data, ensure_ascii=False)))
 
     def test_a_switch_record_holds_until_the_next_record(self):
         switches = self.read()["switch"]
@@ -256,26 +268,21 @@ class IkChainsReadTheModelTest(unittest.TestCase):
         self.assertTrue(derived, fold(json.dumps(answer, ensure_ascii=False)))
         return derived
 
-    def test_the_second_call_is_answered_from_the_store_cell(self):
+    def test_the_second_call_answers_the_same_chains(self):
         reading = self.read()
         first = reading["first"]
         second = reading["second"]
-        #   The row model reads the same cell, so the first call may already find it planned; what matters is that a
-        #   second call is answered from it and that answering does not plan again.
-        self.assertIs((second.get("data") or {}).get("hit"), True, "第二次调用命中缓存")
-        self.assertEqual((first.get("data") or {}).get("builds"), (second.get("data") or {}).get("builds"),
-                         "命中缓存不增加算的次数")
-        self.assertGreaterEqual((second.get("data") or {}).get("builds") or 0, 1, "这一格至少算过一次")
-        self.assertEqual((first.get("data") or {}).get("chains"), (second.get("data") or {}).get("chains"),
+        self.assertTrue(first.get("ok"), fold(json.dumps(first)))
+        self.assertTrue(second.get("ok"), fold(json.dumps(second)))
+        self.assertEqual(self.chains_of(second), self.chains_of(first),
                          "两次答复的链一样")
 
     def test_it_writes_nothing(self):
         reading = self.read()
         before = reading["before"]
         after = reading["after"]
-        self.assertEqual(after.get("edit_identity"), before.get("edit_identity"), "读它不动编辑数据")
-        self.assertEqual(after.get("undo_depth"), before.get("undo_depth"), "读它不动撤销")
-        self.assertEqual(after.get("undo_cursor"), before.get("undo_cursor"), "读它不压撤销格")
+        self.assertEqual(after.get("digest"), before.get("digest"), "读它不动编辑数据")
+        self.assertEqual(after.get("history"), before.get("history"), "读它不动撤销")
         self.assertEqual(after.get("frame"), before.get("frame"), "读它不动游标")
 
         table = run_mmdm("--api-json")

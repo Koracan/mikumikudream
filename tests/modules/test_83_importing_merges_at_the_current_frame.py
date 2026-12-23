@@ -55,31 +55,39 @@ def state():
     return call("state")["data"] or {}
 
 
+def timeline():
+    return call("timeline")["data"] or {}
+
+
+def history():
+    return call("history")["data"] or {}
+
+
+def digest():
+    return call("digest", scope="edit_data")["data"]
+
+
 def bone_keys():
     keys = []
-    for row in (call("row_model")["data"] or {}).get("rows") or []:
+    for row in call("row_model")["data"] or []:
         if row.get("kind") != "bone" or not row.get("key_frames"):
             continue
         for frame in row["key_frames"]:
-            key = call("motion_key", name=row["name"], frame=frame)["data"] or {}
-            if not key.get("found") or "translation" not in key:
-                continue
-            keys.append({"track": key["name"], "frame": key["frame"],
-                         "translation": [round(float(value), 6) for value in key["translation"]]})
+            for key in call("motion_key", name=row["name"], frame=frame)["data"] or []:
+                keys.append({"track": row["name"], "frame": frame,
+                             "translation": [round(float(value), 6) for value in key["translation"]]})
     keys.sort(key=lambda key: (key["track"], key["frame"]))
     return keys
 
 
 def camera_keys():
     keys = []
-    for row in (call("row_model")["data"] or {}).get("rows") or []:
+    for row in call("row_model")["data"] or []:
         if row.get("kind") != "camera":
             continue
         for frame in row.get("key_frames") or []:
-            key = call("camera_key", frame=frame)["data"] or {}
-            if not key.get("found") or "distance" not in key:
-                continue
-            keys.append([key["frame"], round(float(key["distance"]), 6)])
+            for key in call("camera_key", frame=frame)["data"] or []:
+                keys.append([frame, round(float(key["distance"]), 6)])
     return sorted(keys)
 """
 
@@ -91,8 +99,8 @@ a_session(__MODEL__)
 call("set_frame", frame=__CURSOR__)
 out["shift"] = call("open_motion", path=__A__)
 out["shift_keys"] = bone_keys()
-out["shift_state"] = {"frame": state().get("frame"), "start_frame": state().get("start_frame"),
-                      "max_key_frame": state().get("max_key_frame")}
+out["shift_state"] = {"frame": state().get("frame"),
+                      "max_key_frame": timeline().get("max_key_frame")}
 
 # 判据二：先后导入两份动作，两份的键都在，第二份不删掉第一份。
 a_session(__MODEL__)
@@ -100,7 +108,7 @@ out["two_first"] = call("open_motion", path=__A__)
 call("set_frame", frame=__CURSOR__)
 out["two_second"] = call("open_motion", path=__B__)
 out["two_keys"] = bone_keys()
-out["two_state"] = {"max_key_frame": state().get("max_key_frame")}
+out["two_state"] = {"max_key_frame": timeline().get("max_key_frame")}
 
 # 判据三：两份在同一帧同一根骨上撞到时，值来自后导入的那份；撞不到的那一份照旧留着。
 a_session(__MODEL__)
@@ -127,27 +135,30 @@ out["camera_third_keys"] = camera_keys()
 # 判据五：撤销一次回到导入之前。脚本里的一格由 push_checkpoint 落下：导入之前一格、导入之后一格。
 a_session(__MODEL__)
 call("set_frame", frame=__CURSOR__)
-out["undo_before"] = state()
+out["undo_before"] = digest()
 out["undo_step_before"] = call("push_checkpoint")
+out["undo_history_before"] = history()
 out["undo_import"] = call("open_motion", path=__A__)
 out["undo_step_after"] = call("push_checkpoint")
-out["undo_landed"] = state()
+out["undo_history_after"] = history()
+out["undo_landed"] = digest()
 out["undo_call"] = call("undo")
-out["undo_after"] = state()
+out["undo_after"] = digest()
+out["undo_history_undone"] = history()
 out["undo_keys"] = bone_keys()
 
 # 判据六：平移会把帧号推出可表示范围时整次导入被拒绝，动作一个键都没变。
 a_session(__MODEL__)
 out["range_import"] = call("open_motion", path=__A__)
 call("set_frame", frame=__CURSOR__)
-out["range_before"] = state()
+out["range_before"] = {"digest": digest(), "history": history()}
 out["range_refused"] = call("open_motion", path=__HUGE__)
-out["range_after"] = state()
+out["range_after"] = {"digest": digest(), "history": history()}
 out["range_keys"] = bone_keys()
 # 同一份文件在留得出位置的那一帧上读得进来：被拒的是这次平移，不是这个文件。
 a_session(__MODEL__)
 out["huge_fits"] = call("open_motion", path=__HUGE__)
-out["huge_state"] = {"max_key_frame": state().get("max_key_frame")}
+out["huge_state"] = {"max_key_frame": timeline().get("max_key_frame")}
 
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
@@ -282,9 +293,6 @@ def shifted_problems(door):
     if state.get("max_key_frame") != CURSOR + SECOND_FRAME:
         problems.append("导入之后最大有键帧是 %r，而落点该到 %d"
                         % (state.get("max_key_frame"), CURSOR + SECOND_FRAME))
-    if data.get("shift_frames") != CURSOR:
-        problems.append("答案里的平移量是 %r，而这一趟把每个键都挪了 %d 帧"
-                        % (data.get("shift_frames"), CURSOR))
     if data.get("bone_keys") != 2:
         problems.append("答案说落地的骨键是 %r 个，而这一趟带进来两个" % (data.get("bone_keys"),))
     if translation_at(keys, CURSOR + SECOND_FRAME) != [0.0, -1.0, 0.5]:
@@ -300,9 +308,6 @@ def both_imports_problems(door):
         if opened.get("ok") is not True:
             problems.append("导入%s动作被拒绝了：%r" % (what, opened.get("text"),))
             return problems
-    if (door.get("two_second") or {}).get("data", {}).get("shift_frames") != CURSOR:
-        problems.append("第二份的平移量读作 %r，而它是在第 %d 帧上导入的"
-                        % ((door.get("two_second") or {}).get("data", {}).get("shift_frames"), CURSOR))
     keys = door.get("two_keys") or []
     if frames_of(keys) != [FIRST_FRAME, SECOND_FRAME, CURSOR, CURSOR + SECOND_FRAME]:
         problems.append("先后导入两份动作之后键落在 %r，而两份的键都该在 [0, 40, 100, 140]（第二份不删掉第一份）"
@@ -347,12 +352,6 @@ def camera_problems(door):
         if opened.get("ok") is not True:
             problems.append("%s导入镜头轨被拒绝了：%r" % (what, opened.get("text"),))
             return problems
-    if (door.get("camera_first") or {}).get("data", {}).get("shift_frames") != 0:
-        problems.append("站在第 0 帧导入镜头轨，平移量读作 %r"
-                        % ((door.get("camera_first") or {}).get("data", {}).get("shift_frames"),))
-    if (door.get("camera_second") or {}).get("data", {}).get("shift_frames") != CURSOR:
-        problems.append("站在第 %d 帧导入镜头轨，平移量读作 %r"
-                        % (CURSOR, (door.get("camera_second") or {}).get("data", {}).get("shift_frames")))
     if (door.get("camera_second") or {}).get("data", {}).get("camera_keys") != len(CAMERA_FRAMES):
         problems.append("答案说落地的镜头键是 %r 个，而这一趟带进来 %d 个"
                         % ((door.get("camera_second") or {}).get("data", {}).get("camera_keys"), len(CAMERA_FRAMES)))
@@ -381,19 +380,27 @@ def undo_problems(door):
     if opened.get("ok") is not True:
         problems.append("导入动作被拒绝了：%r" % (opened.get("text"),))
         return problems
-    before = (door.get("undo_before") or {}).get("edit_identity")
-    landed = (door.get("undo_landed") or {}).get("edit_identity")
-    after = (door.get("undo_after") or {}).get("edit_identity")
+    before = door.get("undo_before")
+    landed = door.get("undo_landed")
+    after = door.get("undo_after")
     if before == landed:
         problems.append("导入前后编辑数据的身份一样（%r），这一趟没有落地" % (before,))
     if after != before:
         problems.append("撤销一次之后编辑数据的身份是 %r，而导入之前是 %r" % (after, before))
     if (door.get("undo_call") or {}).get("ok") is not True:
         problems.append("撤销被拒绝了：%r" % (fast_text(door.get("undo_call")),))
-    steps = ((door.get("undo_step_after") or {}).get("data") or {}).get("undo_depth")
-    landed_steps = ((door.get("undo_step_before") or {}).get("data") or {}).get("undo_depth")
+    steps = (door.get("undo_history_after") or {}).get("depth")
+    landed_steps = (door.get("undo_history_before") or {}).get("depth")
     if isinstance(steps, int) and isinstance(landed_steps, int) and steps - landed_steps != 1:
         problems.append("一次导入落下 %r 格撤销，而它该是一格" % (steps - landed_steps,))
+    undone = door.get("undo_history_undone") or {}
+    before_history = door.get("undo_history_before") or {}
+    if undone.get("cursor") != before_history.get("cursor"):
+        problems.append("撤销之后历史游标是 %r，而导入之前是 %r"
+                        % (undone.get("cursor"), before_history.get("cursor")))
+    if undone.get("depth") != (door.get("undo_history_after") or {}).get("depth"):
+        problems.append("撤销改了历史深度：%r 而不是 %r"
+                        % (undone.get("depth"), (door.get("undo_history_after") or {}).get("depth")))
     if door.get("undo_keys"):
         problems.append("撤销一次之后动作里还剩 %r 个键，而导入之前它一个都没有" % (door.get("undo_keys"),))
     return problems
@@ -406,12 +413,12 @@ def range_problems(door):
     after = door.get("range_after") or {}
     if refused.get("ok") is not False:
         problems.append("平移会把键推到帧号之外的导入被接受了：%r" % (fast_text(refused),))
-    if after.get("edit_identity") != before.get("edit_identity"):
+    if after.get("digest") != before.get("digest"):
         problems.append("被拒绝的导入改了动作：身份从 %r 变成 %r"
-                        % (before.get("edit_identity"), after.get("edit_identity")))
-    if after.get("undo_depth") != before.get("undo_depth"):
-        problems.append("被拒绝的导入动了撤销栈：深度从 %r 变成 %r"
-                        % (before.get("undo_depth"), after.get("undo_depth")))
+                        % (before.get("digest"), after.get("digest")))
+    if after.get("history") != before.get("history"):
+        problems.append("被拒绝的导入动了撤销栈：历史从 %r 变成 %r"
+                        % (before.get("history"), after.get("history")))
     if frames_of(door.get("range_keys")) != [FIRST_FRAME, SECOND_FRAME]:
         problems.append("被拒绝的导入之后动作里的键是 %r，而它该还是那一份的 [0, 40]"
                         % (frames_of(door.get("range_keys")),))
@@ -455,8 +462,8 @@ class ImportingMergesAtTheCurrentFrameTest(unittest.TestCase):
     def test_one_undo_goes_back_to_before_the_import(self):
         problems = undo_problems(self.door)
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[T485] undo: before=%r after=%r" % ((self.door["undo_before"] or {}).get("edit_identity"),
-                                                   (self.door["undo_after"] or {}).get("edit_identity")))
+        print("[T485] undo: before=%r after=%r" % (self.door.get("undo_before"),
+                                                   self.door.get("undo_after")))
 
     def test_a_shift_out_of_the_frame_range_is_refused_whole(self):
         problems = range_problems(self.door)

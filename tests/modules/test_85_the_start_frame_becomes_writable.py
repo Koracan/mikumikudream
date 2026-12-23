@@ -42,12 +42,21 @@ def state():
     return call("state")["data"] or {}
 
 
+def history():
+    return call("history")["data"] or {}
+
+
+def digest():
+    return call("digest", scope="edit_data")["data"]
+
+
 def readings():
     held = state()
     line = timeline()
+    undo = history()
     return {"start": line.get("start_frame"), "frame": held.get("frame"),
-            "state_start": held.get("start_frame"), "max": line.get("max_key_frame"),
-            "state_max": held.get("max_key_frame"), "identity": held.get("edit_identity")}
+            "max": line.get("max_key_frame"), "identity": digest(),
+            "depth": undo.get("depth"), "cursor": undo.get("cursor")}
 
 
 def a_key(frame):
@@ -149,9 +158,9 @@ def raise_problems(door):
         problems.append("把起始帧改到第 %d 帧被拒绝了：%r" % (START, fold(str(door.get("raise")))))
         return problems
     raised = door.get("raised") or {}
-    if raised.get("start") != START or raised.get("state_start") != START:
-        problems.append("改完之后起始帧读作 %r（状态里 %r），而它改的就是第 %d 帧"
-                        % (raised.get("start"), raised.get("state_start"), START))
+    if raised.get("start") != START:
+        problems.append("改完之后起始帧读作 %r，而它改的就是第 %d 帧"
+                        % (raised.get("start"), START))
     if raised.get("frame") != START:
         problems.append("起始帧改到第 %d 帧之后，当前帧是 %r，而不是被夹到第 %d 帧"
                         % (START, raised.get("frame"), START))
@@ -206,9 +215,9 @@ def reopen_problems(door):
     if (door.get("reopen") or {}).get("ok") is not True:
         problems.append("存回去的工程读不回来：%r" % (fold(str(door.get("reopen"))),))
         return problems
-    if reopened.get("start") != START or reopened.get("state_start") != START:
-        problems.append("读回来的起始帧是 %r（状态里 %r），而存下去的是第 %d 帧"
-                        % (reopened.get("start"), reopened.get("state_start"), START))
+    if reopened.get("start") != START:
+        problems.append("读回来的起始帧是 %r，而存下去的是第 %d 帧"
+                        % (reopened.get("start"), START))
     if door.get("reopened_saved_start") != START:
         problems.append("第二次存下来的工程里时间轴起始帧是 %r" % (door.get("reopened_saved_start"),))
     return problems

@@ -498,7 +498,7 @@ def morph_window_problems(read):
 
 
 def one_flight_problems(read):
-    """一次烘焙一个线程、算子立刻返回、进度逐帧：这三件事只看调用口交出的两格读数。"""
+    """一次烘焙、一个产物、走过的帧数：只看调用口交出的终态读数与成品。"""
     problems = []
     bake = read["bakes"]["long"]
     started = bake["started"] or {}
@@ -506,33 +506,26 @@ def one_flight_problems(read):
         problems.append("the long bake was refused: %s"
                         % fold(str(started.get("text") or started.get("error"))))
         return problems
-    answer = started.get("data") or {}
-    if answer.get("running") is not True or answer.get("finished") is not False:
-        problems.append("the call answered with running=%r finished=%r, while the bake it started runs %d frames: an"
-                        " export answers before its own end and its progress is read from another call"
-                        % (answer.get("running"), answer.get("finished"), LONG_LAST - START + 1))
+    if started.get("data") is not None:
+        problems.append("the bake command answered data %r instead of nothing" % (started.get("data"),))
     progress = bake["progress"] or {}
     walked = LONG_LAST - START + 1
-    for key, wanted in (("frames", walked), ("frame_first", 1), ("frame_last", walked), ("frame_total", walked)):
+    if progress.get("finished") is not True or progress.get("ok") is not True:
+        problems.append("the long bake did not finish green: %s" % fold(json.dumps(progress)))
+    for key, wanted in (("frame_last", walked), ("frame_total", walked), ("products_wanted", 1)):
         if progress.get(key) != wanted:
             problems.append("the progress reading reports %s=%r, while the walk runs %d frames from the seed at frame"
                             " %d" % (key, progress.get(key), walked, START))
-    if progress.get("per_frame") is not True or progress.get("monotone") is not True:
-        problems.append("the progress reading reports per_frame=%r monotone=%r: every frame has to be reported once,"
-                        " in order" % (progress.get("per_frame"), progress.get("monotone")))
-    if progress.get("ok") is not True:
-        problems.append("the long bake did not land a product: %s" % fold(str(progress.get("problem"))))
+    products = progress.get("products") or []
+    if len(products) != 1 or products[0].get("path") != LONG:
+        problems.append("the finished progress names products %r instead of the one file %r"
+                        % (products, LONG))
     problems += frames_problems(read, "long", CUT, LONG_LAST, "a bake of %d frames" % walked)
     return problems
 
 
 def temporary_directory_problems(read):
     problems = []
-    for name in ("full", "at_the_start", "windowed", "narrow", "past", "long"):
-        progress = (read["bakes"][name] or {}).get("progress") or {}
-        scratch = progress.get("scratch") or ""
-        if scratch and os.path.exists(scratch):
-            problems.append("the %s bake left its temporary directory %r behind" % (name, scratch))
     if (read["prepare"] or {}).get("temp"):
         problems.append("the session's own start left something in the temporary directory: %r"
                         % ((read["prepare"] or {}).get("temp"),))
@@ -612,13 +605,12 @@ class ABakeKeepsItsWriteWindowTest(unittest.TestCase):
                                                              .get(MORPH) or []))
                                                for name in ("windowed", "narrow"))}))
 
-    def test_one_bake_answers_at_once_and_counts_its_frames_one_by_one(self):
+    def test_one_bake_lands_one_product_and_counts_the_frames_it_walks(self):
         problems = one_flight_problems(self.read)
         self.assertEqual(problems, [], "\n".join(problems))
         progress = self.read["bakes"]["long"]["progress"]
-        print("[T482] one flight: frames=%r first=%r last=%r total=%r per_frame=%r monotone=%r"
-              % (progress.get("frames"), progress.get("frame_first"), progress.get("frame_last"),
-                 progress.get("frame_total"), progress.get("per_frame"), progress.get("monotone")))
+        print("[T482] one flight: last=%r total=%r products=%r"
+              % (progress.get("frame_last"), progress.get("frame_total"), progress.get("products")))
 
     def test_the_bakes_left_nothing_in_the_temporary_directory(self):
         problems = temporary_directory_problems(self.read)

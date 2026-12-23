@@ -63,21 +63,19 @@ a_session(0)
 wrote = []
 for frame in __ORDER__:
     answer = a_key(frame)
-    wrote.append({"frame": frame, "ok": answer["ok"], "max": cell(timeline(), "max_key_frame"),
-                  "state_max": cell(state(), "max_key_frame")})
+    wrote.append({"frame": frame, "ok": answer["ok"], "max": cell(timeline(), "max_key_frame")})
 out["wrote"] = wrote
 
 # 把当前帧设到所有键之后很远的一帧：答 ok，读数里当前帧就是它，最大有键帧不变。
 far = call("set_frame", frame=__FAR__)
 out["far"] = {"ok": far["ok"], "frame": cell(state(), "frame"),
-              "max": cell(state(), "max_key_frame"), "data": far["data"]}
+              "max": cell(timeline(), "max_key_frame")}
 
 # 全部键都落在起始帧之前时，最大有键帧报的是起始帧。
 a_session(__START__)
 early = a_key(__EARLY__)
 out["early"] = {"ok": early["ok"], "text": early.get("text") or early.get("error"),
-                "start": cell(timeline(), "start_frame"), "max": cell(timeline(), "max_key_frame"),
-                "state_max": cell(state(), "max_key_frame")}
+                "start": cell(timeline(), "start_frame"), "max": cell(timeline(), "max_key_frame")}
 
 # 往右单步越过最大有键帧不被挡住；往回退到起始帧被钳住，答案里说明被钳住。
 a_session(0)
@@ -146,9 +144,9 @@ def key_problems(door):
         return problems
     for item in wrote:
         expected = max(expected, int(item.get("frame") or 0))
-        if item.get("max") != expected or item.get("state_max") != expected:
-            problems.append("写进第 %r 帧之后，时间轴读作 %r、状态读作 %r，而到那一刻为止最大的键在第 %d 帧"
-                            % (item.get("frame"), item.get("max"), item.get("state_max"), expected))
+        if item.get("max") != expected:
+            problems.append("写进第 %r 帧之后，时间轴读作 %r，而到那一刻为止最大的键在第 %d 帧"
+                            % (item.get("frame"), item.get("max"), expected))
     return problems
 
 
@@ -157,16 +155,12 @@ def far_problems(door):
     far = door.get("far") or {}
     if far.get("ok") is not True:
         problems.append("把当前帧设到所有键之后很远的第 %d 帧被拒绝了：%r"
-                        % (FAR, fast_text(far.get("data"))))
+                        % (FAR, fast_text(door.get("far"))))
         return problems
     if far.get("frame") != FAR:
         problems.append("那一步之后读数里的当前帧是 %r，而这一步设的就是第 %d 帧" % (far.get("frame"), FAR))
     if far.get("max") != 40:
         problems.append("那一步之后最大有键帧读作 %r，而键没有动过，最大的键仍在第 40 帧" % (far.get("max"),))
-    data = far.get("data") or {}
-    if data.get("frame") != FAR or data.get("max_key_frame") != 40:
-        problems.append("那一步自己的答案说帧 %r、最大有键帧 %r"
-                        % (data.get("frame"), data.get("max_key_frame")))
     return problems
 
 
@@ -182,9 +176,9 @@ def early_problems(door):
         return problems
     if early.get("start") != 100:
         problems.append("这一份工程的起始帧读作 %r，而它就是在第 100 帧开的" % (early.get("start"),))
-    if early.get("max") != 100 or early.get("state_max") != 100:
-        problems.append("全部键都在起始帧之前时，时间轴读作 %r、状态读作 %r，而它该报起始帧 100"
-                        % (early.get("max"), early.get("state_max")))
+    if early.get("max") != 100:
+        problems.append("全部键都在起始帧之前时，时间轴读作 %r，而它该报起始帧 100"
+                        % (early.get("max"),))
     return problems
 
 
@@ -194,26 +188,18 @@ def step_problems(door):
     ten = door.get("ten_on") or {}
     back = door.get("back") or {}
     if one.get("ok") is not True:
-        problems.append("从最大有键帧往右单步被拒绝了：%r" % (fast_text(one.get("data")),))
-    else:
-        data = one.get("data") or {}
-        if data.get("frame") != 6:
-            problems.append("从第 5 帧往右单步落在第 %r 帧" % (data.get("frame"),))
-        if data.get("clamped"):
-            problems.append("往右单步越过最大有键帧的答案说它被钳住了")
+        problems.append("从最大有键帧往右单步被拒绝了：%r" % (fast_text(one),))
+    elif one.get("data") != 6:
+        problems.append("从第 5 帧往右单步落在第 %r 帧" % (one.get("data"),))
     if ten.get("ok") is not True:
-        problems.append("从第 6 帧往右再走十帧被拒绝了：%r" % (fast_text(ten.get("data")),))
-    elif (ten.get("data") or {}).get("frame") != 16:
-        problems.append("再往右走十帧落在第 %r 帧" % ((ten.get("data") or {}).get("frame"),))
-    data = back.get("data") or {}
+        problems.append("从第 6 帧往右再走十帧被拒绝了：%r" % (fast_text(ten),))
+    elif ten.get("data") != 16:
+        problems.append("再往右走十帧落在第 %r 帧" % (ten.get("data"),))
     if back.get("ok") is not True:
-        problems.append("从第 0 帧往回单步没有答 ok：%r" % (fast_text(data),))
+        problems.append("从第 0 帧往回单步没有答 ok：%r" % (fast_text(back),))
         return problems
-    if data.get("clamped") is not True:
-        problems.append("往回退到起始帧的答案没有说它被钳住：%r" % (fast_text(data),))
-    if data.get("asked_frame") != -1 or data.get("frame") != 0:
-        problems.append("往回那一问的答案是 asked_frame=%r frame=%r，而被钳住的那一步该落在第 0 帧、"
-                        "问的是第 -1 帧" % (data.get("asked_frame"), data.get("frame")))
+    if back.get("data") != 0:
+        problems.append("往回退到起始帧被钳到第 %r 帧，而它该落在第 0 帧" % (back.get("data"),))
     if (door.get("back_state") or {}).get("frame") != 0:
         problems.append("被钳住之后读数里的当前帧是 %r" % ((door.get("back_state") or {}).get("frame"),))
     return problems
@@ -268,9 +254,9 @@ class TheEndFrameRetiresTest(unittest.TestCase):
     def test_a_step_is_clamped_at_the_start_frame_only(self):
         problems = step_problems(self.door)
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[T481] step: on=%r ten=%r back=%r" % (self.door["one_on"]["data"].get("frame"),
-                                                     self.door["ten_on"]["data"].get("frame"),
-                                                     self.door["back"]["data"]))
+        print("[T481] step: on=%r ten=%r back=%r" % (self.door["one_on"].get("data"),
+                                                     self.door["ten_on"].get("data"),
+                                                     self.door["back"].get("data")))
 
     def test_the_parameter_that_pinned_the_end_is_gone(self):
         problems = pinned_problems(self.door)

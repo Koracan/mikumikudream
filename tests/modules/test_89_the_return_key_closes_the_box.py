@@ -123,7 +123,7 @@ face.data("window_focus", widget="mmdm_viewport")
 out["viewport_return"] = window.press_key(key="return")
 window.refresh_widgets()
 out["viewport"] = {"keys": timeline().get("max_key_frame"), "frame": state().get("frame"),
-                   "selected": state().get("selected_bones")}
+                   "selected": call("selection")["data"]["bones"]}
 
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """

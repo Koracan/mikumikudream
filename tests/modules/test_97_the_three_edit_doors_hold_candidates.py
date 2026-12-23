@@ -42,7 +42,19 @@ def properties():
 
 
 def rows(kind):
-    return [row for row in call("row_model")["data"]["rows"] if row["kind"] == kind]
+    return [row for row in call("row_model")["data"] if row["kind"] == kind]
+
+
+def identity():
+    return call("digest", scope="edit_data")["data"]
+
+
+def undo_depth():
+    return (call("history")["data"] or {}).get("depth")
+
+
+def candidate_count(kind):
+    return len((call("candidate_pose")["data"] or {}).get(kind) or [])
 
 
 def key_frames(kind):
@@ -63,24 +75,24 @@ HOLDS = PREAMBLE + """
 report = {}
 fresh()
 call("select_row", row="bone:0")
-base = {"identity": state()["edit_identity"], "undo": state()["undo_depth"]}
+base = {"identity": identity(), "undo": undo_depth()}
 held = call("_edit_pose", component="py", value=5.0)
-report["_edit_pose"] = {"answer": held, "base": base, "after": {"identity": state()["edit_identity"],
-                                                              "undo": state()["undo_depth"]},
-                       "candidate": state()["candidate_poses"], "shown": properties()["pose"]["translation"][1]}
+report["_edit_pose"] = {"answer": held, "base": base, "after": {"identity": identity(),
+                                                              "undo": undo_depth()},
+                       "candidate": candidate_count("bones"), "shown": properties()["pose"]["translation"][1]}
 fresh()
 call("select_row", row="morph:0")
-base = {"identity": state()["edit_identity"], "undo": state()["undo_depth"]}
+base = {"identity": identity(), "undo": undo_depth()}
 held = call("_edit_morph", morph=MORPH, weight=0.5)
-report["_edit_morph"] = {"answer": held, "base": base, "after": {"identity": state()["edit_identity"],
-                                                               "undo": state()["undo_depth"]},
-                        "candidate": state()["candidate_morphs"], "shown": properties()["morph"]["weight"]}
+report["_edit_morph"] = {"answer": held, "base": base, "after": {"identity": identity(),
+                                                               "undo": undo_depth()},
+                        "candidate": candidate_count("morphs"), "shown": properties()["morph"]["weight"]}
 fresh()
 call("select_row", row="camera:0")
-base = {"identity": state()["edit_identity"], "undo": state()["undo_depth"]}
+base = {"identity": identity(), "undo": undo_depth()}
 held = call("_edit_camera", component="camera_fov", value=40.0)
-report["_edit_camera"] = {"answer": held, "base": base, "after": {"identity": state()["edit_identity"],
-                                                                "undo": state()["undo_depth"]},
+report["_edit_camera"] = {"answer": held, "base": base, "after": {"identity": identity(),
+                                                                "undo": undo_depth()},
                          "shown": properties()["camera"]}
 say(report)
 """
@@ -92,13 +104,13 @@ call("select_row", row="bone:0")
 call("_edit_pose", component="py", value=5.0)
 landed = call("keypose", bone=None, frame=0)
 report["_edit_pose"] = {"held": 5.0, "landed": landed, "keys": [row["key_frames"] for row in rows("bone") if row["key_frames"]],
-                       "shown": properties()["pose"]["translation"][1], "candidate": state()["candidate_poses"]}
+                       "shown": properties()["pose"]["translation"][1], "candidate": candidate_count("bones")}
 fresh()
 call("select_row", row="morph:0")
 call("_edit_morph", morph=MORPH, weight=0.5)
 landed = call("keypose", bone=None, frame=0)
 report["_edit_morph"] = {"held": 0.5, "landed": landed, "keys": [row["key_frames"] for row in rows("morph") if row["key_frames"]],
-                        "shown": properties()["morph"]["weight"], "candidate": state()["candidate_morphs"]}
+                        "shown": properties()["morph"]["weight"], "candidate": candidate_count("morphs")}
 fresh()
 call("select_row", row="camera:0")
 call("_edit_camera", component="camera_fov", value=40.0)
@@ -134,25 +146,25 @@ call("add_model", path=MODEL)
 call("select_row", row="model:0")
 call("select_row", row="morph:0")
 window.refresh_widgets()
-report = {"before": {"identity": state()["edit_identity"], "undo": state()["undo_depth"],
+report = {"before": {"identity": identity(), "undo": undo_depth(),
                      "keys": key_frames("morph"), "focus": face.data("window")["focus"]}}
 face.data("window_focus", widget="mmdm_prop_morph")
 report["focused"] = face.data("window")["focus"]
 typed_number("0.5")
 window.refresh_widgets()
-report["typed"] = {"identity": state()["edit_identity"], "undo": state()["undo_depth"],
+report["typed"] = {"identity": identity(), "undo": undo_depth(),
                    "keys": key_frames("morph"),
-                   "candidate": state()["candidate_morphs"], "shown": properties()["morph"]["weight"],
+                   "candidate": candidate_count("morphs"), "shown": properties()["morph"]["weight"],
                    "focus": face.data("window")["focus"]}
 window.press_key(key="return")
 window.refresh_widgets()
-report["confirmed"] = {"identity": state()["edit_identity"], "undo": state()["undo_depth"],
+report["confirmed"] = {"identity": identity(), "undo": undo_depth(),
                        "keys": key_frames("morph"), "shown": properties()["morph"]["weight"]}
 face.data("window_focus", widget="mmdm_viewport")
 window.press_key(key="return")
 window.refresh_widgets()
-report["landed"] = {"identity": state()["edit_identity"], "undo": state()["undo_depth"],
-                    "keys": key_frames("morph"), "candidate": state()["candidate_morphs"],
+report["landed"] = {"identity": identity(), "undo": undo_depth(),
+                    "keys": key_frames("morph"), "candidate": candidate_count("morphs"),
                     "shown": properties()["morph"]["weight"], "frame": state()["frame"]}
 say(report)
 """

@@ -270,18 +270,23 @@ def progress_problems(arm):
     case = arm["case"]
     walked = case["last"] - 0 + 1
     answer = (arm["started"] or {}).get("answer") or {}
-    data = answer.get("data") or {}
     if answer.get("ok") is not True:
         problems.append("%s: the export was refused: %s" % (name, fold(str(answer.get("text") or answer.get("error")))))
         return problems
-    if data.get("running") is not True or data.get("finished") is not False:
-        problems.append("%s: the call answered with running=%r finished=%r, while the bake it started walks %d"
-                        " frames: an export answers before its own end" % (name, data.get("running"),
-                                                                          data.get("finished"), walked))
+    if answer.get("data") is not None:
+        problems.append("%s: the export command answered data %r instead of nothing"
+                        % (name, answer.get("data")))
     report = arm["progress"] or {}
     if report.get("finished") is not True or report.get("ok") is not True:
         problems.append("%s: the bake never landed a product: %s" % (name, fold(str(report.get("problem")))))
         return problems
+    for key, wanted in (("frame_last", walked), ("frame_total", walked), ("products_wanted", 1)):
+        if report.get(key) != wanted:
+            problems.append("%s: the progress reading reports %s=%r, while the bake walks %d frames"
+                            % (name, key, report.get(key), walked))
+    products = report.get("products") or []
+    if len(products) != 1 or not products[0].get("bytes") or not products[0].get("sha256"):
+        problems.append("%s: the finished progress names products %r" % (name, products))
     return problems
 
 
@@ -312,14 +317,14 @@ class TheSliceHoldsOnThreeFixturesTest(unittest.TestCase):
                                            "open": (self.read["cases"][case["name"]]["readback"]["baked"] or {})
                                            .get("open")} for case in CASES}, ensure_ascii=False))
 
-    def test_the_export_answers_at_once_and_reports_every_frame_it_walks(self):
+    def test_the_export_lands_a_product_and_reports_every_frame_it_walks(self):
         problems = []
         for case in CASES:
             problems += progress_problems(self.read["cases"][case["name"]])
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T088] one flight per bake: %s"
               % json.dumps({case["name"]: {key: (self.read["cases"][case["name"]]["progress"] or {}).get(key)
-                                            for key in ("frames", "frame_first", "frame_last", "frame_total")}
+                                            for key in ("frame_last", "frame_total", "products_wanted")}
                             for case in CASES}, ensure_ascii=False))
 
 

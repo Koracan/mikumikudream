@@ -47,9 +47,17 @@ def state():
     return call("state")["data"] or {}
 
 
+def digest():
+    return call("digest", scope="edit_data")["data"]
+
+
+def history():
+    return call("history")["data"] or {}
+
+
 def chain_at(frame, name=None):
     call("set_frame", frame=frame)
-    for chain in (call("ik_chains")["data"] or {}).get("chains") or []:
+    for chain in call("ik_chains")["data"] or []:
         if name is None or chain.get("name") == name:
             return chain
     return {}
@@ -102,11 +110,13 @@ out = {}
 a_session(__LEG__, __OFF__)
 out["a_before"] = chain_at(0)
 out["a_step_setup"] = call("push_checkpoint", label="setup")
-out["a_state_before"] = state()
+out["a_history_setup"] = history()
+out["a_digest_setup"] = digest()
 out["a_saved_before"] = call("save_project", path=__SAVED_BEFORE__, encoding="text")
 out["a_key_on"] = call("ik_set_key", chain=out["a_before"].get("name"), frame=0, driven=True)
 out["a_step_written"] = call("push_checkpoint", label="switch")
-out["a_state_written"] = state()
+out["a_history_written"] = history()
+out["a_digest_written"] = digest()
 out["a_after"] = chain_at(0)
 out["a_saved_after"] = call("save_project", path=__SAVED_AFTER__, encoding="text")
 out["a_bones_before"] = bone_keys(__SAVED_BEFORE__)
@@ -115,13 +125,15 @@ out["a_ik_before"] = ik_keys(__SAVED_BEFORE__)
 out["a_ik_after"] = ik_keys(__SAVED_AFTER__)
 out["a_key_again"] = call("ik_set_key", chain=out["a_before"].get("name"), frame=0, driven=True)
 out["a_step_again"] = call("push_checkpoint", label="again")
-out["a_state_noop"] = state()
+out["a_history_again"] = history()
+out["a_digest_again"] = digest()
 out["a_saved_again"] = call("save_project", path=__SAVED_AGAIN__, encoding="text")
 out["a_bones_again"] = bone_keys(__SAVED_AGAIN__)
 out["a_ik_again"] = ik_keys(__SAVED_AGAIN__)
 out["a_undo"] = call("undo")
+out["a_history_undone"] = history()
+out["a_digest_undone"] = digest()
 out["a_undone"] = chain_at(0)
-out["a_state_undone"] = state()
 
 # B：合成的链。这条链上的骨没有 PMX IK，开关必须真的关掉这一帧的求解。
 for preview in ("export", "real-time"):
@@ -177,40 +189,30 @@ class IkKeyDrivesAChainTest(unittest.TestCase):
         self.assertIsNotNone(self.reading, "脚本没有打出读数那一行: %s" % fold(self.answer))
         return self.reading
 
-    def written(self, answer):
+    def accepted(self, answer):
         self.assertTrue(answer.get("ok"), fold(answer))
-        data = answer.get("data") or {}
-        self.assertIs(data.get("written"), True, "这一笔应当落成: %s" % fold(data))
-        return data
+        self.assertIsNone(answer.get("data"), "a command that writes answers nothing: %s" % fold(answer))
 
     def test_a_chain_that_was_off_is_driven_after_the_write(self):
         reading = self.read()
         before = reading["a_before"]
         self.assertIs(before.get("driven"), False, "这份动作在帧 0 上把这条链关着: %s" % fold(before))
-        written = self.written(reading["a_key_on"])
-        self.assertIs(written.get("driven"), True, "答复说这一帧现在驱动: %s" % fold(written))
-        self.assertEqual(written.get("chain"), before.get("name"), "答复说的是这条链")
+        self.accepted(reading["a_key_on"])
         self.assertIs(reading["a_after"].get("driven"), True,
                       "ik_chains 也说这一帧驱动: %s" % fold(reading["a_after"]))
 
     def test_writing_the_same_state_again_is_a_no_op(self):
         reading = self.read()
-        before = reading["a_state_written"]
         again = reading["a_key_again"]
-        self.assertTrue(again.get("ok"), fold(again))
-        data = again.get("data") or {}
-        self.assertIs(data.get("no_op"), True, "同一帧再写同一个状态是 no_op: %s" % fold(data))
-        self.assertIs(data.get("written"), None, "no_op 不是一次落成: %s" % fold(data))
-        self.assertIs(data.get("driven"), True)
-        self.assertEqual(reading["a_state_noop"].get("edit_identity"), before.get("edit_identity"),
+        self.accepted(again)
+        self.assertEqual(reading["a_digest_again"], reading["a_digest_written"],
                          "no_op 的编辑数据逐字节不变")
-        self.assertEqual(reading["a_state_noop"].get("undo_depth"), before.get("undo_depth"),
+        self.assertEqual(reading["a_history_again"], reading["a_history_written"],
                          "no_op 不压撤销格")
-        self.assertEqual(reading["a_state_noop"].get("undo_cursor"), before.get("undo_cursor"),
-                         "no_op 不动撤销游标")
         step = reading["a_step_again"]
-        self.assertIs((step.get("data") or {}).get("checkpoint"), False,
-                      "no_op 之后压不出一格: %s" % fold(step))
+        self.accepted(step)
+        self.assertEqual(reading["a_history_again"], reading["a_history_written"],
+                         "no_op 之后压不出一格")
         self.assertEqual(reading["a_bones_again"], reading["a_bones_after"],
                          "no_op 之后骨键还是那一份")
         self.assertEqual(reading["a_ik_again"], reading["a_ik_after"],
@@ -220,27 +222,31 @@ class IkKeyDrivesAChainTest(unittest.TestCase):
         reading = self.read()
         for preview in ("export", "real-time"):
             self.assertTrue(reading["b_row_" + preview], "这条链的开关骨要在行模型里找得到")
-            self.assertTrue(self.written(reading["b_off_key_" + preview]))
+            self.accepted(reading["b_off_key_" + preview])
             self.assertIs(reading["b_off_chain_" + preview].get("driven"), False,
                           "%s: ik_chains 也说这一帧不驱动: %s" % (preview, fold(reading["b_off_chain_" + preview])))
-            self.assertTrue(self.written(reading["b_on_key_" + preview]))
+            self.accepted(reading["b_on_key_" + preview])
 
     def test_one_call_is_one_undo_step(self):
         reading = self.read()
-        setup = reading["a_state_before"]
-        written = reading["a_state_written"]
         step = reading["a_step_written"]
-        self.assertTrue((step.get("data") or {}).get("checkpoint"), "这一笔压成了一格: %s" % fold(step))
-        self.assertEqual(step["data"].get("undo_depth"), (reading["a_step_setup"]["data"] or {}).get("undo_depth") + 1,
-                         "这一步就是这一笔")
-        self.assertNotEqual(written.get("edit_identity"), setup.get("edit_identity"))
+        self.accepted(step)
+        setup = reading["a_history_setup"]
+        written = reading["a_history_written"]
+        self.assertEqual(written.get("depth"), (setup.get("depth") or 0) + 1, "这一步就是这一笔")
+        self.assertEqual(written.get("cursor"), (setup.get("cursor") or 0) + 1,
+                         "游标站在写开关那一格")
+        self.assertNotEqual(reading["a_digest_written"], reading["a_digest_setup"])
         undone = reading["a_undo"]
         self.assertTrue(undone.get("ok"), fold(undone))
+        self.assertIsNone(undone.get("data"), fold(undone))
         self.assertIs(reading["a_undone"].get("driven"), False, "撤销之后开关回到写之前")
-        self.assertEqual(reading["a_state_undone"].get("edit_identity"), setup.get("edit_identity"),
+        self.assertEqual(reading["a_digest_undone"], reading["a_digest_setup"],
                          "撤销把编辑数据放回写之前那一格")
-        self.assertEqual(reading["a_state_undone"].get("undo_cursor"),
-                         (reading["a_undo"].get("data") or {}).get("undo_cursor"), "游标站在撤销之后那一格")
+        self.assertEqual(reading["a_history_undone"].get("cursor"), setup.get("cursor"),
+                         "游标站在撤销之后那一格")
+        self.assertEqual(reading["a_history_undone"].get("depth"), written.get("depth"),
+                         "撤销不动历史深度")
 
     def test_only_the_switch_moved_not_one_bone_key(self):
         reading = self.read()
