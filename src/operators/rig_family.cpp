@@ -317,23 +317,30 @@ HandleOverlay handle_overlay_of(const EditData &edit, const session::View &view,
         overlay.translate.error = overlay.rotate.error = why;
     } else {
         const auto &gesture = view.gesture();
-        if (gesture.dragging) {
+        const auto &actual = gesture.feedback;
+        if (actual.active || gesture.dragging) {
             auto &feedback = overlay.feedback;
             const auto &drag = gesture.drag_request;
             request.basis = drag.basis;
             feedback.handle = drag.handle;
             feedback.space = drag.space;
             feedback.constraint = drag.constraint;
-            feedback.fixed = length(drag.turn_around) > 0.0f;
-            feedback.moving = static_cast<int>(gesture.drag_bones.size());
-            feedback.snapping = drag.snap > 0.0f;
-            feedback.angle = gesture.move_amount;
-            feedback.displacement = request.pivot - drag.pivot;
+            feedback.fixed = actual.axis_name == "fixed" || length(drag.turn_around) > 0.0f;
+            feedback.moving = actual.moved_bones;
+            feedback.precise = actual.precision;
+            feedback.snapping = actual.snap_step > 0.0f;
+            feedback.snap_step = actual.snap_step;
+            feedback.angle = actual.amount;
+            feedback.displacement = actual.translation;
+            feedback.numeric = actual.numeric_text;
+            feedback.problem = actual.unavailable;
             const auto project = [&](Vec3 p, Vec2 *pixel) {
                 return project_world_to_pixel(request.view, request.projection, site.width, site.height, p, pixel,
                                               &why);
             };
-            feedback.dragging = project(drag.pivot, &feedback.origin) && project(request.pivot, &feedback.end);
+            feedback.dragging = actual.active;
+            project(drag.pivot, &feedback.origin);
+            project(request.pivot, &feedback.end);
             project(drag.start_ray.origin + drag.start_ray.direction, &feedback.start);
             const bool rotate = values::gizmo_handle_is_rotate(drag.handle);
             const Vec3 axis =
@@ -738,6 +745,26 @@ void write_handles_data(OperatorData data, const HandlesReading &handles) {
     data.key("camera_gizmo_ok").truth(camera.ok);
     data.key("camera_gizmo_problem").text(camera.problem);
     data.key("dragging").truth(handles.feedback.dragging);
+    data.key("feedback").begin_object();
+    data.key("active").truth(handles.feedback.dragging);
+    data.key("handle").text(values::gizmo_handle_name(handles.feedback.handle));
+    data.key("space").text(handles.feedback.space == values::GizmoSpace::Local ? "local" : "world");
+    data.key("constraint").text(values::gizmo_constraint_name(handles.feedback.constraint));
+    data.key("fixed").truth(handles.feedback.fixed);
+    data.key("moving").integer(handles.feedback.moving);
+    data.key("precise").truth(handles.feedback.precise);
+    data.key("snapping").truth(handles.feedback.snapping);
+    data.key("snap_step").number(handles.feedback.snap_step);
+    data.key("angle").number(handles.feedback.angle);
+    data.key("displacement")
+        .begin_array()
+        .number(handles.feedback.displacement.x)
+        .number(handles.feedback.displacement.y)
+        .number(handles.feedback.displacement.z)
+        .end_array();
+    data.key("numeric").text(handles.feedback.numeric);
+    data.key("problem").text(handles.feedback.problem);
+    data.end_object();
     data.key("camera_gizmo_pixel").begin_array().number(camera.pixel.x).number(camera.pixel.y).end_array();
     data.key("camera_gizmo_radius").number(camera.radius);
     data.key("edit_digest").text(handles.edit_digest);

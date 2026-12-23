@@ -166,6 +166,7 @@ struct HandleFeedback {
     bool fixed = false;
     bool precise = false;
     bool snapping = false;
+    float snap_step = 0.0f;
     int moving = 0;
     std::string numeric;
     std::string problem;

@@ -423,6 +423,7 @@ void MainWindow::pointer_arrived(const PointerEvent &event) {
         });
         return;
     }
+    widget->note_pointer(event);
     const session::GizmoGesture &gesture = host_.session().view().gesture();
     const bool gizmo = event.button == ViewPointerButton::Left || event.button == ViewPointerButton::Right ||
                        (gesture.modal_dragging && event.phase == ViewPointerPhase::Move);
@@ -431,7 +432,6 @@ void MainWindow::pointer_arrived(const PointerEvent &event) {
     if ((!gizmo && event.button != ViewPointerButton::Middle) ||
         (gizmo && (event.phase == ViewPointerPhase::Move || event.phase == ViewPointerPhase::Release) &&
          !gesture.dragging)) {
-        widget->note_pointer(event);
         return;
     }
     const QSize canvas = widget->canvas();

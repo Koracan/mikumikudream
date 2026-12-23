@@ -142,8 +142,11 @@ void hud(QPainter &p, const operators::HandleOverlay &handles, qreal width) {
         text += QStringLiteral("    %1/%2 bones").arg(f.moving).arg(handles.reading.selected);
     if (f.precise)
         text += QStringLiteral("    Fine");
-    if (f.snapping)
+    if (f.snapping) {
         text += QStringLiteral("    Snap");
+        if (f.snap_step > 0.0f)
+            text += QStringLiteral(" %1%2").arg(number(f.snap_step), rotate ? QString(QChar(0x00b0)) : QString());
+    }
     if (!f.numeric.empty())
         text += QStringLiteral("    [%1]").arg(QString::fromStdString(f.numeric));
     if (!f.problem.empty())

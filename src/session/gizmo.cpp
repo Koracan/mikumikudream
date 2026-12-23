@@ -413,6 +413,10 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const session::Ray 
     outcome.precision = request.precision;
     outcome.snap_step = request.snap;
     outcome.numeric = request.has_numeric;
+    if (request.has_numeric && !std::isfinite(request.numeric_value)) {
+        outcome.error = "[FAIL] gizmo: the typed number is not finite; nothing was held";
+        return outcome;
+    }
 
     if (rotate) {
         if (request.handle == GizmoHandle::RotateView && request.constraint != GizmoConstraint::View) {
@@ -699,6 +703,13 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const session::Ray 
     outcome.amount = axis_measure ? dot(snapped_delta, used_axis) : 0.0f;
     if (effective == GizmoConstraint::View && !is_plane_handle(request.handle) && axis_measure)
         outcome.amount = dot(snapped_delta, used_axis);
+    if (!std::isfinite(outcome.amount) || !std::isfinite(outcome.world_translate.x) ||
+        !std::isfinite(outcome.world_translate.y) || !std::isfinite(outcome.world_translate.z) ||
+        !std::isfinite(outcome.axis.x) || !std::isfinite(outcome.axis.y) || !std::isfinite(outcome.axis.z)) {
+        outcome.ok = false;
+        outcome.error = "[FAIL] gizmo: the drag result is not finite; nothing was held";
+        return outcome;
+    }
     outcome.ok = true;
     return outcome;
 }

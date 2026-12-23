@@ -10,6 +10,7 @@
 #include "eval/motion_sampler.h"
 #include "operators/derived_store.h"
 #include "operators/gizmo_machine_detail.h"
+#include "operators/gizmo_gesture_helpers.h"
 #include "operators/values.h"
 #include "operators/world.h"
 #include "operators/rig_family.h"
@@ -26,6 +27,8 @@
 
 namespace mmdm {
 namespace operators {
+
+using namespace gizmo_helpers;
 
 namespace {
 
@@ -169,149 +172,6 @@ bool controller_position_at(const EditData &edit, const View &view, FrameIndex f
 //   One drag bone's key-space numbers: the world delta each bone reads through its own parent's rotation.
 GizmoKeySpace key_space_of(const GizmoDragOutcome &outcome, const GizmoDragBone &bone) {
     return values::gizmo_key_space(bone.key_space, outcome, bone.parent_world);
-}
-
-bool parse_numeric_text(const std::string &text, float *out) {
-    if (text.empty() || out == nullptr)
-        return false;
-    bool negative = false;
-    std::size_t at = 0;
-    if (text[at] == '-') {
-        negative = true;
-        ++at;
-    } else if (text[at] == '+') {
-        ++at;
-    }
-    bool any_digit = false;
-    bool fraction = false;
-    double value = 0.0;
-    double scale = 0.1;
-    for (; at < text.size(); ++at) {
-        const char one = text[at];
-        if (one >= '0' && one <= '9') {
-            any_digit = true;
-            if (!fraction) {
-                value = value * 10.0 + static_cast<double>(one - '0');
-            } else {
-                value += static_cast<double>(one - '0') * scale;
-                scale *= 0.1;
-            }
-        } else if (one == '.' && !fraction) {
-            fraction = true;
-            scale = 0.1;
-        } else {
-            return false;
-        }
-    }
-    if (!any_digit)
-        value = 0.0;
-    *out = static_cast<float>(negative ? -value : value);
-    return true;
-}
-
-void edit_numeric_text(std::string &text, const std::string &token) {
-    if (token.size() == 1 && token[0] >= '0' && token[0] <= '9') {
-        text.push_back(token[0]);
-        return;
-    }
-    if (token == "period" || token == "decimal" || token == ".") {
-        if (text.find('.') == std::string::npos)
-            text.push_back('.');
-        return;
-    }
-    if (token == "minus") {
-        if (!text.empty() && text[0] == '-')
-            text.erase(text.begin());
-        else
-            text.insert(text.begin(), '-');
-        return;
-    }
-    if (token == "plus") {
-        if (!text.empty() && (text[0] == '-' || text[0] == '+'))
-            text.erase(text.begin());
-        return;
-    }
-    if (token == "backspace" && !text.empty())
-        text.pop_back();
-}
-
-void fill_screen_drag(const EditData &edit, const View &view, FrameIndex frame, const ViewportSite &site, float px,
-                      float py, GizmoDragRequest &request) {
-    if (!site.known()) {
-        request.has_screen = false;
-        return;
-    }
-    const CameraParameters camera = camera_viewport_looks_through(edit, view, frame).camera;
-    const CameraViewProjection projection = camera_view_projection(camera, site.aspect());
-    request.has_screen = true;
-    request.view = projection.view;
-    request.projection = projection.projection;
-    request.width = site.width;
-    request.height = site.height;
-    const Mat4 world = mat4_inverse_rigid(projection.view);
-    request.view_forward = normalize(mat4_transform_direction(world, Vec3{0.0f, 0.0f, 1.0f}));
-    request.view_right = normalize(mat4_transform_direction(world, Vec3{1.0f, 0.0f, 0.0f}));
-    request.view_up = normalize(mat4_transform_direction(world, Vec3{0.0f, 1.0f, 0.0f}));
-    request.world_per_pixel = 0.0f;
-    (void)world_per_pixel_at(projection.view, projection.projection, site.height, request.pivot,
-                             &request.world_per_pixel, nullptr);
-    Vec2 pivot_pixel;
-    if (project_world_to_pixel(projection.view, projection.projection, site.width, site.height, request.pivot,
-                               &pivot_pixel, nullptr))
-        request.pivot_pixel = pivot_pixel;
-    request.start_pixel = Vec2{px, py};
-    request.current_pixel = Vec2{px, py};
-    request.previous_pixel = Vec2{px, py};
-}
-
-void update_stored_pointer(GizmoGesture &gesture, const ViewportSite &site, float px, float py) {
-    gesture.drag_pointer_x = px;
-    gesture.drag_pointer_y = py;
-    if (site.known()) {
-        gesture.drag_width = site.width;
-        gesture.drag_height = site.height;
-    }
-    gesture.drag_pointer_known = true;
-}
-
-void sync_feedback(GizmoGesture &gesture, const View &view, const GizmoDragOutcome *outcome, int moved, int skipped,
-                   const std::string &unavailable) {
-    values::GizmoFeedback feedback;
-    feedback.active = gesture.dragging || outcome != nullptr;
-    feedback.modal = gesture.modal_dragging;
-    feedback.numeric = !gesture.numeric_text.empty();
-    feedback.numeric_text = gesture.numeric_text;
-    const bool rotates = values::gizmo_handle_is_rotate(gesture.drag_spec.handle);
-    feedback.mode = rotates ? "rotate" : "translate";
-    feedback.space = gesture.drag_spec.space == values::GizmoSpace::Local ? "local" : "world";
-    feedback.constraint = values::gizmo_constraint_name(gesture.drag_spec.constraint);
-    feedback.handle = values::gizmo_handle_name(gesture.drag_spec.handle);
-    feedback.axis_name = outcome != nullptr ? outcome->axis_name : gesture.move_axis_name;
-    if (feedback.axis_name.empty())
-        feedback.axis_name = values::gizmo_handle_name(gesture.drag_spec.handle);
-    feedback.axis = outcome != nullptr ? outcome->axis : gesture.move_axis_vector;
-    feedback.translation = outcome != nullptr ? outcome->world_translate : Vec3{};
-    feedback.amount = outcome != nullptr ? outcome->amount : gesture.move_amount;
-    feedback.degrees = rotates ? feedback.amount * 180.0f / kPi : 0.0f;
-    feedback.snapped = outcome != nullptr ? outcome->snapped : gesture.move_snapped;
-    feedback.precision = gesture.drag_request.precision;
-    feedback.snap_step = outcome != nullptr ? outcome->snap_step : gesture.drag_request.snap;
-    feedback.moved_bones = moved;
-    feedback.skipped_bones = skipped;
-    feedback.selected_bones = static_cast<int>(view.selection().bones.size()) +
-                              (view.selection().controller.empty() ? 0 : 1) +
-                              (view.selection().on_scene_camera ? 1 : 0);
-    feedback.unavailable = unavailable;
-    gesture.feedback = std::move(feedback);
-}
-
-bool bone_follows_axis(const GizmoDragBone &bone, const Vec3 &gesture_axis, bool rotates) {
-    if (!rotates || length(bone.fixed_axis) <= 0.0f)
-        return true;
-    const Vec3 key_axis = values::gizmo_key_axis(gesture_axis, bone.parent_world);
-    if (length(key_axis) <= 0.0f)
-        return true;
-    return std::fabs(dot(normalize(key_axis), normalize(bone.fixed_axis))) >= 1.0f - 1.0e-4f;
 }
 
 void say_step(GestureStep &result, const GizmoGesture &gesture) {
@@ -1023,8 +883,11 @@ bool run_a_drag_step(const EditData &edit, const View &view, GizmoGesture &gestu
     GizmoDragRequest request = gesture.drag_request;
     const bool numeric = !gesture.numeric_text.empty();
     float numeric_value = 0.0f;
-    if (numeric)
-        (void)parse_numeric_text(gesture.numeric_text, &numeric_value);
+    if (numeric && !parse_numeric_text(gesture.numeric_text, &numeric_value)) {
+        result.ok = false;
+        result.problem = "[FAIL] gizmo: the typed number is not a finite value; nothing was held";
+        return false;
+    }
     request.has_numeric = numeric;
     request.numeric_value = numeric_value;
     const bool rotates = values::gizmo_handle_is_rotate(gesture.drag_spec.handle);
@@ -1039,8 +902,9 @@ bool run_a_drag_step(const EditData &edit, const View &view, GizmoGesture &gestu
         request.previous_raw_translate = Vec3{};
         request.previous_effective_translate = Vec3{};
     } else if (where != nullptr) {
-        request.precision = !where->ctrl && where->shift;
-        request.snap = where->ctrl ? (where->shift ? (rotates ? 1.0f : 0.01f) : (rotates ? 5.0f : 0.1f)) : 0.0f;
+        const DragModifiers rules = modifier_rules(where->ctrl, where->shift, rotates);
+        request.precision = rules.precision;
+        request.snap = rules.snap;
         if (reinterpret) {
             request.has_previous = false;
             request.previous_raw_amount = 0.0f;
@@ -1070,6 +934,16 @@ bool run_a_drag_step(const EditData &edit, const View &view, GizmoGesture &gestu
     if (!outcome.ok) {
         result.ok = false;
         result.problem = outcome.error;
+        return false;
+    }
+    const auto finite_vec = [](const Vec3 &v) {
+        return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+    };
+    if (!std::isfinite(outcome.amount) || !std::isfinite(outcome.raw_amount) ||
+        !std::isfinite(outcome.effective_amount) || !finite_vec(outcome.axis) || !finite_vec(outcome.world_translate) ||
+        !finite_vec(outcome.raw_translate) || !finite_vec(outcome.effective_translate)) {
+        result.ok = false;
+        result.problem = "[FAIL] gizmo: the drag result is not finite; nothing was held";
         return false;
     }
     gesture.drag_request.precision = request.precision;
@@ -1353,9 +1227,9 @@ GestureStep GizmoMachine::gesture_moves(const GestureAt &request, const EditData
         gesture.drag_request.precision = false;
         gesture.drag_request.snap = 0.0f;
     } else {
-        gesture.drag_request.precision = !request.ctrl && request.shift;
-        gesture.drag_request.snap =
-            request.ctrl ? (request.shift ? (rotates ? 1.0f : 0.01f) : (rotates ? 5.0f : 0.1f)) : 0.0f;
+        const DragModifiers rules = modifier_rules(request.ctrl, request.shift, rotates);
+        gesture.drag_request.precision = rules.precision;
+        gesture.drag_request.snap = rules.snap;
     }
     const Identity drag_key = gizmo_detail::drag_key_of(gesture, view, request.site, request.px, request.py);
     const Identity edit_version = edit.identity();
