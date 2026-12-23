@@ -172,7 +172,9 @@ def ask():
     """What the person decided, as the arguments of one external_parent call, or None when nobody answered."""
     if _no_window() or window._nobody_can_answer('external parent'):
         return None
-    cell = mmdm.ops.properties()['external_parent']
+    reading = mmdm.ops.properties()
+    cell = dict(reading['external_parent'])
+    cell['frame'] = reading['frame']
     if not cell.get('selected'):
         print('nothing was written: %s' % (cell.get('problem') or 'no node of this model can carry a record'))
         return None

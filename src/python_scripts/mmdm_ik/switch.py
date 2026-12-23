@@ -20,7 +20,9 @@ def call(_operator, **params):
 #   that reading stands on, and the records that chain's switch bone holds. A selection that is no chain's goal has no
 #   cell at all, and the reading's own sentence says why.
 def the_switch_cell():
-    cell = call('properties')['ik']
+    reading = call('properties')
+    cell = dict(reading['ik'])
+    cell['frame'] = reading['frame']
     if not cell['selected']:
         raise Refused("the selection is no IK chain's goal, so it carries no switch to write: %s; nothing was written"
                       % (cell['problem'] or 'select the bone or the controller a chain aims at'))

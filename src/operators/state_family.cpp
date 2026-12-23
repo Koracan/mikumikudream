@@ -351,10 +351,13 @@ void write_selection_data(OperatorData data, const values::AppState &value) {
     for (const std::string &name : data.each(value.selected_bones))
         data.text(name);
     data.end_array();
+    data.key("bone").integer(value.selected_bone);
+    data.key("bone_name").text(value.selected_bone_name);
     data.key("morphs").begin_array();
     for (const std::string &name : data.each(value.selected_morphs))
         data.text(name);
     data.end_array();
+    data.key("morph").text(value.selected_morph);
     data.key("controller").text(value.selected_controller);
     data.key("camera").truth(value.selected_camera);
 }
@@ -488,8 +491,9 @@ MMDM_BIND(state, state_of_session, nullptr, declare_report<Report>,
           "current model and the scene's models, and the preview")
 
 MMDM_BIND(selection, selection_of_session, nullptr, declare_selection_data,
-          "the current selection: selected bone names in click order, selected morph names in click order, the "
-          "selected controller and whether the scene camera is selected")
+          "the current selection: selected bone names in click order with the main bone's index and name, "
+          "selected morph names in click order with the main morph, the selected controller and whether the "
+          "scene camera is selected")
 
 MMDM_BIND(history, history_of_session, nullptr, declare_history_data,
           "where the undo history stands: how many steps it holds and which one its cursor names")

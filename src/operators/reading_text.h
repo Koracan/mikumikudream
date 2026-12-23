@@ -103,6 +103,7 @@ struct CameraFramingReading {
 };
 
 struct PropertiesReading {
+    int frame = 0;
     PoseReading pose;
     MorphWeightReading morph;
     CameraFramingReading camera;

@@ -554,6 +554,7 @@ BonesReading bones_of(const EditData &edit, const session::View &view, const std
 //   say whether a gesture may move it, and why nothing answered.
 void write_pose_data(OperatorData data, const PoseReading &pose) {
     data.key("ok").truth(pose.ok);
+    data.key("bone").integer(pose.bone);
     data.key("bone_name").text(pose.bone_name);
     data.key("translation").begin_array().number(pose.tx).number(pose.ty).number(pose.tz).end_array();
     data.key("rotation").begin_array().number(pose.rx).number(pose.ry).number(pose.rz).number(pose.rw).end_array();
@@ -564,6 +565,8 @@ void write_pose_data(OperatorData data, const PoseReading &pose) {
 
 void write_morph_weight_data(OperatorData data, const MorphWeightReading &morph) {
     data.key("ok").truth(morph.ok);
+    data.key("selected").truth(morph.selected);
+    data.key("index").integer(morph.index);
     data.key("morph").text(morph.morph);
     data.key("weight").number(morph.weight);
     data.key("problem").text(morph.problem);
@@ -604,6 +607,8 @@ void write_ik_switch_cell_data(OperatorData data, const IkSwitchCellReading &ik)
 
 void write_external_parent_cell_data(OperatorData data, const ExternalParentCellReading &cell) {
     data.key("selected").truth(cell.selected);
+    data.key("model").text(cell.model);
+    data.key("node").text(cell.node);
     data.key("bound").truth(cell.bound);
     data.key("target_model").text(cell.target_model);
     data.key("target_bone").text(cell.target_bone);
@@ -629,6 +634,7 @@ void write_external_parent_cell_data(OperatorData data, const ExternalParentCell
 }
 
 void write_properties_data(OperatorData data, const PropertiesReading &reading) {
+    data.key("frame").integer(reading.frame);
     data.key("pose").begin_object();
     write_pose_data(data, reading.pose);
     data.end_object();
@@ -816,6 +822,7 @@ Answer properties_of_selection(const op::properties &, ReportTo<PropertiesReport
     bind_assets(edit);
     const FrameIndex frame = frame_this_session_stands_on(edit, view);
     PropertiesReading reading;
+    reading.frame = static_cast<int>(frame);
     reading.pose = pose_of_the_selection(edit, view, frame);
     reading.morph = morph_weight_of(edit, view, frame);
     reading.camera = camera_framing_of(edit, view, frame);
@@ -893,9 +900,9 @@ std::string dump_bones_format_help() {
 std::vector<std::string> dump_bones_format_choices() { return {kTheOneShapeTheBoneExitWrites}; }
 
 MMDM_BIND(properties, properties_of_selection, nullptr, declare_report<Report>,
-          "the numbers for the selection at this frame: the selected bone's or controller's pose, the selected "
-          "morph's weight, the scene camera's framing, the IK switch cell the selection stands on, and the "
-          "external parent cell the selection stands on. Reading them assembles nothing")
+          "the frame and the numbers for the selection at it: the selected bone's or controller's pose, the "
+          "selected morph's weight, the scene camera's framing, the IK switch cell the selection stands on, and "
+          "the external parent cell the selection stands on. Reading them assembles nothing")
 
 MMDM_BIND(_handles, handles_over_selection, nullptr, declare_report<Report>,
           "the handles drawn over the selection at this frame: which families are drawn, the screen-space "
