@@ -148,23 +148,42 @@ struct CameraGizmoReading {
     std::string problem;
 };
 
-//   画一支手柄的那几段线：视口像素上的两端与这一段自己的颜色。画它的地方与点得中的地方读同一份候选，
-//   于是"画在哪"与"点在哪"仍是同一处（与骨骼叠加层同一条判据）。
-struct HandleWire {
-    Vec3 from;
-    Vec3 to;
-    float colour[3] = {1.0f, 1.0f, 1.0f};
+struct HandleFeedback {
+    bool dragging = false;
+    values::GizmoHandle handle = values::GizmoHandle::TranslateView;
+    values::GizmoSpace space = values::GizmoSpace::World;
+    values::GizmoConstraint constraint = values::GizmoConstraint::View;
+    Vec2 origin;
+    Vec2 start;
+    Vec2 end;
+    struct Guide {
+        Vec2 direction;
+        values::GizmoHandle axis = values::GizmoHandle::TranslateX;
+    } guides[2];
+    bool clockwise = false;
+    Vec3 displacement;
+    float angle = 0;
+    bool fixed = false;
+    bool precise = false;
+    bool snapping = false;
+    int moving = 0;
+    std::string numeric;
+    std::string problem;
 };
 
-//   The handles over the selection: which families are drawn and the screen geometry of each of them.
-struct HandlesReading {
+struct HandleOverlay {
     values::GizmoHandleFamilyReading reading;
     values::GizmoHandleGeometry translate;
     values::GizmoHandleGeometry rotate;
+    HandleFeedback feedback;
+
+    std::size_t bytes() const;
+};
+
+struct HandlesReading : HandleOverlay {
     ViewCameraReading view;
     CameraGizmoReading camera;
     std::string edit_digest;
-    bool dragging = false;
 };
 
 //   What rebuilding each model of this scene cost so far: the machine's own rows, in scene order, and the sums of those
@@ -189,11 +208,6 @@ struct BonesReading {
     std::string path;
     std::string problem;
 };
-
-//   The segments that drawing of the handles is made of: the two families the reading says are drawn, one segment per
-//   candidate (a ring for a handle that turns, the tip square for one that slides). A family the reading says is not
-//   drawn contributes nothing.
-std::vector<HandleWire> handle_wires(const HandlesReading &handles);
 
 }
 }

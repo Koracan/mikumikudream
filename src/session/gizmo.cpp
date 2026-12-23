@@ -5,6 +5,8 @@
 #include "core/text_builder.h"
 #include "report/digest.h"
 
+#include <algorithm>
+#include <limits>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -26,6 +28,7 @@ Vec3 canonical_direction(GizmoHandle handle) {
     case GizmoHandle::TranslateZX:
     case GizmoHandle::RotateY:
         return Vec3{0.0f, 1.0f, 0.0f};
+    case GizmoHandle::TranslateView:
     case GizmoHandle::TranslateZ:
     case GizmoHandle::TranslateXY:
     case GizmoHandle::RotateZ:
@@ -36,8 +39,8 @@ Vec3 canonical_direction(GizmoHandle handle) {
 }
 
 bool is_plane_handle(GizmoHandle handle) {
-    return handle == GizmoHandle::TranslateYZ || handle == GizmoHandle::TranslateZX ||
-           handle == GizmoHandle::TranslateXY;
+    return handle == GizmoHandle::TranslateView || handle == GizmoHandle::TranslateYZ ||
+           handle == GizmoHandle::TranslateZX || handle == GizmoHandle::TranslateXY;
 }
 bool is_rotate_handle(GizmoHandle handle) {
     return handle == GizmoHandle::RotateX || handle == GizmoHandle::RotateY || handle == GizmoHandle::RotateZ ||
@@ -121,6 +124,8 @@ const char *gizmo_handle_name(GizmoHandle handle) {
         return "translate_zx";
     case GizmoHandle::TranslateXY:
         return "translate_xy";
+    case GizmoHandle::TranslateView:
+        return "translate_view";
     case GizmoHandle::RotateX:
         return "rotate_x";
     case GizmoHandle::RotateY:
@@ -145,6 +150,7 @@ bool gizmo_handle_is_rotate(GizmoHandle handle) {
     case GizmoHandle::TranslateYZ:
     case GizmoHandle::TranslateZX:
     case GizmoHandle::TranslateXY:
+    case GizmoHandle::TranslateView:
         return false;
     }
     return false;
@@ -166,7 +172,7 @@ const char *select_mode_name(SelectMode mode) {
     return index < names.size() ? names[index].c_str() : "?";
 }
 std::string gizmo_handle_list() {
-    return "translate_x|translate_y|translate_z|translate_yz|translate_zx|translate_xy|"
+    return "translate_x|translate_y|translate_z|translate_yz|translate_zx|translate_xy|translate_view|"
            "rotate_x|rotate_y|rotate_z|rotate_view";
 }
 
@@ -378,8 +384,6 @@ GizmoKeySpace gizmo_key_space(const GizmoTransform &start, const GizmoDragOutcom
 
 namespace {
 
-constexpr float kDegeneratePixels = 1.0f;
-
 float distance_point_segment_pixels(const Vec2 &p, const Vec2 &a, const Vec2 &b) {
     const float vx = b.x - a.x;
     const float vy = b.y - a.y;
@@ -405,50 +409,152 @@ const char *gizmo_handle_mode_name(GizmoHandleMode mode) {
     return mode == GizmoHandleMode::Translate ? "translate" : "rotate";
 }
 
+Vec3 GizmoHitRequest::sightline() const {
+    const Mat4 world = mat4_inverse_rigid(view);
+    if (projection.m[15] != 0.0f)
+        return mat4_transform_direction(world, {0, 0, 1});
+    return normalize(pivot - mat4_transform_point(world, {}));
+}
+
+Vec2 GizmoHitRequest::screen_vector(Vec3 vector) const {
+    const Vec3 axis = mat4_transform_direction(view, vector);
+    if (projection.m[15] != 0.0f)
+        return {axis.x, -axis.y};
+    const Vec3 ray = normalize(mat4_transform_point(view, pivot));
+    return {axis.x * ray.z - ray.x * axis.z, ray.y * axis.z - axis.y * ray.z};
+}
+
+std::array<GizmoHandle, 2> gizmo_plane_axes(GizmoHandle plane) {
+    if (plane == GizmoHandle::TranslateYZ)
+        return {GizmoHandle::TranslateY, GizmoHandle::TranslateZ};
+    if (plane == GizmoHandle::TranslateZX)
+        return {GizmoHandle::TranslateZ, GizmoHandle::TranslateX};
+    return {GizmoHandle::TranslateX, GizmoHandle::TranslateY};
+}
+
 std::vector<GizmoHandle> gizmo_handle_mode_handles(GizmoHandleMode mode) {
-    if (mode == GizmoHandleMode::Translate) {
-        return {GizmoHandle::TranslateX, GizmoHandle::TranslateY, GizmoHandle::TranslateZ};
-    }
+    if (mode == GizmoHandleMode::Translate)
+        return {GizmoHandle::TranslateView, GizmoHandle::TranslateX,  GizmoHandle::TranslateY, GizmoHandle::TranslateZ,
+                GizmoHandle::TranslateYZ,   GizmoHandle::TranslateZX, GizmoHandle::TranslateXY};
     return {GizmoHandle::RotateX, GizmoHandle::RotateY, GizmoHandle::RotateZ, GizmoHandle::RotateView};
 }
 
-GizmoHandleHit decide_handle_hit_core(const GizmoHitRequest &request, const std::vector<GizmoHitCandidate> &candidates,
-                                      bool ignore_tolerance) {
-    GizmoHandleHit out;
-    out.attempted = true;
-    out.ok = true;
-    out.mode = request.mode;
-    out.mode_name = gizmo_handle_mode_name(request.mode);
-    out.width = request.width;
-    out.height = request.height;
-    out.handle_pixels = request.handle_pixels;
-    out.tolerance_pixels = request.tolerance_pixels;
-    out.pivot = request.pivot;
-    out.basis = request.basis;
-    out.candidates = candidates;
+namespace {
 
-    int best = -1;
-    float best_distance = 0.0f;
-    for (std::size_t i = 0; i < candidates.size(); i++) {
-        const GizmoHitCandidate &candidate = candidates[i];
-        if (candidate.degenerate || candidate.distance < 0.0f)
-            continue;
-        if (best < 0 || candidate.distance < best_distance) {
-            best = static_cast<int>(i);
-            best_distance = candidate.distance;
+Vec2 offset(Vec2 p, Vec2 v, float scale) { return {p.x + v.x * scale, p.y + v.y * scale}; }
+
+void layout_handle(GizmoHitCandidate &c, const GizmoHitRequest &request, const GizmoHandleGeometry &geometry) {
+    const Vec2 origin = geometry.pivot_screen;
+    const float size = request.handle_pixels;
+    const bool fixed = c.handle == GizmoHandle::RotateView && length(request.fixed_axis) > 0.0f;
+    c.screen_a = origin;
+    c.axis = gizmo_handle_axis(c.handle, request.basis);
+    if (c.handle == GizmoHandle::TranslateView || c.handle == GizmoHandle::RotateView) {
+        c.constraint = GizmoConstraint::View;
+        c.axis = fixed ? normalize(request.fixed_axis) : geometry.view_forward;
+        if (!fixed) {
+            c.radius = c.handle == GizmoHandle::TranslateView ? 10.0f : size + 13.0f;
+            c.screen_b = {origin.x + c.radius, origin.y};
+            return;
+        }
+        c.name = "rotate_fixed";
+    }
+    const Vec3 sightline = request.sightline();
+    const float facing = std::fabs(dot(c.axis, sightline));
+    if (gizmo_handle_is_rotate(c.handle)) {
+        const bool full = facing > 0.9999f;
+        const Vec3 u =
+            full ? normalize(cross(c.axis, mat4_transform_direction(mat4_inverse_rigid(request.view), {0, 1, 0})))
+                 : normalize(cross(c.axis, sightline));
+        const Vec3 v = normalize(cross(c.axis, u));
+        const int steps = full ? 128 : 64;
+        c.path.reserve(steps + 1);
+        for (int i = 0; i <= steps; ++i) {
+            const float angle = kPi * static_cast<float>(i) / 64.0f;
+            c.path.push_back(offset(origin, request.screen_vector(u * std::cos(angle) + v * std::sin(angle)), size));
+        }
+        c.screen_a = c.path.front();
+        c.screen_b = c.path.back();
+        c.opacity = 0.55f + 0.45f * std::min(1.0f, facing * 5.0f);
+        return;
+    }
+    if (is_plane_handle(c.handle)) {
+        c.constraint = GizmoConstraint::Plane;
+        c.opacity = std::clamp((facing - 0.16f) / 0.24f, 0.0f, 1.0f);
+        const auto axes = gizmo_plane_axes(c.handle);
+        const Vec3 u = gizmo_handle_axis(axes[0], request.basis);
+        const Vec3 v = gizmo_handle_axis(axes[1], request.basis);
+        const auto corner = [&](float a, float b) {
+            return offset(origin, request.screen_vector(u * a + v * b), size);
+        };
+        c.path = {corner(.19f, .19f), corner(.37f, .19f), corner(.37f, .37f), corner(.19f, .37f)};
+        c.screen_a = c.path[0];
+        c.screen_b = c.path[2];
+        return;
+    }
+    const Vec2 axis = request.screen_vector(c.axis);
+    const float extent = std::hypot(axis.x, axis.y);
+    c.opacity = std::clamp((extent - 0.25f) / 0.25f, 0.0f, 1.0f);
+    if (c.opacity <= 0.0f)
+        return;
+    const Vec2 direction{axis.x / extent, axis.y / extent};
+    const Vec2 normal{-direction.y, direction.x};
+    const float tip = size * (0.45f + 0.35f * extent);
+    c.screen_a = offset(origin, direction, 12.0f);
+    c.screen_b = offset(origin, direction, tip);
+    const Vec2 base = offset(c.screen_b, direction, -16.0f);
+    c.path = {offset(base, normal, -6.0f), c.screen_b, offset(base, normal, 6.0f)};
+}
+
+float distance_to_handle(Vec2 point, const GizmoHitCandidate &c) {
+    if (c.radius > 0.0f) {
+        const float d = std::hypot(point.x - c.screen_a.x, point.y - c.screen_a.y) - c.radius;
+        return c.handle == GizmoHandle::TranslateView ? std::max(0.0f, d) : std::fabs(d);
+    }
+    const bool ring = gizmo_handle_is_rotate(c.handle);
+    float distance = std::numeric_limits<float>::max();
+    bool positive = false, negative = false;
+    Vec2 a = c.path.back();
+    for (std::size_t i = 0; i < c.path.size(); ++i) {
+        const Vec2 b = c.path[i];
+        if (!ring || i != 0)
+            distance = std::min(distance, distance_point_segment_pixels(point, a, b));
+        if (!ring) {
+            const float side = (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x);
+            positive |= side > 0;
+            negative |= side < 0;
+        }
+        a = b;
+    }
+    if (ring)
+        return std::max(0.0f, distance - 1.35f);
+    if (!positive || !negative)
+        return 0.0f;
+    if (c.constraint == GizmoConstraint::Axis)
+        distance =
+            std::min(distance, std::max(0.0f, distance_point_segment_pixels(point, c.screen_a, c.screen_b) - 1.35f));
+    return distance;
+}
+
+}
+
+GizmoHandleHit gizmo_hit_handle(const GizmoHandleGeometry &translate, const GizmoHandleGeometry &rotate, Vec2 point) {
+    GizmoHandleHit hit;
+    hit.ok = translate.ok || rotate.ok;
+    for (const GizmoHandleGeometry *family : {&translate, &rotate}) {
+        for (const auto &c : family->candidates) {
+            if (c.degenerate)
+                continue;
+            const float distance = distance_to_handle(point, c);
+            if (distance <= family->tolerance_pixels && (!hit.hit || distance < hit.distance)) {
+                hit.hit = true;
+                hit.handle = c.handle;
+                hit.constraint = c.constraint;
+                hit.distance = distance;
+            }
         }
     }
-    if (best >= 0 && (ignore_tolerance || best_distance <= request.tolerance_pixels)) {
-        out.hit = true;
-        out.handle = candidates[static_cast<std::size_t>(best)].handle;
-        out.handle_name = candidates[static_cast<std::size_t>(best)].name;
-        out.distance = best_distance;
-        out.winner_index = best;
-    } else if (best >= 0) {
-        out.distance = best_distance;
-        out.winner_index = best;
-    }
-    return out;
+    return hit;
 }
 
 GizmoHandleGeometry gizmo_handle_geometry(const GizmoHitRequest &request) {
@@ -492,101 +598,20 @@ GizmoHandleGeometry gizmo_handle_geometry(const GizmoHitRequest &request) {
     const Mat4 world = mat4_inverse_rigid(request.view);
     out.view_forward = normalize(mat4_transform_direction(world, Vec3{0.0f, 0.0f, 1.0f}));
 
-    float world_per_pixel = 0.0f;
-    if (!world_per_pixel_at(request.view, request.projection, request.height, request.pivot, &world_per_pixel, &why)) {
-        return fail(TextBuilder()
-                        .literal("[FAIL] gizmo hit: the world length of the handle cannot be computed: ")
-                        .literal(why)
-                        .take());
-    }
-    const float handle_world_length = request.handle_pixels * world_per_pixel;
-
-    for (GizmoHandle handle : gizmo_handle_mode_handles(request.mode)) {
-        GizmoHitCandidate candidate;
+    for (const auto handle : gizmo_handle_mode_handles(request.mode)) {
+        if (request.mode == GizmoHandleMode::Rotate && length(request.fixed_axis) > 0 &&
+            handle != GizmoHandle::RotateView)
+            continue;
+        auto &candidate = out.candidates.emplace_back();
         candidate.handle = handle;
         candidate.name = gizmo_handle_name(handle);
-        if (handle == GizmoHandle::RotateView) {
-            candidate.axis = out.view_forward;
-            candidate.screen_a = out.pivot_screen;
-            candidate.radius = request.handle_pixels;
-            candidate.screen_b = Vec2{out.pivot_screen.x + request.handle_pixels, out.pivot_screen.y};
-            out.candidates.push_back(candidate);
-            continue;
-        }
-        candidate.axis = gizmo_handle_axis(handle, request.basis);
-        Vec2 endpoint;
-        if (!project_world_to_pixel(request.view, request.projection, request.width, request.height,
-                                    request.pivot + candidate.axis * handle_world_length, &endpoint, &why)) {
-            candidate.degenerate = true;
-            candidate.distance = -1.0f;
-            out.degenerate_count++;
-            out.candidates.push_back(candidate);
-            continue;
-        }
-        const float dx = endpoint.x - out.pivot_screen.x;
-        const float dy = endpoint.y - out.pivot_screen.y;
-        const float length_pixels = std::sqrt(dx * dx + dy * dy);
-        candidate.screen_a = out.pivot_screen;
-        candidate.screen_b = endpoint;
-        if (length_pixels < kDegeneratePixels) {
-            candidate.degenerate = true;
-            candidate.distance = -1.0f;
-            out.degenerate_count++;
-            out.candidates.push_back(candidate);
-            continue;
-        }
-        out.candidates.push_back(candidate);
+        layout_handle(candidate, request, out);
+        candidate.degenerate = candidate.opacity <= 0.0f;
+        if (candidate.degenerate)
+            ++out.degenerate_count;
     }
     out.ok = true;
     return out;
-}
-
-GizmoHandleHit gizmo_hit_handle(const GizmoHitRequest &request, float px, float py) {
-    GizmoHandleHit hit;
-    hit.attempted = true;
-    hit.px = px;
-    hit.py = py;
-    hit.mode = request.mode;
-    hit.mode_name = gizmo_handle_mode_name(request.mode);
-    hit.width = request.width;
-    hit.height = request.height;
-    hit.handle_pixels = request.handle_pixels;
-    hit.tolerance_pixels = request.tolerance_pixels;
-    hit.pivot = request.pivot;
-    hit.basis = request.basis;
-
-    const auto fail = [&hit](const std::string &message) {
-        hit.error = message;
-        return hit;
-    };
-    const GizmoHandleGeometry geometry = gizmo_handle_geometry(request);
-    if (!geometry.ok)
-        return fail(geometry.error);
-    hit.pivot_screen = geometry.pivot_screen;
-    hit.view_forward = geometry.view_forward;
-    hit.degenerate_count = geometry.degenerate_count;
-    hit.candidates = geometry.candidates;
-
-    for (GizmoHitCandidate &candidate : hit.candidates) {
-        if (candidate.degenerate)
-            continue;
-        if (candidate.radius > 0.0f) { // 视图旋转那一格是圆环：点得中的是环，不是半径那一段。
-            const float dx = px - candidate.screen_a.x;
-            const float dy = py - candidate.screen_a.y;
-            candidate.distance = std::fabs(std::sqrt(dx * dx + dy * dy) - candidate.radius);
-            continue;
-        }
-        candidate.distance = distance_point_segment_pixels(Vec2{px, py}, candidate.screen_a, candidate.screen_b);
-    }
-
-    const GizmoHandleHit decided = decide_handle_hit_core(request, hit.candidates, false);
-    hit.hit = decided.hit;
-    hit.handle = decided.handle;
-    hit.handle_name = decided.handle_name;
-    hit.distance = decided.distance;
-    hit.winner_index = decided.winner_index;
-    hit.ok = true;
-    return hit;
 }
 
 }

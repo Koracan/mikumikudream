@@ -123,7 +123,7 @@ inline long long bytes_of_a_chain_plan(const IkChainPlan &plan) {
     return bytes;
 }
 
-//   The batch one beat assembled: the scene it spelled, the display switches it carries, the handle wires over the
+//   The batch one beat assembled: the scene it spelled, the display switches it carries, the handles over the
 //   selection, the key those bytes are and the canvas they were laid out for. The front end that draws takes it away,
 //   so a cell that still holds one is a batch nobody has drawn - and that is why a cap never drops it.
 struct BeatBatchSlot {
@@ -132,7 +132,7 @@ struct BeatBatchSlot {
     ViewportSite site;
     session::ViewportScene scene;
     cpu_render::DisplayOptions display;
-    std::vector<HandleWire> handles;
+    HandleOverlay handles;
 
     long long bytes() const;
 };
@@ -608,7 +608,7 @@ inline bool DerivedStore::GestureSlot::let_it_go() {
 inline long long BeatBatchSlot::bytes() const {
     if (!holds)
         return 0;
-    long long bytes = static_cast<long long>(sizeof(*this) + key.size() + handles.size() * sizeof(HandleWire));
+    long long bytes = static_cast<long long>(sizeof(*this) + key.size() + handles.bytes());
     for (const session::ViewportInstanceData &instance : scene.instances)
         bytes += static_cast<long long>(session::viewport_instance_bytes(instance));
     return bytes;

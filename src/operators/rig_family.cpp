@@ -302,22 +302,73 @@ CameraGizmoReading camera_gizmo_of(const EditData &edit, const session::View &vi
 
 }
 
+HandleOverlay handle_overlay_of(const EditData &edit, const session::View &view, FrameIndex frame,
+                                const ViewportSite &site) {
+    HandleOverlay overlay;
+    if (!view.display().gizmo)
+        return overlay;
+    auto &families = overlay.reading;
+    families = families_to_draw(edit, view);
+    if (!families.families_drawn)
+        return overlay;
+    values::GizmoHitRequest request;
+    std::string why;
+    if (!hit_request_of(edit, view, frame, site, &request, &why)) {
+        overlay.translate.error = overlay.rotate.error = why;
+    } else {
+        const auto &gesture = view.gesture();
+        if (gesture.dragging) {
+            auto &feedback = overlay.feedback;
+            const auto &drag = gesture.drag_request;
+            request.basis = drag.basis;
+            feedback.handle = drag.handle;
+            feedback.space = drag.space;
+            feedback.constraint = drag.constraint;
+            feedback.fixed = length(drag.turn_around) > 0.0f;
+            feedback.moving = static_cast<int>(gesture.drag_bones.size());
+            feedback.snapping = drag.snap > 0.0f;
+            feedback.angle = gesture.move_amount;
+            feedback.displacement = request.pivot - drag.pivot;
+            const auto project = [&](Vec3 p, Vec2 *pixel) {
+                return project_world_to_pixel(request.view, request.projection, site.width, site.height, p, pixel,
+                                              &why);
+            };
+            feedback.dragging = project(drag.pivot, &feedback.origin) && project(request.pivot, &feedback.end);
+            project(drag.start_ray.origin + drag.start_ray.direction, &feedback.start);
+            const bool rotate = values::gizmo_handle_is_rotate(drag.handle);
+            const Vec3 axis =
+                rotate ? values::gizmo_rotation_axis(drag) : values::gizmo_handle_axis(drag.handle, drag.basis);
+            auto anchor = request;
+            anchor.pivot = drag.pivot;
+            feedback.clockwise = dot(anchor.sightline(), axis) < 0.0f;
+            if (drag.constraint == values::GizmoConstraint::Plane) {
+                const auto axes = values::gizmo_plane_axes(drag.handle);
+                for (std::size_t i = 0; i < axes.size(); ++i)
+                    feedback.guides[i] = {anchor.screen_vector(values::gizmo_handle_axis(axes[i], drag.basis)),
+                                          axes[i]};
+            } else if (drag.constraint == values::GizmoConstraint::Axis || feedback.fixed) {
+                feedback.guides[0] = {anchor.screen_vector(axis), drag.handle};
+            }
+        }
+        if (families.translate_drawn)
+            overlay.translate = values::gizmo_handle_geometry(request);
+        if (families.rotate_drawn) {
+            request.mode = values::GizmoHandleMode::Rotate;
+            overlay.rotate = values::gizmo_handle_geometry(request);
+        }
+    }
+    families.translate_drawn = overlay.translate.ok;
+    families.rotate_drawn = overlay.rotate.ok;
+    families.families_drawn = int(families.translate_drawn) + int(families.rotate_drawn);
+    return overlay;
+}
+
 HandlesReading handles_of(const EditData &edit, const session::View &view, FrameIndex frame, const ViewportSite &site) {
     HandlesReading reading;
-    reading.reading = families_to_draw(edit, view);
-    if (reading.reading.translate_drawn) {
-        reading.translate = handle_geometry_of(edit, view, frame, site, values::GizmoHandleMode::Translate);
-        reading.reading.translate_drawn = reading.translate.ok;
-    }
-    if (reading.reading.rotate_drawn) {
-        reading.rotate = handle_geometry_of(edit, view, frame, site, values::GizmoHandleMode::Rotate);
-        reading.reading.rotate_drawn = reading.rotate.ok;
-    }
-    reading.reading.families_drawn = (reading.reading.translate_drawn ? 1 : 0) + (reading.reading.rotate_drawn ? 1 : 0);
+    static_cast<HandleOverlay &>(reading) = handle_overlay_of(edit, view, frame, site);
     reading.view = view_camera_of(edit, view, frame, site);
     reading.camera = camera_gizmo_of(edit, view, frame, site);
     reading.edit_digest = edit.identity().hex();
-    reading.dragging = view.gesture().dragging;
     return reading;
 }
 
@@ -617,8 +668,6 @@ void write_properties_data(OperatorData data, const PropertiesReading &reading) 
     data.end_object();
 }
 
-//   One family of handles: whether it was laid out at all, why not, the pixel pair it was laid out on, where its pivot
-//   stands on that screen, and one object per candidate with the two screen points it is drawn between.
 void write_handle_family_data(OperatorData data, const values::GizmoHandleGeometry &family) {
     data.key("ok").truth(family.ok);
     data.key("error").text(family.error);
@@ -634,6 +683,17 @@ void write_handle_family_data(OperatorData data, const values::GizmoHandleGeomet
         data.key("screen_a").begin_array().number(candidate.screen_a.x).number(candidate.screen_a.y).end_array();
         data.key("screen_b").begin_array().number(candidate.screen_b.x).number(candidate.screen_b.y).end_array();
         data.key("radius").number(candidate.radius);
+        data.key("constraint").text(values::gizmo_constraint_name(candidate.constraint));
+        data.key("axis")
+            .begin_array()
+            .number(candidate.axis.x)
+            .number(candidate.axis.y)
+            .number(candidate.axis.z)
+            .end_array();
+        data.key("path").begin_array();
+        for (const Vec2 p : candidate.path)
+            data.begin_array().number(p.x).number(p.y).end_array();
+        data.end_array();
         data.key("degenerate").truth(candidate.degenerate);
         data.end_object();
     }
@@ -677,7 +737,7 @@ void write_handles_data(OperatorData data, const HandlesReading &handles) {
     data.key("camera_gizmo_frame").integer(camera.frame);
     data.key("camera_gizmo_ok").truth(camera.ok);
     data.key("camera_gizmo_problem").text(camera.problem);
-    data.key("dragging").truth(handles.dragging);
+    data.key("dragging").truth(handles.feedback.dragging);
     data.key("camera_gizmo_pixel").begin_array().number(camera.pixel.x).number(camera.pixel.y).end_array();
     data.key("camera_gizmo_radius").number(camera.radius);
     data.key("edit_digest").text(handles.edit_digest);

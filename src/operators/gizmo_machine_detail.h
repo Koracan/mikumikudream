@@ -51,12 +51,7 @@ values::GizmoHandleFamilyReading families_to_draw(const EditData &edit, const se
 //   The request both the drawn handles and the hit test read: the pivot this frame puts the selection on, the local
 //   axes' basis, and the pixels the call named. One request, so drawing and hitting cannot drift apart.
 bool hit_request_of(const EditData &edit, const session::View &view, FrameIndex frame, const ViewportSite &site,
-                    values::GizmoHandleMode mode, values::GizmoHitRequest *out, std::string *error);
-
-//   The screen geometry of one family: the request says where the pivot stands this frame and which space the local
-//   axes are read in, and the one geometry function turns that into pixels.
-values::GizmoHandleGeometry handle_geometry_of(const EditData &edit, const session::View &view, FrameIndex frame,
-                                               const ViewportSite &site, values::GizmoHandleMode mode);
+                    values::GizmoHitRequest *out, std::string *error);
 
 //   The gesture a pointer or a key gave up on: the drag cells go and the rest of the cell (the frame it stands on, the
 //   pixels it was opened on, the grab it was armed with) stays where it was. One answer for every door that lets a

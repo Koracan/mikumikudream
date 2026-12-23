@@ -129,7 +129,7 @@ values::GizmoHandleFamilyReading families_to_draw(const EditData &edit, const se
 }
 
 bool hit_request_of(const EditData &edit, const session::View &view, FrameIndex frame, const ViewportSite &site,
-                    values::GizmoHandleMode mode, values::GizmoHitRequest *out, std::string *error) {
+                    values::GizmoHitRequest *out, std::string *error) {
     if (!site.known())
         return refuse(error, TextBuilder()
                                  .literal("[FAIL] gizmo: the pixels used for the handles are ")
@@ -153,7 +153,6 @@ bool hit_request_of(const EditData &edit, const session::View &view, FrameIndex 
     request.projection = matrices.projection;
     request.width = site.width;
     request.height = site.height;
-    request.mode = mode;
     if (!view.selection().controller.empty()) {
         Vec3 pivot;
         const Model *held = edit.model_at(model);
@@ -189,6 +188,9 @@ bool hit_request_of(const EditData &edit, const session::View &view, FrameIndex 
                                  .literal("[FAIL] gizmo hit: the selected bone index ")
                                  .integer(selected)
                                  .literal(" is out of range"));
+    const Vec3 fixed = session::fixed_axis_of(skeleton.bones[static_cast<std::size_t>(selected)]);
+    if (length(fixed) > 0.0f)
+        request.fixed_axis = values::gizmo_world_axis(fixed, parent_world_rotation(edit, view, frame, selected));
     request.pivot = world_translation(rows[model].bones[static_cast<std::size_t>(selected)].world);
     if (view.gesture().grab_spec.space == values::GizmoSpace::Local) {
         const HangingWorld hanging = HangingWorld::of(rows, machine_at(edit, view, frame), model);
@@ -204,18 +206,6 @@ bool hit_request_of(const EditData &edit, const session::View &view, FrameIndex 
     }
     *out = request;
     return true;
-}
-
-values::GizmoHandleGeometry handle_geometry_of(const EditData &edit, const session::View &view, FrameIndex frame,
-                                               const ViewportSite &site, values::GizmoHandleMode mode) {
-    values::GizmoHitRequest request;
-    std::string why;
-    if (!hit_request_of(edit, view, frame, site, mode, &request, &why)) {
-        values::GizmoHandleGeometry failed;
-        failed.error = why;
-        return failed;
-    }
-    return values::gizmo_handle_geometry(request);
 }
 
 session::GizmoGesture gesture_after_drag_let_go(const session::GizmoGesture &gesture) {
