@@ -11,59 +11,71 @@
 namespace mmdm {
 namespace io {
 
-//   The sink that spells an answer as one JSON object in a buffer of its own: the command line, the tests and a human
-//   reading. Its keys are the names an operator wrote, so a reader sees the same shape the other sinks hand over typed.
+//   The sink that spells an answer as one JSON value in a buffer of its own: a root scalar or list directly, a root
+//   object from its keys, and None as null when nothing was written.
 class TextSink : public DataSink {
   public:
     TextSink() { frames_.reserve(8); }
 
     void key(std::string_view name) override {
-        separate();
+        note_written();
+        if (frames_.empty()) {
+            if (root_started_)
+                return;
+            root_started_ = true;
+            root_implicit_object_ = true;
+            text_.push('{');
+            frames_.push_back(Frame{false, true});
+        }
+        Frame &top = frames_.back();
+        if (top.array)
+            return;
+        if (!top.first)
+            text_.push(',');
+        top.first = false;
         json::append_quoted(text_, name);
         text_.push(':');
         after_key_ = true;
     }
     void text(std::string_view value) override {
-        separate();
+        if (!value_start())
+            return;
         json::append_quoted(text_, value);
     }
     void integer(long long value) override {
-        separate();
+        if (!value_start())
+            return;
         json::append_integer(text_, value);
     }
     void number(double value) override {
-        separate();
+        if (!value_start())
+            return;
         json::append_number(text_, value);
     }
     void truth(bool value) override {
-        separate();
+        if (!value_start())
+            return;
         text_.literal(value ? "true" : "false");
     }
     void null() override {
-        separate();
+        if (!value_start())
+            return;
         text_.literal("null");
     }
-    void begin_object() override {
-        separate();
-        text_.push('{');
-        open(false);
-    }
+    void begin_object() override { open(false, '{'); }
     void end_object() override { shut('}'); }
-    void begin_array() override {
-        separate();
-        text_.push('[');
-        open(true);
-    }
+    void begin_array() override { open(true, '['); }
     void end_array() override { shut(']'); }
 
     std::string_view value() {
-        if (root_open_)
-            text_.push('}');
-        root_open_ = false;
-        return text_.value();
+        if (root_started_)
+            close_implicit_root();
+        return root_started_ ? text_.value() : std::string_view("null");
     }
     std::string take() {
-        value();
+        if (!root_started_)
+            return "null";
+        close_implicit_root();
         return text_.take();
     }
 
@@ -73,40 +85,52 @@ class TextSink : public DataSink {
         bool first = true;
     };
 
-    void separate() {
+    bool value_start() {
         note_written();
-        if (!root_started_) {
+        if (frames_.empty()) {
+            if (root_started_)
+                return false;
             root_started_ = true;
-            root_open_ = true;
-            text_.push('{');
-            frames_.push_back(Frame{});
+            return true;
         }
-        if (frames_.empty())
-            return;
+        Frame &top = frames_.back();
         if (after_key_) {
             after_key_ = false;
-            return;
+            return true;
         }
-        if (!frames_.back().first)
+        if (!top.first)
             text_.push(',');
-        frames_.back().first = false;
+        top.first = false;
+        return true;
     }
 
-    void open(bool array) { frames_.push_back(Frame{array, true}); }
+    void open(bool array, char brace) {
+        if (!value_start())
+            return;
+        text_.push(brace);
+        frames_.push_back(Frame{array, true});
+    }
 
     void shut(char close) {
         if (frames_.empty())
             return;
         frames_.pop_back();
         text_.push(close);
-        if (frames_.empty())
-            root_open_ = false;
+        after_key_ = false;
+    }
+
+    void close_implicit_root() {
+        if (root_implicit_object_ && frames_.size() == 1) {
+            text_.push('}');
+            frames_.pop_back();
+        }
+        root_implicit_object_ = false;
     }
 
     TextBuilder text_;
     std::vector<Frame> frames_;
     bool root_started_ = false;
-    bool root_open_ = false;
+    bool root_implicit_object_ = false;
     bool after_key_ = false;
 };
 
