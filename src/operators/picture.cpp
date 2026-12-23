@@ -53,6 +53,9 @@ struct PickReading {
 };
 
 void write_pick_data(OperatorData data, const PickReading &reading) {
+    data.nullable();
+    if (!reading.hit && !data.declaring())
+        return;
     data.key("model").text(reading.model);
     data.key("shape").text(reading.shape);
     data.key("bone").integer(reading.bone);
@@ -331,8 +334,7 @@ Answer pick_under_a_pixel(const op::pick &params, OperatorData data, const EditD
         reading.bone_name = won->controller.empty() ? won->name : std::string();
         reading.controller = won->controller;
     }
-    if (reading.hit)
-        write_pick_data(data, reading);
+    write_pick_data(data, reading);
     return answer;
 }
 
