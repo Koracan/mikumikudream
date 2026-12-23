@@ -131,6 +131,20 @@ ExportProgress last_report(ExportTable &table) {
     return table.last->report;
 }
 
+ExportProgress waited_report(ExportTable &table) {
+    std::shared_ptr<ExportFlight> flight;
+    {
+        std::lock_guard<std::mutex> lock(table.mutex);
+        reap_finished_flights(table);
+        flight = table.last;
+    }
+    if (!flight)
+        return ExportProgress{};
+    std::unique_lock<std::mutex> lock(flight->mutex);
+    flight->finished_cv.wait(lock, [&flight]() { return flight->done.load(); });
+    return flight->report;
+}
+
 bool ask_flights_to_stop(ExportTable &table) {
     std::lock_guard<std::mutex> lock(table.mutex);
     reap_finished_flights(table);
@@ -608,10 +622,11 @@ std::string bake_rules(const op::export_baked_vmd &params) {
     return {};
 }
 
-Answer progress_of_export(const op::export_progress &, ReportTo<ExportProgress> output, const EditData &,
+Answer progress_of_export(const op::export_progress &params, ReportTo<ExportProgress> output, const EditData &,
                           const session::View &, const session::EditStack &, State &state) {
     Answer answer;
-    const ExportProgress report = last_report(state.exports);
+    const ExportProgress report =
+        params.wait.value_or(false) ? waited_report(state.exports) : last_report(state.exports);
     if (!report.started) {
         answer.refuse(
             TextBuilder().literal("export_progress: refusing: no export has been started in this run, so there is no"
@@ -881,6 +896,8 @@ Answer bake_to_vmd(const op::export_baked_vmd &params, ReportTo<ExportProgress> 
                                    "an exception was thrown INSIDE THE WORKER THREAD: (not a std::exception)");
             }
             flight->done.store(true);
+            std::lock_guard<std::mutex> lock(flight->mutex);
+            flight->finished_cv.notify_all();
         });
     } catch (const std::exception &thread_error) {
         std::filesystem::remove_all(scratch, error);
@@ -910,7 +927,8 @@ MMDM_BIND(export_progress, progress_of_export, nullptr, declare_report<Report>,
           " the products that landed (each with its path, its manifest, its bytes, its sha256 and the"
           " model it carries), the temporary directory, and the problem when it did not. It writes"
           " nothing, and the window's export popup is written from this one answer. With no export"
-          " started in this run it is refused by name")
+          " started in this run it is refused by name. wait (default false) reads now; true blocks until"
+          " the export has finished and answers with its final record")
 
 MMDM_BIND(cancel_export, cancel_the_export, nullptr, declare_report<Report>,
           "ask the export that is running to stop: the worker notices at the next frame boundary, installs"

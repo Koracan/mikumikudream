@@ -27,6 +27,9 @@
 #define MMDM_EXPORT_CAMERA_FIELDS(X) \
     X(Required, std::string_view, path, "where to write the scene's camera track as a VMD")
 
+#define MMDM_EXPORT_PROGRESS_FIELDS(X) \
+    X(Optional, bool, wait, "false = read where the export stands right now, which is what this call has always done; true = block until that export has finished, then answer with its final record. With no export started in this run it is refused by name")
+
 #define MMDM_GENERATE_FIXTURES_FIELDS(X) \
     X(Required, std::string_view, output_dir, "directory to write the samples into (created if it does not exist)") \
     X(Optional, std::string_view, spec_dir, "directory of .spec files (default: <exe dir>/assets/specs, next to the executable)")
@@ -41,7 +44,7 @@
     X(Optional, long long, last_frame, "the last frame every product carries, as a whole number no earlier than first_frame; left out means the largest frame any key reaches. A frame past that one is a normal frame with no key, and a frame before first_frame is refused by name") \
     X(Optional, bool, include_physics, "true = every product carries the keys of the physics bones (the host bones of dynamic rigid bodies); false = bake without physics and leave every physics bone's track out, for a consumer that simulates physics itself; left out means true. With physics off, true still writes those keys")
 
-MMDM_CALL(export_progress, ExportProgress, MMDM_EMPTY)
+MMDM_CALL(export_progress, ExportProgress, MMDM_EXPORT_PROGRESS_FIELDS)
 MMDM_CALL(cancel_export, ExportProgress, MMDM_EMPTY)
 MMDM_CALL(export_baked_vmd, ExportProgress, MMDM_EXPORT_BAKED_FIELDS)
 MMDM_CALL(new_project, NewProjectReport, MMDM_NEW_PROJECT_FIELDS)
@@ -65,6 +68,7 @@ MMDM_CALL(_json_echo, NoReport, MMDM_JSON_ECHO_FIELDS)
 #undef MMDM_MOVE_MODEL_FIELDS
 #undef MMDM_SAVE_PROJECT_FIELDS
 #undef MMDM_EXPORT_CAMERA_FIELDS
+#undef MMDM_EXPORT_PROGRESS_FIELDS
 #undef MMDM_GENERATE_FIXTURES_FIELDS
 #undef MMDM_JSON_ECHO_FIELDS
 #undef MMDM_EXPORT_BAKED_FIELDS
