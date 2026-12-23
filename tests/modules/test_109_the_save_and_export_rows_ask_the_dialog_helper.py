@@ -73,7 +73,7 @@ import os
 out['products_there_before_the_scene_held_a_model'] = [os.path.isfile(one) for one in %(products)s]
 landed = []
 for path in %(models)s:
-    landed.append(_invoke('add_model', path=path)['data']['identity'])
+    landed.append(_invoke('add_model', path=path)['data'])
     _invoke('select_row', row='model:' + str(len(landed) - 1))
     _invoke('open_motion', path=%(motion)s)
 out['identities'] = landed

@@ -117,7 +117,11 @@ _READING = {}
 
 
 def a_channel_map(key_read):
-    return {name: curve for name, curve in ((key_read or {}).get("interpolation") or {}).items()}
+    records = key_read if isinstance(key_read, list) else ([key_read] if key_read else [])
+    channels = {}
+    for record in records:
+        channels.update(((record or {}).get("interpolation") or {}).items())
+    return channels
 
 
 def curve_problems(shot, subject):

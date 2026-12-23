@@ -95,7 +95,9 @@ for arm in arms:
     outcome = run_import(arm["pmm"])
     after = state()
     entry = {"pmm": arm["pmm"], "printed": outcome["printed"],
-             "failure": outcome["failure"], "state": after, "calls": calls[start:]}
+             "failure": outcome["failure"], "state": after,
+             "timeline": call("timeline")["data"], "config": call("config")["data"],
+             "calls": calls[start:]}
     if arm.get("project"):
         entry["saved"] = call("save_project", path=arm["project"], encoding="text")
     reading["arms"].append(entry)

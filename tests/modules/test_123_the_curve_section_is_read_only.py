@@ -225,6 +225,11 @@ def numbers_of(channel):
     return [channel.get(one) for one in ("x1", "y1", "x2", "y2")]
 
 
+def a_key(read):
+    records = read if isinstance(read, list) else [read]
+    return (records or [{}])[0] or {}
+
+
 def a_time_map(curve):
     """Where the time axis of the plot stands, as the plot's own width: the left end and the pixels per number.
 
@@ -316,7 +321,7 @@ class TheCurveSectionIsReadOnlyTest(unittest.TestCase):
         self.assertEqual([channel.get("name") for channel in shot.get("channels") or []],
                          [name for name in ("translation_x", "translation_y", "translation_z", "rotation")],
                          fold(curve))
-        wanted = (reading["bone_key"] or {}).get("interpolation") or {}
+        wanted = a_key(reading["bone_key"]).get("interpolation") or {}
         for channel in shot.get("channels") or []:
             self.assertEqual(numbers_of(channel), wanted.get(channel.get("name")),
                              "通道 %r 的四个数与 motion_key 一致: %s" % (channel.get("name"), fold(curve)))
@@ -388,8 +393,8 @@ class TheCurveSectionIsReadOnlyTest(unittest.TestCase):
         self.assertIs(reading["before_channel"]["curve"].get("all"), False, fold(switch))
         self.assertIs(reading["after_all"]["curve"].get("all"), True, "点在 All 上，它自己的格子翻了: %s"
                       % fold(reading["after_all"]["curve"].get("all")))
-        before = (reading["bone_key"] or {}).get("interpolation") or {}
-        after = (reading["key_after_all"] or {}).get("interpolation") or {}
+        before = a_key(reading["bone_key"]).get("interpolation") or {}
+        after = a_key(reading["key_after_all"]).get("interpolation") or {}
         self.assertEqual(after, before, "All 开关不写键: %s" % fold(after))
         print("[T491] all: visible=%r after=%r key untouched=%r"
               % (switch.get("visible"), reading["after_all"]["curve"].get("all"), after == before))
@@ -416,7 +421,7 @@ class TheCurveSectionIsReadOnlyTest(unittest.TestCase):
         self.assertIs(curve.get("visible"), True, fold(curve))
         self.assertEqual(curve.get("subject"), "camera", fold(curve))
         self.assertEqual(curve.get("channels"), 6, fold(curve))
-        wanted = (reading["camera_key"] or {}).get("interpolation") or {}
+        wanted = a_key(reading["camera_key"]).get("interpolation") or {}
         for channel in reading["camera"]["channels"]:
             self.assertEqual(numbers_of(channel), wanted.get(channel.get("name")), fold(curve))
         self.assertEqual(plot_problems(curve), [], fold(curve))

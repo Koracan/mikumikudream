@@ -48,7 +48,7 @@ def bones(tag):
 call("new_project")
 call("_switch_physics", on=False)
 call("add_model", path=MODEL)
-rows = call("row_model")["data"]["rows"]
+rows = call("row_model")["data"]
 bone_rows = [row for row in rows if row.get("kind") == "bone"]
 target = [row for row in bone_rows if row.get("name") == ROD]
 reading = {"rows": len(bone_rows)}
@@ -62,8 +62,8 @@ for step in range(6):
 reading["during"] = bones("during")
 reading["escape"] = call("_drag_key", key="escape")
 reading["after"] = bones("after")
-reading["undo_depth"] = call("state")["data"]["undo_depth"]
-reading["keys"] = [row.get("key_frames") for row in call("row_model")["data"]["rows"]
+reading["undo_depth"] = call("history")["data"]["depth"]
+reading["keys"] = [row.get("key_frames") for row in call("row_model")["data"]
                    if row.get("kind") == "bone" and row.get("name") == ROD]
 print(%r + json.dumps(reading, ensure_ascii=False, sort_keys=True))
 """ % (MODEL, os.path.join(TMP, "bones-%s.json"), ROD, MARK)

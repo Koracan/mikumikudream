@@ -54,8 +54,9 @@ def say(**cells):
 
 
 def history():
-    state = call("state")["data"]
-    return {"depth": state["undo_depth"], "cursor": state["undo_cursor"], "start": state["start_frame"]}
+    hist = call("history")["data"]
+    timeline = call("timeline")["data"]
+    return {"depth": hist["depth"], "cursor": hist["cursor"], "start": timeline["start_frame"]}
 
 
 def history_arm(label):
@@ -65,7 +66,7 @@ def history_arm(label):
 
 
 def select_a_bone():
-    for one in call("row_model")["data"]["rows"]:
+    for one in call("row_model")["data"]:
         if one["kind"] == "bone":
             call("select_row", row=one["identity"])
             return one["identity"]
@@ -74,7 +75,7 @@ def select_a_bone():
 
 def keys_arm(label):
     keys = {}
-    for one in call("row_model")["data"]["rows"]:
+    for one in call("row_model")["data"]:
         keys[one["identity"]] = one["key_frames"]
     say(arm="keys", label=label, frame=call("state")["data"]["frame"], keys=keys)
 
@@ -134,10 +135,10 @@ STEPS = (
                     '    return 37\n'
                     '\n'
                     'window.integer = answered\n'
-                    'before = call("state")["data"]["start_frame"]\n'
+                    'before = call("timeline")["data"]["start_frame"]\n'
                     'row("mmdm_action_edit_start_frame").trigger(None)\n'
                     'say(arm="start_frame", asked=asked, before=before,\n'
-                    '    after=call("state")["data"]["start_frame"], status=backend.property("statusText"))\n'),
+                    '    after=call("timeline")["data"]["start_frame"], status=backend.property("statusText"))\n'),
     ("start frame dismissed", 'asked = []\n'
                               '\n'
                               'def dismissed(*args, **kwargs):\n'
@@ -145,10 +146,10 @@ STEPS = (
                               '    return None\n'
                               '\n'
                               'window.integer = dismissed\n'
-                              'before = call("state")["data"]["start_frame"]\n'
+                              'before = call("timeline")["data"]["start_frame"]\n'
                               'row("mmdm_action_edit_start_frame").trigger(None)\n'
                               'say(arm="start_frame_dismissed", asked=asked, before=before,\n'
-                              '    after=call("state")["data"]["start_frame"])\n'),
+                              '    after=call("timeline")["data"]["start_frame"])\n'),
 )
 
 _READING = []

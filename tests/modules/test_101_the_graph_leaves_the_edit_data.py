@@ -44,7 +44,7 @@ def state():
 
 
 def rows():
-    return (call("row_model")["data"] or {}).get("rows") or []
+    return call("row_model")["data"] or []
 
 
 def row_of(kind, name):
@@ -56,7 +56,7 @@ def row_of(kind, name):
 
 def chain_at(frame, name):
     call("set_frame", frame=frame)
-    for chain in (call("ik_chains")["data"] or {}).get("chains") or []:
+    for chain in call("ik_chains")["data"] or []:
         if chain.get("name") == name:
             return chain
     return {}
@@ -78,25 +78,28 @@ call("add_model", path=__ARMS__)
 out["e_controllers"] = controller_names()
 out["e_pole_row"] = row_of("controller", "left_elbow_pole")
 out["e_select_pole"] = call("select_row", row=out["e_pole_row"].get("identity") or "controller:1")
+out["e_selection"] = call("selection")
 
 # A：从零开始的一条链：看 -> 写 -> 折，全程没有建图这个动作。
 call("new_project")
-call("open_session", start=0)
 call("add_model", path=__ARMS__)
 call("select_row", row="model:0")
 call("open_motion", path=__ARMS_MOTION__)
 call("set_frame", frame=10)
 out["a_chains"] = call("ik_chains")
 out["a_chain_before"] = chain_at(10, "left_arm_ik")
+out["a_row_before"] = row_of("controller", "left_arm_ik")
 out["a_target"] = [1.0, 0.5, 0.0]
 out["a_key"] = call("motion_set_key", name="left_arm_ik", frame=10, translation=out["a_target"])
 out["a_after_key"] = chain_at(10, "left_arm_ik")
+out["a_row_after"] = row_of("controller", "left_arm_ik")
 out["a_save_driving"] = call("save_project", path=__DRIVING__, encoding="text")
 out["a_save"] = call("save_project", path=__PROJECT__, encoding="text")
 
 # B：链的目标与极向量各是控制器那一组里的一行。
 out["b_rows_before"] = [{key: row.get(key) for key in ("identity", "kind", "name")} for row in rows()
                         if row.get("kind") in ("controller", "group")]
+out["b_pole_row_before"] = row_of("controller", "left_elbow_pole")
 pole_target = [0.0, 1.0, 0.0]
 out["b_pole"] = call("motion_set_key", name="left_elbow_pole", frame=10, translation=pole_target)
 out["b_goal_row"] = row_of("controller", "left_arm_ik")
@@ -115,6 +118,7 @@ with open(__OLD_PROJECT__, "w", encoding="utf-8") as handle:
     handle.write("\\n")
 call("new_project")
 out["d_open"] = call("open_project", path=__OLD_PROJECT__)
+out["d_state"] = call("state")
 
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
@@ -144,7 +148,7 @@ for frame in (9, 10):
     call("set_frame", frame=frame)
     out["dump_%d" % frame] = call("dump_bones", output=WHERE + "/bones-%d.jsonl" % frame)
     out["half_%d" % frame] = ((call("_derived_store")["data"] or {}).get("ik_half") or {})
-out["chain"] = next((chain for chain in (call("ik_chains")["data"] or {}).get("chains") or []
+out["chain"] = next((chain for chain in call("ik_chains")["data"] or []
                      if chain.get("name") == "left_arm_ik"), {})
 out["at_ten"] = worlds(WHERE + "/bones-10.jsonl")
 out["state"] = call("state")["data"]
@@ -213,16 +217,19 @@ class TheGraphLeavesTheEditDataTest(unittest.TestCase):
         reading = self.read()
         answer = reading["d_open"]
         self.assertIs(answer.get("ok"), True, "带着本仓不写的成员也照常打开: %s" % fold(answer))
-        self.assertEqual((answer.get("data") or {}).get("instances"), 1,
+        self.assertEqual(len((reading["d_state"].get("data") or {}).get("models") or []), 1,
                          "打开的是那一份工程，不多不少: %s" % fold(answer))
 
     def test_a_chain_is_read_and_written_with_no_build_call(self):
         reading = self.read()
         self.assertTrue(reading["a_chains"].get("ok"), fold(reading["a_chains"]))
         self.assertTrue(any(chain.get("name") == "left_arm_ik"
-                            for chain in (reading["a_chains"].get("data") or {}).get("chains") or []))
+                            for chain in reading["a_chains"].get("data") or []))
         self.assertTrue(reading["a_key"].get("ok"), fold(reading["a_key"]))
-        self.assertEqual((reading["a_key"].get("data") or {}).get("action"), "inserted", fold(reading["a_key"]))
+        self.assertEqual(reading["a_row_before"].get("key_frames"), [],
+                         "写键之前这一行已经有键了: %s" % fold(reading["a_row_before"]))
+        self.assertEqual(reading["a_row_after"].get("key_frames"), [10],
+                         "写下的键落在这一行上: %s" % fold(reading["a_row_after"]))
         self.assertEqual(reading["a_after_key"].get("goal_keys"), [10],
                          "写下的目标就是这一帧的一个键: %s" % fold(reading["a_after_key"]))
         self.assertTrue(reading["a_save_driving"].get("ok"), fold(reading["a_save_driving"]))
@@ -251,13 +258,14 @@ class TheGraphLeavesTheEditDataTest(unittest.TestCase):
         self.assertEqual(reading["e_pole_row"].get("key_frames"), [], fold(reading["e_pole_row"]))
         selected = reading["e_select_pole"]
         self.assertTrue(selected.get("ok"), fold(selected))
-        self.assertEqual((selected.get("data") or {}).get("controller"), "left_elbow_pole",
-                         "这一行点得中，选中的就是它: %s" % fold(selected))
+        self.assertEqual((reading["e_selection"].get("data") or {}).get("controller"), "left_elbow_pole",
+                         "这一行点得中，选中的就是它: %s" % fold(reading["e_selection"]))
 
     def test_the_controller_rows_carry_the_goal_and_the_pole(self):
         reading = self.read()
         self.assertTrue(reading["b_pole"].get("ok"), fold(reading["b_pole"]))
-        self.assertEqual((reading["b_pole"].get("data") or {}).get("action"), "inserted", fold(reading["b_pole"]))
+        self.assertEqual(reading["b_pole_row_before"].get("key_frames"), [],
+                         "写键之前极向量这一行已经有键了: %s" % fold(reading["b_pole_row_before"]))
         goal_row = reading["b_goal_row"]
         self.assertEqual(goal_row.get("kind"), "controller", fold(goal_row))
         self.assertEqual(goal_row.get("name"), "left_arm_ik")

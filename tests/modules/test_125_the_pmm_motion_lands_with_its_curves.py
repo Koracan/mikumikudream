@@ -118,10 +118,13 @@ def motion_problems(reading):
         problems.append("%d open_motion calls for one model" % (len(answers),))
     else:
         data = answers[0]["data"]
-        wanted = {"bone_keys": 4, "morph_keys": 3, "ik_keys": 0, "max_key_frame": 20}
+        wanted = {"bone_keys": 4, "morph_keys": 3, "ik_keys": 0}
         for name, count in wanted.items():
             if data.get(name) != count:
                 problems.append("the answer says %s=%r while the file carries %d" % (name, data.get(name), count))
+        if arm.get("timeline", {}).get("max_key_frame") != 20:
+            problems.append("the scene's last key sits at %r while the file carries 20"
+                            % (arm.get("timeline", {}).get("max_key_frame"),))
     return problems
 
 

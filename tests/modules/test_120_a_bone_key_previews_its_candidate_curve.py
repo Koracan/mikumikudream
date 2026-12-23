@@ -60,7 +60,8 @@ def properties():
 
 
 def a_key(bone, frame):
-    return call("motion_key", name=bone, frame=frame)["data"] or {}
+    records = call("motion_key", name=bone, frame=frame)["data"] or []
+    return records[0] if records else {}
 
 
 def translation():
@@ -68,7 +69,8 @@ def translation():
 
 
 def where_the_hand_stands():
-    return {"depth": state().get("undo_depth"), "identity": state().get("edit_identity")}
+    return {"depth": (call("history")["data"] or {}).get("depth"),
+            "identity": (call("_appearance")["data"] or {}).get("edit_identity")}
 
 
 def showed(frame):

@@ -63,7 +63,10 @@ BENT = __BENT__
 
 def checkpoint(label):
     # 一段脚本是一层作用域：这一格就是那一步，松开之后的那次写才落得下来。
-    return call("push_checkpoint", label=label)
+    before = call("history")["data"]
+    call("push_checkpoint", label=label)
+    after = call("history")["data"]
+    return {"before": before, "after": after, "appended": after != before}
 
 
 def widgets():
@@ -85,9 +88,10 @@ def a_draft(shot):
         return False
     frame = shot.get("key_frame")
     if shot.get("subject") == "bone":
-        key = call("motion_key", name=BONE, frame=frame)["data"]
+        records = call("motion_key", name=BONE, frame=frame)["data"] or []
     else:
-        key = call("camera_key", frame=frame)["data"]
+        records = call("camera_key", frame=frame)["data"] or []
+    key = records[0] if records else {}
     four = ((key or {}).get("interpolation") or {}).get(shot.get("active"))
     return [shot.get(one) for one in ("x1", "y1", "x2", "y2")] != (four or [])
 
@@ -101,19 +105,21 @@ def framing():
 
 
 def depth():
-    return (call("state")["data"] or {}).get("undo_depth")
+    return (call("history")["data"] or {}).get("depth")
 
 
 def cursor():
-    return (call("state")["data"] or {}).get("undo_cursor")
+    return (call("history")["data"] or {}).get("cursor")
 
 
 def bone_key():
-    return call("motion_key", name=BONE, frame=KEY)["data"] or {}
+    records = call("motion_key", name=BONE, frame=KEY)["data"] or []
+    return records[0] if records else {}
 
 
 def camera_key():
-    return call("camera_key", frame=CAMERA_KEY)["data"] or {}
+    records = call("camera_key", frame=CAMERA_KEY)["data"] or []
+    return records[0] if records else {}
 
 
 def an_active(shot):
@@ -418,7 +424,7 @@ def a_checkpoint(shot):
 
 
 def appended(shot):
-    return (a_checkpoint(shot).get("data") or {}).get("checkpoint")
+    return (a_checkpoint(shot) or {}).get("appended")
 
 
 def preview_problems(reading, subject, bent):

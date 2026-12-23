@@ -25,12 +25,11 @@ TMP = tmp_root.tmp_dir("t05-the-import-and-open-rows")
 PROJECT = os.path.join(TMP, "one-model.project.mmdm")
 MARK = "[T4107] "
 
-CELLS = ("model_path", "project_path")
 PROBE = """
 out['unchanged'] = before == after
-out['before'] = dict((cell, before.get(cell)) for cell in __CELLS__)
-out['after'] = dict((cell, after.get(cell)) for cell in __CELLS__)
-""".replace("__CELLS__", repr(CELLS))
+out['before'] = {"model_path": (before.get("model") or {}).get("path"), "project_path": before.get("project_path")}
+out['after'] = {"model_path": (after.get("model") or {}).get("path"), "project_path": after.get("project_path")}
+"""
 
 ROWS = (
     {"action": "mmdm_action_import_pmx", "answer": "model", "cell": "model_path"},

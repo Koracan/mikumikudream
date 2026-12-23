@@ -62,6 +62,14 @@ def state():
     return invoke("state")["data"]
 
 
+def attached():
+    return invoke("config")["data"]["view_attached"]
+
+
+def depth():
+    return invoke("history")["data"]["depth"]
+
+
 def row(name):
     return scene.findChild(QObject, name)
 
@@ -73,7 +81,7 @@ def the_menu(row_identity, item=None):
 
 
 def a_bone_row():
-    for one in invoke("row_model")["data"]["rows"]:
+    for one in invoke("row_model")["data"]:
         if one["kind"] == "bone":
             return one["identity"]
     return None
@@ -90,20 +98,20 @@ REQUESTS = (
     ("setup", 'invoke("new_project")\n'
               'invoke("add_model", path=MODEL)\n'
               'window.refresh_widgets()\n'
-              'say(arm="setup", attached=state()["view_attached"], depth=state()["undo_depth"],\n'
+              'say(arm="setup", attached=attached(), depth=depth(),\n'
               '    tick=row(ATTACH).property("checked"))\n'),
     ("the camera row's menu in zh", 'zh = words("zh")\n'
                                     'say(arm="menu", language="zh", expect=zh["expect_label"], menu=the_menu(CAMERA))\n'),
-    ("choosing it", 'before = {"attached": state()["view_attached"], "depth": state()["undo_depth"]}\n'
+    ("choosing it", 'before = {"attached": attached(), "depth": depth()}\n'
                     'menu = the_menu(CAMERA, 0)\n'
                     'say(arm="chosen", language="zh", menu=menu, before=before,\n'
-                    '    after={"attached": state()["view_attached"], "depth": state()["undo_depth"]})\n'),
-    ("the row after it", 'say(arm="after", attached=state()["view_attached"], depth=state()["undo_depth"],\n'
+                    '    after={"attached": attached(), "depth": depth()})\n'),
+    ("the row after it", 'say(arm="after", attached=attached(), depth=depth(),\n'
                          '    tick=row(ATTACH).property("checked"))\n'),
-    ("choosing it again", 'before = {"attached": state()["view_attached"], "depth": state()["undo_depth"]}\n'
+    ("choosing it again", 'before = {"attached": attached(), "depth": depth()}\n'
                           'menu = the_menu(CAMERA, 0)\n'
                           'say(arm="again", menu=menu, before=before,\n'
-                          '    after={"attached": state()["view_attached"], "depth": state()["undo_depth"]})\n'),
+                          '    after={"attached": attached(), "depth": depth()})\n'),
     ("the camera row's menu in en", 'en = words("en")\n'
                                     'say(arm="menu", language="en", expect=en["expect_label"], menu=the_menu(CAMERA))\n'),
     ("the other rows", 'bone = a_bone_row()\n'

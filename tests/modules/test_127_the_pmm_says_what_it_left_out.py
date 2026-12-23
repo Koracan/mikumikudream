@@ -159,7 +159,8 @@ def the_window():
             after = _line(port, prelude + STATUS, "[STATUS]")
             state = _line(port, prelude + STATE, "[STATE]")
             arms.append({"pmm": path, "before": _last_said(before), "after": _last_said(after),
-                         "status": after["status"], "instances": state["instances"], "dirty": state["dirty"]})
+                         "status": after["status"], "instances": len(state.get("models") or []),
+                         "dirty": state["dirty"]})
         _CACHE.update({"port": port, "reading": {"arms": arms}, "paths": paths})
     except BaseException:
         port.close()

@@ -150,8 +150,8 @@ def camera_problems(reading):
         problems.append("the first camera key looks at %r" % (first["look_at"],))
     if first["ix"] != list(CURVES):
         problems.append("the first camera key's x curve is %r while the file carries %r" % (first["ix"], CURVES))
-    if reading["arms"][2]["state"]["max_key_frame"] != 77:
-        problems.append("the scene's last key sits at %r" % (reading["arms"][2]["state"]["max_key_frame"],))
+    if reading["arms"][2]["timeline"]["max_key_frame"] != 77:
+        problems.append("the scene's last key sits at %r" % (reading["arms"][2]["timeline"]["max_key_frame"],))
     bare = reading["projects"]["bare"]["scene"]["camera_keys"]
     if [key["frame"] for key in bare] != [0]:
         problems.append("a file with no camera keyframe and its start camera at frame 0 left %r in the scene"
@@ -165,8 +165,8 @@ def camera_problems(reading):
 def naming_problems(reading):
     problems = []
     arm = reading["arms"][1]
-    if arm["state"]["instances"] != 1:
-        problems.append("one of the three models can be read and the scene holds %d" % (arm["state"]["instances"],))
+    if len(arm["state"]["models"]) != 1:
+        problems.append("one of the three models can be read and the scene holds %d" % (len(arm["state"]["models"]),))
     said = arm["printed"]
     if MISSING not in said:
         problems.append("the model whose file is missing is not named (%r)" % (said,))
@@ -185,22 +185,22 @@ def state_problems(reading):
             problems.append("the %s import left the project path %r instead of empty" % (name, state["project_path"]))
         if not state["dirty"]:
             problems.append("the %s import left the session clean" % (name,))
-    if reading["arms"][0]["state"]["instances"] != 2:
-        problems.append("two models landed and the state counts %d" % (reading["arms"][0]["state"]["instances"],))
-    if reading["arms"][0]["state"]["physics"] is not True:
+    if len(reading["arms"][0]["state"]["models"]) != 2:
+        problems.append("two models landed and the state counts %d" % (len(reading["arms"][0]["state"]["models"]),))
+    if reading["arms"][0]["config"]["physics"] is not True:
         problems.append("the file's physics mode is on and the scene says %r"
-                        % (reading["arms"][0]["state"]["physics"],))
-    if reading["arms"][1]["state"]["physics"] is not False:
+                        % (reading["arms"][0]["config"]["physics"],))
+    if reading["arms"][1]["config"]["physics"] is not False:
         problems.append("the file's physics mode is off and the scene says %r"
-                        % (reading["arms"][1]["state"]["physics"],))
+                        % (reading["arms"][1]["config"]["physics"],))
     return problems
 
 
 def code_page_problems(reading):
     problems = []
     arm = reading["arms"][4]
-    if arm["state"]["instances"] != 1:
-        problems.append("the project another code page wrote imported %d model(s)" % arm["state"]["instances"])
+    if len(arm["state"]["models"]) != 1:
+        problems.append("the project another code page wrote imported %d model(s)" % len(arm["state"]["models"]))
         return problems
     project = reading["projects"]["elsewhere"]
     wanted = os.path.normcase(os.path.normpath(os.path.join(support.TMP, ELSEWHERE + ".pmx")))
@@ -236,8 +236,8 @@ class TheProjectBuildsTheSceneTest(unittest.TestCase):
         problems = state_problems(self.reading)
         self.assertEqual(problems, [], "\n".join(problems))
         print("[PMM] state: instances=%r dirty=%r physics=%r"
-              % (self.reading["arms"][0]["state"]["instances"], self.reading["arms"][0]["state"]["dirty"],
-                 self.reading["arms"][0]["state"]["physics"]))
+              % (len(self.reading["arms"][0]["state"]["models"]), self.reading["arms"][0]["state"]["dirty"],
+                 self.reading["arms"][0]["config"]["physics"]))
 
     def test_a_project_saved_under_another_code_page_finds_its_model(self):
         problems = code_page_problems(self.reading)

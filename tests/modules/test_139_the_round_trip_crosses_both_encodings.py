@@ -39,23 +39,22 @@ import os
 
 def camera_reading():
     keys = []
-    for row in (call("row_model")["data"] or {}).get("rows") or []:
+    for row in call("row_model")["data"] or []:
         if row.get("kind") != "camera":
             continue
         for frame in row.get("key_frames") or []:
-            key = call("camera_key", frame=frame)["data"] or {}
-            if key.get("found") and "distance" in key:
-                keys.append(key)
+            keys.extend(call("camera_key", frame=frame)["data"] or [])
     return {"keys": keys}
 
 
 def reading():
     state = call("state")["data"] or {}
-    return {"digest": call("digest", scope="edit_data")["data"]["value"],
-            "instances": state.get("instances"),
-            "model_path": state.get("model_path"),
-            "has_motion": state.get("has_motion"),
-            "save_point": state.get("save_point"),
+    model = state.get("model") or {}
+    return {"digest": call("digest", scope="edit_data")["data"],
+            "instances": len(state.get("models") or []),
+            "model_path": model.get("path"),
+            "has_motion": model.get("has_motion"),
+            "dirty": state.get("dirty"),
             "project_path": state.get("project_path"),
             "timeline": call("timeline")["data"],
             "rows": call("row_model")["data"],
@@ -232,10 +231,9 @@ def arm_problems(scene):
         if held.get("project_path") != scene.get("path"):
             problems.append("%r: the %s path says the project lives at %r after opening that very file"
                             % (scene.get("path"), name, held.get("project_path")))
-        if held.get("save_point") != held.get("digest"):
-            problems.append("%r: the %s path stands at save point %s where the value it opened answers %s"
-                            % (scene.get("path"), name, short(held.get("save_point"), 64),
-                               short(held.get("digest"), 64)))
+        if held.get("dirty") is not False:
+            problems.append("%r: the %s path came back dirty after opening the file it had just written"
+                            % (scene.get("path"), name))
     return problems
 
 

@@ -63,7 +63,10 @@ BENT = __BENT__
 
 
 def checkpoint(label):
-    return call("push_checkpoint", label=label)
+    before = call("history")["data"]
+    call("push_checkpoint", label=label)
+    after = call("history")["data"]
+    return {"before": before, "after": after, "appended": after != before}
 
 
 def widgets():
@@ -82,9 +85,10 @@ def a_draft(shot):
         return False
     frame = shot.get("key_frame")
     if shot.get("subject") == "bone":
-        key = call("motion_key", name=BONE, frame=frame)["data"]
+        records = call("motion_key", name=BONE, frame=frame)["data"] or []
     else:
-        key = call("camera_key", frame=frame)["data"]
+        records = call("camera_key", frame=frame)["data"] or []
+    key = records[0] if records else {}
     four = ((key or {}).get("interpolation") or {}).get(shot.get("active"))
     return [shot.get(one) for one in ("x1", "y1", "x2", "y2")] != (four or [])
 
@@ -93,12 +97,19 @@ def state():
     return call("state")["data"] or {}
 
 
+def first_record(read):
+    records = read if isinstance(read, list) else [read]
+    return (records or [{}])[0] or {}
+
+
 def a_shot(extra):
-    out = {"curve": curve(), "bone": call("motion_key", name=BONE, frame=KEY)["data"] or {},
-           "bone_at_prev": call("motion_key", name=BONE, frame=PREV)["data"] or {},
-           "camera": call("camera_key", frame=CAMERA_KEY)["data"] or {},
-           "depth": state().get("undo_depth"), "cursor": state().get("undo_cursor"),
-           "identity": state().get("edit_identity")}
+    hist = call("history")["data"] or {}
+    out = {"curve": curve(),
+           "bone": first_record(call("motion_key", name=BONE, frame=KEY)["data"]),
+           "bone_at_prev": first_record(call("motion_key", name=BONE, frame=PREV)["data"]),
+           "camera": first_record(call("camera_key", frame=CAMERA_KEY)["data"]),
+           "depth": hist.get("depth"), "cursor": hist.get("cursor"),
+           "identity": (call("_appearance")["data"] or {}).get("edit_identity")}
     out.update(extra)
     return out
 
@@ -246,7 +257,7 @@ def a_checkpoint(shot):
 
 
 def appended(shot):
-    return (a_checkpoint(shot).get("data") or {}).get("checkpoint")
+    return (a_checkpoint(shot) or {}).get("appended")
 
 
 def interpolation(shot, prev=False):

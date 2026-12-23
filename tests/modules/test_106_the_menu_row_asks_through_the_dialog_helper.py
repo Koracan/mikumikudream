@@ -18,16 +18,17 @@ ANSWERED = 37
 MARK = "[T4106] "
 
 PROBE = """
-out['start_before'] = before['start_frame']
-out['start_after'] = after['start_frame']
+out['start_before'] = start_before
+out['start_after'] = _invoke('timeline')['data']['start_frame']
 """
+BEFORE = 'start_before = _invoke("timeline")["data"]["start_frame"]\n'
 
 _ARMS = {}
 
 
 def an_arm(name, *arguments):
     if name not in _ARMS:
-        _ARMS[name] = menu_row_support.run_row(*arguments)
+        _ARMS[name] = menu_row_support.run_row(*arguments, before=BEFORE)
     return _ARMS[name]
 
 

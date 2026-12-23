@@ -80,9 +80,9 @@ def places_problems(reading):
     references = [os.path.basename(model["reference"]) for model in models]
     if references != ["single-joint-pendulum.pmx", "collision-pair.pmx"]:
         problems.append("the models are %r, not the file's own order" % (references,))
-    if reading["arms"][0]["state"]["instances"] != 2:
+    if len(reading["arms"][0]["state"]["models"]) != 2:
         problems.append("two models landed and the scene counts %d"
-                        % (reading["arms"][0]["state"]["instances"],))
+                        % (len(reading["arms"][0]["state"]["models"]),))
     document = reading.get("document") or pmm.load(reading["file"])
     wanted = ([(0, FIRST_AT, FIRST_TURN), (FIRST_KEY[0], FIRST_KEY[1], FIRST_KEY[2])],
               [(0, SECOND_AT, SECOND_TURN), (SECOND_KEY[0], SECOND_KEY[1], SECOND_KEY[2])])

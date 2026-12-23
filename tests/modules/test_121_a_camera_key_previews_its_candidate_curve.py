@@ -56,11 +56,13 @@ def framing():
 
 
 def a_key(frame):
-    return call("camera_key", frame=frame)["data"] or {}
+    records = call("camera_key", frame=frame)["data"] or []
+    return records[0] if records else {}
 
 
 def where_the_hand_stands():
-    return {"depth": state().get("undo_depth"), "identity": state().get("edit_identity")}
+    return {"depth": (call("history")["data"] or {}).get("depth"),
+            "identity": (call("_appearance")["data"] or {}).get("edit_identity")}
 
 
 def showed(frame):

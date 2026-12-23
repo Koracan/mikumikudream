@@ -81,7 +81,11 @@ def state():
 
 
 def playing():
-    return call("playback")["data"]["playing"]
+    return call("playback")["data"]
+
+
+def config():
+    return call("config")["data"] or {}
 
 
 def roster():
@@ -96,7 +100,8 @@ def panel_cells():
 def display(gizmo):
     #   The four display cells as they stand after a call that names one of them: naming the value that switch already
     #   carries is the call that changes nothing.
-    answer = call("render_display", gizmo=gizmo)["data"]
+    call("render_display", gizmo=gizmo)
+    answer = call("_display_switches")["data"] or {}
     return dict((name, answer[name]) for name in ("gizmo", "grid", "axes", "overlay"))
 
 
@@ -128,18 +133,18 @@ REQUESTS = (
     ("physics click", 'before = ticks()\n'
                       'row("mmdm_action_view_physics").trigger(None)\n'
                       'say(arm="clicks", label="the physics row", before=before, after=ticks())\n'),
-    ("after the physics click", 'say(arm="physics", label="after the physics row", on=state()["physics"],\n'
+    ("after the physics click", 'say(arm="physics", label="after the physics row", on=config()["physics"],\n'
                                 '    tick=tick("mmdm_action_view_physics"))\n'),
     ("physics through the operator", 'call("_switch_physics", on=True)\nsay(arm="step")\n'),
-    ("after the physics operator", 'say(arm="physics", label="the physics moved", on=state()["physics"],\n'
+    ("after the physics operator", 'say(arm="physics", label="the physics moved", on=config()["physics"],\n'
                                    '    tick=tick("mmdm_action_view_physics"))\n'),
     ("attach click", 'before = ticks()\n'
                      'row("mmdm_action_view_attach").trigger(None)\n'
                      'say(arm="clicks", label="the attach row", before=before, after=ticks())\n'),
-    ("after the attach click", 'say(arm="attach", label="after the attach row", attached=state()["view_attached"],\n'
+    ("after the attach click", 'say(arm="attach", label="after the attach row", attached=config()["view_attached"],\n'
                                '    tick=tick("mmdm_action_view_attach"))\n'),
     ("attach through the operator", 'call("attach_view", attached=False)\nsay(arm="step")\n'),
-    ("after the attach operator", 'say(arm="attach", label="the attach moved", attached=state()["view_attached"],\n'
+    ("after the attach operator", 'say(arm="attach", label="the attach moved", attached=config()["view_attached"],\n'
                                   '    tick=tick("mmdm_action_view_attach"))\n'),
     ("playing click", 'before = ticks()\n'
                       'row("mmdm_action_play_pause").trigger(None)\n'
@@ -180,7 +185,8 @@ REQUESTS = (
               'before = state()["frame"]\n'
               'row("mmdm_action_step_back_one").trigger(None)\n'
               'out["the first frame"] = [before, state()["frame"]]\n'
-              'say(arm="steps", frames=out, start=state()["start_frame"], max=state()["max_key_frame"])\n' % (
+              'timeline = call("timeline")["data"]\n'
+              'say(arm="steps", frames=out, start=timeline["start_frame"], max=timeline["max_key_frame"])\n' % (
                   tuple(STEPS),)),
     ("keys", 'scene.requestActivate()\n'
              'assert QTest.qWaitForWindowFocused(scene)\n'

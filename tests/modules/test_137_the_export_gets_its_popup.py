@@ -242,7 +242,7 @@ def _run_the_arm():
             lambda one: one["popup"] and one["popup"][2] > 0 and one["popup"][3] > 0,
             attempts=200, what="the popup taking its geometry")
         arm["first_running"] = _wait(port, lambda one: one["popup"]["running"] and one["popup"]["frames"] > 0 and
-                                     one["progress"]["frames"] > 0, "the export moving past its first frame")
+                                     one["progress"]["frame_last"] > 0, "the export moving past its first frame")
         arm["block"] = _ask(port, _script(BLOCK))
         arm["second"] = _ask(port, _script(SECOND))
         arm["cancel"] = _ask(port, _script(CANCEL))
@@ -319,9 +319,9 @@ class TheExportPopupTest(unittest.TestCase):
         self.assertEqual(later["popup"]["total"], later["progress"]["frame_total"],
                          "the popup's total is not the export's: %r / %r"
                          % (later["popup"]["total"], later["progress"]["frame_total"]))
-        self.assertLessEqual(later["popup"]["frames"], later["progress"]["frames"],
+        self.assertLessEqual(later["popup"]["frames"], later["progress"]["frame_last"],
                              "the popup is ahead of the export it reads: %r / %r"
-                             % (later["popup"]["frames"], later["progress"]["frames"]))
+                             % (later["popup"]["frames"], later["progress"]["frame_last"]))
         geometry = arm["geometry"]
         window = geometry["window"]
         popup = geometry["popup"]
@@ -373,19 +373,19 @@ class TheExportPopupTest(unittest.TestCase):
                         % (end["progress"],))
         self.assertEqual(end["popup"]["button"], "close", "the cancelled popup's key is %r" % (end["popup"]["button"],))
         self.assertTrue(end["popup"]["visible"], "the cancelled popup disappeared: %r" % (end["popup"],))
-        self.assertEqual(end["popup"]["frames"], end["progress"]["frames"],
+        self.assertEqual(end["popup"]["frames"], end["progress"]["frame_last"],
                          "the popup says %r frames and the export says %r"
-                         % (end["popup"]["frames"], end["progress"]["frames"]))
+                         % (end["popup"]["frames"], end["progress"]["frame_last"]))
         self.assertEqual(end["popup"]["text"], end["progress"]["problem"],
                          "the cancelled popup does not carry the export's own verdict")
-        self.assertIn(str(end["progress"]["cancel_frame"]), end["popup"]["text"],
+        self.assertIn(str(end["progress"]["frame_last"]), end["popup"]["text"],
                       "the cancelled popup does not name the frame it stopped on: %r" % (end["popup"]["text"][:220],))
         close = arm["cancel_close"]
         self.assertTrue(close["visible_after_escape"], "escape closed the finished popup")
         self.assertFalse(close["popup"]["visible"], "the close key did not take the popup away: %r"
                          % (close["popup"],))
         print("%s cancelled at %r of %r; text names it; close=%r" %
-              (MARK, end["progress"]["cancel_frame"], end["progress"]["frame_total"], close["popup"]["visible"]))
+              (MARK, end["progress"]["frame_last"], end["progress"]["frame_total"], close["popup"]["visible"]))
 
     def test_the_finished_popup_names_the_files_that_landed_and_their_bytes(self):
         arm = the_arm()
@@ -399,8 +399,8 @@ class TheExportPopupTest(unittest.TestCase):
         self.assertFalse(popup["running"], "the popup still runs after the bake: %r" % (popup,))
         self.assertEqual(popup["button"], "close", "the finished popup's key is %r" % (popup["button"],))
         self.assertTrue(popup["visible"], "the finished popup disappeared: %r" % (popup,))
-        self.assertEqual(popup["frames"], progress["frames"], "the popup's frames are not the export's: %r / %r"
-                         % (popup["frames"], progress["frames"]))
+        self.assertEqual(popup["frames"], progress["frame_last"], "the popup's frames are not the export's: %r / %r"
+                         % (popup["frames"], progress["frame_last"]))
         self.assertEqual(popup["total"], progress["frame_total"], "the popup's total is not the export's: %r / %r"
                          % (popup["total"], progress["frame_total"]))
         self.assertEqual(len(progress["products"]), 1,
@@ -410,15 +410,15 @@ class TheExportPopupTest(unittest.TestCase):
         self.assertFalse(close["popup"]["visible"], "the close key did not take the finished popup away: %r"
                          % (close["popup"],))
         print("%s finished: products=%r bytes=%r close=%r" %
-              (MARK, progress["products_landed"], product["bytes"], close["popup"]["visible"]))
+              (MARK, len(progress["products"]), product["bytes"], close["popup"]["visible"]))
 
     def test_a_batch_popup_counts_the_files_it_was_asked_for(self):
         arm = the_arm()
         end = arm["batch_end"]
         progress = end["progress"]
-        self.assertEqual((progress["products_wanted"], progress["products_landed"]), (2, 2),
+        self.assertEqual((progress["products_wanted"], len(progress["products"])), (2, 2),
                          "the batch was asked for %r product(s) and landed %r: %r"
-                         % (progress["products_wanted"], progress["products_landed"], progress.get("problem")))
+                         % (progress["products_wanted"], len(progress["products"]), progress.get("problem")))
         total = sum(one["bytes"] for one in progress["products"])
         self.assertFalse(arm["batch_close"]["popup"]["visible"], "the close key did not take the batch popup away")
         print("%s batch: %r" % (MARK, end["popup"]["text"][:160]))

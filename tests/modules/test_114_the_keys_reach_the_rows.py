@@ -80,12 +80,14 @@ def invoke(name, **params):
 
 
 def cells():
-    return {"state": invoke("state"), "display": invoke("_display_switches"), "playback": invoke("playback")}
+    return {"state": invoke("state"), "display": invoke("_display_switches"), "playback": invoke("playback"),
+            "config": invoke("config"), "timeline": invoke("timeline"), "history": invoke("history"),
+            "edit_identity": invoke("_appearance")["edit_identity"]}
 
 
 def select_a_bone():
     #   The keypose row writes the pose of the bone this scene has selected, so one has to be selected for it to write.
-    for one in invoke("row_model")["rows"]:
+    for one in invoke("row_model"):
         if one["kind"] == "bone":
             invoke("select_row", row=one["identity"])
             return one["identity"]
@@ -126,7 +128,7 @@ def a_selected_key():
     #   The four clipboard rows work on the keys the time view has selected, so one key has to stand selected before
     #   either road is driven.
     reset()
-    for one in invoke("row_model")["rows"]:
+    for one in invoke("row_model"):
         if one["kind"] == "bone" and one["key_frames"]:
             frame = one["key_frames"][0]
             invoke("_select_key", row=one["identity"], frame=frame, mode="replace")
@@ -360,16 +362,17 @@ def the_reading():
 
 def the_edit(reading):
     """The edit a history row moves, without the counters that say where in a longer stack it stands."""
-    state = reading["state"]
-    return dict((name, state[name]) for name in ("edit_identity", "max_key_frame", "start_frame", "frame"))
+    return {"edit_identity": reading["edit_identity"],
+            "max_key_frame": reading["timeline"]["max_key_frame"],
+            "start_frame": reading["timeline"]["start_frame"],
+            "frame": reading["state"]["frame"]}
 
 
 def comparable(reading):
     #   A running playback walks the cursor by itself, so the frame it stands on is the clock's and not the row's.
     out = json.loads(json.dumps(reading))
-    if out["playback"]["playing"]:
+    if out["playback"]:
         out["state"]["frame"] = None
-        out["playback"]["frame"] = None
     return out
 
 

@@ -43,23 +43,23 @@ import mmdm
 
 def camera_reading():
     keys = []
-    for row in (call("row_model")["data"] or {}).get("rows") or []:
+    for row in call("row_model")["data"] or []:
         if row.get("kind") != "camera":
             continue
         for frame in row.get("key_frames") or []:
-            key = call("camera_key", frame=frame)["data"] or {}
-            if key.get("found") and "distance" in key:
-                keys.append(key)
+            keys.extend(call("camera_key", frame=frame)["data"] or [])
     return keys
 
 
 def readings():
     state = call("state")["data"] or {}
-    return {"digest": call("digest", scope="edit_data")["data"]["value"],
-            "instances": state.get("instances"), "start_frame": state.get("start_frame"),
-            "max_key_frame": state.get("max_key_frame"), "has_motion": state.get("has_motion"),
-            "timeline": call("timeline")["data"],
-            "rows": call("row_model")["data"]["rows_total"],
+    timeline = call("timeline")["data"] or {}
+    return {"digest": call("digest", scope="edit_data")["data"],
+            "instances": len(state.get("models") or []), "start_frame": timeline.get("start_frame"),
+            "max_key_frame": timeline.get("max_key_frame"),
+            "has_motion": (state.get("model") or {}).get("has_motion"),
+            "timeline": timeline,
+            "rows": len(call("row_model")["data"] or []),
             "camera": camera_reading()}
 
 
@@ -110,7 +110,7 @@ out["off_set_wrote_nothing"] = not __os_path_exists__(__NEVER__)
 # 打开失败时，当前打开的那份工程一格都不动。
 call("open_project", path=__BINARY__)
 kept = {"project_path": (call("state")["data"] or {}).get("project_path"),
-        "digest": call("digest", scope="edit_data")["data"]["value"]}
+        "digest": call("digest", scope="edit_data")["data"]}
 with open(__BINARY__, "rb") as handle:
     held = handle.read()
 broken = {}
@@ -124,7 +124,7 @@ for name, mutate in (("compression", lambda raw: raw[:12] + bytes([7]) + raw[13:
     broken[name] = call("open_project", path=path)
 out["broken"] = broken
 out["kept_after_failures"] = {"project_path": (call("state")["data"] or {}).get("project_path"),
-                              "digest": call("digest", scope="edit_data")["data"]["value"]}
+                              "digest": call("digest", scope="edit_data")["data"]}
 out["kept"] = kept
 
 # 不有限的浮点：两条编码在写的时候都拒绝，句子点名同一格。
