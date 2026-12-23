@@ -225,30 +225,24 @@ void ModelMovedReport::write(OperatorData data) const {
 }
 
 MMDM_BIND(add_model, model_file_added, nullptr, declare_report<Report>,
-          "append one model file to the scene: the file is read through the same asset cache a project load"
-          " reads its models through, the model joins the end of the scene's order with its own number, and"
-          " the models that were there keep their identity and their motion. The selection is"
-          " stood on the model this call appended (its identity and nothing else), so the next call of the"
-          " session is about the model that was just imported. Its data says what landed:"
-          " model is the position it took, identity the number the pool gave it, bones how many it carries,"
-          " instances and order the scene it joined")
+          "append one model file to the scene: the model joins the end of the scene's order with its own "
+          "number, the models that were there keep their identity and motion, and the selection stands on "
+          "the appended model. Its data says what landed: model is the position it took, identity its "
+          "number, bones how many it carries, instances and order the scene it joined")
 
 MMDM_BIND(delete_model, model_taken_out, nullptr, declare_report<Report>,
-          "take one model instance out of the scene: its motion goes with it, and the models"
-          " after it move up by one position and keep their own numbers. Its data says"
-          " The selection lands on the model that takes the removed one's place - the one at that position,"
-          " and the last one when the removed model stood at the end - while it stood on the removed model,"
-          " and on no model when the scene is left holding none; a selection on another model does not move."
-          " Its data says"
-          " what went: model, identity, bone_keys and morph_keys of the motion that went with it, and the"
-          " instances and order the scene holds afterwards")
+          "take one model instance out of the scene: its motion goes with it, and the models after it move "
+          "up by one position and keep their own numbers. When the selection stood on the removed model it "
+          "lands on the model that takes its place - the one at that position, or the last one when the "
+          "removed model stood at the end - and on no model when the scene is left holding none; a "
+          "selection on another model does not move. Its data says what went: model, identity, bone_keys "
+          "and morph_keys of the motion that went with it, and the instances and order the scene holds "
+          "afterwards")
 
 MMDM_BIND(move_model, model_moved, nullptr, declare_report<Report>,
-          "move one model instance to another position in the scene's order: the order is edit data, and"
-          " nothing but the order moves - every model keeps its own number, its"
-          " motion and where that motion puts it. A move to the position the model already"
-          " stands on moves nothing and is refused by name. Its data says what"
-          " moved: identity, from, to, instances and the order the scene stands in afterwards")
+          "move one model instance to another position in the scene's order. Only the order changes: every "
+          "model keeps its own number, its motion and where that motion puts it. Its data says what moved: "
+          "identity, from, to, instances and the order the scene stands in afterwards")
 
 }
 }

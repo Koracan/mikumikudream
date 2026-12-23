@@ -257,15 +257,14 @@ AnswerWith<EditData> ik_snapshot_written(const op::ik_snapshot &args, OperatorDa
 
 }
 
-MMDM_BIND(
-    ik_snapshot, ik_snapshot_written, nullptr, declare_ik_snapshot_data,
-    "make the pose this frame shows the goal of one IK chain, so the chain starts from where the arm already stands"
-    " instead of from the rest pose: the end bone's world position becomes the goal value's translation (a chain the"
-    " model derives keeps it in that bone's own key, a generated chain in that controller's own track) and, for a"
-    " chain whose goal is a controller, the turn that keeps the end bone's orientation becomes that key's rotation."
-    " A frame the chain already answers on keeps the rotation its cell already says, because the pose shown there"
-    " already is the chain's answer. The value goes through the door a motion key is written through, so one call is"
-    " one key at one frame and one step of the undo stack; no_op means the cell already read exactly this value")
+MMDM_BIND(ik_snapshot, ik_snapshot_written, nullptr, declare_ik_snapshot_data,
+          "make the pose this frame shows the goal of one IK chain, so the chain starts from where the arm "
+          "already stands instead of the rest pose: the end bone's world position becomes the goal value's "
+          "translation (a derived chain keeps it in that bone's own key, a generated chain in that controller's "
+          "own track) and, for a chain whose goal is a controller, the turn that keeps the end bone's orientation "
+          "becomes that key's rotation. A frame the chain already answers on keeps the rotation its cell already "
+          "says. The write is one key at one frame and one undo step; no_op means the cell already read exactly "
+          "this value")
 
 }
 }

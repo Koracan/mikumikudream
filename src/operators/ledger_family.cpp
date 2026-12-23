@@ -225,46 +225,30 @@ Answer fail_on_purpose(const op::_fail_on_purpose &, const EditData &, const ses
 
 }
 
-MMDM_BIND(
-    _no_op, no_op, nullptr, declare_no_op_data,
-    "reach the door and return: this call reads no cell of the three values, writes none, and answers no_op. It is"
-    " what one call costs when the call itself is the only thing the call does")
+MMDM_BIND(_no_op, no_op, nullptr, declare_no_op_data,
+          "do nothing and answer no_op; it reads no cell of the session's three values and writes none")
 
 MMDM_BIND(_derived_store, account_of_store, nullptr, declare_ledger_data,
-          "this layer's store, read now: the cells it holds, the bytes each of them stands for, the cap"
-          " it settles to, how many cells a cap has dropped so far, and how many times the surface of one"
-          " asset was built. The parsed assets are the asset cache's own account and are not in this one."
-          " It is a reading: no cell is filled or dropped by it")
+          "what the derived store holds: its cells, the bytes each stands for, the cap it settles to, how "
+          "many cells the cap has dropped, and how many times an asset's surface was built. Parsed assets "
+          "are not counted here")
 
-MMDM_BIND(
-    _derived_store_budget, cap_of_store, nullptr, declare_moved_ledger_data,
-    "set the cap this layer's store settles to: bytes = the cap in bytes (a positive whole number; 0 and negative"
-    " are refused by name). A cap over the store drops whole cells the cheapest to rebuild first - the resolved"
-    " profile, where the keys of one leaf reach, the frame notebook, then a model's product evidence - and the store"
-    " settles when the call's scope closes. It writes none of the three values; written says the cap moved")
+MMDM_BIND(_derived_store_budget, cap_of_store, nullptr, declare_moved_ledger_data,
+          "set the byte cap of the derived store; cells over the cap are dropped. It writes none of the session's "
+          "three values; written says the cap moved")
 
-MMDM_BIND(
-    _world_diagnostics, account_of_world, nullptr, declare_world_diagnostics_data,
-    "what this layer's world has paid, read now: how many times it was built over the stepper's whole life, how"
-    " many times a snapshot put it back, how many frames such a tail replayed, whether the last read was a hit (the"
-    " world took no substep), how many substeps that read took, how many steps the world has taken over its whole"
-    " life, and how long the last read took in milliseconds. Its preroll object is what the pre-roll of the world in"
-    " hand ran: whether there was a world to ask, the two lengths it was seeded with, the dynamic bodies it moved,"
-    " the steps it took and the three residuals it settled to (reported, never judged). None of it is a cell of any"
-    " of the three values: it is the cost's own reading, and it fills and moves nothing")
+MMDM_BIND(_world_diagnostics, account_of_world, nullptr, declare_world_diagnostics_data,
+          "the world's cost counters, read now: builds, snapshots put back, frames replayed, the last read's hit "
+          "and substep count, total steps, last read milliseconds, and the pre-roll run's seed lengths, bodies, "
+          "steps and residuals. It changes nothing")
 
-MMDM_BIND(
-    _fail_on_purpose, fail_on_purpose, nullptr, declare_no_data,
-    "throw instead of answering: the one call this table has so that what a layer does with a call that threw can be"
-    " judged from outside. It takes no parameter, reads and writes none of the three values, and never answers")
+MMDM_BIND(_fail_on_purpose, fail_on_purpose, nullptr, declare_no_data,
+          "throw an exception instead of answering; it takes no parameter and changes nothing")
 
-MMDM_BIND(
-    reset_physics, world_thrown_away, nullptr, declare_reset_world_data,
-    "discard the world this layer's store holds: every body, every snapshot and the key it was built on go with it,"
-    " the next read builds one again, the frame number does not move, the motion is untouched, and the count of"
-    " builds carries on because it belongs to the stepper. A store that holds no world"
-    " has nothing to reseed and is refused by name; written says there was a world to throw away and this call is"
-    " where it went")
+MMDM_BIND(reset_physics, world_thrown_away, nullptr, declare_reset_world_data,
+          "discard the current physics world so the next read starts from a fresh one; the frame does not move "
+          "and the motion is untouched. A world that has nothing to reset is refused by name; written says a "
+          "world was discarded")
 
 }
 }

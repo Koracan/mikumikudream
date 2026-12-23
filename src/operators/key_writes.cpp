@@ -528,35 +528,24 @@ AnswerWith<EditData> selected_key_deleted(const op::_delete_key &, ReportTo<Dele
     return an_answer(std::move(landing));
 }
 
-MMDM_BIND(
-    motion_set_key, named_key_set, nullptr, declare_report<Report>,
-    "insert or replace one key at (name, frame), leaving every other key untouched: a name that is a bone of"
-    " the model writes that bone's key, and a name the model's chain plan names writes that controller's own key -"
-    " one record either way, with the same four curves. This call writes the key's translation, its rotation and any"
-    " number of its channel curves, and a part it leaves out keeps what the key already reads - a frame with no key"
-    " reads the motion's own sampling there, curves included. A curve that really differs from the key's own drops"
-    " the VMD interpolation block the file gave it. A name that is neither is refused with both readings named. Its"
-    " data is the key as it now reads, plus action (inserted or replaced); no_op means the key already read exactly"
-    " these numbers and curves, so nothing was written")
+MMDM_BIND(motion_set_key, named_key_set, nullptr, declare_report<Report>,
+          "insert or replace one key of a bone or controller at one frame, leaving every other key untouched; a "
+          "name that is neither is refused with both readings named. Its data is the key as it now reads plus "
+          "action (inserted or replaced); no_op means the key already read exactly these numbers and curves, so "
+          "nothing was written")
 
 MMDM_BIND(motion_delete_key, named_key_deleted, nullptr, declare_report<Report>,
-          "delete one key at (name, frame), leaving every other key untouched: a name that is a"
-          " bone of the model deletes that bone's key, a name the model's chain plan names deletes"
-          " that controller's own key, and deleting the last key of a track takes the track with it")
+          "delete one key of a bone or controller at one frame, leaving every other key untouched: deleting "
+          "the last key of a track takes the track with it")
 
 MMDM_BIND(keypose, pose_pinned, nullptr, declare_report<Report>,
-          "write this frame's keys for every row the selection holds. A row the gesture"
-          " candidate holds is written as the numbers that candidate shows, and a row it does not hold as the"
-          " motion's (or the camera track's) own value at that frame; a bone, a morph and the scene camera are"
-          " the three subjects, and the candidate the keys now carry is dropped; no_op means every row"
-          " already carried exactly the numbers that Return would write, so nothing was written")
+          "write this frame's keys for every row the selection holds: a row the gesture candidate holds is "
+          "written as the candidate's numbers, and a row it does not hold as the motion's (or camera "
+          "track's) own value at that frame. The candidate pose is dropped afterwards; no_op means every "
+          "row already carried those numbers, so nothing was written")
 
 MMDM_BIND(_delete_key, selected_key_deleted, nullptr, declare_report<Report>,
-          "delete every key this session has selected, and nothing else: each row goes through its own"
-          " writer - a bone key through motion_delete_key, a morph key through"
-          " motion_delete_morph_key and a camera key of the scene's track through"
-          " camera_delete_key. The view is not written: the selected"
-          " keys and the rest of the selection stay where they are. Its data is one number: how many keys"
-          " the call took away, never the keys themselves: _delete_key")
+          "delete every selected key from the session's motion and camera track, leaving the selection as "
+          "it stands. Its data is how many keys the call took away")
 }
 }

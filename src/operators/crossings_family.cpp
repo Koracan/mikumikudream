@@ -638,19 +638,16 @@ Answer crossings_of_one_frame(const op::crossings &args, OperatorData data, cons
 }
 
 MMDM_BIND(crossings, crossings_of_one_frame, the_call_this_names, declare_crossings_data,
-          "measure self-intersections of the current model at one export preview frame. This read shares physics "
-          "history with bone_world_matrices and simulates only as far as the requested frame when needed. "
-          "Candidates reuse that frame's physics write-back without rerunning physics or editing the motion. "
-          "Each bone pair is measured in both directions (A's vertices against B's surface, and the reverse); a vertex "
-          "belongs to the bone its largest weight names, so a bone never pairs with itself. A point stands "
-          "inside that face only where its perpendicular foot falls on the face itself and it "
-          "stands no deeper than twice the room behind that face. A face with no room behind it - a sheet - "
-          "has no inside, so nothing stands in it. A depth counts only inside (min_depth_cm, reach_cm): "
-          "deeper reads zero, shallower does not count. Only candidates with no effective turn, such as {}, also "
-          "report frame_hits and frame_deepest_cm and list the frame's own crossing directions. Each candidate "
-          "reports the pairs touched, hits and depths, pose cost, results by group pair, bones whose key would be "
-          "overwritten and up to k bone pairs. Each row includes push_cm, the mean displacement out of the surface. "
-          "Distances are in centimetres (8 cm per model unit).")
+          "measure self-intersections of the current model at one export preview frame. Each bone pair is "
+          "measured in both directions; a vertex belongs to the bone its largest weight names, so a bone "
+          "never pairs with itself. A point stands inside a face only where its perpendicular foot falls on "
+          "the face itself and it stands no deeper than twice the room behind that face; a sheet has no "
+          "inside, so nothing stands in it. Depth limits and result caps come from the call's parameters. "
+          "Candidates with no effective turn also report frame_hits, frame_deepest_cm and the frame's own "
+          "crossing directions. Each candidate reports the pairs touched, hits and depths, pose cost, "
+          "results by group pair, bones whose key would be overwritten and up to the requested number of "
+          "bone pairs. Each row includes push_cm, the mean displacement out of the surface. Distances are "
+          "in centimetres (8 cm per model unit)")
 
 }
 }

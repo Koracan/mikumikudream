@@ -707,27 +707,24 @@ AnswerWith<EditData> folded_records(const op::fold_records &, ReportTo<FoldRecor
     return an_answer(std::move(landing));
 }
 MMDM_BIND(motion_delete_morph_key, morph_key_deleted, nullptr, declare_report<Report>,
-          "delete one morph key at (morph, frame), leaving every other key untouched: deleting the"
-          " last key of a track takes the track with it")
+          "delete one morph key at one frame, leaving every other key untouched: deleting the last key of a "
+          "track takes the track with it")
 
 MMDM_BIND(motion_set_morph_key, morph_key_set, nullptr, declare_report<Report>,
-          "insert or replace one morph key at (morph, frame), leaving every other key untouched: a name"
-          " this model does not carry is refused by name, because a write never creates a morph. Its data"
-          " says what happened: no_op means the key already carried exactly this weight, so nothing was"
-          " written; written means the key was written, and action says whether it"
-          " was inserted or replaced")
+          "insert or replace one morph key at one frame, leaving every other key untouched; a morph this "
+          "model does not carry is refused by name, because a write never creates a morph. Its data says "
+          "what happened: no_op means the key already carried exactly this weight, so nothing was written; "
+          "written means the key was written, and action says whether it was inserted or replaced")
 
-MMDM_BIND(
-    fold_records, folded_records, nullptr, declare_report<Report>,
-    "fold every frame of this session that carries more than one record onto that frame's first record in canonical"
-    " order, in one step: the action's four track lists of every model and the scene's own camera track, and not"
-    " one byte else. The first record is the one the evaluator reads at that frame, so every frame evaluates to the"
-    " same pose and the same framing it did before. Its data says how many frames of each list it folded and how"
-    " many records went; a session with no such frame answers no_op and writes nothing")
+MMDM_BIND(fold_records, folded_records, nullptr, declare_report<Report>,
+          "fold every frame of this session that carries more than one record onto that frame's first record in "
+          "canonical order, across every model's action tracks and the scene's camera track, changing nothing "
+          "else. Every frame keeps the same pose and framing it evaluated to before. Its data says how many "
+          "frames of each list it folded and how many records went; a session with no such frame answers no_op")
 
 MMDM_BIND(camera_delete_key, camera_key_deleted, nullptr, declare_report<Report>,
-          "delete one camera key of this scene's track at (frame), leaving every other camera key"
-          " untouched: a frame with two records is ambiguous and refused")
+          "delete one camera key of this scene's track at one frame, leaving every other camera key "
+          "untouched: a frame with two records is ambiguous and refused")
 
 }
 }

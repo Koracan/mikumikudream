@@ -138,14 +138,10 @@ Answer curve_plot_read(const op::curve_plot &args, OperatorData data, const Edit
 
 }
 
-MMDM_BIND(
-    curve_plot, curve_plot_read, nullptr, declare_curve_plot_data,
-    "read the plot a curve is drawn in and where a press on it lands."
-    " It answers the"
-    " rectangle inside the extent it is given, the two handles, the sampled polyline, which handle a press at point"
-    " lands on, whether that point is still on the plot, and the four numbers a drag of the held handle to that point"
-    " drafts. The key editor draws and presses with this same geometry, so what that plot draws and what this answer"
-    " says are one reading; it reads no cell of the three values and writes none")
+MMDM_BIND(curve_plot, curve_plot_read, nullptr, declare_curve_plot_data,
+          "read the plot a curve is drawn in and where a press on it lands: the rectangle inside the given "
+          "extent, the two handles, the sampled polyline, which handle a press at a point lands on, whether that "
+          "point is still on the plot, and the four numbers a drag of the held handle to that point drafts")
 
 }
 }

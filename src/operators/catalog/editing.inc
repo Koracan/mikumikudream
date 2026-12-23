@@ -46,9 +46,10 @@
     MMDM_EDITING_KEY_NAME(X) \
     X(Required, long long, frame, \
       "the frame to key: any non-negative frame below the absurd bound. A frame past the motion's last key extends" \
-      " the motion there") \
-    X(Optional, Triple, translation, "x,y,z in MMD units, written exactly as given") \
-    X(Optional, Quad, rotation, "x,y,z,w quaternion in VMD order, written exactly as given") \
+      " the motion there. A frame with no key reads the motion's own sampling there, curves included; a curve this" \
+      " call gives that really differs from the key's own drops the VMD interpolation block the file gave it") \
+    X(Optional, Triple, translation, "x,y,z in MMD units, written exactly as given; left out keeps the key's existing translation, or on a frame with no key the motion's own sampled value there") \
+    X(Optional, Quad, rotation, "x,y,z,w quaternion in VMD order, written exactly as given; left out keeps the key's existing rotation, or on a frame with no key the motion's own sampled value there") \
     X(Optional, BoneCurves, interpolation, camera_interpolation_help()) \
     X(Optional, std::string_view, model, \
       "which model this call writes into, by the identity the readings report (#3)")
@@ -116,7 +117,8 @@
     X(Required, long long, frame, "the frame this record starts at") \
     X(Optional, std::string_view, target_model, \
       "the identity of the model the node hangs on (#3, written the way the readings write a model); left out together" \
-      " with target_bone means this frame's record says the node hangs on nothing") \
+      " with target_bone means this frame's record says the node hangs on nothing; naming only one of the two is" \
+      " refused by name") \
     X(Optional, std::string_view, target_bone, \
       "the name of the bone the node hangs on, in the target model's skeleton; left out together with target_model" \
       " means this frame's record says the node hangs on nothing") \

@@ -702,23 +702,15 @@ Answer solve_one_chain_towards_a_point(const op::ik_solve &args, OperatorData da
 
 }
 
-MMDM_BIND(
-    ik_solve, solve_one_chain_towards_a_point, the_call_this_names, declare_ik_solve_data,
-    "one chain solved towards a point the call names, without writing anything: the point arrives either as a world"
-    " point (goal_world, in MMD units) or as the value the chain's goal cell would carry (translation), and both"
-    " cells come back, the one the call gave echoed as it stood and the other one landed in this frame's space. The"
-    " chain is solved whether or not this frame's switch turns it on - driven says whether it does - and its links"
-    " start from the pose their own keys give them, which is where the engine's own solve starts them too. The solver"
-    " is the one the engine runs for that chain: a chain the model derives is solved by the evaluation's own PMX IK on"
-    " this frame's pose, and a chain this tool planned is solved the way the controller half solves it. Per link the"
-    " answer carries the world it stands in and the cells a key on it would carry (translation, rotation - normalized,"
-    " w never negative - and limited, say this link's own limit box moved the answer); those cells are walked into the"
-    " pose a write of them lands, append transforms included, so the end bone's world position and orientation are the"
-    " foot a sparse key leaves rather than the pose a solve leaves half applied. The rest of the answer: the solver's"
-    " outcome, the rounds it took (loops), the residual in centimetres and beyond_reach_cm, how far past the chain's"
-    " own length the point stands, signed - the two read apart, which is what tells a solve that missed from a chain"
-    " that cannot reach. pose_farthest_cm, pose_mean_travel_cm and pose_farthest_bone say what the trial moved, over"
-    " the bones the chain moves. No physics runs and no key is written")
+MMDM_BIND(ik_solve, solve_one_chain_towards_a_point, the_call_this_names, declare_ik_solve_data,
+          "solve one IK chain towards a point the call names, without writing anything. The call names the target "
+          "as a world point or as the chain's goal value; both cells come back, the one given echoed as it stood "
+          "and the other landed in this frame's space. The chain is solved whether or not this frame's switch "
+          "turns it on (driven says whether it does), starting from the pose its own keys give its links. Per "
+          "link the answer carries its world and the cells a key would carry (translation, rotation, normalized "
+          "with w never negative, and limited), together with the solver's outcome, loop count, residual in "
+          "centimetres and beyond_reach_cm, and how far the trial pose moved (pose_farthest_cm, "
+          "pose_mean_travel_cm, pose_farthest_bone). No physics runs and no key is written")
 
 }
 }

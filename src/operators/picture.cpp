@@ -527,31 +527,21 @@ void RenderedFrameReport::write(OperatorData data) const {
     data.end_array();
 }
 
-MMDM_BIND(
-    pick, pick_under_a_pixel, nullptr, declare_report<Report>,
-    "what one viewport pixel has under it, read now: the handle that holds the pixel (a bone marker - a circle for a"
-    " bone that cannot translate and a square for one that can - a controller's marker, or the scene camera's gaze"
-    " dot), the bone or controller it belongs to, the camera-space depth the choice was made on, how far the pixel is"
-    " from that marker's centre, and how many markers this model puts under it at all. It picks the markers the overlay"
-    " draws and nothing else: a pixel that holds no marker is answered as empty, which is not a failure. The canvas it"
-    " reads on is the pixel pair the call itself names: the window reads it off its own viewport widget and a script"
-    " declares its own")
+MMDM_BIND(pick, pick_under_a_pixel, nullptr, declare_report<Report>,
+          "what one viewport pixel has under it: the handle that holds the pixel (a bone marker - a circle for a "
+          "bone that cannot translate and a square for one that can - a controller's marker, or the scene "
+          "camera's gaze dot), the bone or controller it belongs to, the camera-space depth the choice was made "
+          "on, how far the pixel is from that marker's centre, and how many markers this model puts under it. It "
+          "picks only the markers the overlay draws; a pixel holding no marker is answered as empty, which is not "
+          "a failure")
 
-MMDM_BIND(
-    render_frame, frame_drawn_to_a_file, frame_call_names, declare_report<Report>,
-    "draw the frame this session stands on into a PNG: the camera is the one this viewport looks through, the display"
-    " switches are the ones this view already holds, nothing moves, and the answer names the file it wrote and the"
-    " renderer that drew it. With part_colours on, every material segment is painted in the colour of the group its"
-    " surface belongs to and the answer carries the table that colour came from; the cpu raster is refused by name for"
-    " that cell. Both renderers draw the batch this session's assembly hands over - one geometry, one material"
-    " section, one overlay fact set - and the cpu raster reads no material field while the gpu one draws the whole"
-    " material and the bone overlay. The picture is drawn at the size of the canvas this call stands on, and its bones"
-    " are the store's own evaluation of that frame at the export rule's world, so the same value at the same frame"
-    " draws the same bytes however the world got there. The picture is a product on disk: this call writes no cell of"
-    " the three values")
+MMDM_BIND(render_frame, frame_drawn_to_a_file, frame_call_names, declare_report<Report>,
+          "draw the frame this session stands on into a PNG: the camera is the one the view looks through, the "
+          "display switches are the ones the view holds, and nothing moves; the answer names the file it wrote "
+          "and the renderer that drew it. The same value at the same frame draws the same bytes")
 
 MMDM_BIND(_pixel_of, pixel_one_bone_stands_on, nullptr, declare_report<Report>,
-          "the pixel one bone stands on in this viewport at the frame the session stands on")
+          "the pixel one bone stands on in this view at the frame the session stands on")
 
 BonePixel pixel_of_a_bone(const EditData &edit, const session::View &view, ViewportSite site, int bone) {
     BonePixel out;

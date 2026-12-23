@@ -150,15 +150,11 @@ AnswerWith<EditData> ik_key_written(const op::ik_set_key &params, ReportTo<IkKey
     return an_answer(std::move(next));
 }
 
-MMDM_BIND(
-    ik_set_key, ik_key_written, nullptr, declare_report<Report>,
-    "write this frame's switch of one IK chain: driven=true makes that frame IK driven, driven=false switches it off,"
-    " and a call that names no driven takes this frame's switch record out, so the chain reads on from there the way"
-    " a track with no record does. The switch is the motion's own IK track for the bone the chain reports as its"
-    " switch_bone, so a record holds until the next one and a frame with no record for it is driven. Asking for the"
-    " state the frame already has writes nothing (no_op); written says this call landed the record and cleared says"
-    " it took the record out, with driven the state the frame reads after the call. A chain's goal and pole are not"
-    " cells of this call: their native values are keys of the motion (motion_set_key, motion_delete_key) and the"
-    " world point a chain should start from is ik_snapshot's.")
+MMDM_BIND(ik_set_key, ik_key_written, nullptr, declare_report<Report>,
+          "write this frame's switch of one IK chain. The switch is the motion's IK track for the chain's switch "
+          "bone; a record holds until the next one, and a frame with no record is driven. Asking for the state "
+          "the frame already has writes nothing (no_op); written says this call landed the record and cleared "
+          "says it took the record out, with driven the state the frame reads after the call. A chain's goal and "
+          "pole are not written by this call")
 }
 }

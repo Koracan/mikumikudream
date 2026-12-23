@@ -186,33 +186,23 @@ void FrameStepReport::write(OperatorData data) const {
 
 void StartFrameReport::write(OperatorData data) const { write_start_frame_data(data, start_frame, frame, moved); }
 
-MMDM_BIND(
-    set_frame, cursor_stands_on_frame, nullptr, declare_report<Report>,
-    "scrub the session to a frame. It writes the view (where the cursor stands, and the candidate"
-    " pose a cursor move drops) and brings the world to that frame; the start frame is the only bound, so a frame"
-    " past the last key is a legal frame, and a frame before the start frame is refused by name rather than silently"
-    " clamped. Its data answers the frame, the start frame, the last frame the keys reach, whether the view moved"
-    " (written, or no_op when it already stood there) and what the world read cost: hit, substeps, world_builds,"
-    " came_from_frame and walked_frames")
+MMDM_BIND(set_frame, cursor_stands_on_frame, nullptr, declare_report<Report>,
+          "scrub the session to one frame: it moves the cursor, drops any candidate pose a cursor move discards, "
+          "and brings the world to that frame. Its data answers the frame, the start frame, the last frame the "
+          "keys reach, whether the view moved (written, or no_op when it already stood there) and what the world "
+          "read cost: hit, substeps, world_builds, came_from_frame and walked_frames")
 
-MMDM_BIND(
-    step_frame, cursor_steps_from_where_it_stands, nullptr, declare_report<Report>,
-    "move the cursor by a relative number of frames. The start frame is the only end a step is"
-    " clamped to: a step back before it lands on it and the answer says so (clamped, with the frame it asked for),"
-    " a step past the last key is not clamped at all, and zero is refused by name. It brings the world to the frame"
-    " it lands on, writes the view and nothing else, and answers the same frame and world cells set_frame answers,"
-    " written when the cursor moved and no_op when it already stood on the frame the step lands on, which is what a"
-    " step clamped at the start frame does")
+MMDM_BIND(step_frame, cursor_steps_from_where_it_stands, nullptr, declare_report<Report>,
+          "move the cursor by a relative number of frames. It brings the world to the frame it lands on, writes "
+          "the view and nothing else, and answers the same frame and world cells a scrub does, written when the "
+          "cursor moved and no_op when it already stood on the landing frame")
 
-MMDM_BIND(
-    set_start_frame, start_frame_written, nullptr, declare_report<Report>,
-    "move the one writable end of the timeline. It writes the edit data's own start frame (the"
-    " project file carries it), and a cursor that stood before the new start frame is brought to"
-    " it in the same write, so the session never stands on a frame its timeline no longer begins at. The range is 0"
-    " to the largest frame number: anything else is refused by name and neither the start frame nor the cursor"
-    " moves. Keys before the new start frame stay in the motion (they are hidden, not deleted). Its data answers the"
-    " start frame, the frame the cursor stands on afterwards and whether this call moved anything (written, or no_op"
-    " when the timeline already began there)")
+MMDM_BIND(set_start_frame, start_frame_written, nullptr, declare_report<Report>,
+          "move the one writable end of the timeline. It writes the edit data's own start frame, and a cursor "
+          "that stood before the new start frame is brought to it in the same write, so the session never stands "
+          "before the timeline's start. Keys before the new start frame stay in the motion, hidden rather than "
+          "deleted. Its data answers the start frame, the frame the cursor stands on afterwards and whether this "
+          "call moved anything (written, or no_op when the timeline already began there)")
 
 }
 }

@@ -389,24 +389,20 @@ Answer product_of_one_model(const op::evidence &params, OperatorData data, const
 }
 
 MMDM_BIND(state, state_of_session, nullptr, declare_report<Report>,
-          "the live state of this session, read now: not a cached copy of a previous call. Its data carries"
-          " the cells this session's three values decide, one key per cell, plus the save point this layer's"
-          " own state holds beside them")
+          "the live state of this session: the cells this session's three values decide, one key per cell, "
+          "plus the save point beside them")
 
 MMDM_BIND(_phases, phase_ledger, nullptr, declare_phases_data,
-          "how long each phase of this session's work has taken so far, read off the one ledger every host"
-          " keeps: one object per phase with calls and ms, plus samples_us - the last durations it was asked"
-          " for through (samples), oldest first, which is what a median or a p95 is read from")
+          "how long each phase of this session's work has taken so far: one object per phase with its call "
+          "count and milliseconds, plus the latest requested durations (samples_us), oldest first")
 
 MMDM_BIND(_appearance, picture, nullptr, declare_appearance_data,
-          "the picture in hand: the batch of bytes the last assembly handed over, with the frame it was"
-          " assembled for and whether it is the version this session is at. This reading assembles"
-          " nothing")
+          "the picture in hand: the bytes of the last assembled frame, the frame they were assembled for, "
+          "and whether they are the session's current version")
 
 MMDM_BIND(evidence, product_of_one_model, nullptr, declare_evidence_data,
-          "the product the motion of the model this call names encodes to right now: which model it is,"
-          " its byte count, the sha256 of those bytes, and how many bone / morph / camera keys are in"
-          " them. One version of that motion is encoded once")
+          "the encoded product of the named model's motion right now: which model it is, its byte count, "
+          "the sha256 of those bytes, and how many bone / morph / camera keys are in them")
 
 }
 }

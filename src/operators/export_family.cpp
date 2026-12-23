@@ -921,36 +921,24 @@ Answer bake_to_vmd(const op::export_baked_vmd &params, ReportTo<ExportProgress> 
 }
 
 MMDM_BIND(export_progress, progress_of_export, nullptr, declare_report<Report>,
-          "where the export this run is running (or the one it ran last) stands, read now: whether one is"
-          " running at all, the frames delivered (+1 per frame, monotonically non-decreasing), the stage"
-          " it is inside, whether it has finished, was cancelled or failed, the models it was asked for,"
-          " the products that landed (each with its path, its manifest, its bytes, its sha256 and the"
-          " model it carries), the temporary directory, and the problem when it did not. It writes"
-          " nothing, and the window's export popup is written from this one answer. With no export"
-          " started in this run it is refused by name. wait (default false) reads now; true blocks until"
-          " the export has finished and answers with its final record")
+          "where the export this run is running (or the one it ran last) stands: whether one is running at "
+          "all, the frames delivered, the stage it is inside, whether it has finished, was cancelled or "
+          "failed, the models it was asked for, the products that landed (each with its path, its manifest, "
+          "its bytes, its sha256 and the model it carries), the temporary directory, and the problem when "
+          "it did not. It writes nothing. With no export started in this run it is refused by name")
 
 MMDM_BIND(cancel_export, cancel_the_export, nullptr, declare_report<Report>,
-          "ask the export that is running to stop: the worker notices at the next frame boundary, installs"
-          " nothing (the files that were already there keep their bytes) and deletes its temporary directory"
-          " as it winds down, while the reading export_progress names where the cancel landed; this run is"
-          " free for another export right away. With no export running there is nothing to cancel, and the"
-          " call is refused by name")
+          "ask the running export to stop: it installs no product, leaves files already on disk as they "
+          "are, and frees the run for another export. With no export running there is nothing to cancel "
+          "and the call is refused by name")
 
 MMDM_BIND(export_baked_vmd, bake_to_vmd, bake_rules, declare_report<Report>,
-          "bake the models this call names, each with the motion it has in this scene, and write one VMD per model with"
-          " the manifest that says what it was baked from beside it: the"
-          " world the bake walks is the whole scene's and it is walked ONCE, so the other models' rigid bodies collide"
-          " with every written one, and each product carries its own model's bones and shapes and no camera key at"
-          " all (the scene's camera track has its own door, export_camera). A manifest lands beside its product under"
-          " that product's own name with .manifest.json. A model with no motion of its own still"
-          " bakes: the world can move it. The products carry the frames first_frame..last_frame, which default to this"
-          " session's start frame and the largest frame any key reaches; the world is always seeded at the start frame"
-          " and walked to last_frame, so cutting a product short changes which frames are written, never where their"
-          " values come from. Left out (or None) means the current model and one path. include_physics (default"
-          " true) says whether a product carries the keys of its physics bones (the host bones of dynamic rigid"
-          " bodies); false bakes without physics and leaves every physics bone's track out, for a consumer that"
-          " simulates physics itself")
+          "bake the named models with the motion each has in this scene, writing one VMD per model and a "
+          "manifest beside it that says what it was baked from. The world the bake simulates is the whole "
+          "scene's, so the other models' rigid bodies collide with every written one; each product carries "
+          "its own model's bones and shapes and no camera key. A manifest lands beside its product under "
+          "that product's own name with .manifest.json. A model with no motion of its own still bakes: the "
+          "world can move it")
 
 }
 }

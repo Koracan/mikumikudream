@@ -776,30 +776,21 @@ std::vector<std::string> viewport_key_choices() { return viewport_key_values(); 
 std::vector<std::string> view_pointer_phase_choices() { return phase_values(); }
 std::vector<std::string> view_pointer_button_choices() { return button_values(); }
 
-MMDM_BIND(
-    beat, beat_this_call_walks, nullptr, declare_report<Report>,
-    "hand the session one beat of the picture: walk the playback one frame, or carry the real-time world one frame on"
-    " when the playback stands still, and assemble the batch of bytes this frame stands on for the canvas the call"
-    " names. The assembled batch waits in this layer's store for the front end that draws it; a caller that already"
-    " holds the batch this beat composes says so with held and nothing is assembled. Its data is the session's own"
-    " facts: which way the beat went, whether the world advanced or was carried, how far it has moved, the frame this"
-    " session stands on, the canvas, whether a batch was assembled, and the key that names that batch")
+MMDM_BIND(beat, beat_this_call_walks, nullptr, declare_report<Report>,
+          "hand the session one beat of the picture: walk the playback one frame, or advance the real-time world "
+          "one frame when playback stands still, and assemble this frame's batch of bytes for the canvas the call "
+          "names. Its data is the session's own facts: which way the beat went, whether the world advanced or was "
+          "carried, how far it has moved, the frame this session stands on, the canvas, whether a batch was "
+          "assembled, and the key that names that batch")
 
-MMDM_BIND(
-    _pointer_step, pointer_this_call_steps, nullptr, declare_report<Report>,
-    "one phase of a pointer event at one pixel of the canvas the call names: a middle drag navigates the camera this"
-    " view looks through, and the left or the right button takes one step of the gizmo's own state machine. The pixel"
-    " and the canvas belong to whoever holds the widget, so both arrive as parameters and this call reads no widget."
-    " Its data is the phase it was, whether it was the camera's step instead of the gizmo's, and the cells of the step"
-    " the machine answered")
+MMDM_BIND(_pointer_step, pointer_this_call_steps, nullptr, declare_report<Report>,
+          "one phase of a pointer event at one pixel of the canvas the call names: a middle drag navigates the "
+          "camera the view looks through, and the left or right button takes one step of the gizmo's own state "
+          "machine. Its data is the phase it was, whether it was the camera's step instead of the gizmo's, and "
+          "the cells of the step the machine answered")
 
-MMDM_BIND(
-    _drag_key, drag_key_this_call_types, nullptr, declare_report<Report>,
-    "type one key into the viewport and answer the view it left: g and r open a drag on the pixel the pointer last"
-    " stood at, x, y and z cycle the running drag axis world, local and then free (shift excludes that axis), digits,"
-    " period, decimal, minus, plus and backspace type an exact number into the drag, return or enter confirms it,"
-    " escape lets it go and space plays. The pointer pixel and the canvas arrive as parameters, so this call reads no"
-    " widget: a call that opens or retargets a drag without them is refused by name")
+MMDM_BIND(_drag_key, drag_key_this_call_types, nullptr, declare_report<Report>,
+          "type one key into the viewport and answer the view it leaves")
 
 }
 }

@@ -204,14 +204,11 @@ Answer bone_worlds_at_one_frame(const op::bone_world_matrices &args, OperatorDat
 }
 
 MMDM_BIND(bone_world_matrices, bone_worlds_at_one_frame, bone_world_rules, declare_bone_world_data,
-          "the world matrix of each named bone in the pose the export preview's world has settled at one frame: the"
-          " frame's own motion, with the world's write-back folded in and the controller half run, which is the pose"
-          " crossings reads. Every row is 16 numbers in the row-major layout dump_bones writes, translation at 3, 7 and"
-          " 11. keyed says the edit data's motion carries a key on that bone at that frame, not"
-          " that the value holds: a key the world or a chain overwrites is what crossings' overwritten answers. A name"
-          " that is not a bone of the model, a frame outside the keys' range, and a session not in the export preview"
-          " are refused by name. This read shares export history with crossings. If simulation is needed, it stops at"
-          " the requested frame.")
+          "the world matrix of each named bone in the pose the export preview's world settles at one frame: "
+          "every row is 16 numbers in row-major order, with translation at 3, 7 and 11. keyed says the edit "
+          "data's motion carries a key on that bone at that frame, not that the value holds. A name that is "
+          "not a bone of the model, a frame outside the keys' range, and a session not in the export "
+          "preview are refused by name")
 
 }
 }

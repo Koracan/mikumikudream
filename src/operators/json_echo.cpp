@@ -182,14 +182,9 @@ Answer json_echo(const op::_json_echo &params, OperatorData data, const EditData
 }
 
 MMDM_BIND(_json_echo, json_echo, nullptr, declare_a_node,
-          "the document one text holds, read by this build's JSON reader and answered node by node, so a case set can"
-          " be compared against an independent implementation: a node is one object and the cell it carries says its"
-          " kind - no cell at all is null, truth is a bool, integer is an integral number, number is a number with a"
-          " fraction or an exponent, bytes is a string's bytes spelled as hex digits (a reading is bytes, so a string's"
-          " escapes are decoded and the bytes it stands for are answered), elements is one node per array element, and"
-          " members is one object per member in the document's own order, each carrying key (its bytes as hex) and"
-          " value. A text the reader will not take is refused with the reader's own sentence, which names the line and"
-          " the column")
+          "the document one text holds, parsed and answered node by node: a node is one JSON value, with "
+          "bytes as hex digits and object members in document order; a text the reader will not take is "
+          "refused with the reader's own sentence naming the line and column")
 
 }
 }

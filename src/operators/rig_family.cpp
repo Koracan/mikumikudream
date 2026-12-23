@@ -940,35 +940,31 @@ std::string dump_bones_format_help() {
 
 std::vector<std::string> dump_bones_format_choices() { return {kTheOneShapeTheBoneExitWrites}; }
 
-MMDM_BIND(
-    properties, properties_of_selection, nullptr, declare_report<Report>,
-    "the numbers the properties panel shows for the selection at this frame, read now: the seven cells of the selected"
-    " bone (as they stand, and only if this frame has been computed) or of the selected controller (the value its own"
-    " key holds at this frame, with the gesture candidate over it), the selected morph's weight, the scene camera's"
-    " framing, the IK switch cell the selection stands on (the one chain whose goal that bone or that controller is,"
-    " whether this frame drives it, and the frames that carry that chain's record, which lives on the switch bone even"
-    " when the cell does not), and the external parent cell the selection stands on (where that node hangs on at this"
-    " frame, whether that target still stands, the frames its own track carries records on, and the other models of"
-    " this scene it could hang on). Reading them assembles nothing: a frame that has not been computed says so instead")
+MMDM_BIND(properties, properties_of_selection, nullptr, declare_report<Report>,
+          "the numbers for the selection at this frame: the seven cells of the selected bone (as they stand, and "
+          "only if this frame has been computed) or of the selected controller (the value its own key holds at "
+          "this frame, with the gesture candidate over it), the selected morph's weight, the scene camera's "
+          "framing, the IK switch cell the selection stands on (the one chain whose goal that bone or controller "
+          "is, whether this frame drives it, and the frames carrying that chain's record, which lives on the "
+          "switch bone even when the cell does not), and the external parent cell the selection stands on (where "
+          "that node hangs on at this frame, whether that target still stands, the frames its own track carries "
+          "records on, and the other models of this scene it could hang on). Reading them assembles nothing: a "
+          "frame that has not been computed says so instead")
 
-MMDM_BIND(
-    _handles, handles_over_selection, nullptr, declare_report<Report>,
-    "the handles drawn over the selection at this frame, read now: which families are drawn, the screen-space geometry"
-    " of each family (its pivot, every candidate's two points and radius, and whether it is degenerate), the camera"
-    " gizmo drawn over the scene camera, and the camera this viewport lays the frame out by. It reads the pixel pair"
-    " the call itself names (the window reads it off its own viewport widget, a script declares its own), and writes"
-    " nothing")
+MMDM_BIND(_handles, handles_over_selection, nullptr, declare_report<Report>,
+          "the handles drawn over the selection at this frame: which families are drawn, the screen-space "
+          "geometry of each family (its pivot, every candidate's two points and radius, and whether it is "
+          "degenerate), the camera gizmo drawn over the scene camera, and the camera this view lays the frame out "
+          "by. The call names the pixel pair it reads; it writes nothing")
 
-MMDM_BIND(
-    _model_usage, cost_of_each_model, nullptr, declare_report<Report>,
-    "what rebuilding each model of this scene cost so far, read now: the state it was built with and the sampler bound"
-    " to its motion, one row per model in scene order, with the two batch sums of those rows. The rows are the"
-    " evaluator's own account, and the skin path's count is not one of them")
+MMDM_BIND(_model_usage, cost_of_each_model, nullptr, declare_report<Report>,
+          "what rebuilding each model of this scene has cost so far: one row per model in scene order, with the "
+          "state it was built with, the sampler bound to its motion, and the two batch sums of those rows. A "
+          "model's skin count is not included")
 
-MMDM_BIND(
-    dump_bones, bones_of_one_frame, nullptr, declare_report<Report>,
-    "write the bones of the frame this session stands on, computed by this layer's own evaluator: one JSON object per"
-    " bone, carrying that bone's world matrix. It writes the product and nothing else")
+MMDM_BIND(dump_bones, bones_of_one_frame, nullptr, declare_report<Report>,
+          "write the bones of the frame this session stands on to a JSONL file: one JSON object per bone, "
+          "carrying that bone's world matrix")
 
 }
 }

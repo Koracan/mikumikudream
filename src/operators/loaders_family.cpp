@@ -416,51 +416,37 @@ void LoadedCameraReport::write(OperatorData data) const {
 }
 
 MMDM_BIND(new_project, fresh_project, nullptr, declare_report<Report>,
-          "clear the session to an empty project: 0 model instance(s), 0 camera key(s), this run's physics"
-          " shape, the project path cleared and the save point at the new value, and the view born again - the"
-          " cursor on the frame the new edit data begins at, on the preview this run is born with. The camera"
-          " aspect a call names is the one the empty edit data is laid out by, and a number that is not a width"
-          " over height is refused by name; a call that names none answers exactly the cells it always did."
-          " Its data is the edit data it stands on: instances, camera_keys, start_frame, max_key_frame, profile"
-          " and physics, and camera_aspect when the call named one")
+          "clear the session to an empty project: 0 model instances, 0 camera keys, the run's physics "
+          "shape, the project path cleared and the save point at the new value, and the view born again - "
+          "the cursor on the frame the new edit data begins at, on the preview the run is born with. Its "
+          "data is the edit data it stands on: instances, camera_keys, start_frame, max_key_frame, profile "
+          "and physics, and camera_aspect when the call named one")
 
 MMDM_BIND(open_project, project_this_call_names, nullptr, declare_report<Report>,
-          "open a project file as the session. Every model reference the file names is"
-          " read; a reference this call cannot read refuses the whole load. The selection lands on a model of"
-          " the edit data this call opened - the one it already stood on while the edit data carries that"
-          " identity, and the edit data's first model otherwise - so a session that has just opened a project"
-          " stands on a model and every reading of the model is answerable; the cursor, the preview and the"
-          " panels are the ones this session already had. Its data is the edit data it stands on: path,"
-          " instances, camera_keys, start_frame and max_key_frame")
+          "open a project file as the session. Every model reference the file names is read; a reference "
+          "this call cannot read refuses the whole load. The selection lands on a model of the opened edit "
+          "data - the one it already stood on while the edit data carries that identity, and the edit "
+          "data's first model otherwise. The cursor and preview stay as they were. Its data is the edit "
+          "data it stands on: path, instances, camera_keys, start_frame and max_key_frame")
 
 MMDM_BIND(open_motion, motion_this_call_names, nullptr, declare_report<Report>,
-          "load a VMD's bone, morph and IK keys into the current model, folded into the action it"
-          " already carries: tracks are matched by name, and every key is shifted so that the file's frame"
-          " zero lands on the CURRENT frame - the current frame is the base of the import, never the"
-          " edit data's start frame; a key that lands where an old key stands replaces that record. The"
-          " models around it keep"
-          " their own actions, and the camera keys the file carries are left out and counted (a camera"
-          " track belongs to the scene and has its own door, open_camera). An import that would carry a key"
-          " past the highest frame a frame number holds is refused whole."
-          " Its data says what landed: path, model, identity, bone_keys, morph_keys and ik_keys for the"
-          " keys this import brought, shift_frames for how far every one of them moved, start_frame,"
-          " max_key_frame,"
-          " instances, skipped_camera_keys for the keys of the file this door does not load, and warnings -"
-          " the lines the reader said about the file (an empty list when it said none), such as a header"
-          " name that does not match this model or tracks this model has no bone or morph for")
+          "load a VMD's bone, morph and IK keys into the current model, folded into the action it already "
+          "carries: tracks are matched by name, and every key shifts so that the file's frame zero lands on "
+          "the current frame - the current frame is the base of the import, never the edit data's start "
+          "frame; a key landing where an old key stands replaces that record. Other models keep their own "
+          "actions, and camera keys in the file are left out and counted. An import that would carry a key "
+          "past the highest frame a frame number holds is refused whole. Its data says what landed: path, "
+          "model, identity, bone_keys, morph_keys, ik_keys, shift_frames, start_frame, max_key_frame, "
+          "instances, skipped_camera_keys, and warnings for lines the reader said about the file")
 
 MMDM_BIND(open_camera, camera_track_this_call_names, nullptr, declare_report<Report>,
-          "open the camera track of a VMD as this scene's camera track: the keys land on the SCENE, which is"
-          " what the viewport and the pick sample, so this works in a scene that holds no model at all and"
-          " not one key of any model is touched. A scene has one camera track, and this one is folded onto"
-          " the track that was there: every key moves by as many frames as the cursor stands on, and a key"
-          " that lands at a frame the track already has replaces that record. An import that would carry a"
-          " key past the highest frame a frame number holds is refused whole. A file that also carries bone"
-          " and morph keys drops them and the answer counts them - the door for those is open_motion. Its"
-          " data says what landed: path, camera_keys for the keys this import"
-          " brought, shift_frames for how far every one of them moved, start_frame, max_key_frame,"
-          " instances, and skipped_bone_keys / skipped_morph_keys for the keys of the file this door does"
-          " not load")
+          "open the camera track of a VMD as this scene's camera track: the keys land on the scene, so this "
+          "works in a scene that holds no model and no model key is touched. A scene has one camera track, "
+          "and the imported keys fold onto the track already there: every key shifts by the frames the "
+          "cursor stands on, and a key landing on an existing frame replaces that record. An import that "
+          "would carry a key past the highest frame a frame number holds is refused whole. Bone and morph "
+          "keys in the file are left out and counted. Its data says what landed: path, camera_keys, "
+          "shift_frames, start_frame, max_key_frame, instances, and skipped_bone_keys / skipped_morph_keys")
 
 }
 }

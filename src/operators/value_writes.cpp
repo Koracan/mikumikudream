@@ -253,30 +253,24 @@ MMDM_BIND(set_profile, profile_put, nullptr, declare_report<Report>,
           " that cannot be resolved is refused by name; no_op when the edit data already stood on that"
           " profile with that substep count, written when it moved")
 
-MMDM_BIND(
-    _switch_physics, physics_switched, nullptr, declare_report<Report>,
-    "switch the edit data's physics cell in place: on runs the named profile, off runs none. Asking for"
-    " the state it already has changes nothing and is not an error, and the profile's name is always"
-    " the real name; no_op when the edit data's physics cell already stood where the call puts it, written when it"
-    " turned")
+MMDM_BIND(_switch_physics, physics_switched, nullptr, declare_report<Report>,
+          "switch the edit data's physics cell in place. Asking for the state it already has changes nothing and "
+          "is not an error, and the profile's name is always the real name; no_op when the edit data's physics "
+          "cell already stood where the call puts it, written when it turned")
 
-MMDM_BIND(
-    set_preroll, preroll_written, nullptr, declare_report<Report>,
-    "declare this edit data's own pre-roll. The four cells land"
-    " together in the edit data's physics segment and override the profile's segment whole, so they travel with the"
-    " project file, they are one step of the undo record, and the edit data counts as unsaved from here on. seed is"
-    " one of the three starts, a length is a whole number of physics steps (0 and 0 is off), and curve is the four"
-    " whole numbers of a key's curve (0..127). Every one of them is checked before anything lands: a call that names"
-    " a value outside those ranges is refused by name, writes not one byte, and says which parameter it refused. Its"
-    " data answers the four cells in effect, where they come from (profile or document) and whether this call moved"
-    " the edit data (written, or no_op when the edit data already declared exactly these cells)")
+MMDM_BIND(set_preroll, preroll_written, nullptr, declare_report<Report>,
+          "declare this edit data's own pre-roll. The four cells land together in the edit data's physics segment "
+          "and override the profile's segment whole, so they travel with the project file, are one undo step, and "
+          "mark the edit data unsaved. A value outside its allowed range is refused by name before anything "
+          "lands, writes not one byte, and says which parameter it refused. Its data answers the four cells in "
+          "effect, where they come from (profile or document) and whether this call moved the edit data (written, "
+          "or no_op when the edit data already declared exactly these cells)")
 
-MMDM_BIND(
-    reset_preroll, preroll_reset, nullptr, declare_report<Report>,
-    "drop this edit data's own pre-roll: the override leaves the edit data's physics segment in one step of the undo"
-    " record, and the four cells in effect are the profile's segment again, which is what the reading's source says."
-    " Edit data that declares no pre-roll already reads the profile and answers no_op without moving anything. Its"
-    " data answers the same four cells and source set_preroll answers")
+MMDM_BIND(reset_preroll, preroll_reset, nullptr, declare_report<Report>,
+          "drop this edit data's own pre-roll: the override leaves the edit data's physics segment in one undo "
+          "step, and the four cells in effect are the profile's segment again. Edit data that declares no "
+          "pre-roll already reads the profile and answers no_op without moving anything. Its data answers the "
+          "four cells and their source")
 
 }
 }

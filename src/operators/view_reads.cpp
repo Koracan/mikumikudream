@@ -77,7 +77,7 @@ Answer playback_read(const op::playback &, OperatorData data, const EditData &ed
 MMDM_BIND(_display_switches, switches_read, nullptr, declare_display_switches,
           "the display switches this viewport is drawn with: the handles, the grid, the axes and the bone overlay")
 
-MMDM_BIND(_panel_switches, panels_read, nullptr, declare_panel_switches, "which of the panels this window shows")
+MMDM_BIND(_panel_switches, panels_read, nullptr, declare_panel_switches, "the panel switches this session holds")
 
 MMDM_BIND(playback, playback_read, nullptr, declare_playback_data,
           "how the playback stands: whether it runs, the frame it stands on and the speed it runs at")

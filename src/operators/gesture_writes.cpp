@@ -571,46 +571,31 @@ void PrerollCurveHeldReport::write(OperatorData data) const {
     data.end_array();
 }
 
-MMDM_BIND(
-    _edit_pose, pose_component_written, nullptr, declare_report<Report>,
-    "hold one pose component of the selected bone, or of the selected controller, as the gesture candidate. The"
-    " evaluation reads the candidate over the motion, so the picture moves and no key is written; one Return"
-    " (keypose) is what lands the keys of every selected row, at exactly the number this candidate shows. A number"
-    " the bone's own bits say it cannot take is refused by name, and a rotation is projected onto the bone's fixed"
-    " axis, which the answer names")
+MMDM_BIND(_edit_pose, pose_component_written, nullptr, declare_report<Report>,
+          "hold one pose component of the selected bone or controller as the gesture candidate. No key is written "
+          "until the candidate's numbers are landed as keys on the selected rows; a number the bone cannot take "
+          "is refused by name, and a rotation is projected onto the bone's fixed axis")
 
-MMDM_BIND(
-    _edit_camera, camera_number_written, nullptr, declare_report<Report>,
-    "hold one number of the scene camera's framing as the gesture candidate. The"
-    " framing this frame already reads with that one number replaced is what the assembly, the picking and the"
-    " camera gizmo read off the candidate, so the picture moves and no key is written; one Return (keypose) writes"
-    " the whole framing as this frame's camera key. The conversion a person reads in the window (degrees, a positive"
-    " distance) lives in the window: this entry speaks only the data layer's language")
+MMDM_BIND(_edit_camera, camera_number_written, nullptr, declare_report<Report>,
+          "hold one number of the scene camera's framing as the gesture candidate; the picture follows the "
+          "candidate and no key is written until the framing is landed as the camera key")
 
-MMDM_BIND(
-    _edit_morph, morph_weight_written, nullptr, declare_report<Report>,
-    "hold one morph weight as the gesture candidate. The evaluation reads the"
-    " candidate after the motion's own sampled weight, so the picture moves and no key is written; one Return"
-    " (keypose) writes the weight into this frame's morph key. A weight outside [0, 1] is held at the nearer end of"
-    " that range, and the answer names the number that was typed beside the one held")
+MMDM_BIND(_edit_morph, morph_weight_written, nullptr, declare_report<Report>,
+          "hold one morph weight as the gesture candidate; the picture follows the candidate and no key is "
+          "written until the weight is landed in this frame's morph key")
 
-MMDM_BIND(
-    _hold_bone_curve, bone_curve_held, nullptr, declare_report<Report>,
-    "hold or drop the candidate curve of one bone key."
-    " The evaluation reads the channels it names on that key's own section, so the picture follows the draft while"
-    " the key keeps its numbers; drop clears the draft curve and leaves the pose, camera and morph candidates alone")
+MMDM_BIND(_hold_bone_curve, bone_curve_held, nullptr, declare_report<Report>,
+          "hold or drop the candidate curves of one bone key. The picture follows the draft while the key keeps "
+          "its numbers; drop clears the draft curve and leaves every other candidate as it is")
 
-MMDM_BIND(
-    _hold_camera_curve, camera_curve_held, nullptr, declare_report<Report>,
-    "hold or drop the candidate curve of one camera key. The scene"
-    " camera reads it for that key's own section, a framing a gesture holds still wins over it, and drop clears the"
-    " draft curve and nothing else")
+MMDM_BIND(_hold_camera_curve, camera_curve_held, nullptr, declare_report<Report>,
+          "hold or drop the candidate curves of one camera key. A framing the gesture candidate holds takes "
+          "precedence over the draft; drop clears the draft curve and nothing else")
 
-MMDM_BIND(
-    _hold_preroll_curve, preroll_curve_held, nullptr, declare_report<Report>,
-    "hold or drop the candidate curve of the pre-roll's blend segment. The world the"
-    " picture reads is seeded with the four numbers while they are in hand, so a drag moves the picture and not one"
-    " byte of the edit data; set_preroll is what lands them, and drop clears this candidate and nothing else")
+MMDM_BIND(_hold_preroll_curve, preroll_curve_held, nullptr, declare_report<Report>,
+          "hold or drop the candidate curve of the pre-roll's blend segment. The world the picture reads uses the "
+          "four numbers while the candidate is held; no edit data is written until the curve is landed, and drop "
+          "clears the candidate and nothing else")
 
 }
 }

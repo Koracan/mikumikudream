@@ -36,7 +36,7 @@ MMDM_CALL(_fail_on_purpose, NoReport, MMDM_EMPTY)
 MMDM_CALL(reset_physics, NoReport, MMDM_EMPTY)
 
 #define MMDM_SET_FRAME_FIELDS(X) \
-    X(Required, long long, frame, "the frame to scrub to, as a whole number")
+    X(Required, long long, frame, "the frame to scrub to, as a whole number; a frame before the start frame is refused by name rather than clamped, while a frame past the last key is a legal frame")
 MMDM_CALL(set_frame, FrameMoveReport, MMDM_SET_FRAME_FIELDS)
 #undef MMDM_SET_FRAME_FIELDS
 

@@ -266,28 +266,25 @@ void KeySelectionReport::write(OperatorData data) const {
     write_selected_key(data.key("main"), main);
 }
 
-MMDM_BIND(
-    motion_key, a_key_read, nullptr, declare_report<Report>,
-    "read one key at (name, frame): a name that is a bone of the model reads that bone's key, and a name the model's"
-    " chain plan names reads that controller's own key - the same record either way, so the same fields: its"
-    " translation and rotation, each of its four curves, and whether it still carries the VMD interpolation block"
-    " the file gave it. Its data names the address, says whether a key stands there (found) and how many records"
-    " the frame carries (records), and gives the key's own fields only when exactly one record stands there - two"
-    " records do not name one key, so none is picked. A name that is neither is refused with both readings named")
+MMDM_BIND(motion_key, a_key_read, nullptr, declare_report<Report>,
+          "read one key of a bone or controller at one frame: its translation and rotation, each of its four "
+          "curves, and whether it still carries the VMD interpolation block the file gave it. Its data names the "
+          "address, says whether a key stands there (found) and how many records the frame carries (records), and "
+          "gives the key's own fields only when exactly one record stands there; two records do not name one key, "
+          "so none is picked")
 
-MMDM_BIND(
-    motion_morph_key, a_morph_key_read, nullptr, declare_report<Report>,
-    "read one morph key at (morph, frame): the weight it carries, and nothing else, because a morph key has no"
-    " interpolation curve. Its data names the address, says whether a key stands there (found) and how many records"
-    " the frame carries (records), and gives the weight only when exactly one record stands there - two records do"
-    " not name one key, so no weight is picked. A morph this model does not carry is refused by name")
+MMDM_BIND(motion_morph_key, a_morph_key_read, nullptr, declare_report<Report>,
+          "read one morph key at one frame: the weight it carries and nothing else, because a morph key has no "
+          "interpolation curve. Its data names the address, says whether a key stands there (found) and how many "
+          "records the frame carries (records), and gives the weight only when exactly one record stands there; "
+          "two records do not name one key, so no weight is picked. A morph this model does not carry is refused "
+          "by name")
 
-MMDM_BIND(
-    camera_key, a_camera_key_read, nullptr, declare_report<Report>,
-    "read one key of the scene's own camera track at (frame): its look-at point, rotation, distance, field of view,"
-    " projection and six curves. Its data says whether a key stands there (found) and how many records the frame"
-    " carries (records), and gives the key's own fields only when exactly one record stands there; a frame with no"
-    " key answers found false")
+MMDM_BIND(camera_key, a_camera_key_read, nullptr, declare_report<Report>,
+          "read one key of the scene's camera track: its look-at point, rotation, distance, field of view, "
+          "projection and six curves. Its data says whether a key stands there (found) and how many records the "
+          "frame carries (records), and gives the key's own fields only when exactly one record stands there; a "
+          "frame with no key answers found false")
 
 MMDM_BIND(_key_selection, key_selection_read, nullptr, declare_report<Report>,
           "the session's held key cells, anchor and main key, including held cells whose keys are gone")

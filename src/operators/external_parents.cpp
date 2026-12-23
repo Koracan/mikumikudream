@@ -432,30 +432,24 @@ ExternalParentCellReading external_parent_cell_of(const EditData &edit, std::siz
     return out;
 }
 
-MMDM_BIND(
-    external_parent, external_parent_written, nullptr, declare_report<Report>,
-    "bind one node of one model to a bone of any model, its own included, from one frame on, end that binding"
-    " there, or take this frame's record of that node away: a node is a bone of its model or a controller its chain"
-    " plan names, and the target is a model identity (#3) and a bone name. A record holds until the node's next"
-    " record; nothing is bound before the first. Both target cells out writes the record saying the node hangs on"
-    " nothing from here on; naming only one is refused. delete takes this frame's record out whole, so the record"
-    " before it holds again, and names no target; a call carrying both is refused. Refused by name: the node is the"
-    " target itself, the target model or bone is missing, the edge would close a ring this frame, or the node is an"
-    " IK-solved or physics bone. A record already there writes nothing (no_op); a delete at a frame with no record is"
-    " refused. Its data is the node, the frame, where it hangs on afterwards, and whether this call wrote or took one"
-    " away")
+MMDM_BIND(external_parent, external_parent_written, nullptr, declare_report<Report>,
+          "bind one node of one model to a bone of any model, its own included, from one frame on, end that "
+          "binding there, or take this frame's record of that node away. A node is a bone of its model or a "
+          "controller its chain plan names; a target is a model identity and a bone name. A record holds until "
+          "the node's next record, and nothing is bound before the first. Refused by name when the node is the "
+          "target itself, the target model or bone is missing, the edge would close a ring at that frame, or the "
+          "node is an IK-solved or physics bone. A record already there writes nothing (no_op); asking to take a "
+          "record away at a frame with no record is refused. Its data is the node, the frame, where it hangs on "
+          "afterwards, and whether this call wrote or took one away")
 
-MMDM_BIND(
-    external_parents, external_parents_of_one_model, nullptr, declare_report<Report>,
-    "the nodes of the model this call names that carry records on the action's fifth track, read at one frame (the"
-    " one this session stands on unless the call names another): per node where it hangs on at that frame, the"
-    " frames its records stand on, and whether that target still stands - a record whose model is gone or whose bone"
-    " the skeleton no longer names is dead, and says so rather than reading as never bound. Nothing is written")
+MMDM_BIND(external_parents, external_parents_of_one_model, nullptr, declare_report<Report>,
+          "the nodes of the named model that carry records on the action's fifth track, read at one frame: per "
+          "node where it hangs on at that frame, the frames its records stand on, and whether that target still "
+          "stands - a record whose model is gone or whose bone the skeleton no longer names is dead, and says so "
+          "rather than reading as never bound. Nothing is written")
 
-MMDM_BIND(
-    _external_parent_targets, external_parent_targets_of_one_model, nullptr, declare_report<Report>,
-    "the bones one model offers a node to hang on: that model's identity, its name and every bone its skeleton"
-    " names, in skeleton order; a model whose file this session could not parse is refused by name. The target side"
-    " of the fifth track refuses only a model or a bone nothing answers, so nothing of that skeleton is left out")
+MMDM_BIND(_external_parent_targets, external_parent_targets_of_one_model, nullptr, declare_report<Report>,
+          "the bones one model offers a node to hang on: that model's identity, its name and every bone its "
+          "skeleton names, in skeleton order; a model whose file could not be parsed is refused by name")
 }
 }

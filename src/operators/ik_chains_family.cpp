@@ -246,18 +246,15 @@ Answer chains_of_one_model(const op::ik_chains &args, OperatorData data, const E
 
 }
 
-MMDM_BIND(
-    ik_chains, chains_of_one_model, nullptr, declare_ik_chains_data,
-    "the IK chains the model this call names carries, read now: per chain its name, the constraint behind it,"
-    " whether it comes from the model's own PMX IK or was generated for one arm, the bone it moves, the goal and"
-    " where that value lives, its pole controller, the space the controllers are captured in with both captured"
-    " positions, the bones it drives and the twists beside them, the bone whose motion IK switch says whether this"
-    " frame drives it - the switch cell stands on the chain's goal - the frames that carry the goal's keys and the"
-    " switch's keys, where the goal and the pole stand in the world now, and what the controller half made of it"
-    " this frame: solved, the solver's outcome, the residual, the authored goal with the distance the end stands"
-    " short of it, and the reason a solve was refused; plus how many chains each kind has, the sides the arm plan"
-    " could not recognize, and whether this call was answered by the store's cell (hit) or planned those chains now"
-    " (builds). Nothing is written")
+MMDM_BIND(ik_chains, chains_of_one_model, nullptr, declare_ik_chains_data,
+          "the IK chains the named model carries: per chain its name, constraint, whether it comes from the "
+          "model's own PMX IK or was generated for one arm, the bone it moves, the goal and where that value "
+          "lives, its pole controller, the space the controllers are captured in with both captured positions, "
+          "the bones it drives and the twists beside them, the bone whose motion IK switch says whether this "
+          "frame drives it, the frames carrying the goal's and switch's keys, where the goal and pole stand in "
+          "the world now, and this frame's solve: solved state, solver outcome, residual, authored goal and "
+          "distance short of it, and why a solve was refused; plus counts of chains each kind, sides the arm plan "
+          "could not recognize, and whether the answer was reused (hit) or built now (builds)")
 
 }
 }

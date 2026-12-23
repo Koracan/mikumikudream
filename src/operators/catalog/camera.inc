@@ -6,7 +6,7 @@
     X(Optional, bool, perspective, "true for the perspective camera, false for the orthographic one; left out keeps what is already there")
 
 #define MMDM_CAMERA_KEY(X) \
-    X(Required, long long, frame, "the frame to write the camera key at, as a whole number") \
+    X(Required, long long, frame, "the frame to write the camera key at, as a whole number; a frame with no key reads the camera track's own framing there and takes the neighbour key's curves, and the field of view lands as whole degrees") \
     MMDM_FRAMING(X) \
     X(Optional, CameraCurves, interpolation, camera_interpolation_help())
 

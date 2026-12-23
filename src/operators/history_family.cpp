@@ -125,33 +125,27 @@ AnswerWith<EditData, session::View, session::EditStack> step_forward(const op::r
 }
 
 MMDM_BIND(push_checkpoint, checkpoint_of_this_scope, nullptr, declare_report<Report>,
-          "append the edit data this session now holds to its history. A value that did not move is not a step: nothing"
-          " is appended and the answer says so as no_op. The door's"
-          " listener calls it once when an outermost scope closes, and a script may call it by name to make a step"
-          " sooner. It writes the history and nothing else",
+          "append the edit data this session now holds to its history. A value that did not move is not a "
+          "step: nothing is appended and the answer says no_op. It writes the history and nothing else",
           HistoryWriterKey{})
 
-MMDM_BIND(
-    undo, step_back, nullptr, declare_report<Report>,
-    "step the history's cursor back one checkpoint and hand back that checkpoint's edit data, with the history"
-    " the cursor now names. It writes the edit data and the history, and it stands the selection on a model that"
-    " checkpoint carries: the one it already stood on while the checkpoint carries that identity, and the"
-    " checkpoint's first model otherwise (a checkpoint that carries no model leaves a selection that names none)."
-    " A scope that has written the edit data and has not closed has no step to take back - one step is one scope,"
-    " so a script pushes a checkpoint of its own first; action names the direction the cursor was asked for, and it"
-    " is there whether the step landed or the history refused it",
-    HistoryWriterKey{})
+MMDM_BIND(undo, step_back, nullptr, declare_report<Report>,
+          "step the history's cursor back one checkpoint and hand back that checkpoint's edit data, with the "
+          "history the cursor now names. It writes the edit data and the history, and it stands the selection on "
+          "a model that checkpoint carries: the one it already stood on while the checkpoint carries that "
+          "identity, and the checkpoint's first model otherwise (a checkpoint that carries no model leaves a "
+          "selection that names none). A scope that has written the edit data and has not closed has no step to "
+          "take back - one step is one scope; action names the direction the cursor was asked for, and it is "
+          "there whether the step landed or the history refused it",
+          HistoryWriterKey{})
 
-MMDM_BIND(
-    redo, step_forward, nullptr, declare_report<Report>,
-    "step the history's cursor forward one checkpoint and hand back that checkpoint's edit data, with the history"
-    " the cursor now names. It writes the edit data and the history, and it stands the selection on a model that"
-    " checkpoint carries: the one it already stood on while the checkpoint carries that identity, and the"
-    " checkpoint's first model otherwise (a checkpoint that carries no model leaves a selection that names none)."
-    " A step taken after an undo starts a new tail and drops the checkpoints that stood above the cursor; action"
-    " names the direction the cursor was asked for, and it is there whether the step landed or the history refused"
-    " it",
-    HistoryWriterKey{})
+MMDM_BIND(redo, step_forward, nullptr, declare_report<Report>,
+          "step the history's cursor forward one checkpoint and hand back that checkpoint's edit data, with the "
+          "history the cursor now names. It writes the edit data and the history, and it stands the selection on "
+          "a model that checkpoint carries: the one it already stood on while the checkpoint carries that "
+          "identity, and the checkpoint's first model otherwise. A step taken after an undo starts a new tail and "
+          "drops the checkpoints that stood above the cursor; action names the direction the cursor was asked for",
+          HistoryWriterKey{})
 
 }
 }

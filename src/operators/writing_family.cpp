@@ -477,22 +477,19 @@ void ExportedCameraReport::write(OperatorData data) const {
 }
 
 MMDM_BIND(save_project, save_the_project, nullptr, declare_report<Report>,
-          "write the session to a project file. Its data is the file it left"
-          " and what that file says: outputs (role project, path, bytes, sha256), instances, reference and"
-          " camera_keys. The encoding is binary (the default) or text")
+          "write the session to a project file. Its data is the file it left and what that file says: "
+          "outputs (role project, path, bytes, sha256), instances, reference and camera_keys")
 
 MMDM_BIND(export_camera, export_camera_track, nullptr, declare_report<Report>,
-          "export the scene's camera track as a VMD of camera keys: it names no model, because a camera track"
-          " belongs to the SCENE and not to a model, so it works in a scene that holds none and the product"
-          " carries 0 bone keys and 0 morph keys. A model's own product is export_baked_vmd's business."
-          " Its data is the file it left and what landed in it: outputs (role camera-vmd,"
-          " path, bytes, sha256), camera_keys, bone_keys, morph_keys, start_frame, end_frame and instances")
+          "export the scene's camera track as a VMD of camera keys: a camera track belongs to the scene, "
+          "not to a model, so this works in a scene that holds no model and the product carries 0 bone keys "
+          "and 0 morph keys. Its data is the file it left and what landed in it: outputs (role camera-vmd, "
+          "path, bytes, sha256), camera_keys, bone_keys, morph_keys, start_frame, end_frame and instances")
 
 MMDM_BIND(_generate_fixtures, generate_fixtures, nullptr, declare_report<Report>,
-          "write the samples a spec directory declares: <id>.pmx and <id>.vmd for every .spec file. Its"
-          " data names the spec_dir it read, one specs entry per .spec file (id, path, ok, and the samples"
-          " it produced with role, path, bytes, sha256 and whether this call had to write them) and"
-          " outputs, one object per file it left on disk")
+          "write the samples a spec directory declares: one .pmx and one .vmd for every .spec file. Its "
+          "data names the directory it read, one entry per spec file with the samples produced, and every "
+          "file left on disk")
 
 }
 }

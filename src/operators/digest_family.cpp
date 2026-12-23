@@ -338,17 +338,16 @@ std::vector<std::string> digest_scope_names() { return names_of_scopes(); }
 std::vector<std::string> digest_preview_values() { return param_values(kPreviewPinNames); }
 
 MMDM_BIND(digest, digest_of_session, nullptr, declare_digest_data,
-          "the digest of one scope of this session: the edit data, the batch of bytes the viewport would"
-          " upload, or one frame of it. Two of the scopes are content digests (sha256, 64 hex digits); the"
-          " edit-data scope answers this version's identity instead, 64 hex digits that are not sha256."
-          " The answer names the scope, the 64 hex digits and the frame it is about; a request that pins a"
-          " frame, a start frame or a preview to something this session is not on is refused by name")
+          "compute the digest of one scope of this session. Two scopes are content digests (sha256, 64 hex "
+          "digits); the edit-data scope answers this version's identity instead, 64 hex digits that are not "
+          "sha256. The answer names the scope, the 64 hex digits and the frame it is about; a request that "
+          "pins a value this session is not on is refused by name")
 
 MMDM_BIND(timeline, timeline_of_session, nullptr, declare_timeline_data,
-          "the timeline this session holds, read now: where it starts, how fast it runs, and the last frame"
-          " the keys reach (the right edge the time view is drawn to), beside the camera track (how many"
-          " keys it holds and where the last one stands). The last frame is derived from the keys of every"
-          " motion and of the camera track and is never earlier than the start frame")
+          "the timeline this session holds: where it starts, how fast it runs, and the last frame the keys "
+          "reach, beside the camera track (how many keys it holds and where the last one stands). The last "
+          "frame is derived from the keys of every motion and of the camera track and is never earlier than "
+          "the start frame")
 
 }
 }

@@ -150,14 +150,10 @@ AnswerWith<session::View> pose_held(const op::_hold_pose &args, ReportTo<PoseHel
 
 }
 
-MMDM_BIND(
-    _hold_pose, pose_held, nullptr, declare_report<PoseHeld>,
-    "hold the seven cells of one pose as the gesture candidate: the translation and the rotation of the selected"
-    " bone, or the value of the selected controller when the selection stands on no bone. The evaluation reads the"
-    " candidate over the motion, so the picture moves and no key is written; keypose is what lands the keys of the"
-    " selected rows at exactly the numbers this candidate shows. A rotation is projected onto the bone's fixed"
-    " axis on every hold, which the answer names; confirming closes the four rotation cells into the one unit"
-    " rotation they mean, and a hold that is still typing keeps them as they stand")
+MMDM_BIND(_hold_pose, pose_held, nullptr, declare_report<PoseHeld>,
+          "hold the translation and rotation of the selected bone or controller as the gesture candidate. No key "
+          "is written until the candidate's numbers are landed as keys on the selected rows; a rotation is "
+          "projected onto the bone's fixed axis on every hold")
 
 }
 }

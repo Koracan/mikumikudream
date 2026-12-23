@@ -4,8 +4,8 @@
 
 #define MMDM_SET_PREVIEW(X) \
     X(Required, std::string_view, name, \
-      "which preview this session is in: export (bit-for-bit reproducible, what delivery and criteria read) or" \
-      " real-time (the one you look at, it keeps going and is not reproducible); a name outside the two is" \
+      "which preview this session is in: export (bit-for-bit reproducible) or real-time (keeps going and is not" \
+      " reproducible); a name outside the two is" \
       " refused by name instead of guessed", \
       preview_choices())
 
@@ -113,8 +113,7 @@
     MMDM_CANVAS(X) \
     X(Optional, std::string_view, device, \
       "the renderer this run draws with, one of the values cell (the renderer table this build carries); without it" \
-      " this call draws with the renderer the view holds, which is the one the run was born with, and an override" \
-      " changes nothing outside this one run", \
+      " this call draws with the session's current renderer, and an override applies to this call only", \
       render_frame_device_choices()) \
     X(Optional, bool, part_colours, \
       "true = paint every material segment in the colour of its vertex-side group, and answer the table of group," \
@@ -130,14 +129,14 @@
       "the model this session stands on, as a pin: it only accepts a value that is that model, and a value that is" \
       " not is refused by name") \
     X(Required, std::string_view, output, \
-      "output file (JSONL): the bones of the frame this session stands on, written by this layer's own evaluator") \
+      "output file (JSONL): the bones of the frame this session stands on") \
     X(Optional, std::string_view, format, dump_bones_format_help(), dump_bones_format_choices())
 
 #define MMDM_BEAT(X) \
     MMDM_CANVAS(X) \
     X(Optional, std::string_view, held, \
-      "the batch key the caller's own picture holds: the key this call would compute means that picture is already" \
-      " the one this beat stands on, so nothing is assembled and the answer says assembled = false")
+      "the batch key the picture already holds: if it is the key this call would compute, the picture is already the" \
+      " one this beat stands on, so nothing is assembled and the answer says assembled = false")
 
 #define MMDM_POINTER_STEP(X) \
     X(Required, std::string_view, phase, "which phase of the pointer this is", view_pointer_phase_choices()) \
@@ -153,7 +152,10 @@
     X(Optional, bool, alt, "true = the alt key is held with this event")
 
 #define MMDM_DRAG_KEY(X) \
-    X(Required, std::string_view, key, "which key to type (the values cell lists the names)", viewport_key_choices()) \
+    X(Required, std::string_view, key, "which key to type (the values cell lists the names): g and r open a drag on the" \
+      " pixel the pointer last stood at, x, y and z cycle the running drag axis world, local and then free (shift" \
+      " excludes that axis), digits, period, decimal, minus, plus and backspace type an exact number into the drag," \
+      " return or enter confirms it, escape lets it go, and space plays", viewport_key_choices()) \
     X(Optional, double, x, \
       "the pixel the pointer last stood at, horizontal, or left out for a key that stands on none: space, escape" \
       " and return need no pixel, and g, r, x, y and z are refused by name without one") \
