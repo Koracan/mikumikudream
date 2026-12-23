@@ -21,28 +21,8 @@ struct StateReport {
     void write(OperatorData data) const;
 };
 
-struct FrameMoveReport {
-    FrameIndex frame = 0;
-    FrameIndex start_frame = 0;
-    FrameIndex max_key_frame = 0;
-    bool moved = false;
-    WorldRead read;
-    WorldAccount account;
-    void write(OperatorData data) const;
-};
-
 struct FrameStepReport {
-    FrameIndex from_frame = 0;
-    long long asked_frame = 0;
-    bool clamped = false;
-    FrameMoveReport move;
-    void write(OperatorData data) const;
-};
-
-struct StartFrameReport {
-    FrameIndex start_frame = 0;
     FrameIndex frame = 0;
-    bool moved = false;
     void write(OperatorData data) const;
 };
 

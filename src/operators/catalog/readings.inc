@@ -37,7 +37,7 @@ MMDM_CALL(reset_physics, NoReport, MMDM_EMPTY)
 
 #define MMDM_SET_FRAME_FIELDS(X) \
     X(Required, long long, frame, "the frame to scrub to, as a whole number; a frame before the start frame is refused by name rather than clamped, while a frame past the last key is a legal frame")
-MMDM_CALL(set_frame, FrameMoveReport, MMDM_SET_FRAME_FIELDS)
+MMDM_CALL(set_frame, NoReport, MMDM_SET_FRAME_FIELDS)
 #undef MMDM_SET_FRAME_FIELDS
 
 #define MMDM_STEP_FRAME_FIELDS(X) \
@@ -47,7 +47,7 @@ MMDM_CALL(step_frame, FrameStepReport, MMDM_STEP_FRAME_FIELDS)
 
 #define MMDM_SET_START_FRAME_FIELDS(X) \
     X(Required, long long, frame, "the frame this session begins at, as a whole number from 0 to the largest frame number (a frame outside that range is refused rather than clamped)")
-MMDM_CALL(set_start_frame, StartFrameReport, MMDM_SET_START_FRAME_FIELDS)
+MMDM_CALL(set_start_frame, NoReport, MMDM_SET_START_FRAME_FIELDS)
 #undef MMDM_SET_START_FRAME_FIELDS
 
 MMDM_CALL(_display_switches, NoReport, MMDM_EMPTY)

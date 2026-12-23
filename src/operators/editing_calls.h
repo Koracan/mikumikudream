@@ -101,24 +101,10 @@ struct DeletedCameraKeyReport {
     void write(OperatorData data) const;
 };
 
-struct ProfileReport {
-    std::string profile;
-    bool stepper = false;
-    int substeps = 0;
-    bool changed = false;
-    void write(OperatorData data) const;
-};
-
 struct PhysicsReport {
     bool on = false;
     std::string profile;
     int substeps = 0;
-    bool changed = false;
-    void write(OperatorData data) const;
-};
-
-struct PrerollReport {
-    ResolvedPreroll preroll;
     bool changed = false;
     void write(OperatorData data) const;
 };

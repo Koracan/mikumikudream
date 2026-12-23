@@ -33,6 +33,8 @@ namespace {
 
 using session::View;
 
+void declare_no_data(io::DataSink &) {}
+
 //   The eight keys this viewport judges. One table behind the values cell a script reads, the key a press lands on and
 //   the sentence a refusal names, so the three cannot say different things.
 enum class ViewportKey {
@@ -296,8 +298,8 @@ BeatBatchSlot a_batch_of(const EditData &edit, const View &stepped, const Viewpo
 
 //   The one beat: the playback walks one frame, a stopped view carries the real-time world one frame on, and the batch
 //   this frame stands on is assembled for the canvas the call names - unless the caller's own picture already holds it.
-AnswerWith<View> beat_this_call_walks(const op::beat &params, ReportTo<BeatReport> output, const EditData &edit,
-                                      const View &view, const session::EditStack &) {
+AnswerWith<View> beat_this_call_walks(const op::beat &params, const EditData &edit, const View &view,
+                                      const session::EditStack &) {
     AnswerWith<View> answer;
     answer.view() = view;
     std::string no_canvas;
@@ -307,14 +309,12 @@ AnswerWith<View> beat_this_call_walks(const op::beat &params, ReportTo<BeatRepor
         return answer;
     }
     const View stepped = playback_beat(edit, view);
-    const std::string walked = !view.playing() ? "idle" : (stepped.playing() ? "walked" : "stopped");
     answer.view() = stepped;
     //   A stop still runs the world: the real-time preview carries its world one frame on every beat, and the playback
     //   is the only beat that moves the cursor instead.
-    WorldBeat advanced;
     if (!stepped.playing()) {
         const values::PhaseTimer advancing(values::Phase::RealTimeWorldAdvance);
-        advanced = world_advances_one_beat(edit, stepped);
+        world_advances_one_beat(edit, stepped);
     }
     const long long world_moves = world_account().moves;
     const std::string batch_key = batch_key_of(edit, stepped, world_moves, site);
@@ -333,17 +333,6 @@ AnswerWith<View> beat_this_call_walks(const op::beat &params, ReportTo<BeatRepor
         }
         derived_store().beat_batch = std::move(batch);
     }
-    BeatReport facts;
-    facts.beat = walked;
-    facts.playing = stepped.playing();
-    facts.world_advanced = advanced.advanced;
-    facts.world_carried = advanced.carried;
-    facts.world_moves = world_moves;
-    facts.assembled = !nothing_to_assemble;
-    facts.frame = static_cast<long long>(frame_this_session_stands_on(edit, stepped));
-    facts.pixels = TextBuilder().integer(site.width).literal("x").integer(site.height).take();
-    facts.batch_key = batch_key;
-    output(std::move(facts));
     return answer;
 }
 
@@ -697,18 +686,6 @@ BeatBatchSlot take_beat_batch() {
     return batch;
 }
 
-void BeatReport::write(OperatorData data) const {
-    data.key("beat").text(beat);
-    data.key("playing").truth(playing);
-    data.key("world_advanced").truth(world_advanced);
-    data.key("world_carried").truth(world_carried);
-    data.key("world_moves").integer(world_moves);
-    data.key("assembled").truth(assembled);
-    data.key("frame").integer(frame);
-    data.key("pixels").text(pixels);
-    data.key("batch_key").text(batch_key);
-}
-
 namespace {
 
 void write_feedback_data(OperatorData data, const values::GizmoFeedback &feedback) {
@@ -776,12 +753,10 @@ std::vector<std::string> viewport_key_choices() { return viewport_key_values(); 
 std::vector<std::string> view_pointer_phase_choices() { return phase_values(); }
 std::vector<std::string> view_pointer_button_choices() { return button_values(); }
 
-MMDM_BIND(beat, beat_this_call_walks, nullptr, declare_report<Report>,
+MMDM_BIND(beat, beat_this_call_walks, nullptr, declare_no_data,
           "hand the session one beat of the picture: walk the playback one frame, or advance the real-time world "
           "one frame when playback stands still, and assemble this frame's batch of bytes for the canvas the call "
-          "names. Its data is the session's own facts: which way the beat went, whether the world advanced or was "
-          "carried, how far it has moved, the frame this session stands on, the canvas, whether a batch was "
-          "assembled, and the key that names that batch")
+          "names")
 
 MMDM_BIND(_pointer_step, pointer_this_call_steps, nullptr, declare_report<Report>,
           "one phase of a pointer event at one pixel of the canvas the call names: a middle drag navigates the "

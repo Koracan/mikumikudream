@@ -24,33 +24,6 @@ struct SelectionFields {
     long long keys = 0;
 };
 
-struct PreviewReport {
-    std::string preview;
-    bool changed = false;
-    void write(OperatorData data) const;
-};
-
-struct DeviceReport {
-    std::string device;
-    bool changed = false;
-    void write(OperatorData data) const;
-};
-
-struct AttachmentReport {
-    bool attached = false;
-    FrameIndex frame = 0;
-    std::string source;
-    bool changed = false;
-    void write(OperatorData data) const;
-};
-
-struct CandidateDiscardedReport {
-    long long bones = 0;
-    long long morphs = 0;
-    bool camera = false;
-    void write(OperatorData data) const;
-};
-
 struct ViewMovementReport {
     std::string gesture;
     bool attached = false;
@@ -63,8 +36,6 @@ struct ViewMovementReport {
 
 struct PlaybackReport {
     bool playing = false;
-    FrameIndex frame = 0;
-    bool changed = false;
     void write(OperatorData data) const;
 };
 
@@ -89,12 +60,6 @@ struct KeySelectedReport {
     void write(OperatorData data) const;
 };
 
-struct KeySelectionEmptiedReport {
-    long long keys = 0;
-    long long keys_cleared = 0;
-    void write(OperatorData data) const;
-};
-
 struct KeyBlockSelectedReport {
     std::string row;
     values::SelectMode mode = values::SelectMode::Replace;
@@ -106,22 +71,6 @@ struct KeyBlockSelectedReport {
 
 struct SelectionReport {
     SelectionFields selection;
-    bool changed = false;
-    void write(OperatorData data) const;
-};
-
-struct PanelReport {
-    session::AppPanel panel = session::AppPanel::Viewport;
-    session::AppViewFlags panels;
-    bool changed = false;
-    void write(OperatorData data) const;
-};
-
-struct DisplayReport {
-    bool gizmo = false;
-    bool grid = false;
-    bool axes = false;
-    bool overlay = false;
     bool changed = false;
     void write(OperatorData data) const;
 };
@@ -189,19 +138,6 @@ struct ModelUsageReport {
 
 struct BonesReport {
     BonesReading bones;
-    void write(OperatorData data) const;
-};
-
-struct BeatReport {
-    std::string beat;
-    bool playing = false;
-    bool world_advanced = false;
-    bool world_carried = false;
-    long long world_moves = 0;
-    bool assembled = false;
-    long long frame = 0;
-    std::string pixels;
-    std::string batch_key;
     void write(OperatorData data) const;
 };
 

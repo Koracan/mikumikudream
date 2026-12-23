@@ -119,14 +119,6 @@ void declare_world_diagnostics_data(io::DataSink &sink) {
     write_world_diagnostics_data(data, WorldAccount{}, ExportWorldIdentity{});
 }
 
-//   The world this call threw away, and the account that carried on.
-void write_reset_world_data(OperatorData data, const WorldAccount &account) {
-    data.key("written").truth(true);
-    write_world_data(data, account);
-}
-
-void declare_reset_world_data(io::DataSink &sink) { write_reset_world_data(OperatorData(sink), WorldAccount{}); }
-
 void write_no_op_data(OperatorData data) { data.key("no_op").truth(true); }
 
 void declare_no_op_data(io::DataSink &sink) { write_no_op_data(OperatorData(sink)); }
@@ -147,7 +139,7 @@ Answer account_of_world(const op::_world_diagnostics &, OperatorData data, const
 //   belongs to the stepper, which is the machine and not the world it built. Only the real-time preview has a world
 //   that carries its own history: the export preview replays it from the start frame on every read, so there is
 //   nothing to reseed there and the call is refused by name.
-Answer world_thrown_away(const op::reset_physics &, OperatorData data, const EditData &, const session::View &view,
+Answer world_thrown_away(const op::reset_physics &, const EditData &, const session::View &view,
                          const session::EditStack &) {
     Answer answer;
     if (view.preview() != session::kPreviewRealTime) {
@@ -171,7 +163,6 @@ Answer world_thrown_away(const op::reset_physics &, OperatorData data, const Edi
                                   " nothing was done"));
         return answer;
     }
-    write_reset_world_data(data, world_account());
     return answer;
 }
 
@@ -245,10 +236,9 @@ MMDM_BIND(_world_diagnostics, account_of_world, nullptr, declare_world_diagnosti
 MMDM_BIND(_fail_on_purpose, fail_on_purpose, nullptr, declare_no_data,
           "throw an exception instead of answering; it takes no parameter and changes nothing")
 
-MMDM_BIND(reset_physics, world_thrown_away, nullptr, declare_reset_world_data,
+MMDM_BIND(reset_physics, world_thrown_away, nullptr, declare_no_data,
           "discard the current physics world so the next read starts from a fresh one; the frame does not move "
-          "and the motion is untouched. A world that has nothing to reset is refused by name; written says a "
-          "world was discarded")
+          "and the motion is untouched. A world that has nothing to reset is refused by name")
 
 }
 }
