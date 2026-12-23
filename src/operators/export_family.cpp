@@ -548,11 +548,13 @@ bool bake_window(const op::export_baked_vmd &params, const EditData &edit, BakeW
 //   The bake's arguments, one per cell: the slice this session's scene composes (every row's action handed over by
 //   copy, so the worker samples memory the session can no longer move under it, and every row's asset by the path its
 //   record names), the rows it writes, the seed the world is built at with the one window every product keeps, and the
-//   profile the edit data's own cell names. Edit data with the physics cell off bakes the plain FK motion whatever
-//   profile it names.
+//   profile the edit data's own cell names. Edit data with the physics cell off, or an export that leaves physics
+//   bones out, bakes the plain FK motion whatever profile it names.
 BakeRequest bake_request(const EditData &edit, const std::vector<std::size_t> &written, const std::string &scratch,
-                         const std::vector<std::string> &product_names, const BakeWindow &window) {
+                         const std::vector<std::string> &product_names, const BakeWindow &window,
+                         bool include_physics) {
     BakeRequest request;
+    request.include_physics = include_physics;
     request.world.reserve(edit.models());
     for (std::size_t position = 0; position < edit.models(); position++) {
         const Model *model = edit.model_at(position);
@@ -569,7 +571,7 @@ BakeRequest bake_request(const EditData &edit, const std::vector<std::size_t> &w
     request.from = static_cast<long long>(window.first);
     request.to = static_cast<long long>(window.last);
     const ProjectSessionOptions &options = edit.project().session();
-    if (!options.physics) {
+    if (!options.physics || !include_physics) {
         request.physics = Switch::Off;
         return request;
     }
@@ -849,7 +851,8 @@ Answer bake_to_vmd(const op::export_baked_vmd &params, ReportTo<ExportProgress> 
                           .literal(" (not one byte was written out)"));
         return answer;
     }
-    const BakeRequest request = bake_request(edit, models, scratch.string(), product_names, window);
+    const BakeRequest request =
+        bake_request(edit, models, scratch.string(), product_names, window, params.include_physics.value_or(true));
     const std::shared_ptr<ExportFlight> flight = std::make_shared<ExportFlight>();
     {
         std::lock_guard<std::mutex> lock(flight->mutex);
@@ -926,7 +929,10 @@ MMDM_BIND(export_baked_vmd, bake_to_vmd, bake_rules, declare_report<Report>,
           " bakes: the world can move it. The products carry the frames first_frame..last_frame, which default to this"
           " session's start frame and the largest frame any key reaches; the world is always seeded at the start frame"
           " and walked to last_frame, so cutting a product short changes which frames are written, never where their"
-          " values come from. Left out (or None) means the current model and one path")
+          " values come from. Left out (or None) means the current model and one path. include_physics (default"
+          " true) says whether a product carries the keys of its physics bones (the host bones of dynamic rigid"
+          " bodies); false bakes without physics and leaves every physics bone's track out, for a consumer that"
+          " simulates physics itself")
 
 }
 }

@@ -38,7 +38,8 @@
     X(Optional, Texts, models, "the models this call bakes, each by the identity the readings report (#3); left out means the model the selection stands on, so one path is then the only length that fits") \
     X(Required, Texts, paths, "where to write each baked VMD, one per model in the same order") \
     X(Optional, long long, first_frame, "the first frame every product carries, as a whole number no earlier than this session's start frame; left out means the start frame itself. A frame before the start frame is refused by name, because the world is seeded there and walked forward") \
-    X(Optional, long long, last_frame, "the last frame every product carries, as a whole number no earlier than first_frame; left out means the largest frame any key reaches. A frame past that one is a normal frame with no key, and a frame before first_frame is refused by name")
+    X(Optional, long long, last_frame, "the last frame every product carries, as a whole number no earlier than first_frame; left out means the largest frame any key reaches. A frame past that one is a normal frame with no key, and a frame before first_frame is refused by name") \
+    X(Optional, bool, include_physics, "true = every product carries the keys of the physics bones (the host bones of dynamic rigid bodies); false = bake without physics and leave every physics bone's track out, for a consumer that simulates physics itself; left out means true. With physics off, true still writes those keys")
 
 MMDM_CALL(export_progress, ExportProgress, MMDM_EMPTY)
 MMDM_CALL(cancel_export, ExportProgress, MMDM_EMPTY)

@@ -7,6 +7,7 @@
 #include "core/json_writer.h"
 #include "core/log_line.h"
 #include "core/math.h"
+#include "core/model_asset.h"
 #include "core/path_text.h"
 #include "core/progress.h"
 #include "core/project_value.h"
@@ -124,6 +125,10 @@ bool write_staging_file(const std::string &path, const void *data, std::size_t s
         return false;
     }
     return true;
+}
+
+bool a_bone_track_is_written(const ModelAsset &model, std::size_t bone, bool include_physics) {
+    return include_physics || !bone_is_driven_by_physics(model, static_cast<BoneIndex>(bone));
 }
 
 void remove_staging_file(const std::string &path) {
@@ -380,6 +385,7 @@ BakedBatch bake_models(const BakeRequest &request) {
         return fail_now("bake requires --output-dir <dir> (or --output <dir>)");
 
     const bool physics_on = request.physics == Switch::On;
+    const bool include_physics = request.include_physics;
     const bool stamp = request.stamp;
     const std::string ground_truth_path = request.ground_truth;
     std::string error;
@@ -869,6 +875,8 @@ BakedBatch bake_models(const BakeRequest &request) {
         file.model_name = model.name.empty() ? file_stem(request.world[row].asset_path) : model.name;
         const std::vector<std::vector<BakedKey>> &tracks = plans[at].keys();
         for (std::size_t b = 0; b < tracks.size() && b < model.skeleton.bones.size(); b++) {
+            if (!a_bone_track_is_written(model, b, include_physics))
+                continue;
             for (const BakedKey &key : tracks[b]) {
                 io::VmdBoneKey out;
                 fill_bone_key(out, model.skeleton.bones[b].name, key);
@@ -967,8 +975,11 @@ BakedBatch bake_models(const BakeRequest &request) {
         report_export_commit(vmd_paths[at], products[at].vmd_bytes, products[at].vmd_sha256, export_report_events());
         const std::size_t row = request.written_models[at];
         std::size_t bone_keys = 0;
-        for (const std::vector<BakedKey> &keys : plans[at].keys())
-            bone_keys += keys.size();
+        const std::vector<std::vector<BakedKey>> &tracks = plans[at].keys();
+        for (std::size_t b = 0; b < tracks.size(); b++) {
+            if (a_bone_track_is_written(parsed[row], b, include_physics))
+                bone_keys += tracks[b].size();
+        }
         info(TextBuilder()
                  .literal("bake: wrote ")
                  .literal(vmd_paths[at])

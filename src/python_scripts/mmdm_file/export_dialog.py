@@ -58,6 +58,9 @@ class ExportBakedVmdDialog(QDialog):
         page = QVBoxLayout(self)
         page.addWidget(self._model_group(current_position), 1)
         page.addWidget(self._window_group())
+        self._include_physics = QCheckBox(i18n.tr('dialog.export-baked-vmd.include-physics'))
+        self._include_physics.setChecked(True)
+        page.addWidget(self._include_physics)
         page.addWidget(self._target_group(), 1)
         self._reason = QLabel()
         self._reason.setWordWrap(True)
@@ -168,7 +171,8 @@ class ExportBakedVmdDialog(QDialog):
         first, last = self.frames()
         ticked = self.ticked()
         paths, _problem = plan(self._path.text(), ticked, first, last, self._start_frame, self._default_last_frame)
-        chosen = {'models': [model['identity'] for model in ticked], 'paths': paths}
+        chosen = {'models': [model['identity'] for model in ticked], 'paths': paths,
+                  'include_physics': self._include_physics.isChecked()}
         if first is not None:
             chosen['first_frame'] = first
         if last is not None:

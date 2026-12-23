@@ -46,6 +46,7 @@ struct BakeRequest {
     std::optional<ResolvedPreroll> preroll;
     std::string ground_truth;
     Switch physics = Switch::On;
+    bool include_physics = true;
     bool stamp = false;
 };
 

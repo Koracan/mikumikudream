@@ -253,6 +253,8 @@ dialog.export-baked-vmd.frames	en	Frame window
 dialog.export-baked-vmd.frames	zh	帧范围
 dialog.export-baked-vmd.generated	en	Each file is named <prefix>-<model name>-<number>.vmd
 dialog.export-baked-vmd.generated	zh	每个文件按 <前缀>-<模型名>-<序号>.vmd 命名
+dialog.export-baked-vmd.include-physics	en	Include physics bone keys
+dialog.export-baked-vmd.include-physics	zh	包含物理骨键
 dialog.export-baked-vmd.last-frame	en	Last frame
 dialog.export-baked-vmd.last-frame	zh	末帧
 dialog.export-baked-vmd.models	en	Models
