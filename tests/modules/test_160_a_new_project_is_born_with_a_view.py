@@ -5,7 +5,7 @@
 Two documents are built the same way in one process - new_project, add_model, open_motion, physics off - and
 the first one is left standing on frame 45. The new project that starts the second one hands the session a view
 born again: the cursor on the frame the new document begins at and the preview this run is born with. The
-second import therefore lands its motion where it is written (shift_frames 0), and frame 45 of the second
+second import therefore lands its motion where it is written (its keys end at the file's own last frame), and frame 45 of the second
 document is frame 45 of the first, bone for bone.
 """
 import json
@@ -23,6 +23,7 @@ for _path in (TESTS, os.path.join(ROOT, "tools")):
 import operator_call_support                                           # noqa: E402
 import product_exe                                                     # noqa: E402
 import tmp_root                                                        # noqa: E402
+import fixture_bytes                                                   # noqa: E402
 
 TMP = tmp_root.tmp_dir("t158-a-new-project-is-born-with-a-view")
 MMDM = product_exe.cli()
@@ -54,6 +55,7 @@ out["first"]["new"] = call("new_project")
 out["first"]["add"] = call("add_model", path=MODEL)
 out["first"]["select"] = call("select_row", row="model:0")
 out["first"]["motion"] = call("open_motion", path=MOTION)
+out["first"]["timeline"] = call("timeline")
 out["first"]["physics"] = call("_switch_physics", on=False)
 out["first"]["stop"] = call("set_frame", frame=STOP)
 out["first"]["state"] = call("state")
@@ -62,9 +64,11 @@ out["first"]["path"], out["first"]["dump"] = dump("first")
 out["second"] = {}
 out["second"]["new"] = call("new_project")
 out["second"]["state_born"] = call("state")
+out["second"]["timeline_born"] = call("timeline")
 out["second"]["add"] = call("add_model", path=MODEL)
 out["second"]["select"] = call("select_row", row="model:0")
 out["second"]["motion"] = call("open_motion", path=MOTION)
+out["second"]["timeline"] = call("timeline")
 out["second"]["physics"] = call("_switch_physics", on=False)
 out["second"]["stop"] = call("set_frame", frame=STOP)
 out["second"]["state"] = call("state")
@@ -154,16 +158,17 @@ def born_view_problems(read):
     if problems:
         return problems
     born = (read["answer"]["second"]["state_born"].get("data") or {})
+    timeline = (read["answer"]["second"]["timeline_born"].get("data") or {})
     stopped = (read["answer"]["first"]["state"].get("data") or {})
     if stopped.get("frame") != STOP:
         problems.append("the first document stands on frame %r, while it was placed on %d: this criterion has no"
                         " document to inherit a cursor from" % (stopped.get("frame"), STOP))
-    if born.get("start_frame") != 0:
+    if timeline.get("start_frame") != 0:
         problems.append("the new document begins at frame %r, while a document this run makes begins at 0"
-                        % (born.get("start_frame"),))
-    if born.get("frame") != born.get("start_frame"):
+                        % (timeline.get("start_frame"),))
+    if born.get("frame") != timeline.get("start_frame"):
         problems.append("the new document begins at frame %r yet the session stands on frame %r: the view was not"
-                        " born again" % (born.get("start_frame"), born.get("frame")))
+                        " born again" % (timeline.get("start_frame"), born.get("frame")))
     if born.get("preview") != BIRTH_PREVIEW:
         problems.append("the new document is born on preview %r, while this run has no window and is born on %r"
                         % (born.get("preview"), BIRTH_PREVIEW))
@@ -174,12 +179,15 @@ def same_frames_problems(read):
     problems = call_problems(read)
     if problems:
         return problems
+    vmd = fixture_bytes.vmd(read_bytes(MOTION))
+    frames = [key["frame"] for key in vmd["bone_keys"] + vmd["morph_keys"]]
+    wanted_last = max(frames) if frames else 0
     for tag in ("first", "second"):
-        shift = (read["answer"][tag]["motion"].get("data") or {}).get("shift_frames")
-        if shift != 0:
-            problems.append("the motion of the %s document landed %r frame(s) away from where it is written, while"
-                            " the cursor of a document born with its own view stands on the start frame"
-                            % (tag, shift))
+        timeline = (read["answer"][tag].get("timeline") or {}).get("data") or {}
+        if timeline.get("max_key_frame") != wanted_last:
+            problems.append("the motion of the %s document landed its last key at frame %r, while the file's keys"
+                            " reach %d: the cursor of a document born with its own view stands on the start frame"
+                            % (tag, timeline.get("max_key_frame"), wanted_last))
     if read["first_bytes"] == read["second_bytes"]:
         return problems
     where, bone = widest(read["first"], read["second"])
@@ -198,16 +206,18 @@ class ANewProjectIsBornWithAViewTest(unittest.TestCase):
         problems = born_view_problems(self.read)
         self.assertEqual(problems, [], "\n".join(problems))
         born = self.read["answer"]["second"]["state_born"]["data"]
+        born_timeline = self.read["answer"]["second"]["timeline_born"]["data"]
         print("[T158] born: frame=%r start_frame=%r preview=%r (the document before it stood on frame %r)"
-              % (born.get("frame"), born.get("start_frame"), born.get("preview"),
+              % (born.get("frame"), born_timeline.get("start_frame"), born.get("preview"),
                  (self.read["answer"]["first"]["state"].get("data") or {}).get("frame")))
 
     def test_the_second_document_imports_where_the_motion_is_written(self):
         problems = same_frames_problems(self.read)
         self.assertEqual(problems, [], "\n".join(problems))
-        shifts = [(read_tag, (self.read["answer"][read_tag]["motion"].get("data") or {}).get("shift_frames"))
+        shifts = [(read_tag, ((self.read["answer"][read_tag].get("timeline") or {}).get("data") or {})
+                   .get("max_key_frame"))
                   for read_tag in ("first", "second")]
-        print("[T158] shift_frames=%r at frame %d over %d bone(s)" % (shifts, STOP, len(self.read["second"])))
+        print("[T158] max_key_frame=%r at frame %d over %d bone(s)" % (shifts, STOP, len(self.read["second"])))
 
 
 if __name__ == "__main__":

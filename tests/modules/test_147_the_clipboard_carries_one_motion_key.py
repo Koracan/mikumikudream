@@ -78,8 +78,12 @@ def state():
     return call("state")["data"]
 
 
+def history():
+    return call("history")["data"]
+
+
 def rows():
-    return (call("row_model")["data"] or {}).get("rows") or []
+    return call("row_model")["data"] or []
 
 
 def row_of(kind, name):
@@ -93,7 +97,7 @@ def key(name, frame, model=None):
     params = {"name": name, "frame": frame}
     if model is not None:
         params["model"] = model
-    return call("motion_key", **params)["data"] or {}
+    return call("motion_key", **params)["data"] or []
 
 
 def a_scene():
@@ -101,7 +105,7 @@ def a_scene():
     call("add_model", path=os.path.join(FIXTURES, "arms-without-ik.pmx"))
     call("set_frame", frame=0)
     call("open_motion", path=os.path.join(FIXTURES, "arms-without-ik.vmd"))
-    return state()["model_identity"]
+    return state()["model"]["identity"]
 
 
 def select_key(row, frame):
@@ -127,7 +131,7 @@ REQUESTS = (
      'say(model=model, fixtures=sorted(os.listdir(FIXTURES)),\n'
      '    goal_row=row_of("controller", GOAL), center_row=row_of("bone", CENTER),\n'
      '    goal_at=key(GOAL, __FRAME__), other_at=key(GOAL, __OTHER_FRAME__),\n'
-     '    center_at=key(CENTER, __OTHER_FRAME__), depth=state()["undo_depth"])\n'),
+     '    center_at=key(CENTER, __OTHER_FRAME__), depth=history()["depth"])\n'),
     (ONTO,
      'select_key(row_of("controller", GOAL)["identity"], __FRAME__)\n'
      'call("set_frame", frame=__FRAME__)\n'
@@ -135,13 +139,13 @@ REQUESTS = (
      'call("set_frame", frame=__OTHER_FRAME__)\n'
      'pasted = keys.paste_keys()\n'
      'say(copied=copied, pasted=pasted, pasted_to=key(GOAL, __OTHER_FRAME__),\n'
-     '    kept=key(GOAL, __FRAME__), depth=state()["undo_depth"], cursor=state()["undo_cursor"])\n'),
+     '    kept=key(GOAL, __FRAME__), depth=history()["depth"], cursor=history()["cursor"])\n'),
     (UNDONE,
-     'before = {"depth": state()["undo_depth"], "cursor": state()["undo_cursor"],\n'
+     'before = {"depth": history()["depth"], "cursor": history()["cursor"],\n'
      '          "at": key(GOAL, __OTHER_FRAME__), "kept": key(GOAL, __FRAME__)}\n'
      'undone = call("undo")\n'
      'say(before=before, undone=undone["ok"], after_at=key(GOAL, __OTHER_FRAME__),\n'
-     '    after_kept=key(GOAL, __FRAME__), depth=state()["undo_depth"], cursor=state()["undo_cursor"])\n'),
+     '    after_kept=key(GOAL, __FRAME__), depth=history()["depth"], cursor=history()["cursor"])\n'),
     (MIXED,
      'call("clear_key_selection")\n'
      'call("_select_key", row=row_of("controller", GOAL)["identity"], frame=__FRAME__, mode="add")\n'
@@ -151,15 +155,15 @@ REQUESTS = (
      'call("set_frame", frame=__PASTED_TO__ - 1)\n'
      'pasted = keys.paste_keys()\n'
      'say(copied=copied, pasted=pasted, goal_at=key(GOAL, __PASTED_TO__),\n'
-     '    center_at=key(CENTER, __CENTER_PASTED_TO__), depth=state()["undo_depth"], cursor=state()["undo_cursor"],\n'
+     '    center_at=key(CENTER, __CENTER_PASTED_TO__), depth=history()["depth"], cursor=history()["cursor"],\n'
      '    selected=selection_state()[0])\n'),
     (MIXED_UNDONE,
-     'before = {"depth": state()["undo_depth"], "cursor": state()["undo_cursor"],\n'
+     'before = {"depth": history()["depth"], "cursor": history()["cursor"],\n'
      '          "goal": key(GOAL, __PASTED_TO__), "center": key(CENTER, __CENTER_PASTED_TO__)}\n'
      'call("undo")\n'
      'say(before=before, after_goal=key(GOAL, __PASTED_TO__), after_center=key(CENTER, __CENTER_PASTED_TO__),\n'
      '    kept_goal=key(GOAL, __FRAME__), kept_center=key(CENTER, __OTHER_FRAME__),\n'
-     '    depth=state()["undo_depth"], cursor=state()["undo_cursor"])\n'),
+     '    depth=history()["depth"], cursor=history()["cursor"])\n'),
     (CUT,
      'select_key(row_of("controller", GOAL)["identity"], __FRAME__)\n'
      'call("set_frame", frame=__FRAME__)\n'
@@ -199,7 +203,7 @@ REQUESTS = (
     (ELSEWHERE_MODEL,
      'first = state()["models"][0]["identity"]\n'
      'call("select_row", row="model:1")\n'
-     'second = state()["model_identity"]\n'
+     'second = state()["model"]["identity"]\n'
      'call("set_frame", frame=__FRAME__)\n'
      'try:\n'
      '    pasted = {"refused": False, "result": keys.paste_keys()}\n'
@@ -290,7 +294,9 @@ def _numbers(values):
 
 
 def _written(key):
-    return _numbers(key.get("translation"))
+    if not key:
+        return []
+    return _numbers(key[0].get("translation"))
 
 
 class TheClipboardCarriesOneMotionKeyTest(unittest.TestCase):
@@ -336,10 +342,10 @@ class TheClipboardCarriesOneMotionKeyTest(unittest.TestCase):
         self.assertEqual(undone["before"]["cursor"], mixed["cursor"] + 1,
                          "一次混选粘贴不是一格: 游标 %r -> %r" % (mixed["cursor"], undone["before"]["cursor"]))
         self.assertEqual(_written(undone["before"]["center"]), CENTER_AT, _fold(undone["before"]))
-        self.assertIs(undone["after_goal"].get("found"), False,
-                      "撤销之后控制器键还落在粘贴的那一帧上: %s" % _fold(undone["after_goal"]))
-        self.assertIs(undone["after_center"].get("found"), False,
-                      "撤销之后骨键还落在粘贴的那一帧上: %s" % _fold(undone["after_center"]))
+        self.assertEqual(undone["after_goal"], [],
+                         "撤销之后控制器键还落在粘贴的那一帧上: %s" % _fold(undone["after_goal"]))
+        self.assertEqual(undone["after_center"], [],
+                         "撤销之后骨键还落在粘贴的那一帧上: %s" % _fold(undone["after_center"]))
         self.assertEqual(_written(undone["kept_goal"]), COPIED, _fold(undone["kept_goal"]))
         self.assertEqual(_written(undone["kept_center"]), CENTER_AT, _fold(undone["kept_center"]))
         self.assertEqual(undone["cursor"], undone["before"]["cursor"] - 1, _fold(undone))
@@ -360,23 +366,21 @@ class TheClipboardCarriesOneMotionKeyTest(unittest.TestCase):
         self.assertIn(refused["second"], error,
                       "拒绝没有点名站着的这个模型 %r: %s" % (refused["second"], _fold(error)))
         self.assertNotEqual(refused["first"], refused["second"], "两个模型的身份是同一个: %s" % _fold(refused))
-        self.assertIs(refused["landed_here"].get("found"), False,
-                      "拒绝之前已经落下了一条键: %s" % _fold(refused["landed_here"]))
-        self.assertIs(refused["still_there"].get("found"), True,
-                      "拒绝把来源模型的那条键带走了: %s" % _fold(refused["still_there"]))
+        self.assertEqual(refused["landed_here"], [],
+                         "拒绝之前已经落下了一条键: %s" % _fold(refused["landed_here"]))
+        self.assertEqual(len(refused["still_there"]), 1,
+                         "拒绝把来源模型的那条键带走了: %s" % _fold(refused["still_there"]))
         print("%s cross-model refusal: %s" % (MARK, _fold(error)))
 
     def test_the_built_in_scripts_and_the_packaged_plugin_carry_one_kind(self):
         reading = the_reading()
         cut = reading[CUT]
         self.assertEqual(cut["cut"]["deleted"], 1)
-        self.assertIs(cut["gone"].get("found"), False, "剪切没有把那条控制器键拿走: %s" % _fold(cut["gone"]))
+        self.assertEqual(cut["gone"], [], "剪切没有把那条控制器键拿走: %s" % _fold(cut["gone"]))
         self.assertEqual(_written(cut["restored"]), COPIED, _fold(cut["restored"]))
         self.assertIs(cut["deleted"].get("ok"), True, _fold(cut["deleted"]))
-        self.assertEqual(cut["deleted"]["data"].get("keys"), 1,
-                         "删除的宾语的个数不是一条键: %s" % _fold(cut["deleted"]))
-        self.assertIs(cut["after_delete"].get("found"), False,
-                      "删除没有拿走那条控制器键: %s" % _fold(cut["after_delete"]))
+        self.assertEqual(cut["after_delete"], [],
+                         "删除没有拿走那条控制器键: %s" % _fold(cut["after_delete"]))
         self.assertEqual(cut["row_after"].get("key_frames"), [OTHER_FRAME],
                          "删除动了同一条轨上的另一条键: %s" % _fold(cut["row_after"]))
 
@@ -385,8 +389,8 @@ class TheClipboardCarriesOneMotionKeyTest(unittest.TestCase):
         self.assertEqual(packaged["moved"].get("written"), 1, _fold(packaged["moved"]))
         self.assertEqual(_written(packaged["after_move"]["at"]), COPIED,
                          "插件移动之后的目标值不是原来那一份: %s" % _fold(packaged["after_move"]))
-        self.assertIs(packaged["after_move"]["left"].get("found"), False,
-                      "插件移动之后旧帧上的键还在: %s" % _fold(packaged["after_move"]))
+        self.assertEqual(packaged["after_move"]["left"], [],
+                         "插件移动之后旧帧上的键还在: %s" % _fold(packaged["after_move"]))
         self.assertEqual(packaged["turned"].get("written"), 2, _fold(packaged["turned"]))
         self.assertEqual(packaged["frames"], [FRAME + MOVED_BY, 30], _fold(packaged["frames"]))
         self.assertEqual(_written(packaged["at_the_top"]), COPIED,
@@ -407,7 +411,7 @@ class TheClipboardCarriesOneMotionKeyTest(unittest.TestCase):
                       "这一帧没有链接管这根骨，预检无从谈起: %s" % _fold(driven["driving"]))
         chain = driven["driving"]["chain"]
         self.assertEqual(driven["driving"]["frame"], DRIVEN_FRAME, _fold(driven["driving"]))
-        self.assertIs(driven["arm_at"].get("found"), True, _fold(driven["arm_at"]))
+        self.assertEqual(len(driven["arm_at"]), 1, _fold(driven["arm_at"]))
 
         precheck = reading[PRECHECK]
         self.assertIs(precheck["pasted"].get("refused"), True,
@@ -416,10 +420,10 @@ class TheClipboardCarriesOneMotionKeyTest(unittest.TestCase):
         gate = precheck["gate"].get("error") or ""
         self.assertIn(chain, refusal, "预检的拒绝没有点名那条链 %r: %s" % (chain, _fold(refusal)))
         self.assertIn(chain, gate, "写门的拒绝没有点名那条链 %r: %s" % (chain, _fold(gate)))
-        self.assertIs(precheck["arm_at_the_frame"].get("found"), False,
-                      "被拒绝的那一批落下了一条键: %s" % _fold(precheck["arm_at_the_frame"]))
-        self.assertIs(precheck["arm_at_the_old_frame"].get("found"), True,
-                      "被拒绝的那一批把旧帧上的键搬走了: %s" % _fold(precheck["arm_at_the_old_frame"]))
+        self.assertEqual(precheck["arm_at_the_frame"], [],
+                         "被拒绝的那一批落下了一条键: %s" % _fold(precheck["arm_at_the_frame"]))
+        self.assertEqual(len(precheck["arm_at_the_old_frame"]), 1,
+                         "被拒绝的那一批把旧帧上的键搬走了: %s" % _fold(precheck["arm_at_the_old_frame"]))
         print("%s precheck and gate name %r at frame %d: %s" % (MARK, chain, DRIVEN_FRAME, _fold(refusal)))
 
 

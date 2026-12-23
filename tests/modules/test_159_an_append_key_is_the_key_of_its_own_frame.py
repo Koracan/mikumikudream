@@ -62,6 +62,7 @@ out["session"] = call("new_project")
 out["add"] = call("add_model", path=MODEL)
 out["select"] = call("select_row", row="model:0")
 out["motion"] = call("open_motion", path=MOTION)
+out["timeline"] = call("timeline")["data"]
 for frame in FRAMES:
     out["preview"]["frame%d" % frame] = call("set_frame", frame=frame)
     name = "preview-%d" % frame
@@ -183,7 +184,7 @@ def the_read():
                              % fold((done.stdout or "") + (done.stderr or "")))
     paths = report["paths"]
     read = {"answer": report, "bones": fixture_bytes.pmx(fixture_bytes.read_bytes(model))["bones"],
-            "preview": {}, "baked": {}}
+            "vmd": fixture_bytes.vmd(fixture_bytes.read_bytes(motion)), "preview": {}, "baked": {}}
     for frame in FRAMES:
         read["preview"][frame] = poses_of(paths["preview-%d" % frame])
     for one in (1, 2):
@@ -228,9 +229,14 @@ def run_problems(read):
         if answer[name].get("ok") is not True:
             problems.append("the session could not %s: %s"
                             % (name, fold(str(answer[name].get("text") or answer[name].get("error")))))
-    if answer["motion"].get("ok") is True and (answer["motion"].get("data") or {}).get("shift_frames") != 0:
-        problems.append("the motion landed %r frames away from the start: the fixture no longer begins at frame %d"
-                        % ((answer["motion"].get("data") or {}).get("shift_frames"), FIRST))
+    if answer["motion"].get("ok") is True:
+        frames = [key["frame"] for key in read["vmd"]["bone_keys"] + read["vmd"]["morph_keys"]]
+        wanted_last = max(frames) if frames else 0
+        landed = answer.get("timeline") or {}
+        if landed.get("max_key_frame") != wanted_last:
+            problems.append("the motion landed at frame %r while the file's keys reach %d: the fixture no longer"
+                            " begins at frame %d"
+                            % (landed.get("max_key_frame"), wanted_last, FIRST))
     dumped = [("the export preview", answer["preview"]["frame%d" % frame], "set_frame")
               for frame in FRAMES] + [("the export preview", answer["preview"]["preview-%d" % frame], "dump_bones")
                                       for frame in FRAMES]

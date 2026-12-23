@@ -39,7 +39,7 @@ import os
 
 
 def rows():
-    return (call("row_model")["data"] or {}).get("rows") or []
+    return call("row_model")["data"] or []
 
 
 def row_of(kind, name):
@@ -50,7 +50,7 @@ def row_of(kind, name):
 
 
 def chain_named(name):
-    for chain in (call("ik_chains")["data"] or {}).get("chains") or []:
+    for chain in call("ik_chains")["data"] or []:
         if chain.get("name") == name:
             return chain
     return {}
@@ -99,8 +99,7 @@ out["unknown_delete"] = call("motion_delete_key", name="no_such_name", frame=0)
 # 五、生成链的控制器名与一根骨同名：那条链被点名拒绝，而这个名写下的是骨键。
 call("new_project")
 call("add_model", path=COLLIDING)
-reading = call("ik_chains")["data"] or {}
-out["colliding_chains"] = [chain.get("name") for chain in reading.get("chains") or []]
+out["colliding_chains"] = [chain.get("name") for chain in call("ik_chains")["data"] or []]
 out["colliding_write"] = call("motion_set_key", name=__GOAL__, frame=__COLLIDE_KEY__, translation=[0.0, 0.0, 0.0])
 out["colliding_read"] = call("motion_key", name=__GOAL__, frame=__COLLIDE_KEY__)
 out["colliding_bone_keys"] = bone_keys_written()
@@ -147,12 +146,14 @@ class MotionKeysNameTheValueTest(unittest.TestCase):
         reading = self.read()
         written = reading["controller_write"]
         self.assertTrue(written.get("ok"), fold(written))
-        self.assertEqual((written.get("data") or {}).get("action"), "inserted", fold(written))
-        read = reading["controller_read"].get("data") or {}
-        self.assertIs(read.get("found"), True, "写下的控制器键读不回来: %s" % fold(read))
-        for field in ("translation", "rotation", "interpolation"):
-            self.assertEqual(read.get(field), (written.get("data") or {}).get(field),
-                             "控制器键的 %s 不是写进去的那一份: %s" % (field, fold(read)))
+        read = reading["controller_read"].get("data") or []
+        self.assertEqual(len(read), 1, "写下的控制器键读不回来: %s" % fold(read))
+        self.assertEqual([round(one, 6) for one in read[0].get("translation") or []],
+                         [0.25, -0.5, 0.75], "控制器键的平移不是写进去的那一份: %s" % fold(read))
+        self.assertEqual(read[0].get("rotation"), [0.0, 0.0, 0.0, 1.0],
+                         "控制器键的旋转不是写进去的那一份: %s" % fold(read))
+        self.assertEqual((read[0].get("interpolation") or {}).get("rotation"), [20, 30, 40, 50],
+                         "控制器键的曲线不是写进去的那一份: %s" % fold(read))
         self.assertEqual(reading["goal_row_before"].get("key_frames"), [], fold(reading["goal_row_before"]))
         self.assertEqual(reading["goal_row_after"].get("key_frames"), [KEY],
                          "写下的键落在控制器自己那一行上: %s" % fold(reading["goal_row_after"]))
@@ -163,14 +164,14 @@ class MotionKeysNameTheValueTest(unittest.TestCase):
         reading = self.read()
         written = reading["bone_write"]
         self.assertTrue(written.get("ok"), fold(written))
-        read = reading["bone_read"].get("data") or {}
-        self.assertEqual(read.get("translation"), (written.get("data") or {}).get("translation"), fold(read))
-        self.assertIs(read.get("found"), True, fold(read))
+        read = reading["bone_read"].get("data") or []
+        self.assertEqual(len(read), 1, fold(read))
+        self.assertEqual([round(one, 6) for one in read[0].get("translation") or []], [0.1, 0.2, 0.3], fold(read))
         self.assertTrue(reading["bone_delete"].get("ok"), fold(reading["bone_delete"]))
-        self.assertIs((reading["bone_read_after_delete"].get("data") or {}).get("found"), False,
-                      "删掉的骨键还在: %s" % fold(reading["bone_read_after_delete"]))
-        self.assertIs((reading["controller_still_there"].get("data") or {}).get("found"), True,
-                      "写骨键的那一次动了控制器轨: %s" % fold(reading["controller_still_there"]))
+        self.assertEqual(reading["bone_read_after_delete"].get("data"), [],
+                         "删掉的骨键还在: %s" % fold(reading["bone_read_after_delete"]))
+        self.assertEqual(len(reading["controller_still_there"].get("data") or []), 1,
+                         "写骨键的那一次动了控制器轨: %s" % fold(reading["controller_still_there"]))
 
     def test_a_controller_key_is_not_a_bone_key(self):
         reading = self.read()
@@ -183,9 +184,8 @@ class MotionKeysNameTheValueTest(unittest.TestCase):
         reading = self.read()
         deleted = reading["controller_delete"]
         self.assertTrue(deleted.get("ok"), fold(deleted))
-        self.assertEqual((deleted.get("data") or {}).get("keys_left"), 0, fold(deleted))
-        self.assertIs((reading["controller_read_after_delete"].get("data") or {}).get("found"), False,
-                      fold(reading["controller_read_after_delete"]))
+        self.assertEqual(reading["controller_read_after_delete"].get("data"), [],
+                         fold(reading["controller_read_after_delete"]))
         self.assertEqual(reading["goal_row_after_delete"].get("key_frames"), [], fold(reading["goal_row_after_delete"]))
         self.assertEqual(reading["chain_after_delete"].get("goal_keys"), [],
                          "空的那条轨还在 ik_chains 里: %s" % fold(reading["chain_after_delete"]))
@@ -198,9 +198,8 @@ class MotionKeysNameTheValueTest(unittest.TestCase):
         self.assertTrue(written.get("ok"), fold(written))
         self.assertEqual(reading["colliding_bone_keys"], 1,
                          "这个名字写下的不是骨键: %r" % (reading["colliding_bone_keys"],))
-        read = reading["colliding_read"].get("data") or {}
-        self.assertIs(read.get("found"), True, "同名骨上的键读不回来: %s" % fold(read))
-        self.assertEqual(read.get("name"), GOAL, fold(read))
+        read = reading["colliding_read"].get("data") or []
+        self.assertEqual(len(read), 1, "同名骨上的键读不回来: %s" % fold(read))
 
     def test_a_name_that_is_neither_is_refused_with_both_readings(self):
         reading = self.read()

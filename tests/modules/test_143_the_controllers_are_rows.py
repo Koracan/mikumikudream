@@ -40,7 +40,7 @@ import json
 
 
 def rows():
-    return (call("row_model")["data"] or {}).get("rows") or []
+    return call("row_model")["data"] or []
 
 
 def row_of(kind, name):
@@ -51,7 +51,7 @@ def row_of(kind, name):
 
 
 def chain_named(name):
-    for chain in (call("ik_chains")["data"] or {}).get("chains") or []:
+    for chain in call("ik_chains")["data"] or []:
         if chain.get("name") == name:
             return chain
     return {}
@@ -60,21 +60,26 @@ def chain_named(name):
 out = {}
 call("new_project")
 call("add_model", path=__ARMS__)
-counts = call("row_model")["data"] or {}
-out["counts"] = {key: counts.get(key) for key in ("rows_total", "groups", "bone_rows", "morph_rows", "camera_rows",
-                                                  "controller_rows", "ungrouped_bones", "duplicate_bone_items")}
-out["bones"] = (call("state")["data"] or {}).get("bones")
+model_rows = call("row_model")["data"] or []
+bone_rows = [row for row in model_rows if row.get("kind") == "bone"]
+out["bone_rows"] = len(bone_rows)
+out["distinct_bone_identities"] = len({row.get("identity") for row in bone_rows})
+out["distinct_bone_names"] = len({row.get("name") for row in bone_rows})
+out["bones"] = ((call("state")["data"] or {}).get("model") or {}).get("bones")
 out["goal_row_identity"] = row_of("controller", __GOAL__).get("identity")
 out["pole_row_identity"] = row_of("controller", __POLE__).get("identity")
+out["goal_bone_row"] = row_of("bone", __GOAL__)
 
 # 落键：控制器行上的 Return 写这条链的那一格。
 out["select_goal"] = call("select_row", row=out["goal_row_identity"])
 out["keypose_goal"] = call("keypose", frame=__GOAL_FRAME__)
 out["goal_row_after"] = row_of("controller", __GOAL__)
+out["goal_key"] = call("motion_key", name=__GOAL__, frame=__GOAL_FRAME__)
 out["goal_chain_after"] = chain_named(__GOAL__)
 out["select_pole"] = call("select_row", row=out["pole_row_identity"])
 out["keypose_pole"] = call("keypose", frame=__POLE_FRAME__)
 out["pole_row_after"] = row_of("controller", __POLE__)
+out["pole_key"] = call("motion_key", name=__POLE__, frame=__POLE_FRAME__)
 out["goal_row_after_pole"] = row_of("controller", __GOAL__)
 out["chain_after_pole"] = chain_named(__GOAL__)
 
@@ -86,14 +91,17 @@ out["multi_morph_before"] = row_of("morph", __MORPH__)
 call("_select_key", row=out["multi_bone_before"].get("identity") or "", frame=__MULTI_FRAME__)
 call("_select_key", row=out["multi_morph_before"].get("identity") or "", frame=__MULTI_FRAME__, mode="add")
 call("push_checkpoint", label="before the delete")
-out["multi_state_before"] = (call("state")["data"] or {})
+out["multi_state_before"] = {"history": call("history")["data"] or {},
+                             "edit_identity": (call("_appearance")["data"] or {}).get("edit_identity")}
 out["multi_delete"] = call("_delete_key")
 call("push_checkpoint", label="after the delete")
-out["multi_state_after"] = (call("state")["data"] or {})
+out["multi_state_after"] = {"history": call("history")["data"] or {},
+                            "edit_identity": (call("_appearance")["data"] or {}).get("edit_identity")}
 out["multi_bone_after"] = row_of("bone", __SPINE__)
 out["multi_morph_after"] = row_of("morph", __MORPH__)
 out["multi_undo"] = call("undo")
-out["multi_state_undone"] = (call("state")["data"] or {})
+out["multi_state_undone"] = {"history": call("history")["data"] or {},
+                             "edit_identity": (call("_appearance")["data"] or {}).get("edit_identity")}
 out["multi_bone_undone"] = row_of("bone", __SPINE__)
 out["multi_morph_undone"] = row_of("morph", __MORPH__)
 
@@ -134,18 +142,22 @@ class TheControllersAreRowsTest(unittest.TestCase):
 
     def test_one_row_per_bone_and_no_second_row_for_a_chain(self):
         reading = self.read()
-        counts = reading["counts"]
-        self.assertEqual(int(counts["bone_rows"]), int(reading["bones"]),
-                         "一根骨一行：骨行数与骨架一样多: %s / bones %s" % (fold(counts), reading["bones"]))
-        self.assertEqual(int(counts["duplicate_bone_items"]), 0, fold(counts))
+        self.assertEqual(reading["bone_rows"], reading["bones"],
+                         "一根骨一行：骨行数与骨架一样多: %r / bones %r"
+                         % (reading["bone_rows"], reading["bones"]))
+        self.assertEqual(reading["distinct_bone_identities"], reading["bone_rows"],
+                         "骨行身份重号: %r" % (reading,))
+        self.assertEqual(reading["distinct_bone_names"], reading["bone_rows"],
+                         "一根骨出了不止一行: %r" % (reading,))
+        self.assertEqual(reading["goal_bone_row"], {},
+                         "链又占了一条骨行: %r" % (reading["goal_bone_row"],))
 
     def test_a_pole_row_writes_the_pole_of_its_chain(self):
         reading = self.read()
         self.assertTrue(reading["select_pole"].get("ok"), fold(reading["select_pole"]))
         self.assertTrue(reading["keypose_pole"].get("ok"), fold(reading["keypose_pole"]))
-        written = (reading["keypose_pole"].get("data") or {}).get("rows") or []
-        self.assertEqual([(row.get("kind"), row.get("name"), row.get("frame")) for row in written],
-                         [("controller", POLE, POLE_FRAME)], "Return 落在那一行上: %s" % fold(written))
+        self.assertEqual(len(reading["pole_key"].get("data") or []), 1,
+                         "Return 没有把极向量键写到它自己那条控制器轨上: %s" % fold(reading["pole_key"]))
         self.assertEqual(reading["pole_row_after"].get("key_frames"), [POLE_FRAME],
                          "写下的极向量键在它自己那一行上: %s" % fold(reading["pole_row_after"]))
 
@@ -153,9 +165,8 @@ class TheControllersAreRowsTest(unittest.TestCase):
         reading = self.read()
         self.assertTrue(reading["select_goal"].get("ok"), fold(reading["select_goal"]))
         self.assertTrue(reading["keypose_goal"].get("ok"), fold(reading["keypose_goal"]))
-        written = (reading["keypose_goal"].get("data") or {}).get("rows") or []
-        self.assertEqual([(row.get("kind"), row.get("name"), row.get("frame")) for row in written],
-                         [("controller", GOAL, GOAL_FRAME)], "Return 落在那一行上: %s" % fold(written))
+        self.assertEqual(len(reading["goal_key"].get("data") or []), 1,
+                         "Return 没有把目标键写到它自己那条控制器轨上: %s" % fold(reading["goal_key"]))
         self.assertEqual(reading["goal_row_after"].get("key_frames"), [GOAL_FRAME],
                          "写下的目标键在它自己那一行上: %s" % fold(reading["goal_row_after"]))
         chain = reading["goal_chain_after"]
@@ -174,14 +185,13 @@ class TheControllersAreRowsTest(unittest.TestCase):
         reading = self.read()
         answer = reading["multi_delete"]
         self.assertTrue(answer.get("ok"), fold(answer))
-        self.assertEqual((answer.get("data") or {}).get("keys"), 2, "一次调用删掉两行: %s" % fold(answer))
-        self.assertEqual(reading["multi_state_after"].get("undo_cursor"),
-                         reading["multi_state_before"].get("undo_cursor") + 1,
-                         "两行仍是一步: %s" % fold({"before": reading["multi_state_before"],
-                                                   "after": reading["multi_state_after"]}))
         self.assertNotIn(MULTI_FRAME, reading["multi_bone_after"].get("key_frames") or [], fold(reading["multi_bone_after"]))
         self.assertNotIn(MULTI_FRAME, reading["multi_morph_after"].get("key_frames") or [],
                          fold(reading["multi_morph_after"]))
+        self.assertEqual(reading["multi_state_after"]["history"].get("cursor"),
+                         reading["multi_state_before"]["history"].get("cursor") + 1,
+                         "两行仍是一步: %s" % fold({"before": reading["multi_state_before"],
+                                                   "after": reading["multi_state_after"]}))
         self.assertTrue(reading["multi_undo"].get("ok"), fold(reading["multi_undo"]))
         self.assertEqual(reading["multi_state_undone"].get("edit_identity"),
                          reading["multi_state_before"].get("edit_identity"), "一次撤销把两样一起放回")

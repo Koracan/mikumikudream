@@ -5,7 +5,7 @@
 一份两份模型的场景（collision-pair 这一对，静置摆放时它们的盒子就叠在一起），在同一帧上把烘焙产物的骨值读回来，与
 导出预览的骨值比：逐格都落在浮点往返的噪声里。同一对里先把第一份单独烘一遍——两份产物在同一根骨上分开了，说明另一份
 的刚体真的动了它，跨模型接触不是猜的；底座那一格（单模型、静止姿态）继续绿。产物自己说出它的世界：manifest 的
-world.models 与答案里的 world_models / world_rigid_bodies 两格都对得上资产、读数与产物本身。
+world.models 与进度里的产物清单都对得上资产、读数与产物本身。
 
 一次进程只开一份文档：每一臂都在自己的进程里建它那一份场景，产物读回来时物理关着，读的是产物自己的键。
 """
@@ -67,6 +67,7 @@ for row, path in __MODELS__:
     out["row%d" % row] = call("select_row", row="model:%d" % row)
     out["motion%d" % row] = call("open_motion", path=__MOTION__)
 out["state"] = call("state")
+out["config"] = call("config")
 out["timeline"] = call("timeline")
 out["frame"] = call("set_frame", frame=__FRAME__)
 out["previews"] = {}
@@ -293,26 +294,25 @@ def collision_problems(arms):
 
 
 def answer_and_manifest_problems(arms):
-    """答案的两格与 manifest 的 world 那一组说的是同一件事，而那一件事等于资产与读数。"""
+    """进度里的产物与 manifest 的 world 那一组说的是同一件事，而那一件事等于资产与读数。"""
     problems = []
     facts = arms["facts"]
-    wanted_bodies = sum(facts[stem]["rigid_bodies"] for stem in PAIR)
     for stem in PAIR:
         cells = (arms["scene"].get("progress") or {}).get(stem) or {}
         if cells.get("ok") is not True or cells.get("finished") is not True:
             problems.append("the bake of %r never landed a product: %s" % (stem, fold(str(cells.get("problem")))))
             continue
-        if cells.get("world_models") != len(PAIR):
-            problems.append("the answer of the bake of %r reports world_models=%r, while the scene it baked in"
-                            " carries %d model(s)" % (stem, cells.get("world_models"), len(PAIR)))
-        if cells.get("world_rigid_bodies") != wanted_bodies:
-            problems.append("the answer of the bake of %r reports world_rigid_bodies=%r, while the assets of the"
-                            " scene carry %d rigid bod(ies) (%s)"
-                            % (stem, cells.get("world_rigid_bodies"), wanted_bodies,
-                               " + ".join(str(facts[one]["rigid_bodies"]) for one in PAIR)))
+        products = cells.get("products") or []
+        wanted_identity = "#%d" % (PAIR.index(stem) + 1)
+        if [one.get("model_identity") for one in products] != [wanted_identity]:
+            problems.append("the answer of the bake of %r reports products %r, while this bake wrote only the"
+                            " model %r" % (stem, [one.get("model_identity") for one in products], wanted_identity))
+        elif not os.path.isfile(products[0].get("path") or "") or not os.path.isfile(
+                products[0].get("manifest") or ""):
+            problems.append("the product the bake of %r reports is not on disk: %r" % (stem, products[0]))
     if problems:
         return problems
-    state = (arms["scene"]["scene"].get("state") or {}).get("data") or {}
+    config = (arms["scene"]["scene"].get("config") or {}).get("data") or {}
     timeline = (arms["scene"]["scene"].get("timeline") or {}).get("data") or {}
     for stem in PAIR:
         manifest = (arms["scene"].get("manifests") or {}).get(stem) or {}
@@ -337,9 +337,9 @@ def answer_and_manifest_problems(arms):
                                     % (stem, cell, row.get(cell), row.get("model"), os.path.basename(fact["file"]),
                                        wanted))
         inputs = manifest.get("physics_inputs") or {}
-        for cell, wanted, why in (("profile_name", state.get("profile"), "the profile this session runs"),
-                                  ("gravity", state.get("gravity"), "the gravity this document stands on"),
-                                  ("substeps", state.get("substeps"), "the substeps this session runs"),
+        for cell, wanted, why in (("profile_name", config.get("profile"), "the profile this session runs"),
+                                  ("gravity", config.get("gravity"), "the gravity this document stands on"),
+                                  ("substeps", config.get("substeps"), "the substeps this session runs"),
                                   ("start_frame", timeline.get("start_frame"), "the frame this session starts at")):
             if inputs.get(cell) != wanted:
                 problems.append("the manifest of the bake of %r records physics_inputs.%s=%r, while %s is %r"
@@ -413,8 +413,8 @@ class TheBakeWalksTheSceneTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         cells = (self.arms["scene"]["progress"] or {}).get(PAIR[0]) or {}
         rows = (((self.arms["scene"]["manifests"] or {}).get(PAIR[0]) or {}).get("world") or {}).get("models") or []
-        print(MARK + "the answer says world_models=%r world_rigid_bodies=%r and the manifest names %s"
-              % (cells.get("world_models"), cells.get("world_rigid_bodies"),
+        print(MARK + "the answer lands %r and the manifest names %s"
+              % ([(one.get("path"), one.get("model_identity")) for one in (cells.get("products") or [])],
                  [(row.get("model"), row.get("name"), row.get("bones"), row.get("rigid_bodies"), row.get("joints"))
                   for row in rows]))
 

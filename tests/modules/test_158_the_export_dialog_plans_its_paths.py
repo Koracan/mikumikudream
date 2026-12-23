@@ -54,8 +54,9 @@ call('add_model', path=__ONE_MODEL__)
 call('select_row', row='model:0')
 call('open_motion', path=__MOTION__)
 one = call('state')['data']
-paths, problem = export_dialog.plan(__WITHOUT_AN_EXTENSION__, one['models'], None, None, one['start_frame'],
-                                         one['max_key_frame'])
+timeline = call('timeline')['data']
+paths, problem = export_dialog.plan(__WITHOUT_AN_EXTENSION__, one['models'], None, None, timeline['start_frame'],
+                                         timeline['max_key_frame'])
 call('export_baked_vmd', models=[one['models'][0]['identity']], paths=paths)
 progress = {}
 while True:

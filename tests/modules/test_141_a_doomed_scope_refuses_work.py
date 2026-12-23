@@ -23,9 +23,10 @@ from windowless_host_launcher import MMDM                          # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow        # noqa: E402
 
 READING = (operator_call_support.prelude() +
-           "seen = call('state')['data']\n"
-           "result = {'edit_identity': seen['edit_identity'], 'undo_depth': seen['undo_depth'],\n"
-           "          'undo_cursor': seen['undo_cursor']}\n")
+           "seen = call('_appearance')['data']\n"
+           "hist = call('history')['data']\n"
+           "result = {'edit_identity': seen['edit_identity'], 'undo_depth': hist['depth'],\n"
+           "          'undo_cursor': hist['cursor']}\n")
 
 WRITE = (operator_call_support.prelude() +
          "call('set_start_frame', frame=%d)\n")

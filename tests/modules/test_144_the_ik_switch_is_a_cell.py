@@ -51,7 +51,7 @@ if _scripts not in sys.path:
 
 
 def rows():
-    return (call("row_model")["data"] or {}).get("rows") or []
+    return call("row_model")["data"] or []
 
 
 def row_identity(kind, name):
@@ -94,7 +94,7 @@ def panel_cell():
 
 
 def chain():
-    for one in (call("ik_chains")["data"] or {}).get("chains") or []:
+    for one in call("ik_chains")["data"] or []:
         if one.get("name") == __CHAIN__:
             return one
     return {}
@@ -136,11 +136,11 @@ out["off_reading"] = switch_cell()
 out["off_chain"] = chain()
 
 # 已亮着的那一格再点一次什么也不做：没有第二层历史，也没有别的记录。
-depth_before_again = call("state")["data"]["undo_depth"]
+depth_before_again = call("history")["data"]["depth"]
 out["click_off_again"] = click(__OFF__)
 out["off_again_live"] = panel_cell()
 out["off_again_chain"] = chain()
-out["off_again_depth"] = call("state")["data"]["undo_depth"] - depth_before_again
+out["off_again_depth"] = call("history")["data"]["depth"] - depth_before_again
 
 # 点到"开"：还是这一帧的那一条记录，只是现在说开。
 out["click_on"] = click(__ON__)
@@ -188,18 +188,18 @@ CLICK_ONCE = HELPERS + """
 call("select_row", row=__GOAL__)
 call("set_frame", frame=__FRAME__)
 window.refresh_widgets()
-out = {"depth_before": call("state")["data"]["undo_depth"]}
+out = {"depth_before": call("history")["data"]["depth"]}
 click(__ON__)
 out.update({"reading": switch_cell(), "chain": chain()})
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
 
 UNDONE = HELPERS + """
-out = {"depth_before_undo": call("state")["data"]["undo_depth"]}
+out = {"depth_before_undo": call("history")["data"]["depth"]}
 undone = call("undo")
 widgets()
 out.update({"undone": undone["ok"], "reading": switch_cell(), "chain": chain(), "panel": panel_cell(),
-            "depth_after_undo": call("state")["data"]["undo_depth"]})
+            "depth_after_undo": call("history")["data"]["depth"]})
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
 
@@ -296,7 +296,7 @@ class TheIkSwitchIsACellTest(unittest.TestCase):
 
     def test_the_panel_lists_the_frames_that_carry_a_record(self):
         reading = self.read()
-        self.assertTrue((reading["far_write"].get("data") or {}).get("written"), fold(reading["far_write"]))
+        self.assertTrue(reading["far_write"].get("ok"), fold(reading["far_write"]))
         panel = reading["far_panel"]
         self.assertEqual(panel.get("frames"), [FRAME, FAR_FRAME], "面板列出带记录的两帧: %s" % fold(panel))
         self.assertEqual(panel.get("state"), NONE, "这一帧没有记录: %s" % fold(panel))

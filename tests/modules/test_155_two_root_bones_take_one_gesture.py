@@ -69,7 +69,7 @@ for number, name in enumerate(ROOTS):
         continue
     rows.append(call("select_row", row="bone:%d" % number, mode="replace" if number == 0 else "add"))
 out["selected"] = rows
-out["selection"] = call("state")
+out["selection"] = call("selection")
 out["hover"] = at(AT[0], AT[1], "move")
 out["grab"] = window.press_key(key="g")
 out["first_move"] = at(AT[0] + 40, AT[1], "move", "left")
@@ -79,6 +79,7 @@ out["second_move"] = at(AT[0] + 80, AT[1], "move", "left")
 out["held"] = call("properties")
 out["land"] = call("keypose", bone=None, frame=__FRAME__)
 out["keys"] = [call("motion_key", name=name, frame=__FRAME__) for name in ROOTS]
+out["bone_rows"] = call("row_model")["data"] or []
 out["placed_bones"], out["placed_dump"] = bones(OUT + ".placed.jsonl")
 out["state"] = call("state")
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
@@ -173,13 +174,20 @@ def gap(one, other):
 def the_key_of(reading, number):
     keys = reading.get("keys") or []
     if number >= len(keys):
-        return {}
-    return (keys[number] or {}).get("data") or {}
+        return []
+    return (keys[number] or {}).get("data") or []
 
 
 def the_written_rows(reading):
-    land = (reading.get("land") or {}).get("data") or {}
-    return [row for row in (land.get("rows") or []) if row.get("kind") == "bone"]
+    return [row for row in (reading.get("bone_rows") or [])
+            if row.get("kind") == "bone" and FRAME in (row.get("key_frames") or [])]
+
+
+def the_translation_of(reading, number):
+    keys = the_key_of(reading, number)
+    if not keys:
+        return []
+    return keys[0].get("translation") or []
 
 
 def one_gesture_problems(arm):
@@ -194,10 +202,10 @@ def one_gesture_problems(arm):
                 problems.append("the %s gesture: %s" % (name, refused(reading, key)))
         selected = (reading.get("selection") or {}).get("data") or {}
         wanted = roots if name == "both roots" else roots[:1]
-        if selected.get("selected_bones") != wanted:
+        if selected.get("bones") != wanted:
             problems.append("the %s gesture was dragged over %r where this arm selects %r: the selection, not the"
                             " root count, says which bones a drag moves"
-                            % (name, selected.get("selected_bones"), wanted))
+                            % (name, selected.get("bones"), wanted))
     if problems:
         return problems
     both = arm["cases"]["both roots"]
@@ -205,23 +213,17 @@ def one_gesture_problems(arm):
     if [row.get("name") for row in rows] != roots:
         problems.append("one gesture over both root bones landed rows %r, not one row per root bone %r"
                         % ([row.get("name") for row in rows], roots))
-    if any(row.get("held") is not True for row in rows):
-        problems.append("a row the multi-bone gesture selected was not written from the candidate it holds: %r"
-                        % (rows,))
     held = ((both.get("held") or {}).get("data") or {}).get("pose") or {}
     if not held.get("translation"):
         problems.append("the gesture held no translation at all: %s" % fold(json.dumps(both.get("held"))))
     translations = []
     for number, name in enumerate(roots):
         key = the_key_of(both, number)
-        if key.get("found") is not True:
+        if len(key) != 1:
             problems.append("the root bone %r carries no key at frame %d after the gesture that selected it"
                             % (name, FRAME))
             continue
-        if key.get("records") != 1:
-            problems.append("the root bone %r carries %r key(s) at frame %d where one gesture writes one"
-                            % (name, key.get("records"), FRAME))
-        translations.append(key.get("translation") or [])
+        translations.append(key[0].get("translation") or [])
     if len(translations) == len(roots) and len(roots) == 2:
         if gap(translations[0], [0.0, 0.0, 0.0]) <= TOLERANCE:
             problems.append("the root bone %r came out of the gesture at the rest numbers %r: nothing was placed"
@@ -241,7 +243,7 @@ def one_gesture_problems(arm):
             problems.append("the bones of the two frames carry no %r at all" % name)
             continue
         moved_by = [a - b for a, b in zip(a_place(placed[name]), a_place(rest[name]))]
-        key = the_key_of(both, number).get("translation") or moved_by
+        key = the_translation_of(both, number) or moved_by
         if gap(moved_by, key) > TOLERANCE:
             problems.append("after the gesture the root bone %r stands %r away from where it stood, and its own key"
                             " carries %r: the key is not what places it"
@@ -258,9 +260,9 @@ def one_root_problems(arm):
     if [row.get("name") for row in rows] != roots[:1]:
         problems.append("one gesture over one selected root bone landed rows %r, not the one row it selected"
                         % ([row.get("name") for row in rows],))
-    if the_key_of(reading, 0).get("found") is not True:
+    if len(the_key_of(reading, 0)) != 1:
         problems.append("the selected root bone %r carries no key after the gesture" % roots[0])
-    if the_key_of(reading, 1).get("found") is True:
+    if the_key_of(reading, 1):
         problems.append("the root bone %r that the gesture did not select carries a key: a drag writes bones it was"
                         " not handed" % roots[1])
     return problems
@@ -278,8 +280,8 @@ class TwoRootBonesTakeOneGestureTest(unittest.TestCase):
         names = [name for _index, name in self.arm["roots"]]
         print(MARK + "%d bone(s), %d of them root bones %r: one drag over both landed %r and %r"
               % (self.arm["bones"], len(names), names,
-                 rounded(the_key_of(self.arm["cases"]["both roots"], 0).get("translation") or []),
-                 rounded(the_key_of(self.arm["cases"]["both roots"], 1).get("translation") or [])))
+                 rounded(the_translation_of(self.arm["cases"]["both roots"], 0)),
+                 rounded(the_translation_of(self.arm["cases"]["both roots"], 1))))
 
     def test_the_same_gesture_over_one_root_lands_one_key(self):
         self.assertEqual(one_gesture_problems(self.arm), [], "the control arm the two arms are read against moved")

@@ -4,7 +4,7 @@
 
 先用 FK 把手臂摆好，再在那一帧快照：末端的世界位置与朝向变成目标那一格在这一帧的原生值（派生链落在 IK 骨自己的键上，
 生成链落在控制器轨道上，并带上末端此刻的朝向），链随即接管而末端一个字节也不动。一次调用是这一帧的一条键、一格撤销；
-撤销之后链回到快照前。目标本来就够不到时这一笔照样落地，读数里的 requested_distance 说明还差多远。
+撤销之后链回到快照前。目标本来就够不到时这一笔照样落地，链读数里的目标世界点与残余说明还差多远。
 """
 import json
 import math
@@ -33,6 +33,8 @@ A_POSED_ARM = [0.0, 0.0, 0.25881904510252074, 0.9659258262890683]
 #: 位置与朝向的容差：目标那一格走的是浮点来回，量级在 1e-6。
 POSITION_TOLERANCE = 1e-5
 DEGREES_TOLERANCE = 1e-3
+#: 派生链的目标骨键本来就带着的朝向：快照只写平移，不许把它换掉。
+DERIVED_ROTATION = [0.0, 0.0, 0.2, 0.979795897]
 
 SCRIPT = operator_call_support.prelude() + """
 import json
@@ -53,7 +55,7 @@ def opened():
 
 def chain_of(frame, kind):
     call("set_frame", frame=frame)
-    for one in (call("ik_chains")["data"] or {}).get("chains") or []:
+    for one in call("ik_chains")["data"] or []:
         if one.get("kind") == kind:
             return one
     return {}
@@ -71,10 +73,6 @@ def world(tag, frame, name):
     return []
 
 
-def state():
-    return call("state")["data"] or {}
-
-
 out = {}
 
 # A：合成的链，先用 FK 把上臂摆开，再把这一帧的姿势取成目标。
@@ -87,13 +85,18 @@ out["a_end_bone"] = end_bone
 out["a_before_chain"] = chain_of(10, "generated")
 out["a_before"] = world("a-before", 10, end_bone)
 call("push_checkpoint", label="posed")
-out["a_state_setup"] = state()
+out["a_state_setup"] = call("history")["data"]
 out["a_snapshot"] = call("ik_snapshot", chain=arm_chain.get("name"), frame=10)
 out["a_after"] = world("a-after", 10, end_bone)
 out["a_after_chain"] = chain_of(10, "generated")
+out["a_goal_key"] = call("motion_key", name=arm_chain.get("goal"), frame=10)
+out["a_appearance_after_snapshot"] = call("_appearance")["data"]
 out["a_again"] = call("ik_snapshot", chain=arm_chain.get("name"), frame=10)
+out["a_appearance_after_again"] = call("_appearance")["data"]
+out["a_goal_key_again"] = call("motion_key", name=arm_chain.get("goal"), frame=10)
+out["a_history_after_again"] = call("history")["data"]
 call("push_checkpoint", label="snapshot")
-out["a_state_written"] = state()
+out["a_state_written"] = call("history")["data"]
 out["a_undo"] = call("undo")
 out["a_undone_chain"] = chain_of(10, "generated")
 out["a_undone"] = world("a-undone", 10, end_bone)
@@ -115,12 +118,14 @@ opened()
 leg_chain = chain_of(0, "derived")
 goal_bone, end_bone = leg_chain.get("goal"), leg_chain.get("end_bone")
 call("set_frame", frame=30)
-call("motion_set_key", name=goal_bone, frame=30, translation=[0.0, 2.0, 0.0])
+call("motion_set_key", name=goal_bone, frame=30, translation=[0.0, 2.0, 0.0],
+     rotation=__DERIVED_ROTATION__)
 out["c_before_chain"] = chain_of(30, "derived")
 out["c_before"] = world("c-before", 30, end_bone)
 out["c_snapshot"] = call("ik_snapshot", chain=leg_chain.get("name"), frame=30)
 out["c_after"] = world("c-after", 30, end_bone)
 out["c_after_chain"] = chain_of(30, "derived")
+out["c_goal_key"] = call("motion_key", name=goal_bone, frame=30)
 
 # D：目标本来就够不到：这一笔照样落地，读数里那个"还差多远"归零，而末端不动。
 opened()
@@ -135,7 +140,7 @@ out["d_after"] = world("d-after", 20, end_bone)
 out["d_after_chain"] = chain_of(20, "generated")
 
 print(MARK + json.dumps(out, ensure_ascii=False, sort_keys=True))
-""".replace("__A_POSED_ARM__", repr(A_POSED_ARM))
+""".replace("__A_POSED_ARM__", repr(A_POSED_ARM)).replace("__DERIVED_ROTATION__", repr(DERIVED_ROTATION))
 
 
 def fold(value, limit=900):
@@ -204,9 +209,6 @@ class ThePoseBecomesTheGoal(unittest.TestCase):
 
     def written(self, answer, what):
         self.assertTrue(answer.get("ok"), "%s: %s" % (what, fold(answer)))
-        data = answer.get("data") or {}
-        self.assertIs(data.get("written"), True, "%s 应当落成: %s" % (what, fold(data)))
-        return data
 
     def assertTheEndStayedPut(self, before, after, what):
         self.assertEqual(len(before), 16, "这一帧的姿态里要读得到末端: %s" % fold(before))
@@ -223,6 +225,7 @@ class ThePoseBecomesTheGoal(unittest.TestCase):
         self.assertFalse(reading["a_before_chain"].get("driven"),
                          "这一笔之前这条链在这一帧还不驱动: %s" % fold(reading["a_before_chain"]))
         self.written(reading["a_snapshot"], "合成的链")
+        self.written(reading["b_snapshot"], "肘离开极向量那一侧时的链")
         self.assertTheEndStayedPut(reading["a_before"], reading["a_after"], "用 FK 摆好之后快照")
         self.assertTheEndStayedPut(reading["b_before"], reading["b_after"], "肘离开极向量那一侧时快照")
 
@@ -230,7 +233,7 @@ class ThePoseBecomesTheGoal(unittest.TestCase):
         reading = self.read()
         after = reading["a_after_chain"]
         self.assertIs(after.get("driven"), True, "快照之后链从这一帧接管: %s" % fold(after))
-        self.assertIs(after.get("solved"), True, "快照之后这一帧真的解算: %s" % fold(after))
+        self.assertEqual(after.get("outcome"), "converged", "快照之后这一帧真的解算: %s" % fold(after))
         self.assertEqual(after.get("goal_keys"), [10], "这一帧从那以后带键: %s" % fold(after))
         self.assertLessEqual(float(after.get("residual") or 0.0), POSITION_TOLERANCE,
                              "解算落在末端的头点上: %s" % fold(after))
@@ -246,23 +249,41 @@ class ThePoseBecomesTheGoal(unittest.TestCase):
 
     def test_the_answer_names_the_cell_it_wrote(self):
         reading = self.read()
-        generated = self.written(reading["a_snapshot"], "合成的链")
+        self.written(reading["a_snapshot"], "合成的链")
+        generated = reading["a_after_chain"]
         self.assertEqual(generated.get("goal_home"), "controller", "合成的链目标住在控制器轨道里: %s" % fold(generated))
         self.assertEqual(generated.get("goal"), reading["a_before_chain"].get("goal"))
         self.assertEqual(generated.get("end_bone"), reading["a_end_bone"])
-        self.assertIsNotNone(generated.get("rotation"), "控制器键带着末端此刻的朝向: %s" % fold(generated))
-        derived = self.written(reading["c_snapshot"], "派生链")
+        controller_keys = reading["a_goal_key"].get("data") or []
+        self.assertEqual(len(controller_keys), 1, "合成的链没有把目标写进控制器轨道: %s"
+                         % fold(reading["a_goal_key"]))
+        self.assertEqual(len(controller_keys[0].get("rotation") or []), 4,
+                         "控制器键带着末端此刻的朝向: %s" % fold(controller_keys[0]))
+        self.written(reading["c_snapshot"], "派生链")
+        derived = reading["c_after_chain"]
         self.assertEqual(derived.get("goal_home"), "bone", "派生链的目标住在 IK 骨自己的键里: %s" % fold(derived))
-        self.assertIsNone(derived.get("rotation"), "骨键没有朝向这一格: %s" % fold(derived))
-        again = reading["a_again"].get("data") or {}
-        self.assertIs(again.get("no_op"), True, "已经由链回答的帧再快照一次不写东西: %s" % fold(again))
-        self.assertIs(again.get("kept_rotation"), True, "那一帧的朝向格保留它已经说的那个转: %s" % fold(again))
+        derived_keys = reading["c_goal_key"].get("data") or []
+        self.assertEqual(len(derived_keys), 1,
+                         "派生链没有把目标写进 IK 骨自己的键: %s" % fold(reading["c_goal_key"]))
+        derived_rotation = derived_keys[0].get("rotation") or []
+        for at, (got, wanted) in enumerate(zip(derived_rotation, DERIVED_ROTATION)):
+            self.assertLessEqual(abs(got - wanted), POSITION_TOLERANCE,
+                                 "派生链的快照改写了目标骨键的朝向第 %d 格：%r 而非 %r"
+                                 % (at, derived_rotation, DERIVED_ROTATION))
+        self.assertTrue(reading["a_again"].get("ok"), fold(reading["a_again"]))
+        self.assertEqual(reading["a_appearance_after_again"], reading["a_appearance_after_snapshot"],
+                         "已经由链回答的帧再快照一次写了东西: %s / %s"
+                         % (fold(reading["a_appearance_after_snapshot"]),
+                            fold(reading["a_appearance_after_again"])))
+        self.assertEqual(reading["a_goal_key_again"], reading["a_goal_key"],
+                         "那一帧的朝向格没有保留它已经说的那个转: %s / %s"
+                         % (fold(reading["a_goal_key"]), fold(reading["a_goal_key_again"])))
 
     def test_one_call_is_one_step_and_undo_puts_the_chain_back(self):
         reading = self.read()
         setup = reading["a_state_setup"]
         written = reading["a_state_written"]
-        self.assertEqual(written.get("undo_depth"), setup.get("undo_depth") + 1,
+        self.assertEqual(written.get("depth"), setup.get("depth") + 1,
                          "这一笔正好压成一格: %s" % fold({"setup": setup, "written": written}))
         self.assertTrue(reading["a_undo"].get("ok"), fold(reading["a_undo"]))
         undone = reading["a_undone_chain"]
@@ -275,12 +296,21 @@ class ThePoseBecomesTheGoal(unittest.TestCase):
     def test_a_goal_that_cannot_be_reached_is_still_written(self):
         reading = self.read()
         before = reading["d_before_chain"]
-        self.assertGreater(float(before.get("requested_distance") or 0.0), 1.0,
+        before_goal = before.get("goal_world") or []
+        self.assertEqual(len(before_goal), 3, "这一笔之前的目标不在世界里: %s" % fold(before))
+        before_gap = math.sqrt(sum((a - b) ** 2 for a, b in zip(before_goal, position_of(reading["d_before"]))))
+        self.assertGreater(before_gap, 1.0,
                            "这一笔之前的目标就在够不到的地方: %s" % fold(before))
         self.written(reading["d_snapshot"], "够不到的目标")
         self.assertTheEndStayedPut(reading["d_before"], reading["d_after"], "从够不到的目标快照回来")
         after = reading["d_after_chain"]
-        self.assertLessEqual(float(after.get("requested_distance") or 0.0), POSITION_TOLERANCE,
+        after_goal = after.get("goal_world") or []
+        self.assertEqual(len(after_goal), 3, "快照之后目标不在世界里: %s" % fold(after))
+        for at, (one, two) in enumerate(zip(after_goal, position_of(reading["d_after"]))):
+            self.assertLessEqual(abs(one - two), POSITION_TOLERANCE,
+                                 "快照之后目标（第 %d 个坐标 %r）不是末端站的地方 %r: %s"
+                                 % (at, one, two, fold(after)))
+        self.assertLessEqual(float(after.get("residual") or 0.0), POSITION_TOLERANCE,
                              "快照之后目标就是末端站的地方: %s" % fold(after))
 
 if __name__ == "__main__":

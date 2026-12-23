@@ -96,19 +96,21 @@ def a_draft(shot):
         return False
     frame = shot.get("key_frame")
     if shot.get("subject") == "bone":
-        key = call("motion_key", name=GOAL, frame=frame)["data"]
+        keys = call("motion_key", name=GOAL, frame=frame)["data"] or []
     else:
-        key = call("camera_key", frame=frame)["data"]
+        keys = call("camera_key", frame=frame)["data"] or []
+    key = keys[0] if keys else {}
     four = ((key or {}).get("interpolation") or {}).get(shot.get("active"))
     return [shot.get(one) for one in ("x1", "y1", "x2", "y2")] != (four or [])
 
 
 def key_of(name, frame):
-    return call("motion_key", name=name, frame=frame)["data"] or {}
+    keys = call("motion_key", name=name, frame=frame)["data"] or []
+    return keys[0] if keys else {}
 
 
 def row_of(identity):
-    for row in (call("row_model")["data"] or {}).get("rows") or []:
+    for row in call("row_model")["data"] or []:
         if row.get("identity") == identity:
             return {one: row.get(one) for one in ("identity", "kind", "name", "key_frames")}
     return {}
@@ -177,7 +179,7 @@ def report():
     out["typing"] = call("_hold_pose", confirming=False, **the_cells(px=TYPED_X))
     out["pose_held"] = pose()
     out["wrist_held"] = head_of(world_of(WRIST))
-    out["undo_held"] = {one: (call("state")["data"] or {}).get(one) for one in ("undo_depth", "undo_cursor")}
+    out["undo_held"] = {one: (call("history")["data"] or {}).get(one) for one in ("depth", "cursor")}
     face.data("window_focus", widget="mmdm_viewport")
     out["return"] = window.press_key(key="return")
     out["key_after_return"] = key_of(GOAL, BETWEEN)
@@ -192,7 +194,7 @@ def report():
     out["key_rotation"] = key_of(GOAL, BETWEEN)
     out["pose_rotation_after"] = pose()
     out["wrist_rotation"] = turn_of(world_of(WRIST))
-    out["chain"] = [one for one in (call("ik_chains")["data"] or {}).get("chains") or []
+    out["chain"] = [one for one in call("ik_chains")["data"] or []
                     if one.get("name") == GOAL]
 
     call("_hold_pose", confirming=False, **the_cells(px=9.0))
@@ -207,6 +209,7 @@ def report():
     window.refresh_widgets()
     call("beat", width=window.viewport_canvas()[0], height=window.viewport_canvas()[1])
     out["pose_other_frame"] = pose()
+    out["frame_other"] = (call("state")["data"] or {}).get("frame")
     out["key_between_still"] = key_of(GOAL, BETWEEN)
 
     call("_select_key", row=GOAL_ROW, frame=LAST)
@@ -259,8 +262,8 @@ def report():
     out["marker_pivot"] = pivot
     if len(pivot) == 2:
         picked = call("pick", x=pivot[0], y=pivot[1], width=716, height=540)["data"]
-        out["marker"] = {one: picked.get(one) for one in ("hit", "handle", "shape", "bone", "bone_name",
-                                                          "controller", "hits")}
+        out["marker"] = None if picked is None else {
+            one: picked.get(one) for one in ("model", "shape", "bone", "bone_name", "controller")}
     #   选中它的第二条路：视口里那一个标记。先把选择清空（同一行再点一次是取消选中），再按标记自己那一点。
     viewport = [one for one in face.data("widgets").get("roster") or []
                 if one.get("name") == "mmdm_viewport"]
@@ -377,7 +380,7 @@ def the_return_problems(reading):
     held = reading.get("pose_held") or {}
     key = reading.get("key_after_return") or {}
     after = reading.get("pose_after_return") or {}
-    if key.get("found") is not True:
+    if not key:
         return ["回车没有在控制器那一行写下键：%r" % (fold(json.dumps(key, ensure_ascii=False)),)]
     if not close(key.get("translation", [0, 0, 0])[0], TYPED_X):
         problems.append("回车之后键上的平移是 %r，而不是候选上的 %r" % (key.get("translation"), TYPED_X))
@@ -405,8 +408,8 @@ def the_candidate_dropping_problems(reading):
     typed_but_dropped = other.get("translation", [0, 0, 0])[0]
     if close(typed_but_dropped, 7.0):
         problems.append("切帧之后候选还挂着：第 %d 帧读的是 %r" % (NEXT, typed_but_dropped))
-    if other.get("frame") != NEXT:
-        problems.append("切帧之后读数停在第 %r 帧" % (other.get("frame"),))
+    if reading.get("frame_other") != NEXT:
+        problems.append("切帧之后读数停在第 %r 帧" % (reading.get("frame_other"),))
     return problems
 
 
@@ -488,17 +491,17 @@ def the_preview_problems(reading):
 
 def the_delete_problems(reading):
     problems = []
-    if ((reading.get("delete") or {}).get("data") or {}).get("keys") != 1:
-        problems.append("时间视图的 Delete 没有删掉选中的那一条键：%r" % (reading.get("delete"),))
+    if (reading.get("delete") or {}).get("ok") is not True:
+        problems.append("时间视图的 Delete 被拒绝了：%r" % (reading.get("delete"),))
     after = reading.get("delete_after") or {}
-    if (after.get("key") or {}).get("found") is not False:
+    if after.get("key"):
         problems.append("删除之后第 %d 帧的控制器键还在：%r" % (BETWEEN, after.get("key")))
     if BETWEEN in ((after.get("row") or {}).get("key_frames") or []):
         problems.append("删除之后那一行还写着第 %d 帧有键：%r" % (BETWEEN, after.get("row")))
     if (reading.get("undo_answer") or {}).get("ok") is not True:
         return ["撤销被拒绝了：%r" % (fold(json.dumps(reading.get("undo_answer"), ensure_ascii=False)),)]
     back = reading.get("undo_after") or {}
-    if (back.get("key") or {}).get("found") is not True:
+    if not (back.get("key") or {}):
         problems.append("撤销之后那条键没有回来：%r" % (back.get("key"),))
     if BETWEEN not in ((back.get("row") or {}).get("key_frames") or []):
         problems.append("撤销之后那一行没有写着第 %d 帧：%r" % (BETWEEN, back.get("row")))
@@ -507,9 +510,9 @@ def the_delete_problems(reading):
 
 def the_marker_problems(reading):
     problems = []
-    marker = reading.get("marker") or {}
-    if marker.get("hit") is not True:
-        return ["视口里控制器站立的那一点上没有任何标记：%r" % (marker,)]
+    marker = reading.get("marker")
+    if not marker:
+        return ["视口里控制器站立的那一点上没有任何标记：%r" % (reading.get("marker_pivot"),)]
     if marker.get("controller") != GOAL:
         problems.append("那一点上的标记是 %r，而不是控制器 %r"
                         % (marker.get("controller") or marker.get("bone_name"), GOAL))

@@ -60,7 +60,7 @@ def wait():
 
 BATCH_SCRIPT = CALLS + """
 a_scene()
-answer = data_of("export_baked_vmd", models=["#1", "#2"], paths=__PRODUCTS__, first_frame=0, last_frame=__LAST__)
+answer = call("export_baked_vmd", models=["#1", "#2"], paths=__PRODUCTS__, first_frame=0, last_frame=__LAST__)
 out = {"answer": answer, "progress": wait()}
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
@@ -75,8 +75,8 @@ def poses_at(product, output):
     rows = {}
     for frame in (0, __LAST__):
         data_of("set_frame", frame=frame)
-        written = data_of("dump_bones", output=output + ".%d" % frame)
-        if not written:
+        written = call("dump_bones", output=output + ".%d" % frame)
+        if not written.get("ok"):
             continue
         with open(output + ".%d" % frame, encoding="utf-8") as handle:
             rows[frame] = {one["bone"]: one["m"] for one in map(json.loads, handle)}
@@ -84,7 +84,7 @@ def poses_at(product, output):
 
 
 a_scene()
-answer = data_of("export_baked_vmd", models=["#2"], paths=[__PRODUCT__], first_frame=0, last_frame=__LAST__)
+answer = call("export_baked_vmd", models=["#2"], paths=[__PRODUCT__], first_frame=0, last_frame=__LAST__)
 out = {"answer": answer, "progress": wait()}
 out["poses"] = poses_at(__PRODUCT__, __POSES__)
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
@@ -157,8 +157,8 @@ class ABatchWritesEveryModelItNamesTest(unittest.TestCase):
         self.assertTrue(progress.get("ok"), "the batch landed nothing: %r" % (progress.get("problem"),))
         self.assertEqual(progress.get("products_wanted"), 2,
                          "the batch was asked for %r products" % (progress.get("products_wanted"),))
-        self.assertEqual(progress.get("products_landed"), 2,
-                         "the batch landed %r products" % (progress.get("products_landed"),))
+        self.assertEqual(len(progress.get("products") or []), 2,
+                         "the batch landed %r products" % (progress.get("products"),))
         self.assertEqual([one.get("path") for one in progress["products"]], list(BATCH),
                          "the products landed as %r, not one per path in request order"
                          % ([one.get("path") for one in progress["products"]],))
@@ -177,8 +177,8 @@ class ABatchWritesEveryModelItNamesTest(unittest.TestCase):
             self.assertEqual([row.get("model") for row in world], [1, 2],
                              "the manifest beside %r names the models %r, while the world it was baked in"
                              " carried both" % (product["path"], [row.get("model") for row in world]))
-        self.assertEqual(self.reading["answer"].get("models"), ["#1", "#2"],
-                         "the started answer names the models %r" % (self.reading["answer"].get("models"),))
+        self.assertIs(self.reading["answer"].get("ok"), True,
+                      "the export call was refused: %r" % (self.reading["answer"],))
 
     def test_two_products_of_one_walk_are_not_one_file_twice(self):
         first, second = self.reading["progress"]["products"]

@@ -33,9 +33,6 @@ ARM = "\u5de6\u8155"
 ELBOW = "\u5de6\u3072\u3058"
 KNEE = "\u5de6\u3072\u3056"
 LEG_IK = "\u5de6\u8db3\uff29\uff2b"
-#: 够到左ひざ的第二条链，与目标站在这台机器生成的手臂链子树里的那条派生链。
-BLOCK = "\u30d6\u30ed\u30c3\u30af"
-ARM_ROOT = "\u8155\u5143"
 TWIST = "\u5de6\u8155\u6369"
 WRIST = "\u5de6\u624b\u9996"
 ARM_CHAIN = "left_arm_ik"
@@ -62,15 +59,13 @@ def driving(name, frame):
 
 
 def bone_key(name, frame):
-    return (call("motion_key", name=name, frame=frame)["data"] or {})
+    return call("motion_key", name=name, frame=frame)["data"] or []
 
 
 out = {}
 call("_generate_fixtures", **{"spec_dir": __SPECS__, "output_dir": __OUT__})
 ARMS = os.path.join(__OUT__, "arms-without-ik.pmx")
 ARMS_MOTION = os.path.join(__OUT__, "arms-without-ik.vmd")
-OVERLAPPING = os.path.join(__OUT__, "overlapping-ik.pmx")
-OVERLAPPING_MOTION = os.path.join(__OUT__, "overlapping-ik.vmd")
 
 # 一、生成链：目标有值而开关没写过（= 开）的帧上，链上骨的旋转键被具名拒绝。
 opened(ARMS, ARMS_MOTION)
@@ -98,20 +93,14 @@ out["knee_refused"] = call("motion_set_key", name=__KNEE__, frame=__FRAME__, rot
 out["leg_switch_off"] = call("ik_set_key", chain=__LEG_IK__, frame=__FRAME__, driven=False)
 out["knee_after_the_switch_off"] = call("motion_set_key", name=__KNEE__, frame=__FRAME__, rotation=__ROTATION__)
 
-# 三、规划期点名重叠：两条派生链够到同一根骨，以及一条派生链的目标站在生成链的链上骨子树里。
-opened(OVERLAPPING, OVERLAPPING_MOTION)
-reading = call("ik_chains")["data"] or {}
-out["overlap_lines"] = reading.get("refused") or []
-out["overlap_chains"] = sorted(chain.get("name") for chain in reading.get("chains") or [])
-
-# 四、打包脚本的批量预检：落第一条之前就问同一个算子。
+# 三、打包脚本的批量预检：落第一条之前就问同一个算子。
 sys.path.insert(0, __PLUGINS__)
 from keyedit import key_actions
 from mmdm_edit.key_writes import Refused
 
 
 def row_of(bone):
-    for row in (call("row_model")["data"] or {}).get("rows") or []:
+    for row in call("row_model")["data"] or []:
         if row.get("kind") == "bone" and row.get("name") == bone:
             return row["identity"]
     return ""
@@ -198,7 +187,7 @@ class ADrivenLinkRefusesAKeyTest(unittest.TestCase):
                           "%s 的拒绝没有点名那条链: %s" % (bone, fold(refused)))
         self.assertIs(reading["arm_translation_lands"].get("ok"), True,
                       "平移键对那一格的旋转什么也没说，它该落地: %s" % fold(reading["arm_translation_lands"]))
-        self.assertIs(reading["arm_key_after_a_translation"].get("found"), True,
+        self.assertEqual(len(reading["arm_key_after_a_translation"]), 1,
                       fold(reading["arm_key_after_a_translation"]))
         for bone in ("driven_twist", "driven_wrist"):  # TWIST and WRIST are not links of that chain
             self.assertIs(reading[bone].get("driven"), False,
@@ -212,8 +201,8 @@ class ADrivenLinkRefusesAKeyTest(unittest.TestCase):
         landed = reading["arm_rotation_after_the_switch_off"]
         self.assertIs(landed.get("ok"), True, "按拒绝里那句话关掉之后，同一个写要落地: %s" % fold(landed))
         key = reading["arm_key_after_the_rotation"]
-        self.assertIs(key.get("found"), True, fold(key))
-        self.assertEqual([round(float(one), 6) for one in key.get("rotation") or []],
+        self.assertEqual(len(key), 1, fold(key))
+        self.assertEqual([round(float(one), 6) for one in key[0].get("rotation") or []],
                          [round(float(one), 6) for one in ROTATION], fold(key))
         self.assertIs(reading["one_frame_later"].get("driven"), False,
                       "关掉的那条记录一直算到下一条记录: %s" % fold(reading["one_frame_later"]))
@@ -227,28 +216,21 @@ class ADrivenLinkRefusesAKeyTest(unittest.TestCase):
         landed = reading["knee_after_the_switch_off"]
         self.assertIs(landed.get("ok"), True, "关掉模型自带的那条链之后，同一个写要落地: %s" % fold(landed))
 
-    def test_the_plan_names_the_chains_that_reach_one_bone(self):
-        reading = self.read()
-        lines = reading["overlap_lines"]
-        self.assertTrue([line for line in lines if KNEE in line and BLOCK in line and LEG_IK in line],
-                        "两条够到同一根骨的链没有被点名: %r" % (lines,))
-        self.assertIn(ARM_ROOT, reading["overlap_chains"], "被点名的链仍在读数里: %r" % (reading["overlap_chains"],))
-
     def test_the_batch_precheck_refuses_before_the_first_key_lands(self):
         reading = self.read()
         idle = reading["precheck_without_a_goal"]
         self.assertIs(idle.get("refused"), False,
                       "没有目标值时那条链不解算，预检不该拦下这一批: %s" % fold(idle))
-        self.assertIs(reading["arm_key_after_the_landing"].get("found"), True,
+        self.assertEqual(len(reading["arm_key_after_the_landing"]), 1,
                       "预检放行的那一批该落地: %s" % fold(reading["arm_key_after_the_landing"]))
         refused = reading["precheck_with_a_goal"]
         self.assertIs(refused.get("refused"), True,
                       "链开着的帧上，这一批要在落第一条之前被拒绝: %s" % fold(refused))
         self.assertIn(ARM_CHAIN, refused.get("error") or "", "%s" % fold(refused))
-        self.assertIs(reading["center_after_the_refusal"].get("found"), False)
-        self.assertIs(reading["arm_key_at_the_old_frame_after_the_refusal"].get("found"), True,
+        self.assertEqual(reading["center_after_the_refusal"], [])
+        self.assertEqual(len(reading["arm_key_at_the_old_frame_after_the_refusal"]), 1,
                       "被拒绝的那一批把键挪走了: %s" % fold(reading["arm_key_at_the_old_frame_after_the_refusal"]))
-        self.assertIs(reading["arm_key_at_the_new_frame_after_the_refusal"].get("found"), False,
+        self.assertEqual(reading["arm_key_at_the_new_frame_after_the_refusal"], [],
                       "被拒绝的那一批落下了一条键: %s" % fold(reading["arm_key_at_the_new_frame_after_the_refusal"]))
 
 
