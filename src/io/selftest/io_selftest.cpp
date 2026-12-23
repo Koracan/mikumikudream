@@ -275,6 +275,7 @@ void check_data_sinks() {
         sink.end_object();
         sink.end_array();
         sink.key("nested");
+        sink.nullable();
         sink.begin_object();
         sink.key("deep");
         sink.integer(3);
@@ -291,19 +292,17 @@ void check_data_sinks() {
 
     mmdm::io::DeclaringSink declaring;
     write_one_answer(declaring);
-    const std::vector<mmdm::io::DeclaringSink::Written> &paths = declaring.written();
-    check(paths.size() == 10,
-          "the declaring sink keeps one path per value written (" + std::to_string(paths.size()) + ")");
-    if (paths.size() == 10) {
-        check(paths[0].path == "bone" && std::string(paths[0].type) == "string",
-              "first path is a string under its key");
-        check(paths[1].path == "frame" && std::string(paths[1].type) == "int", "a whole number is int");
-        check(paths[3].path == "no_op" && std::string(paths[3].type) == "bool", "a truth is bool");
-        check(paths[4].path == "nothing" && std::string(paths[4].type) == "null", "a null is null");
-        check(paths[5].path == "items" && std::string(paths[5].type) == "list", "an array is list");
-        check(paths[6].path == "items[]" && std::string(paths[6].type) == "object", "the object each element carries");
-        check(paths[7].path == "items[].name", "an object inside an array carries its element step");
-        check(paths[9].path == "nested.deep", "an object's key is a dotted path");
+    const auto shape = std::move(declaring).take();
+    check(shape.type == "object" && shape.fields.size() == 7, "the declaring sink keeps the root object");
+    if (shape.fields.size() == 7) {
+        const auto &items = shape.fields[5];
+        check(items.name == "items" && items.type == "list" && items.element.size() == 1 &&
+                  items.element.front().fields.size() == 1 && items.element.front().fields.front().name == "name",
+              "a list declares its element fields");
+        const auto &nested = shape.fields[6];
+        check(nested.nullable && nested.fields.size() == 1 && !nested.fields.front().nullable &&
+                  nested.fields.front().type == "int",
+              "only the marked object is nullable, not its fields");
     }
     const std::string awkward = "a \"quote\", a \\ and \xf0\x9f\x98\x80";
     mmdm::io::TextSink escaped;

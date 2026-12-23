@@ -11,15 +11,9 @@
 
 namespace mmdm {
 namespace gui {
-std::string MainWindow::say_call(const std::string &name, operators::CallStatus status,
-                                 const operators::Verdict &answer) {
-    std::string said = answer.ok ? last_answer_text_ : answer.error;
-    if (status != operators::CallStatus::Ran) {
-        said = operators::call_status_text(status, answer.ok);
-        std::fprintf(stderr, "[FAIL] %s: %s\n", name.c_str(), said.c_str());
-        std::fflush(stderr);
-    }
-    if (status != operators::CallStatus::Ran || !answer.ok)
+std::string MainWindow::say_call(const std::string &name, const operators::Error &error) {
+    const auto &said = error ? *error : last_answer_text_;
+    if (error)
         say(mmdm::gui::tr("toast.problem.call_failed")
                 .arg(QString::fromStdString(name), QString::fromStdString(said))
                 .toStdString(),

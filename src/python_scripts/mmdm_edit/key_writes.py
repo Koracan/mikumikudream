@@ -15,7 +15,7 @@ def state():
 
 
 def rows():
-    return call('row_model')['rows']
+    return call('row_model')
 
 
 def model_identity_of(identity, kind):
@@ -92,8 +92,11 @@ def land(keys):
     unchanged = 0
     # A controller key can activate IK; write bone keys under the same locks the batch checked.
     for key in sorted(keys, key=lambda key: key['kind'] == key_value.CONTROLLER):
-        data = write_one(key)
-        if data.get('no_op'):
+        current = read_one(key, key['frame'])
+        same = len(current) == 1 and all(current[0].get(field) == value
+                                         for field, value in key['value'].items())
+        write_one(key)
+        if same:
             unchanged += 1
         else:
             written += 1

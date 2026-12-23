@@ -25,7 +25,9 @@ session::View view_standing_on(const session::View &view, FrameIndex frame, bool
     return session::write_candidate(session::write_cursor(view, frame), GestureOverride{});
 }
 
-void declare_no_data(io::DataSink &) {}
+void write_frame_step_data(OperatorData data, FrameIndex frame) { data.integer(static_cast<long long>(frame)); }
+
+void declare_frame_step_data(io::DataSink &sink) { write_frame_step_data(OperatorData(sink), 0); }
 
 //   The one writable end of the timeline. The edit data's own cell is written, and the cursor is brought along in the
 //   same write when it stood before the new start frame: the view is moved so that the session never stands on a frame
@@ -96,9 +98,9 @@ AnswerWith<session::View> cursor_stands_on_frame(const op::set_frame &params, co
 
 //   The same move by a relative number of frames: the target is clamped into the timeline's own segment, because a step
 //   past the end is a step that stopped at the end and never a silent wrap.
-AnswerWith<session::View> cursor_steps_from_where_it_stands(const op::step_frame &params,
-                                                            ReportTo<FrameStepReport> output, const EditData &edit,
-                                                            const session::View &view, const session::EditStack &) {
+AnswerWith<session::View> cursor_steps_from_where_it_stands(const op::step_frame &params, OperatorData data,
+                                                            const EditData &edit, const session::View &view,
+                                                            const session::EditStack &) {
     const long long frames = *params.frames;
     if (frames == 0) {
         AnswerWith<session::View> answer;
@@ -117,23 +119,21 @@ AnswerWith<session::View> cursor_steps_from_where_it_stands(const op::step_frame
     AnswerWith<session::View> answer;
     answer.view() = view_standing_on(view, frame, moved);
     world_stands_on_frame(edit, answer.view(), frame);
-    output({frame});
+    write_frame_step_data(data, frame);
     return answer;
 }
 
 }
 
-void FrameStepReport::write(OperatorData data) const { data.integer(static_cast<long long>(frame)); }
-
-MMDM_BIND(set_frame, cursor_stands_on_frame, nullptr, declare_no_data,
+MMDM_BIND(set_frame, cursor_stands_on_frame, nullptr, declare_nothing,
           "scrub the session to one frame: it moves the cursor, drops any candidate pose a cursor move discards, "
           "and brings the world to that frame")
 
-MMDM_BIND(step_frame, cursor_steps_from_where_it_stands, nullptr, declare_report<Report>,
+MMDM_BIND(step_frame, cursor_steps_from_where_it_stands, nullptr, declare_frame_step_data,
           "move the cursor by a relative number of frames, clamped at the start frame. It brings the world to the "
           "frame it lands on, writes the view and nothing else, and answers the frame it lands on")
 
-MMDM_BIND(set_start_frame, start_frame_written, nullptr, declare_no_data,
+MMDM_BIND(set_start_frame, start_frame_written, nullptr, declare_nothing,
           "move the one writable end of the timeline. It writes the edit data's own start frame, and a cursor "
           "that stood before the new start frame is brought to it in the same write, so the session never stands "
           "before the timeline's start. Keys before the new start frame stay in the motion, hidden rather than "

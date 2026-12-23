@@ -25,12 +25,6 @@ void check_one(const Operator &op) {
                                    .literal(op.name)
                                    .literal("' entered the table without a summary")
                                    .take());
-    if (!op.declares_data)
-        throw std::logic_error(TextBuilder()
-                                   .literal("operator '")
-                                   .literal(op.name)
-                                   .literal("' entered the table without declaring its data")
-                                   .take());
     for (const OperatorParam &param : op.params) {
         if (param.type == ParamType::ChannelCurves && param.values.size() > kChannelCurvesAtMost)
             throw std::logic_error(TextBuilder()
@@ -43,7 +37,7 @@ void check_one(const Operator &op) {
 
 std::vector<Operator> assembled() {
     std::vector<Operator> table;
-#define MMDM_CALL(id, payload, fields) table.push_back(op::id::describe());
+#define MMDM_CALL(id, fields) table.push_back(op::id::describe());
 #include "operators/catalog.inc"
 #undef MMDM_CALL
     std::sort(table.begin(), table.end(),

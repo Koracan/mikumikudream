@@ -185,28 +185,34 @@ OperatorDoor::Frame::~Frame() {
     --depth_;
 }
 
-session::Session *OperatorDoor::context(Target target, const std::string &name, OperatorResult &out) {
+session::Session *OperatorDoor::context(Target target, const std::string &name, Error &out) {
     if (!target.session_ && !scope_) {
-        out.refuse(TextBuilder().literal("'").literal(name).literal(
-            "': no script is running, so nothing names the session this call would land on;"
-            " nothing was done"));
+        out = TextBuilder()
+                  .literal("'")
+                  .literal(name)
+                  .literal("': no script is running, so nothing names the session this call would land on;"
+                           " nothing was done")
+                  .take();
         return nullptr;
     }
     if (the_open_scope_is_doomed()) {
-        out.refuse(a_doomed_scope_text(name));
+        out = a_doomed_scope_text(name);
         return nullptr;
     }
     if (scope_ && target.session_ && target.session_ != &scope_->session_) {
-        out.refuse(TextBuilder().literal("'").literal(name).literal(
-            "': this run holds one session, and the layer that is open stands on another one, so"
-            " this call would land where no layer named; nothing was done"));
+        out = TextBuilder()
+                  .literal("'")
+                  .literal(name)
+                  .literal("': this run holds one session, and the layer that is open stands on another one, so"
+                           " this call would land where no layer named; nothing was done")
+                  .take();
         return nullptr;
     }
     return target.session_ ? target.session_ : &scope_->session_;
 }
 
-void OperatorDoor::complete(const std::string &name, Writes writes, CallStatus status, const OperatorResult &out) {
-    if (status == CallStatus::Ran && out.ok && writes.edit_data)
+void OperatorDoor::complete(const std::string &name, Writes writes, CallStatus status, const Error &out) {
+    if (status == CallStatus::Ran && !out && writes.edit_data)
         scope_->report_.last_write = name;
     if (a_listener_reads_call(listeners_, name, writes, status, call_depth_))
         say_call({name, writes, call_depth_, status, out});

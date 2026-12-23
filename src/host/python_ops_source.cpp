@@ -179,9 +179,7 @@ void write_definition(TextBuilder &out, const operators::Operator &op, const std
 
 void write_operator(TextBuilder &out, const operators::Operator &op, bool for_a_stub) {
     const std::string answer_type = TextBuilder().literal("_").literal(camel_of(op.name)).literal("Answer").take();
-    io::DeclaringSink sink;
-    op.declares_data(sink);
-    const io::DeclaredNode root = io::declared_shape(sink.written());
+    const auto &root = op.data;
     const std::string answer_text = io::declared_python_expression(root);
     AnswerType answer{answer_type, nullptr};
     const std::string return_annotation = annotation_of(out, root, answer_type, answer);

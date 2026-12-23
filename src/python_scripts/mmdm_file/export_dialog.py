@@ -185,8 +185,11 @@ def ask():
     if window._nobody_can_answer('export'):
         return None
     state = mmdm.ops.state()
-    dialog = ExportBakedVmdDialog(state['models'], state.get('model_index'), state['start_frame'],
-                                  state['max_key_frame'])
+    timeline = mmdm.ops.timeline()
+    model = state['model']
+    dialog = ExportBakedVmdDialog(state['models'], model['index'] if model is not None else None,
+                                  timeline['start_frame'],
+                                  timeline['max_key_frame'])
     window._stand_over_the_main_window(dialog)
     if dialog.exec() != QDialog.Accepted:
         return None

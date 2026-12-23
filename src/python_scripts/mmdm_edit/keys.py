@@ -8,9 +8,11 @@ from mmdm_edit.key_writes import Refused
 def copy_keys():
     keys = key_judges.the_keys_of_the_selection()
     state = key_writes.state()
+    model = state['model']
     sheet = key_board.hold(keys, state['frame'],
-                                {'model': state['model_identity'], 'name': state['model_name'],
-                                 'path': state['model_path']})
+                                {'model': model['identity'] if model is not None else '',
+                                 'name': model['name'] if model is not None else '',
+                                 'path': model['path'] if model is not None else ''})
     return {'keys': len(keys), 'rows': _rows_of(keys), 'anchor': sheet['anchor'], 'source': sheet['source']['name']}
 
 
@@ -28,7 +30,8 @@ def paste_keys():
         raise Refused("the key clipboard is empty: copy or cut keys first, and the clipboard this action reads is the"
                       " one this session filled; nothing was written")
     state = key_writes.state()
-    current = state['model_identity']
+    model = state['model']
+    current = model['identity'] if model is not None else ''
     movement = state['frame'] - sheet['anchor']
     landed = [key_value.at(key, key['from_frame'] + movement) for key in sheet['keys']]
     key_judges.the_same_model(landed, state, sheet['source'])

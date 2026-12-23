@@ -37,7 +37,7 @@ class PythonSink : public io::DataSink {
 
   private:
     void set_failed(const char *why);
-    void put(PyObject *value);
+    bool put(PyObject *value);
     void open(PyObject *container);
     void close(bool array);
     void release();

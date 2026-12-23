@@ -11,7 +11,8 @@ def the_keys_of_the_selection():
         raise Refused("no key is selected, and the keys are what this action works on: click the diamonds of the keys"
                       " in the time view, or drag a band over them, and run this again; nothing was written")
     held = key_writes.rows()
-    current = key_writes.state()['model_identity']
+    model = key_writes.state()['model']
+    current = model['identity'] if model is not None else ''
     keys = []
     for row, frame in chosen:
         where = key_writes.place(row, held)
@@ -34,17 +35,17 @@ def the_keys_of_the_selection():
 
 
 def key_at(where, frame):
-    data = key_writes.read_one(where, frame)
-    if not data.get('found'):
+    records = key_writes.read_one(where, frame)
+    if not records:
         raise Refused("the %s '%s' carries no key at frame %d in this motion any more, so the selection points at"
                       " nothing that could be read; nothing was written"
                       % (where['kind'], where['name'], frame))
-    if data.get('records', 1) > 1:
+    if len(records) > 1:
         raise Refused("the %s '%s' carries %d records at frame %d, so that frame's key is ambiguous (the evaluator"
                       " takes the first record in canonical order): fold_records is the one call that folds them, and"
                       " until then this action leaves them alone; nothing was written"
-                      % (where['kind'], where['name'], data['records'], frame))
-    return key_value.a_key(where['kind'], where['name'], where['model'], where['row'], frame, data)
+                      % (where['kind'], where['name'], len(records), frame))
+    return key_value.a_key(where['kind'], where['name'], where['model'], where['row'], frame, records[0])
 
 
 def frames_inside(keys):
@@ -56,14 +57,16 @@ def frames_inside(keys):
 
 
 def the_same_model(keys, state, source):
-    if not any(key['kind'] in key_value.MODEL_KINDS and key['model'] != state['model_identity']
+    model = state['model']
+    current = model['identity'] if model is not None else ''
+    if not any(key['kind'] in key_value.MODEL_KINDS and key['model'] != current
                for key in keys):
         return
     raise Refused("the key clipboard was filled in model %s and this session stands on model %s, so this clipboard does"
                   " not belong here: a clipboard crosses no model, and a controller key lands only where that model's"
                   " own plan names its controller; nothing was written"
                   % (_model_label(source['model'], source['name']),
-                     _model_label(state['model_identity'], state['model_name'])))
+                     _model_label(current, model['name'] if model is not None else '')))
 
 
 def the_row_of_a_key(key, current, held):
@@ -97,7 +100,7 @@ def ik_locks(keys, *, sampled_pose=False):
 
 def _already_carries(key):
     current = key_writes.read_one(key, key['frame'])
-    return current['records'] == 1 and all(current.get(field) == value for field, value in key['value'].items())
+    return len(current) == 1 and all(current[0].get(field) == value for field, value in key['value'].items())
 
 
 def _model_label(identity, name):

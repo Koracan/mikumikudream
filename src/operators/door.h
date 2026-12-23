@@ -19,7 +19,7 @@ struct OperatorCallEvent {
     Writes writes;
     int depth = 0;
     CallStatus status = CallStatus::Ran;
-    OperatorResult answer;
+    Error error;
 };
 
 //   What a scope says when it closes.
@@ -73,24 +73,23 @@ class OperatorDoor {
     OperatorDoor &operator=(const OperatorDoor &) = delete;
 
     friend class Scope;
-#define MMDM_CALL(id, payload, fields) friend struct op::id;
+#define MMDM_CALL(id, fields) friend struct op::id;
 #include "operators/catalog.inc"
 #undef MMDM_CALL
 
     class Frame;
     template <class Run>
-    CallStatus dispatch(Target target, const std::string &name, Writes writes, OperatorResult &out, Run run);
+    CallStatus dispatch(Target target, const std::string &name, Writes writes, Error &out, Run run);
 
     template <class Args, auto Body, auto Rule, class... Keys>
-    static Operator describe(std::string summary, void (*declare)(io::DataSink &), Keys...);
+    static Operator describe(std::string summary, void (&declare)(io::DataSink &), Keys...);
     template <auto Body, auto Rule, class Args, class... Keys>
-    Result<typename Args::Report> invoke(Target target, const Args &args, io::DataSink &sink, Keys...);
+    Error invoke(Target target, const Args &args, io::DataSink &sink, CallStatus &status, Keys...);
     template <auto Body, auto Rule, class Args>
-    CallStatus execute(session::Session &session, const Args &args, io::DataSink &sink, OperatorResult &out,
-                       std::optional<typename Args::Report> &report);
+    CallStatus execute(session::Session &session, const Args &args, io::DataSink &sink, Error &out);
 
-    session::Session *context(Target target, const std::string &name, OperatorResult &out);
-    void complete(const std::string &name, Writes writes, CallStatus status, const OperatorResult &out);
+    session::Session *context(Target target, const std::string &name, Error &out);
+    void complete(const std::string &name, Writes writes, CallStatus status, const Error &out);
     void poison();
     //   A scope registers itself here when it is made and closes here when it is let go; the door is the only writer
     //   of what a scope reports.

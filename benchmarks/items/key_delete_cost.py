@@ -46,7 +46,7 @@ def open_a_session(motion=None):
 
 
 open_a_session()
-bone_rows = [row for row in mmdm.ops.row_model()["rows"] if row.get("kind") == "bone"]
+bone_rows = [row for row in mmdm.ops.row_model() if row.get("kind") == "bone"]
 names = []
 for row in bone_rows:
     try:
@@ -60,7 +60,6 @@ with open(motion, "wb") as handle:
     handle.write(a_dense_action(names))
 
 samples = []
-keys_answered = []
 identities = []
 selected_keys = 0
 for _round in range(rounds):
@@ -71,13 +70,12 @@ for _round in range(rounds):
                                       last_frame=frames_per_bone - 1, mode="replace" if index == 0 else "add")
         keys = answer.get("keys", keys)
     began = time.perf_counter()
-    answer = mmdm.ops._delete_key()
+    mmdm.ops._delete_key()
     samples.append((time.perf_counter() - began) * 1000.0)
-    keys_answered.append(answer.get("keys"))
-    identities.append(mmdm.ops.state().get("edit_identity"))
+    identities.append(mmdm.ops.digest(scope="edit_data"))
     selected_keys = keys
 
-print("@RESULT@" + json.dumps({"ms": samples, "answered": keys_answered, "keys": selected_keys,
+print("@RESULT@" + json.dumps({"ms": samples, "keys": selected_keys,
                               "identities": identities, "bones": len(names),
                               "key_count": len(names) * frames_per_bone}))
 '''
@@ -128,6 +126,5 @@ def measure(env):
     readings = {"params.frames": frames, "params.rounds": rounds,
                 "dense_bones": payload.get("bones"), "dense_keys": payload.get("key_count"),
                 "selected_keys": payload.get("keys"),
-                "keys_answered": payload.get("answered"),
                 "edit_identity": payload.get("identities")}
     return {"arms": {"_delete_key": arm}, "readings": readings}

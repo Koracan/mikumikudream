@@ -57,14 +57,15 @@ const EditProductEvidence *DerivedStore::product_evidence_for(std::size_t model,
     return slot.holds && slot.edit_version == edit_version ? &slot.evidence : nullptr;
 }
 
-void DerivedStore::note_product_evidence(std::size_t model, const Identity &edit_version,
-                                         EditProductEvidence evidence) {
+const EditProductEvidence &DerivedStore::note_product_evidence(std::size_t model, const Identity &edit_version,
+                                                               EditProductEvidence evidence) {
     if (product_evidence.size() <= model)
         product_evidence.resize(model + 1);
     ProductEvidenceSlot &slot = product_evidence[model];
     slot.evidence = std::move(evidence);
     slot.edit_version = edit_version;
     slot.holds = true;
+    return slot.evidence;
 }
 
 bool DerivedStore::pose_stands_at(const Identity &edit_version, const Identity &frame_key, FrameIndex frame) const {

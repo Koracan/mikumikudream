@@ -19,6 +19,7 @@ class Reading {
 
     //   A section of the answer: the object one key carries, read as an answer of its own.
     Reading section(const char *name) const;
+    bool has_section(const char *name) const;
 
     std::string text_cell(const char *name) const;
     double number_cell(const char *name, double fallback = 0.0) const;

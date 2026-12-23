@@ -20,7 +20,7 @@ import mmdm
 
 model, motion = sys.argv[1], sys.argv[2]
 @OPENING@
-rows = mmdm.ops.row_model()['rows']
+rows = mmdm.ops.row_model()
 bones = [row['identity'] for row in rows if row['kind'] == 'bone']
 if len(bones) < 2:
     raise SystemExit('this session has fewer than two bone rows, so there is no pair of row positions to click')
@@ -29,9 +29,7 @@ marked = {}
 
 
 def click(identity):
-    answer = mmdm.ops.select_row(row=identity, mode='replace')
-    marked[identity] = len(answer.get('bones') or [])
-    return answer
+    mmdm.ops.select_row(row=identity, mode='replace')
 
 
 def call_first(index):
@@ -57,21 +55,26 @@ def rounds_of(call):
     return [[timed(call, index) for index in range(@CALLS@)] for _round in range(@ROUNDS@)]
 
 
-state = mmdm.ops.state()
-result = {'session': {key: state.get(key) for key in ('profile', 'profile_origin', 'substeps', 'physics',
-                                                      'frame', 'start_frame', 'end_frame', 'preview')},
+session = {}
+for source in (mmdm.ops.state(), mmdm.ops.config(), mmdm.ops.timeline()):
+    session.update(source)
+result = {'session': {key: session.get(key) for key in ('profile', 'profile_origin', 'substeps', 'physics',
+                                                        'frame', 'start_frame', 'max_key_frame', 'preview')},
           'row_model_rows': len(rows), 'bone_rows': len(bones),
           'rows': {'first': first, 'last': last},
           'warmup_calls': @WARMUP@, 'arms': {}}
 for name, call in ARMS:
     result['arms'][name] = rounds_of(call)
+for identity in (first, last):
+    mmdm.ops.select_row(row=identity, mode='replace')
+    marked[identity] = len(mmdm.ops.selection().get('bones') or [])
 result['marked'] = dict(marked)
 print('@RESULT@' + json.dumps(result, ensure_ascii=False))
 '''
 
 NOTES = {
     "click_the_first_bone": "one click on the first bone row of the session's row model: the name is resolved to a row,"
-                            " the selection is written and the marks are read off that row",
+                            " and the selection is written from it",
     "click_the_last_bone": "the same click on the last bone row of the same row model: every row of the model stands"
                            " before it, so a lookup that walks the rows pays for all of them here and only here",
 }
@@ -142,6 +145,6 @@ def measure(env):
                 "rows.first": rows.get("first"), "rows.last": rows.get("last"),
                 "marked.first": marked.get(rows.get("first")),
                 "marked.last": marked.get(rows.get("last"))}
-    for key in ("profile", "profile_origin", "substeps", "physics", "frame", "start_frame", "end_frame"):
+    for key in ("profile", "profile_origin", "substeps", "physics", "frame", "start_frame", "max_key_frame"):
         readings["session." + key] = session.get(key)
     return {"arms": arms, "readings": readings}

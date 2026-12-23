@@ -114,12 +114,16 @@ for _round in range(rounds):
                 spent, answer = spent_on(frame, candidates, by_groups)
                 per_frame[name].append(spent)
                 if _call == 0:
-                    answers[name][str(frame)] = answer.get('candidates')
+                    answers[name][str(frame)] = answer
                     if by_groups:
-                        groups_of[str(frame)] = answer.get('groups')
+                        groups_of[str(frame)] = answer[0].get('groups') if answer else None
     for name in samples:
         samples[name].append(per_frame[name])
 state = mmdm.ops.state()
+session = {}
+for source in (state, mmdm.ops.config(), mmdm.ops.timeline()):
+    session.update(source)
+model = state['model']
 result = {'samples': samples,
           'candidates_per_call': {name: len(candidates) if candidates else 0
                                   for name, candidates, _by_groups in ARMS},
@@ -132,8 +136,11 @@ result = {'samples': samples,
                              'geometry': (warm.get('held') or {}).get('crossings_geometry')}},
           'names': {str(index): NAMES.get(index) for index in (wrist_bone, foot_bone, root_bone)},
           'groups': {'arm': len(ARM), 'torso': len(TORSO), 'answers': groups_of},
-          'state': {key: state.get(key) for key in ('model_name', 'bones', 'frame', 'start_frame',
-                                                    'max_key_frame', 'physics', 'preview')},
+          'state': {'model_name': model['name'] if model is not None else None,
+                    'bones': model['bones'] if model is not None else None,
+                    'frame': session.get('frame'), 'start_frame': session.get('start_frame'),
+                    'max_key_frame': session.get('max_key_frame'),
+                    'physics': session.get('physics'), 'preview': session.get('preview')},
           'answers': answers}
 print('@RESULT@' + json.dumps(result, ensure_ascii=False))
 '''

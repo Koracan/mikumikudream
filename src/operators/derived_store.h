@@ -68,6 +68,9 @@ constexpr long long kDefaultDerivedBudgetBytes = 1024LL * 1024 * 1024;
 //   the batch a beat assembled that nobody has drawn yet.
 constexpr std::size_t kDroppableCellCount = 10;
 constexpr std::size_t kDerivedCellCount = kDroppableCellCount + 3;
+inline constexpr std::array<const char *, kDerivedCellCount> kDerivedCellNames = {
+    "gesture",  "profile", "max_key_frame",      "chain_plans", "row_model", "frames",    "product_evidence",
+    "assembly", "rig",     "crossings_geometry", "state",       "world",     "beat_batch"};
 
 //   The ruler every cell reports itself with: a container costs its elements at their own size plus the bytes they
 //   point at, a lone cell costs what it carries, and a cell that holds nothing costs nothing. The struct a lone cell is
@@ -348,7 +351,8 @@ struct DerivedStore {
     const values::TimelineFrameState *frame_recorded_at(FrameIndex frame, const Identity &edit_version) const;
 
     const EditProductEvidence *product_evidence_for(std::size_t model, const Identity &edit_version) const;
-    void note_product_evidence(std::size_t model, const Identity &edit_version, EditProductEvidence evidence);
+    const EditProductEvidence &note_product_evidence(std::size_t model, const Identity &edit_version,
+                                                     EditProductEvidence evidence);
 
     //   Whether the resident pose answers this value at this frame: the three cells that decide it, and nothing else.
     bool pose_stands_at(const Identity &edit_version, const Identity &frame_key, FrameIndex frame) const;
@@ -462,16 +466,13 @@ inline long long DerivedStore::StateSnapshot::bytes() const {
         return 0;
     long long bytes = 0;
     for (const std::string *text :
-         {&value.model_path, &value.model_name, &value.model_identity, &value.model_reference, &value.edit_identity,
-          &value.history_checkpoint_identity, &value.selected_bone_name, &value.selected_morph,
-          &value.selected_controller, &value.project_path, &value.profile, &value.profile_origin, &value.preroll_seed,
-          &value.pose_sha256, &value.preview, &value.render_device})
+         {&value.model_path, &value.model_name, &value.model_identity, &value.selected_bone_name, &value.selected_morph,
+          &value.selected_controller, &value.profile, &value.profile_origin, &value.preroll_seed, &value.preview,
+          &value.render_device})
         bytes += static_cast<long long>(text->size());
     bytes += bytes_of_model_rows(value.models) + bytes_of_texts(value.selected_bones) +
              bytes_of_texts(value.selected_morphs) + bytes_of_texts(value.gesture_bones) +
              bytes_of_texts(value.gesture_morphs);
-    bytes += static_cast<long long>((value.selected_bone_indices.size() + value.selected_morph_indices.size()) *
-                                    sizeof(int));
     return bytes;
 }
 
@@ -709,18 +710,19 @@ inline long long DerivedStore::Account::total() const {
 }
 
 inline DerivedStore::Account DerivedStore::account() const {
-    return {{CellAccount{"gesture", gesture.bytes(), dropped.gesture},
-             CellAccount{"profile", profile.bytes(), dropped.profile},
-             CellAccount{"max_key_frame", bytes_of_max_key_frames(), dropped.max_key_frame},
-             CellAccount{"chain_plans", bytes_of_chain_plans(), dropped.chain_plans},
-             CellAccount{"row_model", row_model.bytes(), dropped.row_model},
-             CellAccount{"frames", bytes_of_frames(), dropped.frames},
-             CellAccount{"product_evidence", bytes_of_product_evidence(), dropped.product_evidence},
-             CellAccount{"assembly", assembly.bytes(), dropped.assembly}, CellAccount{"rig", rig.bytes(), dropped.rig},
-             CellAccount{"crossings_geometry", bytes_of_crossings_geometry(), dropped.crossings_geometry},
-             CellAccount{"state", state.bytes(), 0},
-             CellAccount{"world", world.bytes() + history.bytes(), dropped.world},
-             CellAccount{"beat_batch", beat_batch.bytes(), 0}}};
+    return {{CellAccount{kDerivedCellNames[0], gesture.bytes(), dropped.gesture},
+             CellAccount{kDerivedCellNames[1], profile.bytes(), dropped.profile},
+             CellAccount{kDerivedCellNames[2], bytes_of_max_key_frames(), dropped.max_key_frame},
+             CellAccount{kDerivedCellNames[3], bytes_of_chain_plans(), dropped.chain_plans},
+             CellAccount{kDerivedCellNames[4], row_model.bytes(), dropped.row_model},
+             CellAccount{kDerivedCellNames[5], bytes_of_frames(), dropped.frames},
+             CellAccount{kDerivedCellNames[6], bytes_of_product_evidence(), dropped.product_evidence},
+             CellAccount{kDerivedCellNames[7], assembly.bytes(), dropped.assembly},
+             CellAccount{kDerivedCellNames[8], rig.bytes(), dropped.rig},
+             CellAccount{kDerivedCellNames[9], bytes_of_crossings_geometry(), dropped.crossings_geometry},
+             CellAccount{kDerivedCellNames[10], state.bytes(), 0},
+             CellAccount{kDerivedCellNames[11], world.bytes() + history.bytes(), dropped.world},
+             CellAccount{kDerivedCellNames[12], beat_batch.bytes(), 0}}};
 }
 
 inline const std::array<DerivedStore::ADroppedCell, kDroppableCellCount> &DerivedStore::order_a_cap_drops_them() {

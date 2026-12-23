@@ -2,7 +2,6 @@
 #include "core/model_asset.h"
 #include "operators/answer.h"
 #include "operators/door_internal.h"
-#include "operators/file_calls.h"
 #include "operators/model_files.h"
 #include "operators/operator.h"
 #include "operators/values.h"
@@ -22,8 +21,6 @@ namespace mmdm {
 namespace operators {
 
 namespace {
-
-void declare_none(io::DataSink &) {}
 
 void write_added_identity(OperatorData data, const std::string &identity) { data.text(identity); }
 
@@ -175,11 +172,11 @@ MMDM_BIND(add_model, model_file_added, nullptr, declare_added_identity,
           "append one model file to the scene and answer the identity the appended model carries, the number "
           "move_model takes directly")
 
-MMDM_BIND(delete_model, model_taken_out, nullptr, declare_none,
+MMDM_BIND(delete_model, model_taken_out, nullptr, declare_nothing,
           "take one model instance and its motion out of the scene, moving the selection to the model that "
           "takes its place when it stood on the removed one; nothing is answered")
 
-MMDM_BIND(move_model, model_moved, nullptr, declare_none,
+MMDM_BIND(move_model, model_moved, nullptr, declare_nothing,
           "move one model instance to another position in the scene's order; only the order changes and "
           "nothing is answered")
 

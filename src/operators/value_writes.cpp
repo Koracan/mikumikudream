@@ -44,19 +44,21 @@ std::string editing_preroll_curve_help() {
         .take();
 }
 
+namespace {
+
 //   The edit data's physics cell: whether the stepper runs, which profile it stands on from here on, and the substep
 //   count that resolves to.
-void PhysicsReport::write(OperatorData data) const {
+void write_physics_switch_data(OperatorData data, bool on, const std::string &profile, int substeps, bool changed) {
     data.key("on").truth(on);
     data.key("profile").text(profile);
     data.key("substeps").integer(static_cast<long long>(substeps));
-    data.when(changed).key("written").truth(true);
-    data.when(!changed).key("no_op").truth(true);
+    data.key("written").truth(changed);
+    data.key("no_op").truth(!changed);
 }
 
-namespace {
-
-void declare_no_data(io::DataSink &) {}
+void declare_physics_switch_data(io::DataSink &sink) {
+    write_physics_switch_data(OperatorData(sink), false, std::string(), 0, false);
+}
 
 }
 
@@ -92,13 +94,13 @@ AnswerWith<EditData> profile_put(const op::set_profile &params, const EditData &
     return an_answer(std::move(written));
 }
 
-AnswerWith<EditData> physics_switched(const op::_switch_physics &params, ReportTo<PhysicsReport> output,
-                                      const EditData &edit, const session::View &, const session::EditStack &) {
+AnswerWith<EditData> physics_switched(const op::_switch_physics &params, OperatorData data, const EditData &edit,
+                                      const session::View &, const session::EditStack &) {
     const std::string op = "_switch_physics";
     const bool on = *params.on;
     const ProjectSessionOptions &options = edit.project().session();
     if (options.physics == on) {
-        output(PhysicsReport{on, options.profile, options.substeps, false});
+        write_physics_switch_data(data, on, options.profile, options.substeps, false);
         return an_answer_that_moved_nothing(edit);
     }
     ProjectValue project = edit.project();
@@ -123,7 +125,7 @@ AnswerWith<EditData> physics_switched(const op::_switch_physics &params, ReportT
             project = project_with_gravity(project, loaded.gravity);
     }
     project = project_with_run_options(project, project.viewport().camera_aspect, options.profile, substeps, on);
-    output(PhysicsReport{on, options.profile, substeps, true});
+    write_physics_switch_data(data, on, options.profile, substeps, true);
     return an_answer(a_project_written(edit, project));
 }
 
@@ -225,23 +227,23 @@ AnswerWith<EditData> preroll_reset(const op::reset_preroll &, const EditData &ed
         return an_answer_that_moved_nothing(edit);
     return an_answer(std::move(written));
 }
-MMDM_BIND(set_profile, profile_put, nullptr, declare_no_data,
+MMDM_BIND(set_profile, profile_put, nullptr, declare_nothing,
           "put this session on the profile this call names: the name lands in the edit data's own cell,"
           " together with the substep count the profile resolves to and whether the stepper runs; a name"
           " that cannot be resolved is refused by name")
 
-MMDM_BIND(_switch_physics, physics_switched, nullptr, declare_report<Report>,
+MMDM_BIND(_switch_physics, physics_switched, nullptr, declare_physics_switch_data,
           "switch the edit data's physics cell in place. Asking for the state it already has changes nothing and "
-          "is not an error, and the profile's name is always the real name; no_op when the edit data's physics "
-          "cell already stood where the call puts it, written when it turned")
+          "is not an error, and the profile's name is always the real name; written says the cell turned and "
+          "no_op says it already stood where the call puts it")
 
-MMDM_BIND(set_preroll, preroll_written, nullptr, declare_no_data,
+MMDM_BIND(set_preroll, preroll_written, nullptr, declare_nothing,
           "declare this edit data's own pre-roll. The four cells land together in the edit data's physics segment "
           "and override the profile's segment whole, so they travel with the project file, are one undo step, and "
           "mark the edit data unsaved. A value outside its allowed range is refused by name before anything "
           "lands, writes not one byte, and says which parameter it refused")
 
-MMDM_BIND(reset_preroll, preroll_reset, nullptr, declare_no_data,
+MMDM_BIND(reset_preroll, preroll_reset, nullptr, declare_nothing,
           "drop this edit data's own pre-roll: the override leaves the edit data's physics segment in one undo "
           "step, and the four cells in effect are the profile's segment again. Edit data that declares no "
           "pre-roll already reads the profile without moving anything")

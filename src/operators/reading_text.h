@@ -102,15 +102,6 @@ struct CameraFramingReading {
     bool perspective = true;
 };
 
-struct PropertiesReading {
-    int frame = 0;
-    PoseReading pose;
-    MorphWeightReading morph;
-    CameraFramingReading camera;
-    IkSwitchCellReading ik;
-    ExternalParentCellReading external_parent;
-};
-
 //   The camera this viewport lays a frame out by: the editor camera when that is the one looking, the scene camera's
 //   framing otherwise. The three digests are the assembly's, the picking's and the scene camera's own.
 struct ViewCameraReading {
@@ -186,18 +177,6 @@ struct HandlesReading : HandleOverlay {
     ViewCameraReading view;
     CameraGizmoReading camera;
     std::string edit_digest;
-};
-
-//   What rebuilding each model of this scene cost so far: the machine's own rows, in scene order, and the sums of those
-//   rows. There is no second count of the same thing.
-struct ModelUsageReading {
-    std::string rows;
-    std::string columns;
-    long long runtime_builds = 0;
-    long long sampler_builds = 0;
-    long long skins = 0;
-    long long world_matrix_updates = 0;
-    long long after_physics_world_matrix_updates = 0;
 };
 
 struct BonesReading {

@@ -75,8 +75,6 @@ AnswerWith<EditData> named_key_deleted(const op::motion_delete_key &params, cons
 
 namespace {
 
-void declare_none(io::DataSink &) {}
-
 //   Whether the gesture candidate is about this frame and this model: it names both, so a stale one is not read here.
 bool candidate_is_on_this_frame(const session::View &view, const ModelCells &cells, FrameIndex at) {
     return view.candidate().belongs_to_frame(at) && cells.model != nullptr &&
@@ -134,8 +132,8 @@ AnswerWith<EditData, session::View> pose_pinned(const op::keypose &params, const
         //   A framing a gesture holds is the one this Return lands: it is the framing the picture shows, so the key
         //   written here is exactly it. With no candidate the track's own framing at this frame is the one written.
         AnswerWith<EditData> written = camera_key_written("keypose", framing_as_a_key(framing), landing);
-        if (!written.ok)
-            return refused(TextBuilder().literal(written.error));
+        if (written.error)
+            return keep_both({}, edit, view, *written.error);
         changed = written.edit().identity() != landing.identity();
         landing = std::move(written.edit());
     } else {
@@ -479,20 +477,20 @@ AnswerWith<EditData> selected_key_deleted(const op::_delete_key &, const EditDat
     return an_answer(std::move(landing));
 }
 
-MMDM_BIND(motion_set_key, named_key_set, nullptr, declare_none,
+MMDM_BIND(motion_set_key, named_key_set, nullptr, declare_nothing,
           "insert or replace one key of a bone or controller at one frame, leaving every other key untouched; a "
           "name that is neither is refused with both readings named")
 
-MMDM_BIND(motion_delete_key, named_key_deleted, nullptr, declare_none,
+MMDM_BIND(motion_delete_key, named_key_deleted, nullptr, declare_nothing,
           "delete one key of a bone or controller at one frame, leaving every other key untouched: deleting "
           "the last key of a track takes the track with it")
 
-MMDM_BIND(keypose, pose_pinned, nullptr, declare_none,
+MMDM_BIND(keypose, pose_pinned, nullptr, declare_nothing,
           "write this frame's keys for every row the selection holds: a row the gesture candidate holds is "
           "written as the candidate's numbers, and a row it does not hold as the motion's (or camera "
           "track's) own value at that frame. The candidate pose is dropped afterwards")
 
-MMDM_BIND(_delete_key, selected_key_deleted, nullptr, declare_none,
+MMDM_BIND(_delete_key, selected_key_deleted, nullptr, declare_nothing,
           "delete every selected key from the session's motion and camera track, leaving the selection as "
           "it stands")
 }

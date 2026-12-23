@@ -135,8 +135,8 @@
 #define MMDM_BEAT(X) \
     MMDM_CANVAS(X) \
     X(Optional, std::string_view, held, \
-      "the batch key the picture already holds: if it is the key this call would compute, the picture is already the" \
-      " one this beat stands on, so nothing is assembled")
+      "the batch key a previous beat answered: if it is the key this call would compute, the picture is already the" \
+      " one this beat stands on, so nothing is assembled. It is a value the beat returned, not one a caller makes up")
 
 #define MMDM_POINTER_STEP(X) \
     X(Required, std::string_view, phase, "which phase of the pointer this is", view_pointer_phase_choices()) \
@@ -165,30 +165,30 @@
     X(Optional, bool, shift, "true = the shift key is held with this event") \
     X(Optional, bool, alt, "true = the alt key is held with this event")
 
-MMDM_CALL(set_preview, NoReport, MMDM_SET_PREVIEW)
-MMDM_CALL(set_render_device, NoReport, MMDM_SET_RENDER_DEVICE)
-MMDM_CALL(attach_view, NoReport, MMDM_ATTACH_VIEW)
-MMDM_CALL(discard_candidate_pose, NoReport, MMDM_EMPTY)
-MMDM_CALL(_move_view, ViewMovementReport, MMDM_MOVE_VIEW)
-MMDM_CALL(play_pause, PlaybackReport, MMDM_PLAY_PAUSE)
-MMDM_CALL(_select_bone, RowSelectedReport, MMDM_SELECT_BONE)
-MMDM_CALL(_select_key, KeySelectedReport, MMDM_SELECT_KEY)
-MMDM_CALL(_select_keys, KeyBlockSelectedReport, MMDM_SELECT_KEYS)
-MMDM_CALL(clear_key_selection, NoReport, MMDM_EMPTY)
-MMDM_CALL(_select_model, SelectionReport, MMDM_EMPTY)
-MMDM_CALL(select_row, NoReport, MMDM_SELECT_ROW)
-MMDM_CALL(switch_panel, NoReport, MMDM_SWITCH_PANEL)
-MMDM_CALL(render_display, NoReport, MMDM_RENDER_DISPLAY)
-MMDM_CALL(pick, NoReport, MMDM_PICK)
-MMDM_CALL(render_frame, NoReport, MMDM_RENDER_FRAME)
-MMDM_CALL(_pixel_of, PixelOfReport, MMDM_PIXEL_OF)
-MMDM_CALL(properties, PropertiesReport, MMDM_EMPTY)
-MMDM_CALL(_handles, HandlesReport, MMDM_CANVAS)
-MMDM_CALL(_model_usage, ModelUsageReport, MMDM_EMPTY)
-MMDM_CALL(dump_bones, NoReport, MMDM_DUMP_BONES)
-MMDM_CALL(beat, NoReport, MMDM_BEAT)
-MMDM_CALL(_pointer_step, PointerStepReport, MMDM_POINTER_STEP)
-MMDM_CALL(_drag_key, DragKeyReport, MMDM_DRAG_KEY)
+MMDM_CALL(set_preview, MMDM_SET_PREVIEW)
+MMDM_CALL(set_render_device, MMDM_SET_RENDER_DEVICE)
+MMDM_CALL(attach_view, MMDM_ATTACH_VIEW)
+MMDM_CALL(discard_candidate_pose, MMDM_EMPTY)
+MMDM_CALL(_move_view, MMDM_MOVE_VIEW)
+MMDM_CALL(play_pause, MMDM_PLAY_PAUSE)
+MMDM_CALL(_select_bone, MMDM_SELECT_BONE)
+MMDM_CALL(_select_key, MMDM_SELECT_KEY)
+MMDM_CALL(_select_keys, MMDM_SELECT_KEYS)
+MMDM_CALL(clear_key_selection, MMDM_EMPTY)
+MMDM_CALL(_select_model, MMDM_EMPTY)
+MMDM_CALL(select_row, MMDM_SELECT_ROW)
+MMDM_CALL(switch_panel, MMDM_SWITCH_PANEL)
+MMDM_CALL(render_display, MMDM_RENDER_DISPLAY)
+MMDM_CALL(pick, MMDM_PICK)
+MMDM_CALL(render_frame, MMDM_RENDER_FRAME)
+MMDM_CALL(_pixel_of, MMDM_PIXEL_OF)
+MMDM_CALL(properties, MMDM_EMPTY)
+MMDM_CALL(_handles, MMDM_CANVAS)
+MMDM_CALL(_model_usage, MMDM_EMPTY)
+MMDM_CALL(dump_bones, MMDM_DUMP_BONES)
+MMDM_CALL(beat, MMDM_BEAT)
+MMDM_CALL(_pointer_step, MMDM_POINTER_STEP)
+MMDM_CALL(_drag_key, MMDM_DRAG_KEY)
 
 #undef MMDM_DRAG_KEY
 #undef MMDM_POINTER_STEP

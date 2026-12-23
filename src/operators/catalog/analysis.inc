@@ -8,7 +8,7 @@
         " 32. A name the model does not carry is refused and named, not answered as zero; a controller this" \
         " model's chains name has a value, not a world matrix") \
     X(Optional, std::string_view, model, kModelNamedHelp)
-MMDM_CALL(bone_world_matrices, NoReport, MMDM_ANALYSIS_BONE_WORLD)
+MMDM_CALL(bone_world_matrices, MMDM_ANALYSIS_BONE_WORLD)
 #undef MMDM_ANALYSIS_BONE_WORLD
 
 #define MMDM_ANALYSIS_CROSSINGS(X) \
@@ -25,7 +25,7 @@ MMDM_CALL(bone_world_matrices, NoReport, MMDM_ANALYSIS_BONE_WORLD)
         "Use 0 to count all positive depths below reach_cm") \
     X(Optional, long long, k, "maximum bone pairs per list, from 0 (default, totals only) to 16. Largest absolute change in " \
         "depth first, then deepest crossing, then most points. Group pairs are never truncated")
-MMDM_CALL(crossings, NoReport, MMDM_ANALYSIS_CROSSINGS)
+MMDM_CALL(crossings, MMDM_ANALYSIS_CROSSINGS)
 #undef MMDM_ANALYSIS_CROSSINGS
 #undef MMDM_ANALYSIS_SETTLED_FRAME
 
@@ -33,14 +33,14 @@ MMDM_CALL(crossings, NoReport, MMDM_ANALYSIS_CROSSINGS)
     X(Optional, std::string_view, model, "which model this call is about, by the identity the readings report (#3); left out (or None)" \
         " means the model this session is on. A position is not an identity, and a name no model of this" \
         " scene carries is refused by name")
-MMDM_CALL(ik_chains, NoReport, MMDM_ANALYSIS_IK_CHAINS)
+MMDM_CALL(ik_chains, MMDM_ANALYSIS_IK_CHAINS)
 #undef MMDM_ANALYSIS_IK_CHAINS
 
 #define MMDM_ANALYSIS_IK_DRIVING(X) \
     X(Required, std::string_view, name, "the bone whose local rotation this call is about") \
     X(Required, long long, frame, "the frame this call is about") \
     X(Optional, std::string_view, model, kModelNamedHelp)
-MMDM_CALL(_ik_driving, NoReport, MMDM_ANALYSIS_IK_DRIVING)
+MMDM_CALL(_ik_driving, MMDM_ANALYSIS_IK_DRIVING)
 #undef MMDM_ANALYSIS_IK_DRIVING
 
 #define MMDM_ANALYSIS_IK_SNAPSHOT(X) \
@@ -49,7 +49,7 @@ MMDM_CALL(_ik_driving, NoReport, MMDM_ANALYSIS_IK_DRIVING)
     X(Optional, long long, frame, "the frame whose pose becomes the goal; left out means the frame the session stands on, which is" \
         " the pose the picture shows") \
     X(Optional, std::string_view, model, kModelNamedHelp)
-MMDM_CALL(ik_snapshot, NoReport, MMDM_ANALYSIS_IK_SNAPSHOT)
+MMDM_CALL(ik_snapshot, MMDM_ANALYSIS_IK_SNAPSHOT)
 #undef MMDM_ANALYSIS_IK_SNAPSHOT
 
 #define MMDM_ANALYSIS_IK_SOLVE(X) \
@@ -62,7 +62,7 @@ MMDM_CALL(ik_snapshot, NoReport, MMDM_ANALYSIS_IK_SNAPSHOT)
     X(Optional, Triple, translation, "the value the chain's goal cell would carry, x,y,z in MMD units, written the way motion_set_key" \
         " takes it; a call names this or goal_world and not both") \
     X(Optional, std::string_view, model, kModelNamedHelp)
-MMDM_CALL(ik_solve, NoReport, MMDM_ANALYSIS_IK_SOLVE)
+MMDM_CALL(ik_solve, MMDM_ANALYSIS_IK_SOLVE)
 #undef MMDM_ANALYSIS_IK_SOLVE
 
 #define MMDM_ANALYSIS_POSE_CELLS(X) \
@@ -75,7 +75,7 @@ MMDM_CALL(ik_solve, NoReport, MMDM_ANALYSIS_IK_SOLVE)
     X(Required, double, rw, "the rotation w the four rotation cells stand on, as a quaternion component") \
     X(Required, bool, confirming, "true = this hold closes the four rotation cells as one rotation, which makes them unit; false =" \
         " the number is still being typed and is held as it stands")
-MMDM_CALL(_hold_pose, PoseHeld, MMDM_ANALYSIS_POSE_CELLS)
+MMDM_CALL(_hold_pose, MMDM_ANALYSIS_POSE_CELLS)
 #undef MMDM_ANALYSIS_POSE_CELLS
 
 #define MMDM_ANALYSIS_CURVE_PLOT(X) \
@@ -85,5 +85,5 @@ MMDM_CALL(_hold_pose, PoseHeld, MMDM_ANALYSIS_POSE_CELLS)
     X(Optional, PlotPair, point, "x, y: where the pointer is, in the plot's own pixels; left out means nobody is pointing at it" \
         " and no handle is being dragged") \
     X(Optional, long long, handle, "which handle the pointer holds while it is dragged, 1 or 2; left out means no drag is in flight")
-MMDM_CALL(curve_plot, NoReport, MMDM_ANALYSIS_CURVE_PLOT)
+MMDM_CALL(curve_plot, MMDM_ANALYSIS_CURVE_PLOT)
 #undef MMDM_ANALYSIS_CURVE_PLOT

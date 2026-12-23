@@ -34,24 +34,24 @@ const char kOpsModuleDoc[] =
     "A call the operator judged no raises mmdm.OperatorError; a call whose parameters do not\n"
     "fit the declaration raises TypeError.\n";
 
-PyObject *finish_call(const char *name, operators::CallStatus status, const operators::Verdict &answer,
+PyObject *finish_call(const char *name, operators::CallStatus status, const operators::Error &error,
                       host::PythonSink &written) {
     switch (status) {
     case operators::CallStatus::UnknownOperator:
         PyErr_Format(PyExc_AttributeError, "mmdm.ops has no operator named '%s'", name);
         return nullptr;
     case operators::CallStatus::InvalidParams:
-        PyErr_SetString(PyExc_TypeError, answer.error.c_str());
+        PyErr_SetString(PyExc_TypeError, error->c_str());
         return nullptr;
     case operators::CallStatus::ContextRefused:
-        PyErr_SetString(g_operator_error, answer.error.c_str());
+        PyErr_SetString(g_operator_error, error->c_str());
         return nullptr;
     case operators::CallStatus::Ran:
         break;
     }
-    if (!answer.ok) {
+    if (error) {
         const std::string failed =
-            TextBuilder().literal("operator '").literal(name).literal("' failed: ").literal(answer.error).take();
+            TextBuilder().literal("operator '").literal(name).literal("' failed: ").literal(*error).take();
         PyErr_SetString(g_operator_error, failed.c_str());
         return nullptr;
     }
@@ -102,8 +102,9 @@ template <class Args> PyObject *invoke(PyObject *self, PyObject *const *values, 
         if (!source.valid)
             return nullptr;
         host::PythonSink written;
-        auto result = args.invoke(operators::Target::script(), written);
-        return finish_call(op->name.c_str(), result.status, result, written);
+        operators::CallStatus status;
+        const auto error = args.invoke(operators::Target::script(), written, status);
+        return finish_call(op->name.c_str(), status, error, written);
     } catch (const std::exception &thrown) {
         raise_a_throw(thrown.what(), g_operator_error);
     } catch (...) {
@@ -129,7 +130,7 @@ template <class Args> bool install_call(PyObject *module) {
 }
 
 bool install_calls(PyObject *module) {
-#define MMDM_CALL(id, payload, fields)                                                                                 \
+#define MMDM_CALL(id, fields)                                                                                          \
     if (!install_call<operators::op::id>(module))                                                                      \
         return false;
 #include "operators/catalog.inc"

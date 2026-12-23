@@ -36,101 +36,29 @@ constexpr double kDefaultReachCm = 2.0;
 //   pair the candidate crosses with, and the group pairs are never cut at all.
 constexpr long long kPairsAtMost = 16;
 
-//   One row of the answer that stands for one pair of surfaces: the two names its sides carry, the reading the candidate
-//   has there now and the one this frame as it stands has. The difference the answer spells is the difference of those
-//   two readings, so a sum is never laid against a sum. Depths are in model units; the answer converts them once, on its
-//   way out.
-struct NamedCrossings {
-    std::string a;
-    std::string b;
-    CrossingsReading now;
-    CrossingsReading before;
-};
-
 //   One row of the answer that stands for one ordered pair of the call's own groups: the two positions the groups
 //   stand at, and the reading the candidate has there now and the one this frame as it stands has. A group has no name
 //   here but the position the caller gave it, which is the only name the caller knows it by.
 struct GroupCrossings {
     std::size_t point = 0;
     std::size_t surface = 0;
-    CrossingsReading now;
+    CrossingsReading reading;
     CrossingsReading before;
 };
-
-//   One bone a candidate turned that a key written on this frame would not leave where the candidate put it, with the
-//   reason this frame gives: a chain this frame's own switch leaves on solves the bone, physics wrote the bone back, or
-//   another model holds it. A chain's target is not one of them: the solve reads where that bone stands and never writes
-//   it, so a key on it holds.
-struct OverwrittenTurn {
-    std::string bone;
-    const char *why = "";
-};
-
-//   One candidate's answer: the bone pairs its own turn touched with their hits and their deepest summed one pair at a
-//   time - a vertex two pairs both stand inside counts once for each of them, because a
-//   pair's own reading is what a later candidate's reading of that pair is laid against - the signed difference of each
-//   sum against what this frame reads for the same pairs, those pairs in the order they changed, the same reading summed
-//   by group pair, and the bones whose turn a key would not hold. A candidate carrying no turn is this frame as it
-//   stands, so its pairs are this frame's own directions, and it alone also answers this frame's own counts, where such a
-//   vertex is counted once.
-struct CandidateCrossings {
-    std::size_t pairs_touched = 0;
-    std::size_t touched_hits = 0;
-    double touched_deepest = 0.0;
-    long long delta_hits = 0;
-    double delta_depth = 0.0;
-    //   What this candidate's pose cost the frame, and the bone that paid the most of it: the number a caller trades
-    //   against the crossings, so that "undo the overlap" and "throw the arm out" stop reading the same.
-    CrossingsPoseCost pose;
-    std::string pose_worst_bone;
-    std::string pose_farthest_bone;
-    std::vector<OverwrittenTurn> overwritten;
-    std::vector<NamedCrossings> pairs;
-    std::vector<GroupCrossings> groups;
-    bool answers_the_frame = false;
-    std::size_t frame_hits = 0;
-    double frame_deepest = 0.0;
-};
-
-struct CrossingAnswer {
-    std::vector<CandidateCrossings> candidates;
-};
-
-NamedCrossings a_row(const std::string &a, const std::string &b, const CrossingsReading &now,
-                     const CrossingsReading &before) {
-    NamedCrossings row;
-    row.a = a;
-    row.b = b;
-    row.now = now;
-    row.before = before;
-    return row;
-}
-
-//   One bone-pair record as the answer spells it: the two bone names and the two readings of one direction of one pair.
-NamedCrossings pair_crossings_of(const ModelAsset &asset, const CrossingsPairRecord &record) {
-    return a_row(asset.skeleton.bones[record.a].name, asset.skeleton.bones[record.b].name, record.reading,
-                 record.before);
-}
 
 //   The order a list of rows is cut in: what changed most first, because the reach bounds every depth and a deep loss
 //   reads the same in every pair it stands in. A frame's own rows all changed by nothing, so their order is the crossing
 //   itself: the deepest, then the most points.
 template <class Row> void the_most_changed_first(std::vector<Row> *rows) {
     std::stable_sort(rows->begin(), rows->end(), [](const Row &left, const Row &right) {
-        const float left_change = std::fabs(left.now.deepest - left.before.deepest);
-        const float right_change = std::fabs(right.now.deepest - right.before.deepest);
+        const float left_change = std::fabs(left.reading.deepest - left.before.deepest);
+        const float right_change = std::fabs(right.reading.deepest - right.before.deepest);
         if (left_change != right_change)
             return left_change > right_change;
-        if (left.now.deepest != right.now.deepest)
-            return left.now.deepest > right.now.deepest;
-        return left.now.inside_points > right.now.inside_points;
+        if (left.reading.deepest != right.reading.deepest)
+            return left.reading.deepest > right.reading.deepest;
+        return left.reading.inside_points > right.reading.inside_points;
     });
-}
-
-void keep_the_most_changed(std::vector<NamedCrossings> *rows, long long at_most) {
-    the_most_changed_first(rows);
-    if (static_cast<long long>(rows->size()) > at_most)
-        rows->resize(static_cast<std::size_t>(at_most));
 }
 
 //   This frame's own directions: every pair that reads a crossing in the frame as it stands, each laid against itself so
@@ -144,14 +72,6 @@ std::vector<CrossingsPairRecord> the_frames_directions(const CrossingsFixture &f
             pairs.push_back(CrossingsPairRecord{near.b, near.a, near.b_to_a, near.b_to_a});
     }
     return pairs;
-}
-
-std::vector<NamedCrossings> the_named_rows(const ModelAsset &asset, const std::vector<CrossingsPairRecord> &pairs) {
-    std::vector<NamedCrossings> rows;
-    rows.reserve(pairs.size());
-    for (const CrossingsPairRecord &record : pairs)
-        rows.push_back(pair_crossings_of(asset, record));
-    return rows;
 }
 
 //   The group pairs a list of bone-pair records falls in: every direction is folded under the two groups its two bones
@@ -178,9 +98,9 @@ std::vector<GroupCrossings> the_group_rows(const std::vector<CrossingsPairRecord
             rows.push_back(GroupCrossings{static_cast<std::size_t>(from), static_cast<std::size_t>(to), {}, {}});
             row = &rows.back();
         }
-        row->now.inside_points += record.reading.inside_points;
-        row->now.deepest = std::max(row->now.deepest, record.reading.deepest);
-        row->now.push = row->now.push + record.reading.push;
+        row->reading.inside_points += record.reading.inside_points;
+        row->reading.deepest = std::max(row->reading.deepest, record.reading.deepest);
+        row->reading.push = row->reading.push + record.reading.push;
         row->before.inside_points += record.before.inside_points;
         row->before.deepest = std::max(row->before.deepest, record.before.deepest);
     }
@@ -287,20 +207,6 @@ void write_a_reading(OperatorData data, const CrossingsReading &now, const Cross
     write_a_vector(data, "push_cm", now.push, now.inside_points);
 }
 
-//   One list of named rows as the answer spells it: the two names one side of a row carries, then the reading.
-void write_rows(OperatorData data, const char *name, const char *first, const char *second,
-                const std::vector<NamedCrossings> &rows) {
-    data.key(name).begin_array();
-    for (const NamedCrossings &row : data.each(rows)) {
-        data.begin_object();
-        data.key(first).text(row.a);
-        data.key(second).text(row.b);
-        write_a_reading(data, row.now, row.before);
-        data.end_object();
-    }
-    data.end_array();
-}
-
 //   One list of group rows as the answer spells it: the two positions the groups stand at in the call's own list, then
 //   the reading. A pair of groups is read in one direction only where the points of one stand inside the other, so the
 //   same two positions can carry two rows, one for each way.
@@ -310,48 +216,76 @@ void write_group_rows(OperatorData data, const std::vector<GroupCrossings> &rows
         data.begin_object();
         data.key("point").integer(static_cast<long long>(row.point));
         data.key("surface").integer(static_cast<long long>(row.surface));
-        write_a_reading(data, row.now, row.before);
+        write_a_reading(data, row.reading, row.before);
         data.end_object();
     }
     data.end_array();
 }
 
-void write_crossings_data(OperatorData data, const CrossingAnswer &reading) {
-    data.begin_array();
-    for (const CandidateCrossings &candidate : data.each(reading.candidates)) {
+void write_candidate(OperatorData data, std::span<const Bone> bones, const CrossingsCandidateReading &candidate,
+                     const CrossingsPoseCost &pose, const std::vector<GroupCrossings> &groups,
+                     const std::vector<CrossingsTurn> &turns, std::span<const CrossingsDependency> deps,
+                     const CrossingsFrameReading *frame) {
+    auto name = [bones](BoneIndex index) -> std::string_view {
+        if (index < 0 || static_cast<std::size_t>(index) >= bones.size())
+            return {};
+        return bones[static_cast<std::size_t>(index)].name;
+    };
+    data.begin_object();
+    data.key("pairs_touched").integer(static_cast<long long>(candidate.pairs_touched));
+    data.key("touched_hits").integer(static_cast<long long>(candidate.touched_hits));
+    data.key("touched_deepest_cm").number(centimetres_of(candidate.touched_deepest));
+    data.key("delta_hits").integer(candidate.delta_hits);
+    data.key("delta_depth").number(centimetres_of(candidate.delta_depth));
+    data.key("pose_max_degrees").number(pose.max_degrees);
+    data.key("pose_mean_degrees").number(pose.mean_degrees);
+    data.key("pose_bones_turned").integer(static_cast<long long>(pose.turned_bones));
+    data.key("pose_worst_bone").text(name(pose.worst_bone));
+    data.key("pose_farthest_cm").number(centimetres_of(pose.farthest));
+    data.key("pose_mean_travel_cm").number(centimetres_of(pose.mean_travel));
+    data.key("pose_travelled_bones").integer(static_cast<long long>(pose.travelled_bones));
+    data.key("pose_farthest_bone").text(name(pose.farthest_bone));
+    write_group_rows(data, groups);
+    data.key("overwritten").begin_array();
+    auto overwritten = [data](std::string_view bone, std::string_view why) {
         data.begin_object();
-        data.key("pairs_touched").integer(static_cast<long long>(candidate.pairs_touched));
-        data.key("touched_hits").integer(static_cast<long long>(candidate.touched_hits));
-        data.key("touched_deepest_cm").number(centimetres_of(candidate.touched_deepest));
-        data.key("delta_hits").integer(candidate.delta_hits);
-        data.key("delta_depth").number(centimetres_of(candidate.delta_depth));
-        data.key("pose_max_degrees").number(candidate.pose.max_degrees);
-        data.key("pose_mean_degrees").number(candidate.pose.mean_degrees);
-        data.key("pose_bones_turned").integer(static_cast<long long>(candidate.pose.turned_bones));
-        data.key("pose_worst_bone").text(candidate.pose_worst_bone);
-        data.key("pose_farthest_cm").number(centimetres_of(candidate.pose.farthest));
-        data.key("pose_mean_travel_cm").number(centimetres_of(candidate.pose.mean_travel));
-        data.key("pose_travelled_bones").integer(static_cast<long long>(candidate.pose.travelled_bones));
-        data.key("pose_farthest_bone").text(candidate.pose_farthest_bone);
-        write_group_rows(data.when(!candidate.groups.empty()), candidate.groups);
-        data.key("overwritten").begin_array();
-        for (const OverwrittenTurn &turn : data.each(candidate.overwritten)) {
-            data.begin_object();
-            data.key("bone").text(turn.bone);
-            data.key("why").text(turn.why);
-            data.end_object();
-        }
-        data.end_array();
-        write_rows(data, "pairs", "a", "b", candidate.pairs);
-        const OperatorData answering = data.when(candidate.answers_the_frame);
-        answering.key("frame_hits").integer(static_cast<long long>(candidate.frame_hits));
-        answering.key("frame_deepest_cm").number(centimetres_of(candidate.frame_deepest));
+        data.key("bone").text(bone);
+        data.key("why").text(why);
+        data.end_object();
+    };
+    if (data.declaring())
+        overwritten({}, {});
+    for (const auto &turn : turns) {
+        const auto bone = static_cast<std::size_t>(turn.bone);
+        if (bone >= deps.size() || bone >= bones.size())
+            continue;
+        if (deps[bone].ik_link)
+            overwritten(bones[bone].name, "ik_link");
+        if (deps[bone].physics)
+            overwritten(bones[bone].name, "physics");
+        if (deps[bone].hangs)
+            overwritten(bones[bone].name, "external_parent");
+    }
+    data.end_array();
+    data.key("pairs").begin_array();
+    for (const auto &pair : data.each(candidate.pairs)) {
+        data.begin_object();
+        data.key("a").text(name(pair.a));
+        data.key("b").text(name(pair.b));
+        write_a_reading(data, pair.reading, pair.before);
         data.end_object();
     }
     data.end_array();
+    data.key("frame_hits").nullable(frame != nullptr).integer(frame ? frame->hits : 0);
+    data.key("frame_deepest_cm").nullable(frame != nullptr).number(frame ? centimetres_of(frame->deepest) : 0);
+    data.end_object();
 }
 
-void declare_crossings_data(io::DataSink &sink) { write_crossings_data(OperatorData(sink), CrossingAnswer{}); }
+void declare_crossings_data(io::DataSink &sink) {
+    sink.begin_array();
+    write_candidate(OperatorData(sink), {}, {}, {}, {}, {}, {}, nullptr);
+    sink.end_array();
+}
 
 //   The reach a call reads at: the one it names, else the default.
 double reach_of(const op::crossings &args) { return args.reach_cm.value_or(kDefaultReachCm); }
@@ -411,30 +345,6 @@ std::string the_call_this_names(const op::crossings &args) {
     return {};
 }
 
-//   The turns of one candidate a key written on this frame would not leave where the candidate put it: an enabled IK
-//   chain solves its links and ends on its target, physics wrote its bones back, and another model holds the bones that
-//   hang. Every one of those is this frame's own fact, so the same bone can hold at another frame.
-std::vector<OverwrittenTurn> the_turns_that_do_not_hold(const ModelAsset &asset,
-                                                        const std::vector<CrossingsDependency> &deps,
-                                                        const std::vector<CrossingsTurn> &turns) {
-    std::vector<OverwrittenTurn> out;
-    for (const CrossingsTurn &turn : turns) {
-        if (turn.bone < 0)
-            continue;
-        const std::size_t bone = static_cast<std::size_t>(turn.bone);
-        if (bone >= deps.size() || bone >= asset.skeleton.bones.size())
-            continue;
-        const CrossingsDependency &dep = deps[bone];
-        if (dep.ik_link)
-            out.push_back(OverwrittenTurn{asset.skeleton.bones[bone].name, "ik_link"});
-        if (dep.physics)
-            out.push_back(OverwrittenTurn{asset.skeleton.bones[bone].name, "physics"});
-        if (dep.hangs)
-            out.push_back(OverwrittenTurn{asset.skeleton.bones[bone].name, "external_parent"});
-    }
-    return out;
-}
-
 Answer crossings_of_one_frame(const op::crossings &args, OperatorData data, const EditData &edit,
                               const session::View &view, const session::EditStack &) {
     const std::string &op = operators::op::crossings::operator_name;
@@ -463,7 +373,6 @@ Answer crossings_of_one_frame(const op::crossings &args, OperatorData data, cons
     const double reach_cm = reach_of(args);
     const double min_depth_cm = *args.min_depth_cm;
     const long long pairs_at_most = args.k.value_or(0);
-    CrossingAnswer reading;
     const CrossingsGeometry &geometry = crossings_geometry_of(*asset);
     const double reach = model_units_of(reach_cm);
     const double min_depth = model_units_of(min_depth_cm);
@@ -538,32 +447,11 @@ Answer crossings_of_one_frame(const op::crossings &args, OperatorData data, cons
         //   This frame's own reading is only laid when a candidate asks for it, and laid once for the call.
         CrossingsFrameReading frames_own;
         bool the_frame_was_asked = false;
+        data.begin_array();
         for (std::size_t group = 0; group < groups; group++) {
             CrossingsCandidateReading outcome;
             measure_candidate(fixture, geometry, deltas[group], static_cast<float>(reach),
                               static_cast<float>(min_depth), &outcome);
-            CandidateCrossings candidate;
-            candidate.pose = costs[group];
-            if (costs[group].worst_bone >= 0 &&
-                static_cast<std::size_t>(costs[group].worst_bone) < asset->skeleton.bones.size())
-                candidate.pose_worst_bone =
-                    asset->skeleton.bones[static_cast<std::size_t>(costs[group].worst_bone)].name;
-            if (costs[group].farthest_bone >= 0 &&
-                static_cast<std::size_t>(costs[group].farthest_bone) < asset->skeleton.bones.size())
-                candidate.pose_farthest_bone =
-                    asset->skeleton.bones[static_cast<std::size_t>(costs[group].farthest_bone)].name;
-            candidate.pairs_touched = outcome.pairs_touched;
-            candidate.touched_hits = outcome.touched_hits;
-            candidate.touched_deepest = outcome.touched_deepest;
-            candidate.delta_hits = outcome.delta_hits;
-            candidate.delta_depth = outcome.delta_depth;
-            if (!bone_group.empty())
-                candidate.groups = the_group_rows(outcome.pairs, bone_group);
-            candidate.overwritten = the_turns_that_do_not_hold(*asset, poses.dependencies(), turns[group]);
-            candidate.pairs.reserve(outcome.pairs.size());
-            for (const CrossingsPairRecord &record : outcome.pairs)
-                candidate.pairs.push_back(pair_crossings_of(*asset, record));
-            keep_the_most_changed(&candidate.pairs, pairs_at_most);
             //   A candidate of no turns is the frame as it stands, and asking it is how the frame's own reading is asked
             //   for; an empty list of candidates is no candidates at all and asks nothing.
             if (turns[group].empty()) {
@@ -571,22 +459,24 @@ Answer crossings_of_one_frame(const op::crossings &args, OperatorData data, cons
                     frames_own = read_the_frame(fixture, geometry);
                     the_frame_was_asked = true;
                 }
-                candidate.answers_the_frame = true;
-                candidate.frame_hits = frames_own.hits;
-                candidate.frame_deepest = frames_own.deepest;
-                const std::vector<CrossingsPairRecord> frames_directions = the_frames_directions(fixture);
-                //   The frame moves nothing, so the pairs this candidate touched are the frame's own directions - the ones
-                //   whose reading is laid here - and they are the pair list it answers.
-                candidate.pairs = the_named_rows(*asset, frames_directions);
-                keep_the_most_changed(&candidate.pairs, pairs_at_most);
-                if (!bone_group.empty())
-                    candidate.groups = the_group_rows(frames_directions, bone_group);
+                outcome.pairs = the_frames_directions(fixture);
             }
-            the_most_changed_first(&candidate.groups);
-            reading.candidates.push_back(std::move(candidate));
+            std::vector<GroupCrossings> grouped;
+            if (!bone_group.empty()) {
+                grouped = the_group_rows(outcome.pairs, bone_group);
+                the_most_changed_first(&grouped);
+            }
+            if (pairs_at_most != 0)
+                the_most_changed_first(&outcome.pairs);
+            if (outcome.pairs.size() > static_cast<std::size_t>(pairs_at_most))
+                outcome.pairs.resize(static_cast<std::size_t>(pairs_at_most));
+            write_candidate(data, asset->skeleton.bones, outcome, costs[group], grouped, turns[group],
+                            poses.dependencies(), turns[group].empty() ? &frames_own : nullptr);
         }
+    } else {
+        data.begin_array();
     }
-    write_crossings_data(data, reading);
+    data.end_array();
     return answer;
 }
 

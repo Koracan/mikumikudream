@@ -1,7 +1,6 @@
 #pragma once
 
 #include "operators/analysis_calls.h"
-#include "operators/file_calls.h"
 #include "operators/param.h"
 #include "operators/viewport_catalog.h"
 #include "eval/motion_edit.h"
@@ -22,13 +21,6 @@ class Target {
     Target() = default;
     friend class OperatorDoor;
     session::Session *session_ = nullptr;
-};
-
-struct NoReport {};
-
-template <class Report> struct Result : Verdict {
-    CallStatus status = CallStatus::Ran;
-    std::optional<Report> report;
 };
 
 template <class T> class Required {
@@ -115,13 +107,12 @@ namespace op {
 #define MMDM_MEMBER(presence, type, field, ...) presence<type> field;
 #define MMDM_METADATA(presence, type, field, ...) field_of<presence, type>(#field, __VA_ARGS__),
 #define MMDM_READ(presence, type, field, ...) source.template next<presence, type>(),
-#define MMDM_CALL(id, payload, fields)                                                                                 \
+#define MMDM_CALL(id, fields)                                                                                          \
     struct id final {                                                                                                  \
-        fields(MMDM_MEMBER) using Report = payload;                                                                    \
-        inline static const std::string operator_name = #id;                                                           \
+        fields(MMDM_MEMBER) inline static const std::string operator_name = #id;                                       \
         static std::vector<OperatorParam> parameters() { return {fields(MMDM_METADATA)}; }                             \
         static Operator describe();                                                                                    \
-        Result<Report> invoke(Target target, io::DataSink &sink) const;                                                \
+        Error invoke(Target target, io::DataSink &sink, CallStatus &status) const;                                     \
     };                                                                                                                 \
     template <class Source> id decode(std::type_identity<id>, Source &source) { return {fields(MMDM_READ)}; }
 #include "operators/catalog.inc"
@@ -134,7 +125,7 @@ namespace op {
 
 template <class Args>
 concept RegisteredCall = false
-#define MMDM_CALL(id, payload, fields) || std::same_as<Args, op::id>
+#define MMDM_CALL(id, fields) || std::same_as<Args, op::id>
 #include "operators/catalog.inc"
 #undef MMDM_CALL
     ;

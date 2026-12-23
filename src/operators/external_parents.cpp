@@ -108,11 +108,11 @@ void write_external_parents_data(OperatorData data, const std::vector<ExternalPa
         data.begin_object();
         data.key("node").text(row.node);
         data.key("bound").truth(row.bound);
-        data.key("target_model").text(row.target_model);
-        data.key("target_bone").text(row.target_bone);
-        data.key("alive").truth(row.alive);
+        data.key("target_model").nullable(row.bound).text(row.target_model);
+        data.key("target_bone").nullable(row.bound).text(row.target_bone);
+        data.key("alive").nullable(row.bound).truth(row.alive);
         data.key("records").begin_array();
-        for (const FrameIndex frame : row.records)
+        for (const FrameIndex frame : data.each(row.records))
             data.integer(static_cast<long long>(frame));
         data.end_array();
         data.end_object();
@@ -125,7 +125,19 @@ void declare_external_parents_data(io::DataSink &sink) {
     write_external_parents_data(data, {});
 }
 
-void declare_no_data(io::DataSink &) {}
+void write_external_parent_targets_data(OperatorData data, const std::string &model, const std::string &name,
+                                        const std::vector<std::string> &bones) {
+    data.key("model").text(model);
+    data.key("name").text(name);
+    data.key("bones").begin_array();
+    for (const std::string &bone : data.each(bones))
+        data.text(bone);
+    data.end_array();
+}
+
+void declare_external_parent_targets_data(io::DataSink &sink) {
+    write_external_parent_targets_data(OperatorData(sink), {}, {}, {});
+}
 
 //   One node, one frame: a call that names a target writes this frame's record, and one that names none writes the record
 //   that says the node hangs on nothing from here. A record the frame already carries is no write at all, so a scope that
@@ -254,9 +266,9 @@ Answer external_parents_of_one_model(const op::external_parents &params, Operato
 
 //   The bones one model offers as a parent, in skeleton order: the write refuses a target only when that model or that
 //   name is not there, so every bone this model parsed is a candidate and nothing is filtered a second time here.
-Answer external_parent_targets_of_one_model(const op::_external_parent_targets &params,
-                                            ReportTo<ExternalParentTargetsReport> output, const EditData &edit,
-                                            const session::View &view, const session::EditStack &) {
+Answer external_parent_targets_of_one_model(const op::_external_parent_targets &params, OperatorData data,
+                                            const EditData &edit, const session::View &view,
+                                            const session::EditStack &) {
     Answer answer;
     const std::string op = "_external_parent_targets";
     std::size_t model = 0;
@@ -278,13 +290,11 @@ Answer external_parent_targets_of_one_model(const op::_external_parent_targets &
                           .take());
         return answer;
     }
-    ExternalParentTargetsReport reading;
-    reading.model = model_identity_text(held->model_identity());
-    reading.name = asset->name;
-    reading.bones.reserve(asset->skeleton.bones.size());
+    std::vector<std::string> bones;
+    bones.reserve(asset->skeleton.bones.size());
     for (const Bone &bone : asset->skeleton.bones)
-        reading.bones.push_back(bone.name);
-    output(std::move(reading));
+        bones.push_back(bone.name);
+    write_external_parent_targets_data(data, model_identity_text(held->model_identity()), asset->name, bones);
     return answer;
 }
 
@@ -384,7 +394,7 @@ ExternalParentCellReading external_parent_cell_of(const EditData &edit, std::siz
     return out;
 }
 
-MMDM_BIND(external_parent, external_parent_written, nullptr, declare_no_data,
+MMDM_BIND(external_parent, external_parent_written, nullptr, declare_nothing,
           "bind one node of one model to a bone of any model, its own included, from one frame on, end that "
           "binding there, or take this frame's record of that node away. A node is a bone of its model or a "
           "controller its chain plan names; a target is a model identity and a bone name. A record holds until "
@@ -399,16 +409,7 @@ MMDM_BIND(external_parents, external_parents_of_one_model, nullptr, declare_exte
           "still stands - a record whose model is gone or whose bone the skeleton no longer names is dead, and says "
           "so rather than reading as never bound. Nothing is written")
 
-void ExternalParentTargetsReport::write(OperatorData data) const {
-    data.key("model").text(model);
-    data.key("name").text(name);
-    data.key("bones").begin_array();
-    for (const std::string &bone : bones)
-        data.text(bone);
-    data.end_array();
-}
-
-MMDM_BIND(_external_parent_targets, external_parent_targets_of_one_model, nullptr, declare_report<Report>,
+MMDM_BIND(_external_parent_targets, external_parent_targets_of_one_model, nullptr, declare_external_parent_targets_data,
           "the bones one model offers a node to hang on: that model's identity, its name and every bone its "
           "skeleton names, in skeleton order; a model whose file could not be parsed is refused by name")
 }

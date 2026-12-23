@@ -1,6 +1,7 @@
 import os
 import sys
 
+import mmdm
 from mmdm import i18n
 from mmdm import window
 from mmdm_file import opening
@@ -25,7 +26,8 @@ def _landed(door, path, data):
     """What one dropped file that landed says: the door that took it, and the counts that door counted."""
     name = os.path.basename(path)
     if door == 'add_model':
-        window.toast(i18n.tr('toast.drop.model') % (name, data['bones']))
+        model = mmdm.ops.state()['model']
+        window.toast(i18n.tr('toast.drop.model') % (name, model['bones'] if model is not None else 0))
     elif door == 'open_motion' and data['skipped_camera_keys']:
         left_out = (name, data['bone_keys'], data['morph_keys'], data['skipped_camera_keys'])
         window.toast(i18n.tr('toast.drop.motion_left_out') % left_out)
@@ -37,7 +39,7 @@ def _landed(door, path, data):
     elif door == 'open_camera':
         window.toast(i18n.tr('toast.drop.camera') % (name, data['camera_keys']))
     else:
-        window.toast(i18n.tr('toast.drop.project') % (name, data['instances']))
+        window.toast(i18n.tr('toast.drop.project') % (name, len(mmdm.ops.state()['models'])))
 
 
 def open_path(path):

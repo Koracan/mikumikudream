@@ -12,7 +12,6 @@
 #include <cstddef>
 #include <span>
 #include <string>
-#include <utility>
 #include <vector>
 
 namespace mmdm {
@@ -20,32 +19,21 @@ namespace operators {
 
 namespace {
 
-//   One bone this reading answers: whether the edit data carries a key there, and the world matrix of the settled pose.
-//   The matrix is written in the 16-number layout dump_bones writes, so a reader of either reads the same slots.
-struct BoneWorldRow {
-    bool keyed = false;
-    Mat4 world;
-};
-
-struct BoneWorldReading {
-    std::vector<BoneWorldRow> rows;
-};
-
-void write_bone_world_data(OperatorData data, const BoneWorldReading &reading) {
-    data.begin_array();
-    for (const BoneWorldRow &row : data.each(reading.rows)) {
-        data.begin_object();
-        data.key("world").begin_array();
-        for (const float number : row.world.m)
-            data.number(static_cast<double>(number));
-        data.end_array();
-        data.key("keyed").truth(row.keyed);
-        data.end_object();
-    }
+void write_bone_world(OperatorData data, const Mat4 &world, bool keyed) {
+    data.begin_object();
+    data.key("world").begin_array();
+    for (const float number : world.m)
+        data.number(number);
     data.end_array();
+    data.key("keyed").truth(keyed);
+    data.end_object();
 }
 
-void declare_bone_world_data(io::DataSink &sink) { write_bone_world_data(OperatorData(sink), BoneWorldReading{}); }
+void declare_bone_world_data(io::DataSink &sink) {
+    sink.begin_array();
+    write_bone_world(OperatorData(sink), Mat4{}, false);
+    sink.end_array();
+}
 
 //   The names this call could not resolve, all of them at once: a typo is refused before the world is walked, and the
 //   refusal says which names were wrong instead of answering zero for them.
@@ -165,19 +153,13 @@ Answer bone_worlds_at_one_frame(const op::bone_world_matrices &args, OperatorDat
     }
     const FrameIndex frame = static_cast<FrameIndex>(asked);
     const MotionValue *motion = edit.motion_of(model);
-    BoneWorldReading reading;
-    reading.rows.reserve(bones.size());
+    data.begin_array();
     for (const BoneIndex bone : bones) {
         const std::size_t at = static_cast<std::size_t>(bone);
-        BoneWorldRow row;
-        row.world = posed[at].world;
-        if (motion != nullptr) {
-            const BoneTrackValue *track = bone_track_named(*motion, asset->skeleton.bones[at].name);
-            row.keyed = track != nullptr && track->keyframes.count_at(frame) != 0;
-        }
-        reading.rows.push_back(std::move(row));
+        const auto *track = motion ? bone_track_named(*motion, asset->skeleton.bones[at].name) : nullptr;
+        write_bone_world(data, posed[at].world, track && track->keyframes.count_at(frame) != 0);
     }
-    write_bone_world_data(data, reading);
+    data.end_array();
     return answer;
 }
 

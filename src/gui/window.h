@@ -438,11 +438,11 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     std::vector<RowMenuItem> menu_of_row(const values::RowIdentity &row) const;
     std::string run_row_menu_item(const std::string &name, const values::RowIdentity &row);
     //   One call landed the way a menu row lands it: what the answer said, and the line the scene shows when it refused.
-    void remember_call(const std::string &name, const operators::Verdict &answer, io::TextSink &sink);
-    std::string say_call(const std::string &name, operators::CallStatus status, const operators::Verdict &answer);
+    void remember_call(const std::string &name, const operators::Error &error, io::TextSink &sink);
+    std::string say_call(const std::string &name, const operators::Error &error);
     template <class Args> std::string land_a_call(const Args &args) {
         auto result = call(args);
-        return say_call(Args::operator_name, result.status, result);
+        return say_call(Args::operator_name, result);
     }
     bool land_a_field(const std::string &component, double value, EditPhase phase, std::string *problem);
     //   A step of a cell: how many notches one arrow or one drag pixel went. A pose cell's step is the properties

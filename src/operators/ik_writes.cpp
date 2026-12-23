@@ -16,8 +16,6 @@
 namespace mmdm {
 namespace operators {
 
-void declare_no_data(io::DataSink &) {}
-
 //   One chain on one frame: a call that names driven writes this frame's switch record, and one that asks for the state
 //   the frame already reads writes nothing; a call that names nothing takes the record out, so the chain reads on from
 //   that frame the way a track with no record does. The record is the motion's own IK track for the bone the chain
@@ -122,7 +120,7 @@ AnswerWith<EditData> ik_key_written(const op::ik_set_key &params, const EditData
     return an_answer(std::move(next));
 }
 
-MMDM_BIND(ik_set_key, ik_key_written, nullptr, declare_no_data,
+MMDM_BIND(ik_set_key, ik_key_written, nullptr, declare_nothing,
           "write this frame's switch of one IK chain. The switch is the motion's IK track for the chain's switch "
           "bone; a record holds until the next one, and a frame with no record is driven. Asking for the state "
           "the frame already has writes nothing. A chain's goal and pole are not written by this call")

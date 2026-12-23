@@ -33,7 +33,51 @@ namespace {
 
 using session::View;
 
-void declare_no_data(io::DataSink &) {}
+void write_feedback_data(OperatorData data, const values::GizmoFeedback &feedback);
+
+void write_beat_data(OperatorData data, std::string_view batch_key) { data.text(batch_key); }
+
+void declare_beat_data(io::DataSink &sink) { write_beat_data(OperatorData(sink), std::string_view{}); }
+
+void write_pointer_step_data(OperatorData data, std::string_view phase, bool camera,
+                             const GestureStep *step = nullptr) {
+    data.key("phase").text(phase);
+    data.key("camera").truth(camera);
+    data.key("store_hit").truth(step && step->store_hit);
+    data.key("moved_bones").integer(step ? static_cast<long long>(step->moved_bones) : 0);
+    data.key("axis").text(step ? std::string_view(step->axis_name) : std::string_view{});
+    data.key("amount").number(step ? step->amount : 0.0);
+    data.key("snapped").truth(step && step->snapped);
+    data.key("controller").text(step ? std::string_view(step->controller) : std::string_view{});
+    data.key("moved_camera").truth(camera || (step && step->moved_camera));
+    if (step)
+        write_feedback_data(data, step->feedback);
+    else
+        write_feedback_data(data, {});
+}
+
+void declare_pointer_step_data(io::DataSink &sink) { write_pointer_step_data(OperatorData(sink), {}, false); }
+
+void write_drag_key_data(OperatorData data, std::string_view key, const values::GizmoFeedback &feedback,
+                         std::optional<bool> ok = {}, std::optional<std::string_view> gesture = {},
+                         std::optional<bool> locked = {}, std::optional<std::string_view> axis = {},
+                         const View *view = nullptr) {
+    const bool cancelled = key == "escape";
+    data.key("key").text(key);
+    data.key("gesture").nullable(gesture.has_value()).text(gesture.value_or(""));
+    data.key("ok").nullable(ok.has_value()).truth(ok.value_or(false));
+    data.key("amount").nullable(gesture.has_value()).number(feedback.amount);
+    data.key("snapped").nullable(gesture.has_value()).truth(feedback.snapped);
+    data.key("moved_bones").nullable(gesture.has_value()).integer(static_cast<long long>(feedback.moved_bones));
+    data.key("cancelled").truth(cancelled);
+    data.key("candidate").nullable(cancelled).truth(view && view->candidate().holds());
+    data.key("playing").nullable(key == "space").truth(view && view->playing());
+    data.key("locked").nullable(locked.has_value()).truth(locked.value_or(false));
+    data.key("axis").nullable(axis.has_value()).text(axis.value_or(""));
+    write_feedback_data(data, feedback);
+}
+
+void declare_drag_key_data(io::DataSink &sink) { write_drag_key_data(OperatorData(sink), {}, {}); }
 
 //   The eight keys this viewport judges. One table behind the values cell a script reads, the key a press lands on and
 //   the sentence a refusal names, so the three cannot say different things.
@@ -298,7 +342,7 @@ BeatBatchSlot a_batch_of(const EditData &edit, const View &stepped, const Viewpo
 
 //   The one beat: the playback walks one frame, a stopped view carries the real-time world one frame on, and the batch
 //   this frame stands on is assembled for the canvas the call names - unless the caller's own picture already holds it.
-AnswerWith<View> beat_this_call_walks(const op::beat &params, const EditData &edit, const View &view,
+AnswerWith<View> beat_this_call_walks(const op::beat &params, OperatorData data, const EditData &edit, const View &view,
                                       const session::EditStack &) {
     AnswerWith<View> answer;
     answer.view() = view;
@@ -333,13 +377,14 @@ AnswerWith<View> beat_this_call_walks(const op::beat &params, const EditData &ed
         }
         derived_store().beat_batch = std::move(batch);
     }
+    write_beat_data(data, batch_key);
     return answer;
 }
 
 //   One phase of a pointer at one pixel of the canvas the call names: a middle drag navigates the camera this view
 //   looks through, and the left or the right button takes one step of the gizmo's own state machine.
-AnswerWith<View> pointer_this_call_steps(const op::_pointer_step &params, ReportTo<PointerStepReport> output,
-                                         const EditData &edit, const View &view, const session::EditStack &history) {
+AnswerWith<View> pointer_this_call_steps(const op::_pointer_step &params, OperatorData data, const EditData &edit,
+                                         const View &view, const session::EditStack &history) {
     AnswerWith<View> answer;
     answer.view() = view;
     const std::string_view spelled_phase{*params.phase};
@@ -389,7 +434,7 @@ AnswerWith<View> pointer_this_call_steps(const op::_pointer_step &params, Report
     if (carried == ViewPointerButton::Middle) {
         const session::GizmoGesture gesture = view.gesture();
         if (phase == ViewPointerPhase::Move && !gesture.pointer_held) {
-            output(PointerStepReport{phase_name, true, false, 0, {}, 0.0, false, {}, true});
+            write_pointer_step_data(data, phase_name, true);
             return answer;
         }
         const float dx = static_cast<float>(x) - gesture.pointer_x;
@@ -404,12 +449,12 @@ AnswerWith<View> pointer_this_call_steps(const op::_pointer_step &params, Report
         if (phase == ViewPointerPhase::Move)
             camera_navigated(edit, &landed, shift, dx, dy, site.height);
         answer.view() = landed;
-        output(PointerStepReport{phase_name, true, false, 0, {}, 0.0, false, {}, true});
+        write_pointer_step_data(data, phase_name, true);
         return answer;
     }
     if (carried != ViewPointerButton::Left && carried != ViewPointerButton::Right &&
         !(phase == ViewPointerPhase::Move && held)) {
-        output(PointerStepReport{phase_name, false, false, 0, {}, 0.0, false, {}, false});
+        write_pointer_step_data(data, phase_name, false);
         return answer;
     }
     GestureAt at;
@@ -452,18 +497,7 @@ AnswerWith<View> pointer_this_call_steps(const op::_pointer_step &params, Report
         answer.refuse(TextBuilder().literal("_pointer_step: ").literal(step.problem));
         return answer;
     }
-    PointerStepReport report;
-    report.phase = phase_name;
-    report.camera = false;
-    report.store_hit = step.store_hit;
-    report.moved_bones = static_cast<long long>(step.moved_bones);
-    report.axis = step.axis_name;
-    report.amount = step.amount;
-    report.snapped = step.snapped;
-    report.controller = step.controller;
-    report.moved_camera = step.moved_camera;
-    report.feedback = step.feedback;
-    output(std::move(report));
+    write_pointer_step_data(data, phase_name, false, &step);
     return answer;
 }
 
@@ -494,7 +528,7 @@ std::string a_drag_stands_on_a_pixel_of_a_canvas(const op::_drag_key &params, co
 //   One key of the viewport's own key set: g and r open a drag on the pixel the pointer last stood at, x, y and z lock
 //   the axis of the drag that runs, escape lets it go, space plays, and return is refused here because the key pose call
 //   writes a candidate and this one never has.
-AnswerWith<EditData, View> drag_key_this_call_types(const op::_drag_key &params, ReportTo<DragKeyReport> output,
+AnswerWith<EditData, View> drag_key_this_call_types(const op::_drag_key &params, OperatorData data,
                                                     const EditData &edit, const View &view,
                                                     const session::EditStack &history) {
     AnswerWith<EditData, View> answer;
@@ -545,36 +579,19 @@ AnswerWith<EditData, View> drag_key_this_call_types(const op::_drag_key &params,
         //   back to the state it started on, so the state the last left press left is kept.
         const GestureStep step = machine.gesture_begins_a_modal_drag(drag, edit, view, history);
         answer.view() = step.view;
-        DragKeyReport cells;
-        cells.locked = false;
-        cells.key = key;
-        cells.drag = true;
-        cells.gesture = pressed == ViewportKey::Translate ? "translate" : "rotate";
-        cells.ok = step.ok;
-        cells.feedback = step.feedback;
-        output(std::move(cells));
+        write_drag_key_data(data, key, step.feedback, step.ok,
+                            pressed == ViewportKey::Translate ? "translate" : "rotate");
         return answer;
     }
     if (pressed == ViewportKey::Cancel) {
         const GestureStep step = machine.gesture_is_cancelled(edit, view, history);
         answer.view() = step.view;
-        DragKeyReport cells;
-        cells.locked = false;
-        cells.key = "escape";
-        cells.cancelled = true;
-        cells.candidate = step.view.candidate().holds();
-        cells.feedback = step.feedback;
-        output(std::move(cells));
+        write_drag_key_data(data, key, step.feedback, {}, {}, {}, {}, &step.view);
         return answer;
     }
     if (pressed == ViewportKey::Play) {
         answer.view() = session::write_playback(view, !view.playing());
-        DragKeyReport cells;
-        cells.locked = false;
-        cells.key = "space";
-        cells.playing = true;
-        cells.playing_now = !view.playing();
-        output(std::move(cells));
+        write_drag_key_data(data, key, {}, {}, {}, {}, {}, &answer.view());
         return answer;
     }
     if (pressed == ViewportKey::AxisX || pressed == ViewportKey::AxisY || pressed == ViewportKey::AxisZ) {
@@ -582,18 +599,15 @@ AnswerWith<EditData, View> drag_key_this_call_types(const op::_drag_key &params,
         const bool rotates = values::gizmo_handle_is_rotate(gesture.drag_spec.handle);
         if (!gesture.dragging || !gesture.modal_dragging ||
             (rotates && selection_turns_around_a_fixed_axis(edit, view))) {
-            DragKeyReport cells;
-            cells.locked = false;
-            cells.key = key;
-            cells.axis_letter = true;
+            values::GizmoFeedback feedback;
             if (gesture.dragging && gesture.modal_dragging && rotates &&
                 selection_turns_around_a_fixed_axis(edit, view)) {
                 session::GizmoGesture noted = gesture;
                 noted.feedback.unavailable = "fixed axis only";
                 answer.view() = session::write_gesture(view, noted);
-                cells.feedback = noted.feedback;
+                feedback = noted.feedback;
             }
-            output(std::move(cells));
+            write_drag_key_data(data, key, feedback, {}, {}, false);
             return answer;
         }
         ViewportSite site;
@@ -611,37 +625,17 @@ AnswerWith<EditData, View> drag_key_this_call_types(const op::_drag_key &params,
         drag.py = static_cast<float>(params.y.value_or(0.0));
         const GestureStep step = machine.gesture_reconstrains_modal(drag, edit, view, history);
         answer.view() = step.view;
-        DragKeyReport cells;
-        cells.locked = false;
-        cells.key = key;
-        cells.drag = true;
-        cells.axis_letter = true;
-        cells.locked = choice.locked;
-        cells.gesture = rotates ? "rotate" : "translate";
-        cells.axis = key;
-        cells.ok = step.ok;
-        cells.feedback = step.feedback;
-        output(std::move(cells));
+        write_drag_key_data(data, key, step.feedback, step.ok, rotates ? "rotate" : "translate", choice.locked, key);
         return answer;
     }
     if (pressed == ViewportKey::Typing) {
         if (!view.gesture().dragging) {
-            DragKeyReport cells;
-            cells.key = key;
-            cells.ok = false;
-            output(std::move(cells));
+            write_drag_key_data(data, key, {}, false);
             return answer;
         }
         const GestureStep step = machine.gesture_types_a_key(key, edit, view, history);
         answer.view() = step.view;
-        DragKeyReport cells;
-        cells.key = key;
-        cells.drag = true;
-        cells.gesture = step.feedback.mode;
-        cells.axis = step.feedback.axis_name;
-        cells.ok = step.ok;
-        cells.feedback = step.feedback;
-        output(std::move(cells));
+        write_drag_key_data(data, key, step.feedback, step.ok, step.feedback.mode, {}, step.feedback.axis_name);
         if (!step.ok && !step.problem.empty()) {
             answer.refuse(TextBuilder().literal("_drag_key: ").literal(step.problem));
         }
@@ -657,14 +651,7 @@ AnswerWith<EditData, View> drag_key_this_call_types(const op::_drag_key &params,
             at.site.height = static_cast<int>(params.height.value_or(gesture.drag_height));
             const GestureStep step = machine.gesture_ends(at, edit, view, history);
             answer.view() = step.view;
-            DragKeyReport cells;
-            cells.key = key;
-            cells.drag = true;
-            cells.gesture = step.feedback.mode;
-            cells.axis = step.feedback.axis_name;
-            cells.ok = step.ok;
-            cells.feedback = step.feedback;
-            output(std::move(cells));
+            write_drag_key_data(data, key, step.feedback, step.ok, step.feedback.mode, {}, step.feedback.axis_name);
             if (!step.ok && !step.problem.empty())
                 answer.refuse(TextBuilder().literal("_drag_key: ").literal(step.problem));
             return answer;
@@ -720,51 +707,23 @@ void write_feedback_data(OperatorData data, const values::GizmoFeedback &feedbac
 
 }
 
-void PointerStepReport::write(OperatorData data) const {
-    data.key("phase").text(phase);
-    data.key("camera").truth(camera);
-    data.key("store_hit").truth(store_hit);
-    data.key("moved_bones").integer(moved_bones);
-    data.key("axis").text(axis);
-    data.key("amount").number(amount);
-    data.key("snapped").truth(snapped);
-    data.key("controller").text(controller);
-    data.key("moved_camera").truth(moved_camera);
-    write_feedback_data(data, feedback);
-}
-
-void DragKeyReport::write(OperatorData data) const {
-    data.key("key").text(key);
-    const OperatorData drag_data = data.when(drag || locked);
-    drag_data.key("gesture").text(gesture);
-    drag_data.key("ok").truth(ok);
-    drag_data.key("amount").number(feedback.amount);
-    drag_data.key("snapped").truth(feedback.snapped);
-    drag_data.key("moved_bones").integer(feedback.moved_bones);
-    data.when(cancelled).key("cancelled").truth(true);
-    data.when(cancelled).key("candidate").truth(candidate);
-    data.when(playing).key("playing").truth(playing_now);
-    data.when(axis_letter).key("locked").truth(locked);
-    data.when(locked).key("axis").text(axis);
-    write_feedback_data(data, feedback);
-}
-
 std::vector<std::string> viewport_key_choices() { return viewport_key_values(); }
 std::vector<std::string> view_pointer_phase_choices() { return phase_values(); }
 std::vector<std::string> view_pointer_button_choices() { return button_values(); }
 
-MMDM_BIND(beat, beat_this_call_walks, nullptr, declare_no_data,
+MMDM_BIND(beat, beat_this_call_walks, nullptr, declare_beat_data,
           "hand the session one beat of the picture: walk the playback one frame, or advance the real-time world "
           "one frame when playback stands still, and assemble this frame's batch of bytes for the canvas the call "
-          "names")
+          "names. It answers the batch key this beat stands on; pass that answer back as held to say the picture "
+          "already holds the batch it names")
 
-MMDM_BIND(_pointer_step, pointer_this_call_steps, nullptr, declare_report<Report>,
+MMDM_BIND(_pointer_step, pointer_this_call_steps, nullptr, declare_pointer_step_data,
           "one phase of a pointer event at one pixel of the canvas the call names: a middle drag navigates the "
           "camera the view looks through, and the left or right button takes one step of the gizmo's own state "
           "machine. Its data is the phase it was, whether it was the camera's step instead of the gizmo's, and "
           "the cells of the step the machine answered")
 
-MMDM_BIND(_drag_key, drag_key_this_call_types, nullptr, declare_report<Report>,
+MMDM_BIND(_drag_key, drag_key_this_call_types, nullptr, declare_drag_key_data,
           "type one key into the viewport and answer the view it leaves")
 
 }

@@ -72,12 +72,11 @@ def sample_keys_in_time():
 
 
 def fold_repeated_records():
-    reading = key_actions.fold_records()
-    if reading.get('no_op'):
+    removed = key_actions.fold_records()
+    if not removed:
         window.message('plugin.keyedit.fold.none', 'no frame held more than one record, so there was nothing to fold')
         return
-    window.message('plugin.keyedit.fold.done', 'folded %d record(s) away' % reading['records_removed'],
-         reading['records_removed'])
+    window.message('plugin.keyedit.fold.done', 'folded %d record(s) away' % removed, removed)
 
 
 def mirror_keys():

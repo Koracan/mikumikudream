@@ -22,7 +22,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -43,29 +45,22 @@ const std::vector<ModelEvaluation> &pose_picture_stands_on(const EditData &edit,
     return derived_store().pose_at(edit, export_rule, frame);
 }
 
-struct PickReading {
-    bool hit = false;
-    std::string model;
-    std::string shape;
-    int bone = -1;
-    std::string bone_name;
-    std::string controller;
-};
-
-void write_pick_data(OperatorData data, const PickReading &reading) {
-    data.nullable();
-    if (!reading.hit && !data.declaring())
-        return;
-    data.key("model").text(reading.model);
-    data.key("shape").text(reading.shape);
-    data.key("bone").integer(reading.bone);
-    data.key("bone_name").text(reading.bone_name);
-    data.key("controller").text(reading.controller);
+void write_pick_data(OperatorData data, bool hit, std::string_view model, std::string_view shape,
+                     const std::optional<int> &bone, const std::optional<std::string> &bone_name,
+                     const std::optional<std::string> &controller) {
+    const OperatorData root = data.nullable(hit);
+    root.begin_object();
+    root.key("model").text(model);
+    root.key("shape").text(shape);
+    root.key("bone").nullable(bone.has_value()).integer(bone.value_or(-1));
+    root.key("bone_name").nullable(bone_name.has_value()).text(bone_name.value_or(std::string()));
+    root.key("controller").nullable(controller.has_value()).text(controller.value_or(std::string()));
+    root.end_object();
 }
 
 void declare_pick_data(io::DataSink &sink) {
-    OperatorData data(sink);
-    write_pick_data(data, PickReading{});
+    write_pick_data(OperatorData(sink), false, std::string_view{}, std::string_view{}, std::nullopt, std::nullopt,
+                    std::nullopt);
 }
 
 //   The pixel one bone stands on: which bone of which model, the frame, the pair of pixels it was laid out on and the
@@ -216,53 +211,45 @@ std::vector<RenderedPartColour> part_colours_of(const session::ViewportScene &sc
     return rows;
 }
 
-struct RenderedFrameReading {
-    std::string path;
-    long long bytes = 0;
-    std::string sha256;
-    long long width = 0;
-    long long height = 0;
-    bool has_part_colours = true;
-    std::vector<RenderedPartColour> part_colours{RenderedPartColour{}};
-    std::vector<std::string> notes;
-};
-
-void write_rendered_frame_data(OperatorData data, const RenderedFrameReading &reading) {
-    data.key("path").text(reading.path);
-    data.key("bytes").integer(reading.bytes);
-    data.key("sha256").text(reading.sha256);
-    data.key("width").integer(reading.width);
-    data.key("height").integer(reading.height);
-    if (reading.has_part_colours) {
-        data.key("part_colours").begin_array();
-        for (const RenderedPartColour &row : data.each(reading.part_colours)) {
-            data.begin_object();
-            data.key("group").integer(row.group);
-            data.key("material").text(row.material);
-            data.key("colour").begin_object();
-            data.key("red").integer(row.red);
-            data.key("green").integer(row.green);
-            data.key("blue").integer(row.blue);
-            data.end_object();
-            data.end_object();
-        }
-        data.end_array();
+void write_rendered_frame_data(OperatorData data, std::string_view path, long long bytes, std::string_view sha256,
+                               long long width, long long height,
+                               const std::optional<std::vector<RenderedPartColour>> &part_colours,
+                               const std::vector<std::string> &notes) {
+    data.key("path").text(path);
+    data.key("bytes").integer(bytes);
+    data.key("sha256").text(sha256);
+    data.key("width").integer(width);
+    data.key("height").integer(height);
+    const OperatorData colour_data = data.key("part_colours").nullable(part_colours.has_value());
+    colour_data.begin_array();
+    const std::vector<RenderedPartColour> none;
+    const std::vector<RenderedPartColour> &rows = part_colours ? *part_colours : none;
+    for (const RenderedPartColour &row : colour_data.each(rows)) {
+        colour_data.begin_object();
+        colour_data.key("group").integer(row.group);
+        colour_data.key("material").text(row.material);
+        colour_data.key("colour").begin_object();
+        colour_data.key("red").integer(row.red);
+        colour_data.key("green").integer(row.green);
+        colour_data.key("blue").integer(row.blue);
+        colour_data.end_object();
+        colour_data.end_object();
     }
+    colour_data.end_array();
     data.key("notes").begin_array();
-    for (const std::string &note : reading.notes)
+    for (const std::string &note : data.each(notes))
         data.text(note);
     data.end_array();
 }
 
 void declare_rendered_frame_data(io::DataSink &sink) {
-    OperatorData data(sink);
-    write_rendered_frame_data(data, RenderedFrameReading{});
+    write_rendered_frame_data(OperatorData(sink), std::string_view{}, 0, std::string_view{}, 0, 0, std::nullopt,
+                              std::vector<std::string>{});
 }
 
 Answer pick_under_a_pixel(const op::pick &params, OperatorData data, const EditData &edit, const session::View &view,
                           const session::EditStack &) {
     Answer answer;
-    PickReading reading;
     std::string no_canvas;
     const ViewportSite canvas = canvas_a_call_names(params, "pick", &no_canvas);
     if (!no_canvas.empty()) {
@@ -280,14 +267,14 @@ Answer pick_under_a_pixel(const op::pick &params, OperatorData data, const EditD
         answer.refuse(TextBuilder().literal("pick: refusing: ").literal(refusal).literal("; nothing was read"));
         return answer;
     }
-    reading.model = model_identity_cell(edit, model);
+    const std::string model_name = model_identity_cell(edit, model);
     bind_assets(edit);
     const ModelAsset *asset = asset_of(edit, model);
     const MotionValue *motion = edit.motion_of(model);
     if (asset == nullptr || motion == nullptr) {
         answer.refuse(TextBuilder()
                           .literal("pick: refusing: the model this call names (")
-                          .literal(reading.model)
+                          .literal(model_name)
                           .literal(") names no file this session parsed, so there is no skeleton a pixel could be put"
                                    " under; nothing was read"));
         return answer;
@@ -324,17 +311,27 @@ Answer pick_under_a_pixel(const op::pick &params, OperatorData data, const EditD
     const session::CameraGazePick gaze = session::pick_camera_gaze(camera.camera, scene.camera.look_at, width, height,
                                                                    static_cast<float>(x), static_cast<float>(y));
     const bool gizmo_is_drawn = values::camera_gizmo_is_drawn(view.editor_camera(), view.attached(), view.overlay());
+    bool hit = false;
+    std::string shape;
+    std::optional<int> bone;
+    std::optional<std::string> bone_name;
+    std::optional<std::string> controller;
     if (gaze.inside && gizmo_is_drawn) {
-        reading.hit = true;
-        reading.shape = "gaze-dot";
+        hit = true;
+        shape = "gaze-dot";
     } else if (const session::PickCandidate *won = candidate_that_won(pick); won != nullptr) {
-        reading.hit = true;
-        reading.shape = values::marker_shape_name(won->shape);
-        reading.bone = won->bone;
-        reading.bone_name = won->controller.empty() ? won->name : std::string();
-        reading.controller = won->controller;
+        hit = true;
+        shape = values::marker_shape_name(won->shape);
+        if (won->controller.empty()) {
+            if (won->bone >= 0)
+                bone = won->bone;
+            if (!won->name.empty())
+                bone_name = won->name;
+        } else {
+            controller = won->controller;
+        }
     }
-    write_pick_data(data, reading);
+    write_pick_data(data, hit, model_name, shape, bone, bone_name, controller);
     return answer;
 }
 
@@ -394,8 +391,9 @@ Answer frame_drawn_to_a_file(const op::render_frame &params, OperatorData data, 
     std::vector<std::vector<const char *>> texture_tables;
     cpu_render::RenderRequest request = request_of(scene, width, height, view.display(), &texture_tables);
     request.part_colours = coloured;
-    const std::vector<RenderedPartColour> part_colours =
-        coloured ? part_colours_of(scene) : std::vector<RenderedPartColour>();
+    std::optional<std::vector<RenderedPartColour>> part_colours;
+    if (coloured)
+        part_colours = part_colours_of(scene);
     const cpu_render::RenderImage image = renderer->render(request);
     if (!image.ok) {
         TextBuilder why;
@@ -427,23 +425,15 @@ Answer frame_drawn_to_a_file(const op::render_frame &params, OperatorData data, 
                           .literal(")"));
         return answer;
     }
-    RenderedFrameReading reading;
-    reading.path = path;
-    reading.bytes = static_cast<long long>(bytes);
-    reading.sha256 = sha256;
-    reading.width = image.width;
-    reading.height = image.height;
-    reading.has_part_colours = coloured;
-    reading.part_colours = coloured ? part_colours : std::vector<RenderedPartColour>();
-    reading.notes = image.log;
-    write_rendered_frame_data(data, reading);
+    write_rendered_frame_data(data, path, static_cast<long long>(bytes), sha256, image.width, image.height,
+                              part_colours, image.log);
     return answer;
 }
 
 //   Where one bone of the model this session stands on lands in the canvas this call names, at the frame the session
 //   stands on. The canvas belongs to the caller - the window's own viewport widget, a script's own declaration - so a
 //   call that names none is refused instead of being handed one nobody asked for.
-Answer pixel_one_bone_stands_on(const op::_pixel_of &params, ReportTo<PixelOfReport> output, const EditData &edit,
+Answer pixel_one_bone_stands_on(const op::_pixel_of &params, OperatorData data, const EditData &edit,
                                 const session::View &view, const session::EditStack &) {
     Answer answer;
     const int bone = static_cast<int>(*params.bone);
@@ -459,7 +449,7 @@ Answer pixel_one_bone_stands_on(const op::_pixel_of &params, ReportTo<PixelOfRep
             TextBuilder().literal("_pixel_of: refusing: ").literal(where.refusal).literal("; nothing was read"));
         return answer;
     }
-    output(PixelOfReport{where});
+    write_pixel_of_data(data, where);
     return answer;
 }
 
@@ -498,9 +488,12 @@ MMDM_BIND(render_frame, frame_drawn_to_a_file, frame_call_names, declare_rendere
           "size and digest and dimensions, any renderer warnings, and the part colour table when part_colours is "
           "asked for. The same value at the same frame draws the same bytes")
 
-void PixelOfReport::write(OperatorData data) const { write_pixel_of_data(data, where); }
+void declare_pixel_of_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_pixel_of_data(data, BonePixel{});
+}
 
-MMDM_BIND(_pixel_of, pixel_one_bone_stands_on, nullptr, declare_report<Report>,
+MMDM_BIND(_pixel_of, pixel_one_bone_stands_on, nullptr, declare_pixel_of_data,
           "the pixel one bone stands on in this view at the frame the session stands on")
 
 BonePixel pixel_of_a_bone(const EditData &edit, const session::View &view, ViewportSite site, int bone) {

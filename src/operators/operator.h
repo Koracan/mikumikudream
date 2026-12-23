@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/key_types.h"
+#include "io/declared_shape.h"
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/history_family.h"
@@ -10,7 +11,6 @@
 #include <array>
 #include <concepts>
 #include <cstdint>
-#include <functional>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -180,9 +180,7 @@ struct Operator {
     std::string name;
     std::string summary;
     std::vector<OperatorParam> params;
-    //   The shape of this answer's data, written by the answer's own code into a sink that keeps the names and the kinds
-    //   and emits nothing: what a caller is told the answer carries and what the answer carries are one code path.
-    std::function<void(io::DataSink &)> declares_data;
+    io::DeclaredNode data;
 
   private:
     //   The door is the only caller an implementation has.

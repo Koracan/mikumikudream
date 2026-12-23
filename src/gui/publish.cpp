@@ -12,6 +12,7 @@
 #include <chrono>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -30,6 +31,26 @@
 namespace mmdm {
 namespace gui {
 namespace {
+
+class StateReadingSink : public io::TextSink {
+  public:
+    bool dirty() const { return dirty_; }
+
+    void key(std::string_view name) override {
+        io::TextSink::key(name);
+        key_ = name;
+    }
+
+    void truth(bool value) override {
+        io::TextSink::truth(value);
+        if (key_ == "dirty")
+            dirty_ = value;
+    }
+
+  private:
+    std::string_view key_;
+    bool dirty_ = false;
+};
 
 //   The cells two rows of the publish table share: the rows of the table with the selection they are drawn with, and the
 //   playhead the clock moves between two scopes.
@@ -150,14 +171,14 @@ TheProjection MainWindow::projection_now() {
     //   The status line is the session's readings and nothing else: what this window has to say is a row of its own stack.
     now.status = status_text();
 
-    io::TextSink state_sink;
+    StateReadingSink state_sink;
     io::TextSink properties_sink;
-    const auto state = host_.call(operators::op::state{}, state_sink);
-    if (state.status == operators::CallStatus::Ran)
+    const auto state_error = host_.call(operators::op::state{}, state_sink);
+    if (!state_error)
         now.state_reading = state_sink.take();
-    const bool dirty = state.status == operators::CallStatus::Ran && state.report && state.report->cells.dirty;
-    const auto selection = host_.call(operators::op::properties{}, properties_sink);
-    if (selection.status == operators::CallStatus::Ran)
+    const bool dirty = !state_error && state_sink.dirty();
+    const auto selection_error = host_.call(operators::op::properties{}, properties_sink);
+    if (!selection_error)
         now.properties_reading = properties_sink.take();
     now.title = (mmdm::gui::tr("window.title") + (dirty ? QString::fromUtf8(" *") : QString())).toStdString();
     return now;

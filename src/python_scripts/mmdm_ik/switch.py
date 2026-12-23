@@ -31,9 +31,8 @@ def the_switch_cell():
 
 def switch(driven):
     cell = the_switch_cell()
-    written = call('ik_set_key', chain=cell['chain'], frame=cell['frame'], driven=driven)
-    return {'chain': cell['chain'], 'frame': cell['frame'], 'driven': written['driven'],
-            'written': bool(written.get('written'))}
+    call('ik_set_key', chain=cell['chain'], frame=cell['frame'], driven=driven)
+    return {'chain': cell['chain'], 'frame': cell['frame'], 'driven': bool(driven)}
 
 
 #   The record this frame carries is what this call takes out: ik_set_key with no driven takes it out, and the chain then

@@ -12,6 +12,7 @@
 #include "session/view_write.h"
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -25,38 +26,28 @@ constexpr const char *kTheChainComesFromTheModel = "derived";
 constexpr const char *kTheChainIsGenerated = "generated";
 
 //   The frames this track carries a key on, ascending: a file that repeated a frame is one frame here.
-template <class Key> void note_key_frames(const PersistentKeyMap<Key> &keys, std::vector<FrameIndex> &out) {
-    out.clear();
-    keys.for_each([&out](const Key &key) {
-        if (out.empty() || out.back() != key.frame)
-            out.push_back(key.frame);
-    });
+template <class Track> void write_key_frames(OperatorData data, const Track *track) {
+    data.begin_array();
+    if (data.declaring())
+        data.integer(0);
+    else if (track) {
+        std::optional<FrameIndex> last;
+        track->keyframes.for_each([&](const auto &key) {
+            if (last != key.frame)
+                data.integer(key.frame);
+            last = key.frame;
+        });
+    }
+    data.end_array();
 }
 
 void write_a_point(OperatorData data, const Vec3 &point) {
     data.begin_array().number(point.x).number(point.y).number(point.z).end_array();
 }
 
-//   One chain: the facts the plan spells, and the answers this frame gives - the frames that carry the goal's keys, the
-//   switch's keys, whether this frame drives the chain, and where the goal and the pole stand now (a chain with no pole
-//   answers the zero point, which its empty pole name says is no point at all). The switch is the motion's own IK track
-//   for the bone the plan names, and a track that carries nothing at all says on, which is what a motion that never wrote
-//   that switch means. A chain driven here is one whose value stands on this frame and whose switch is on: a bone's value
-//   stands on every frame, a controller's only while its own track carries a key, its ends extrapolated the way a PMX IK
-//   bone's position is.
 void write_one_chain(OperatorData data, const IkChain &chain, const MotionValue &motion, FrameIndex frame,
-                     const Vec3 &goal_world, const Vec3 &pole_world, const IkApplyEntry *solved) {
-    std::vector<FrameIndex> goal_keys;
-    if (chain.goal_home == IkGoalKind::kBone) {
-        if (const BoneTrackValue *track = bone_track_named(motion, chain.goal))
-            note_key_frames(track->keyframes, goal_keys);
-    } else if (const ControllerTrackValue *track = controller_track_named(motion, chain.goal)) {
-        note_key_frames(track->keyframes, goal_keys);
-    }
-    const IkTrackValue *switches = ik_track_named(motion, chain.switch_bone);
-    std::vector<FrameIndex> switch_keys;
-    if (switches != nullptr)
-        note_key_frames(switches->keyframes, switch_keys);
+                     const std::optional<Vec3> &goal_world, const std::optional<Vec3> &pole_world,
+                     const IkApplyEntry *solved) {
     const bool driven = ik_chain_driven_at(chain, motion, frame);
 
     data.begin_object();
@@ -66,72 +57,42 @@ void write_one_chain(OperatorData data, const IkChain &chain, const MotionValue 
     data.key("end_bone").text(chain.end_bone);
     data.key("goal").text(chain.goal);
     data.key("goal_home").text(ik_goal_kind_name(chain.goal_home));
-    data.key("pole").text(chain.pole);
+    data.key("pole").nullable(!chain.pole.empty()).text(chain.pole);
     data.key("switch_bone").text(chain.switch_bone);
-    data.key("capture_bone").text(chain.capture_bone);
-    data.key("goal_rest");
-    write_a_point(data, chain.goal_rest);
-    data.key("pole_rest");
-    write_a_point(data, chain.pole_rest);
-    data.key("goal_world");
-    write_a_point(data, goal_world);
-    data.key("pole_world");
-    write_a_point(data, pole_world);
+    data.key("capture_bone").nullable(!chain.capture_bone.empty()).text(chain.capture_bone);
+    write_a_point(data.key("goal_rest").nullable(chain.goal_home == IkGoalKind::kController), chain.goal_rest);
+    write_a_point(data.key("pole_rest").nullable(!chain.pole.empty()), chain.pole_rest);
+    write_a_point(data.key("goal_world").nullable(goal_world.has_value()), goal_world.value_or(Vec3{}));
+    write_a_point(data.key("pole_world").nullable(pole_world.has_value()), pole_world.value_or(Vec3{}));
     data.key("bones").begin_array();
-    for (const std::string &bone : chain.bones)
+    for (const std::string &bone : data.each(chain.bones))
         data.text(bone);
     data.end_array();
     data.key("twists").begin_array();
-    for (const std::string &bone : chain.twists)
+    for (const std::string &bone : data.each(chain.twists))
         data.text(bone);
     data.end_array();
     data.key("driven").truth(driven);
-    data.key("outcome").text(solved != nullptr ? solved->outcome : std::string());
-    data.key("residual").number(solved != nullptr ? solved->residual : 0.0f);
-    data.key("problem").text(solved != nullptr ? solved->problem : std::string());
-    data.key("goal_keys").begin_array();
-    for (const FrameIndex key : goal_keys)
-        data.integer(static_cast<long long>(key));
-    data.end_array();
-    data.key("switch_keys").begin_array();
-    for (const FrameIndex key : switch_keys)
-        data.integer(static_cast<long long>(key));
-    data.end_array();
+    const bool applied = solved != nullptr && solved->applied;
+    data.key("outcome").nullable(applied).text(applied ? std::string_view(solved->outcome) : std::string_view{});
+    data.key("residual").nullable(applied).number(applied ? solved->residual : 0.0f);
+    const bool has_problem = solved != nullptr && !solved->problem.empty();
+    data.key("problem")
+        .nullable(has_problem)
+        .text(has_problem ? std::string_view(solved->problem) : std::string_view{});
+    data.key("goal_keys");
+    if (chain.goal_home == IkGoalKind::kBone)
+        write_key_frames(data, bone_track_named(motion, chain.goal));
+    else
+        write_key_frames(data, controller_track_named(motion, chain.goal));
+    write_key_frames(data.key("switch_keys"), ik_track_named(motion, chain.switch_bone));
     data.end_object();
 }
 
-//   What this reading answers: the frame the driven flags are about, the chains themselves, and where each chain's goal
-//   and pole stand on this frame.
-struct IkChainsReading {
-    FrameIndex frame = 0;
-    IkChainList list;
-    //   一条链一格：这一帧目标与极向量各自站在世界的哪一点。
-    std::vector<Vec3> goal_world;
-    std::vector<Vec3> pole_world;
-    //   一条链一格：控制器半这一帧给它的结算在读数里的第几条（-1 = 这一半没解这条链）。
-    std::vector<long long> solve_of_chain;
-};
-
-void write_ik_chains_data(OperatorData data, const IkChainsReading &reading, const MotionValue &motion,
-                          const IkApplyReadings &half) {
-    data.begin_array();
-    std::size_t i = 0;
-    for (const IkChain &chain : data.each(reading.list.chains)) {
-        const Vec3 goal = i < reading.goal_world.size() ? reading.goal_world[i] : Vec3{};
-        const Vec3 pole = i < reading.pole_world.size() ? reading.pole_world[i] : Vec3{};
-        const long long at = i < reading.solve_of_chain.size() ? reading.solve_of_chain[i] : -1;
-        const IkApplyEntry *solved = at >= 0 && static_cast<std::size_t>(at) < half.entries.size()
-                                         ? &half.entries[static_cast<std::size_t>(at)]
-                                         : nullptr;
-        write_one_chain(data, chain, motion, reading.frame, goal, pole, solved);
-        i++;
-    }
-    data.end_array();
-}
-
 void declare_ik_chains_data(io::DataSink &sink) {
-    OperatorData data(sink);
-    write_ik_chains_data(data, IkChainsReading{}, MotionValue{}, IkApplyReadings{});
+    sink.begin_array();
+    write_one_chain(OperatorData(sink), {}, MotionValue{}, 0, {}, {}, nullptr);
+    sink.end_array();
 }
 
 Answer chains_of_one_model(const op::ik_chains &args, OperatorData data, const EditData &edit,
@@ -167,52 +128,39 @@ Answer chains_of_one_model(const op::ik_chains &args, OperatorData data, const E
                           .literal("; nothing was written"));
         return answer;
     }
-    IkChainsReading reading;
-    reading.frame = frame_this_session_stands_on(edit, view);
-    ik_chains_of(*planned.plan, reading.list);
+    IkChainList list;
+    const auto frame = frame_this_session_stands_on(edit, view);
+    ik_chains_of(*planned.plan, list);
     //   这一帧的两个点与驱动格是同一帧：按编辑数据的求值读一次，每个住处按它自己的空间搬到世界。手势候选不在答案里，
     //   它是屏幕上的那一份，不是编辑数据的那一份。
     const session::View candidate_view = session::write_candidate(view, GestureOverride{});
-    const std::vector<ModelEvaluation> &poses = derived_store().pose_at(edit, candidate_view, reading.frame);
-    if (model < poses.size()) {
-        const ModelEvaluation &pose = poses[model];
-        PlannedControllers controllers;
+    const std::vector<ModelEvaluation> &poses = derived_store().pose_at(edit, candidate_view, frame);
+    PlannedControllers controllers;
+    if (model < poses.size())
         planned_controllers(*planned.plan, controllers);
-        //   A controller that hangs on a bone of another model stands there: the point below is where the pose this call
-        //   just read was solved towards, not where that controller's own capture bone would put it.
-        const SkeletonEvaluator *machine = derived_store().rig_machine();
-        const HangingWorld hanging{&poses, machine == nullptr ? nullptr : &machine->bindings(), model};
-        const HangingWorld *binding = machine == nullptr ? nullptr : &hanging;
-        reading.goal_world.reserve(reading.list.chains.size());
-        reading.pole_world.reserve(reading.list.chains.size());
-        for (const IkChain &chain : reading.list.chains) {
-            Vec3 goal;
-            if (!controller_world_position(held->model_identity(), *asset, held->motion(), controllers, pose,
-                                           reading.frame, GestureOverride{}, chain.goal, &goal, nullptr, binding))
-                goal = Vec3{};
-            reading.goal_world.push_back(goal);
-            Vec3 pole;
-            if (!chain.pole.empty()) {
-                if (!controller_world_position(held->model_identity(), *asset, held->motion(), controllers, pose,
-                                               reading.frame, GestureOverride{}, chain.pole, &pole, nullptr, binding))
-                    pole = Vec3{};
+    const auto *machine = derived_store().rig_machine();
+    const HangingWorld hanging{&poses, machine ? &machine->bindings() : nullptr, model};
+    const auto position = [&](const std::string &name) -> std::optional<Vec3> {
+        Vec3 point;
+        if (model < poses.size() && !name.empty() &&
+            controller_world_position(held->model_identity(), *asset, held->motion(), controllers, poses[model], frame,
+                                      GestureOverride{}, name, &point, nullptr, machine ? &hanging : nullptr))
+            return point;
+        return std::nullopt;
+    };
+    const auto &half = derived_store().ik_half();
+    data.begin_array();
+    for (const auto &chain : list.chains) {
+        const IkApplyEntry *solved = nullptr;
+        for (const auto &entry : half.entries) {
+            if (entry.model == model && entry.constraint == chain.constraint) {
+                solved = &entry;
+                break;
             }
-            reading.pole_world.push_back(pole);
         }
+        write_one_chain(data, chain, held->motion(), frame, position(chain.goal), position(chain.pole), solved);
     }
-    //   这一帧的结算来自求值的那一步：姿态是这一帧算出来的，读数就带着算出它的那一次控制器半。
-    const IkApplyReadings &half = derived_store().ik_half();
-    reading.solve_of_chain.assign(reading.list.chains.size(), -1);
-    for (std::size_t at = 0; at < reading.list.chains.size(); at++) {
-        for (std::size_t entry = 0; entry < half.entries.size(); entry++) {
-            if (half.entries[entry].model != model ||
-                half.entries[entry].constraint != reading.list.chains[at].constraint)
-                continue;
-            reading.solve_of_chain[at] = static_cast<long long>(entry);
-            break;
-        }
-    }
-    write_ik_chains_data(data, reading, held->motion(), half);
+    data.end_array();
     return answer;
 }
 

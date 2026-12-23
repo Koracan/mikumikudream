@@ -19,7 +19,10 @@
 
 namespace mmdm {
 namespace operators {
-void PoseHeld::write(OperatorData data) const {
+namespace {
+
+void write_pose_held_data(OperatorData data, FrameIndex frame, const Quat &rotation,
+                          const session::FixedAxisProjection &projection) {
     data.key("frame").integer(static_cast<long long>(frame));
     data.key("held").truth(true);
     data.key("rotation")
@@ -40,7 +43,9 @@ void PoseHeld::write(OperatorData data) const {
     data.key("dropped_degrees").number(projection.dropped_degrees);
 }
 
-namespace {
+void declare_pose_held_data(io::DataSink &sink) {
+    write_pose_held_data(OperatorData(sink), 0, Quat{}, session::FixedAxisProjection{});
+}
 
 //   Below this the four rotation cells are no rotation at all, and normalizing them would divide by nothing.
 constexpr double kTheShortestRotation = 1.0e-6;
@@ -53,11 +58,12 @@ double size_of(const Quat &q) {
 //   The projection runs on every hold and not only on the confirm, because the swing it drops is a rotation the hand
 //   would otherwise see and then lose. A controller has no axis and takes the rotation whole; a typing hold keeps the
 //   number as it stands, and only the confirm makes it unit.
-std::string rotation_of_the_cells(const Bone *subject, const Quat &cells, bool confirming, PoseHeld *pose, Quat *out) {
+std::string rotation_of_the_cells(const Bone *subject, const Quat &cells, bool confirming,
+                                  session::FixedAxisProjection *projection, Quat *out) {
     if (subject != nullptr) {
-        pose->projection = session::project_onto_fixed_axis(*subject, cells);
-        if (pose->projection.applied) {
-            *out = pose->projection.rotation;
+        *projection = session::project_onto_fixed_axis(*subject, cells);
+        if (projection->applied) {
+            *out = projection->rotation;
             return std::string();
         }
     }
@@ -81,7 +87,7 @@ AnswerWith<session::View> pose_refused(const session::View &view, const std::str
 //   The seven numbers a caller holds, as the candidate of the selection: a bone's own two halves, or the value of the
 //   controller the selection stands on when it stands on no bone. Holding writes no key and moves no step - the Return
 //   that writes keys is keypose, which reads this candidate first.
-AnswerWith<session::View> pose_held(const op::_hold_pose &args, ReportTo<PoseHeld> report, const EditData &edit,
+AnswerWith<session::View> pose_held(const op::_hold_pose &args, OperatorData data, const EditData &edit,
                                     const session::View &view, const session::EditStack &) {
     const std::string &op = operators::op::_hold_pose::operator_name;
     const ModelAsset *asset = gizmo_detail::standing_asset(edit, view);
@@ -108,23 +114,23 @@ AnswerWith<session::View> pose_held(const op::_hold_pose &args, ReportTo<PoseHel
                                       .literal("' is not one this model's own chains name any more, so there is no"
                                                " value to hold")
                                       .take());
-    PoseHeld pose;
-    pose.frame = frame_this_session_stands_on(edit, view);
+    const FrameIndex frame = frame_this_session_stands_on(edit, view);
+    session::FixedAxisProjection projection;
     const Quat rotation_cells{static_cast<float>(*args.rx), static_cast<float>(*args.ry), static_cast<float>(*args.rz),
                               static_cast<float>(*args.rw)};
     const Vec3 position_cells{static_cast<float>(*args.px), static_cast<float>(*args.py), static_cast<float>(*args.pz)};
     const Bone *subject = a_bone_stands ? &asset->skeleton.bones[static_cast<std::size_t>(bone)] : nullptr;
     Quat rotation_held = rotation_cells;
-    const std::string problem = rotation_of_the_cells(subject, rotation_cells, *args.confirming, &pose, &rotation_held);
+    const std::string problem =
+        rotation_of_the_cells(subject, rotation_cells, *args.confirming, &projection, &rotation_held);
     if (!problem.empty())
         return pose_refused(
             view,
             TextBuilder().literal(op).literal(": refusing: ").literal(problem).literal("; nothing was held").take());
-    pose.rotation = rotation_held;
     GestureOverride candidate = view.candidate();
     if (!candidate.belongs_to(view.selection().model_identity))
         candidate = GestureOverride{};
-    candidate = candidate.placed_on(pose.frame, view.selection().model_identity);
+    candidate = candidate.placed_on(frame, view.selection().model_identity);
     if (!a_bone_stands) {
         GestureOverrideController entry;
         entry.name = controller;
@@ -142,7 +148,7 @@ AnswerWith<session::View> pose_held(const op::_hold_pose &args, ReportTo<PoseHel
         entry.translation = position_cells;
         candidate.put(entry);
     }
-    report(std::move(pose));
+    write_pose_held_data(data, frame, rotation_held, projection);
     AnswerWith<session::View> answer;
     answer.view() = session::write_candidate(view, candidate);
     return answer;
@@ -150,7 +156,7 @@ AnswerWith<session::View> pose_held(const op::_hold_pose &args, ReportTo<PoseHel
 
 }
 
-MMDM_BIND(_hold_pose, pose_held, nullptr, declare_report<PoseHeld>,
+MMDM_BIND(_hold_pose, pose_held, nullptr, declare_pose_held_data,
           "hold the translation and rotation of the selected bone or controller as the gesture candidate. No key "
           "is written until the candidate's numbers are landed as keys on the selected rows; a rotation is "
           "projected onto the bone's fixed axis on every hold")

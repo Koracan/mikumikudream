@@ -13,7 +13,6 @@
 #include "operators/bytes_on_disk.h"
 #include "operators/door_internal.h"
 #include "operators/export_table.h"
-#include "operators/file_calls.h"
 #include "operators/state.h"
 #include "operators/values.h"
 #include "report/digest.h"
@@ -47,7 +46,7 @@ void ExportProduct::write(OperatorData data) const {
 }
 
 void ExportProgress::write(OperatorData data) const {
-    data.key("running").truth(running());
+    data.key("running").truth(started && !finished);
     data.key("finished").truth(finished);
     data.key("ok").truth(ok);
     data.key("cancelled").truth(cancelled);
@@ -66,7 +65,7 @@ void ExportProgress::write(OperatorData data) const {
 
 namespace {
 
-void declare_none(io::DataSink &) {}
+void declare_export_progress_data(io::DataSink &sink) { ExportProgress{}.write(OperatorData(sink)); }
 
 TextsView texts_given(const Texts &texts) { return TextsView{texts.value.data(), texts.count}; }
 
@@ -107,29 +106,6 @@ std::shared_ptr<ExportFlight> one_in_flight(ExportTable &table) {
             return flight;
     }
     return nullptr;
-}
-
-ExportProgress last_report(ExportTable &table) {
-    std::lock_guard<std::mutex> lock(table.mutex);
-    reap_finished_flights(table);
-    if (!table.last)
-        return ExportProgress{};
-    std::lock_guard<std::mutex> flight_lock(table.last->mutex);
-    return table.last->report;
-}
-
-ExportProgress waited_report(ExportTable &table) {
-    std::shared_ptr<ExportFlight> flight;
-    {
-        std::lock_guard<std::mutex> lock(table.mutex);
-        reap_finished_flights(table);
-        flight = table.last;
-    }
-    if (!flight)
-        return ExportProgress{};
-    std::unique_lock<std::mutex> lock(flight->mutex);
-    flight->finished_cv.wait(lock, [&flight]() { return flight->done.load(); });
-    return flight->report;
 }
 
 bool ask_flights_to_stop(ExportTable &table) {
@@ -207,14 +183,6 @@ void fold_export_event(const std::shared_ptr<ExportFlight> &flight, const Operat
     if (report.finished || report.cancelled)
         return;
     if (event.kind == OperatorProgress::Kind::Frames) {
-        if (report.frames == 0) {
-            report.frame_first = event.done;
-        } else {
-            if (event.done < report.frame_last)
-                report.monotone = false;
-            if (event.done != report.frame_last + 1)
-                report.per_frame = false;
-        }
         ++report.frames;
         report.frame_last = event.done;
         report.frame_total = event.total;
@@ -227,7 +195,6 @@ void fold_export_event(const std::shared_ptr<ExportFlight> &flight, const Operat
     if (!flight->cancel.load())
         return;
     report.cancelled = true;
-    report.cancel_frame = report.frame_last;
     report.problem = cancelled_verdict(*flight, report);
 }
 
@@ -238,7 +205,6 @@ void mark_cancel(const std::shared_ptr<ExportFlight> &flight) {
         return;
     report.cancelled = true;
     report.finished = true;
-    report.cancel_frame = report.frame_last;
     report.problem = cancelled_verdict(*flight, report);
 }
 
@@ -456,9 +422,6 @@ void wrap_export_up(const std::shared_ptr<ExportFlight> &flight, const BakedBatc
     if (problem.empty()) {
         std::lock_guard<std::mutex> lock(flight->mutex);
         flight->report.products = std::move(landed);
-        flight->report.products_landed = static_cast<long long>(flight->report.products.size());
-        flight->report.world_models = batch.world_models;
-        flight->report.world_rigid_bodies = batch.world_rigid_bodies;
         flight->report.ok = true;
         flight->report.finished = true;
         std::filesystem::remove_all(scratch, cleanup_error);
@@ -609,18 +572,32 @@ std::string bake_rules(const op::export_baked_vmd &params) {
     return {};
 }
 
-Answer progress_of_export(const op::export_progress &params, ReportTo<ExportProgress> output, const EditData &,
-                          const session::View &, const session::EditStack &, State &state) {
+Answer progress_of_export(const op::export_progress &params, OperatorData data, const EditData &, const session::View &,
+                          const session::EditStack &, State &state) {
     Answer answer;
-    const ExportProgress report =
-        params.wait.value_or(false) ? waited_report(state.exports) : last_report(state.exports);
-    if (!report.started) {
+    std::shared_ptr<ExportFlight> flight;
+    {
+        std::lock_guard lock(state.exports.mutex);
+        reap_finished_flights(state.exports);
+        flight = state.exports.last;
+    }
+    if (!flight) {
         answer.refuse(
             TextBuilder().literal("export_progress: refusing: no export has been started in this run, so there is no"
                                   " progress of one to read; nothing was read and nothing was written"));
         return answer;
     }
-    output(report);
+    std::unique_lock lock(flight->mutex);
+    if (params.wait.value_or(false))
+        flight->finished_cv.wait(lock, [&] { return flight->done.load(); });
+    if (flight->done.load()) {
+        lock.unlock();
+        flight->report.write(data);
+    } else {
+        const auto snapshot = flight->report;
+        lock.unlock();
+        snapshot.write(data);
+    }
     return answer;
 }
 
@@ -862,8 +839,6 @@ Answer bake_to_vmd(const op::export_baked_vmd &params, OperatorData, const EditD
         report.frame_total = static_cast<long long>(window.last) - static_cast<long long>(edit.start_frame()) + 1;
         report.scratch = scratch.string();
         report.products_wanted = static_cast<long long>(targets.size());
-        for (const ExportTarget &one : targets)
-            report.models.push_back(one.identity);
     }
     for (const ExportTarget &one : targets) {
         flight->targets.push_back(to_utf8(one.path));
@@ -905,16 +880,16 @@ Answer bake_to_vmd(const op::export_baked_vmd &params, OperatorData, const EditD
 
 }
 
-MMDM_BIND(export_progress, progress_of_export, nullptr, declare_report<Report>,
+MMDM_BIND(export_progress, progress_of_export, nullptr, declare_export_progress_data,
           "read where the export this run is running (or the one it ran last) stands: its status, frame and "
           "stage progress, the products that landed and the problem when it did not; with no export "
           "started in this run it is refused by name")
 
-MMDM_BIND(cancel_export, cancel_the_export, nullptr, declare_none,
+MMDM_BIND(cancel_export, cancel_the_export, nullptr, declare_nothing,
           "ask the running export to stop; nothing is answered, and with no export running there is nothing "
           "to cancel so the call is refused by name")
 
-MMDM_BIND(export_baked_vmd, bake_to_vmd, bake_rules, declare_none,
+MMDM_BIND(export_baked_vmd, bake_to_vmd, bake_rules, declare_nothing,
           "bake the named models with the motion each has in this scene, writing one VMD per model with a "
           "manifest beside it under .manifest.json; nothing is answered")
 

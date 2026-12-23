@@ -320,7 +320,7 @@ namespace {
 //   The rows this value shows, in order: each with its identity, its kind, its name, its level, its parent, whether it
 //   is a special frame, whether a weight on it changes the picture (said by morph rows alone; null on any other), and
 //   the frames it holds a key on.
-void write_rows_data(OperatorData &data, const values::RowModel &rows) {
+void write_rows_data(OperatorData data, const values::RowModel &rows) {
     data.begin_array();
     for (const values::Row &row : data.each(rows.rows)) {
         data.begin_object();
@@ -330,12 +330,10 @@ void write_rows_data(OperatorData &data, const values::RowModel &rows) {
         data.key("level").integer(row.level);
         data.key("parent").text(row.parent ? row.parent->text() : std::string());
         data.key("special").truth(row.special);
-        data.key("changes_the_picture");
-        data.when(row.picture == values::MorphPicture::Changes).truth(true);
-        data.when(row.picture == values::MorphPicture::DoesNotChange).truth(false);
-        data.when(row.picture == values::MorphPicture::NotAMorph).null();
+        const bool is_morph = row.picture != values::MorphPicture::NotAMorph;
+        data.key("changes_the_picture").nullable(is_morph).truth(row.picture == values::MorphPicture::Changes);
         data.key("key_frames").begin_array();
-        for (const FrameIndex frame : row.key_frames)
+        for (const FrameIndex frame : data.each(row.key_frames))
             data.integer(static_cast<long long>(frame));
         data.end_array();
         data.end_object();

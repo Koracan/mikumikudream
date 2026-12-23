@@ -21,31 +21,6 @@
 namespace mmdm {
 namespace operators {
 
-void StateReport::write(OperatorData data) const {
-    data.key("project_path").text(cells.project_path);
-    data.key("dirty").truth(cells.dirty);
-    data.key("frame").integer(cells.frame);
-    data.key("has_model").truth(cells.has_model);
-    const OperatorData model = data.when(cells.current_model.present);
-    model.key("model_index").integer(static_cast<long long>(cells.current_model.index));
-    model.key("model_identity").text(cells.model_identity);
-    model.key("model_name").text(cells.model_name);
-    model.key("model_path").text(cells.model_path);
-    model.key("bones").integer(cells.bones);
-    model.key("has_motion").truth(cells.has_motion);
-    data.key("models").begin_array();
-    for (const session::ModelRow &row : data.each(cells.models)) {
-        data.begin_object();
-        data.key("position").integer(row.position);
-        data.key("identity").text(row.identity);
-        data.key("name").text(row.name);
-        data.key("master_bone").text(row.master_bone);
-        data.end_object();
-    }
-    data.end_array();
-    data.key("preview").text(cells.preview);
-}
-
 namespace {
 
 //   The state's stamp is the three values' own identities and the checkpoint of the history, and nothing else: a
@@ -62,8 +37,8 @@ StateStamp state_stamp(const EditData &edit, const session::View &view, const se
 
 //   The state: every cell is read off the value, the view, the history or the store, and the snapshot answers a later
 //   question only while all of them stand where they stood.
-values::AppState state_this_value_carries(const EditData &edit, const session::View &view,
-                                          const session::EditStack &history) {
+const values::AppState &state_this_value_carries(const EditData &edit, const session::View &view,
+                                                 const session::EditStack &history) {
     DerivedStore &derived = derived_store();
     const StateStamp now = state_stamp(edit, view, history);
     if (!derived.state_still_answers(now)) {
@@ -77,10 +52,7 @@ values::AppState state_this_value_carries(const EditData &edit, const session::V
             state.selected_bone = view.selection().main_bone();
             state.selected_bone_name = main_bone_name(view, asset);
             state.selected_bones = selected_bone_names(view, asset);
-            view.selection().bones.for_each(
-                [&](const BoneIndex bone) { state.selected_bone_indices.push_back(static_cast<int>(bone)); });
             const std::vector<int> morph_indices = selected_morph_indices(view, asset);
-            state.selected_morph_indices = morph_indices;
             state.selected_morphs = morph_names_of(morph_indices, asset);
             state.selected_morph = state.selected_morphs.empty() ? std::string() : state.selected_morphs.back();
             state.selected_controller = view.selection().controller;
@@ -90,32 +62,21 @@ values::AppState state_this_value_carries(const EditData &edit, const session::V
             state.render_device = view.render_device();
             state.current_model = standing;
 
-            state.instances = edit.models();
             state.models = model_rows(edit);
-            state.has_model = standing.present;
             if (standing.present) {
                 const Model *held_model = edit.model_at(standing.index);
                 state.has_motion = !held_model->motion().empty();
                 state.model_path = held_model->record().source_path();
                 state.model_name = asset != nullptr ? asset->name : std::string();
                 state.model_identity = model_identity_cell(edit, standing.index);
-                state.model_reference = model_reference(edit, standing.index);
                 state.bones = asset != nullptr ? asset->skeleton.bones.size() : 0;
             }
 
             const ProjectSessionOptions &options = edit.project().session();
-            state.start_frame = static_cast<int>(edit.start_frame());
-            state.max_key_frame = static_cast<int>(max_key_frame(edit));
             state.frame = display_frame(edit, view);
 
             state.gesture_bones = candidate_bone_names(view, asset);
-            state.candidate_poses = static_cast<int>(state.gesture_bones.size());
             state.gesture_morphs = candidate_morph_names(view);
-            state.candidate_morphs = static_cast<int>(state.gesture_morphs.size());
-            state.undo_depth = history.depth();
-            state.undo_cursor = history.cursor();
-            state.edit_identity = edit.identity().hex();
-            state.history_checkpoint_identity = history.history_checkpoint_identity().hex();
 
             state.profile = options.profile;
             state.substeps = options.substeps;
@@ -133,82 +94,53 @@ values::AppState state_this_value_carries(const EditData &edit, const session::V
         }
         derived.hold_state(now, std::move(state));
     }
-    values::AppState state = derived.held_state();
-    //   The two cells of the frame this session stands on belong to the frame notebook and not to this value: they are
-    //   read here on every call, so the snapshot answers only what the three values decide.
-    if (state.frame >= 0) {
-        if (const values::TimelineFrameState *record =
-                derived.frame_recorded_at(static_cast<FrameIndex>(state.frame), edit.identity())) {
-            state.physics_advanced = record->physics_advanced;
-            state.pose_sha256 = record->pose_sha256;
-        }
-    }
-    return state;
+    return derived.held_state();
 }
 
-//   The value as the cells the session layer names: which of them are written, under what name and in what order is
-//   that layer's business, so this is only the filling.
-session::SessionStateCells session_cells_of(const values::AppState &value) {
-    session::SessionStateCells cells;
-    cells.has_model = value.has_model;
-    cells.has_motion = value.has_motion;
-    cells.model_path = value.model_path;
-    cells.model_name = value.model_name;
-    cells.frame = value.frame;
-    cells.start_frame = value.start_frame;
-    cells.max_key_frame = value.max_key_frame;
-    cells.undo_depth = static_cast<long long>(value.undo_depth);
-    cells.undo_cursor = static_cast<long long>(value.undo_cursor);
-    cells.edit_identity = value.edit_identity;
-    cells.history_checkpoint_identity = value.history_checkpoint_identity;
-    cells.selected_bone = value.selected_bone;
-    cells.selected_bone_name = value.selected_bone_name;
-    cells.current_model = value.current_model;
-    cells.model_identity = value.model_identity;
-    cells.model_reference = value.model_reference;
-    cells.instances = static_cast<long long>(value.instances);
-    cells.models = value.models;
-    cells.selected_bones = value.selected_bones;
-    cells.selected_morphs = value.selected_morphs;
-    cells.selected_morph = value.selected_morph;
-    cells.selected_camera = value.selected_camera;
-    cells.view_attached = value.view_attached;
-    cells.bones = static_cast<long long>(value.bones);
-    cells.project_path = value.project_path;
-    cells.profile = value.profile;
-    cells.profile_origin = value.profile_origin;
-    cells.preroll_seed = value.preroll_seed;
-    cells.preroll_blend_steps = value.preroll_blend_steps;
-    cells.preroll_hold_steps = value.preroll_hold_steps;
-    cells.preroll_curve = value.preroll_curve;
-    cells.preroll_source = value.preroll_source;
-    cells.substeps = value.substeps;
-    cells.step_seconds = value.step_seconds;
-    cells.gravity = value.gravity;
-    cells.physics = value.physics;
-    cells.preview = value.preview;
-    cells.dirty = value.dirty;
-    cells.render_device = value.render_device;
-    cells.gesture_bones = value.gesture_bones;
-    cells.candidate_poses = value.candidate_poses;
-    cells.gesture_morphs = value.gesture_morphs;
-    cells.candidate_morphs = value.candidate_morphs;
-    return cells;
-}
-
-//   One phase's cell: how many times it ran and how long it took in milliseconds.
-void write_phases_data(OperatorData &data, const values::PhaseTotals &totals, int samples) {
-    for (int phase = 0; phase < values::kPhaseCount; phase++) {
-        data.key(values::phase_name(static_cast<values::Phase>(phase)));
+void write_state_data(OperatorData data, const values::AppState &value, const std::string &project_path, bool dirty) {
+    data.key("project_path").text(project_path);
+    data.key("dirty").truth(dirty);
+    data.key("frame").integer(value.frame);
+    const OperatorData model = data.key("model").nullable(value.current_model.present).begin_object();
+    model.key("index").integer(static_cast<long long>(value.current_model.index));
+    model.key("identity").text(value.model_identity);
+    model.key("name").text(value.model_name);
+    model.key("path").text(value.model_path);
+    model.key("bones").integer(static_cast<long long>(value.bones));
+    model.key("has_motion").truth(value.has_motion);
+    model.end_object();
+    data.key("models").begin_array();
+    for (const session::ModelRow &row : data.each(value.models)) {
         data.begin_object();
-        data.key("calls").integer(totals.phase[phase].calls);
-        data.key("ms").number(totals.phase[phase].ms);
-        const OperatorData recent = data.when(samples > 0);
-        recent.key("samples_us").begin_array();
-        for (const double us : values::phase_recent_us(static_cast<values::Phase>(phase), samples))
-            recent.number(us);
-        recent.end_array();
+        data.key("position").integer(row.position);
+        data.key("identity").text(row.identity);
+        data.key("name").text(row.name);
+        data.key("master_bone").text(row.master_bone);
         data.end_object();
+    }
+    data.end_array();
+    data.key("preview").text(value.preview);
+}
+
+void declare_state_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_state_data(data, values::AppState{}, std::string(), false);
+}
+
+void write_phases_data(OperatorData data, const values::PhaseTotals &totals, int samples) {
+    const bool has_samples = samples > 0;
+    for (int phase = 0; phase < values::kPhaseCount; phase++) {
+        const OperatorData phase_data = data.key(values::phase_name(static_cast<values::Phase>(phase)));
+        phase_data.begin_object();
+        phase_data.key("calls").integer(totals.phase[phase].calls);
+        phase_data.key("ms").number(totals.phase[phase].ms);
+        const std::vector<double> recent =
+            has_samples ? values::phase_recent_us(static_cast<values::Phase>(phase), samples) : std::vector<double>();
+        const OperatorData samples_data = phase_data.key("samples_us").nullable(has_samples).begin_array();
+        for (const double us : samples_data.each(recent))
+            samples_data.number(us);
+        samples_data.end_array();
+        phase_data.end_object();
     }
 }
 
@@ -217,85 +149,33 @@ void declare_phases_data(io::DataSink &sink) {
     write_phases_data(data, values::PhaseTotals{}, 0);
 }
 
-//   The version this session's picture is at, computed here and not read off any batch: the value, the view's picture
-//   key, and what the notebook says the pose of that frame was. Which batch the widget holds, and whether that batch is
-//   this version, is the interface layer's own comparison.
-struct AppearanceCells {
-    int frame = -1;
-    std::string edit_identity;
-    std::string view_key;
-    std::string pose_sha256;
-    bool physics_advanced = false;
-};
-
-void write_appearance_data(OperatorData &data, const AppearanceCells &cells) {
-    data.key("frame").integer(cells.frame);
-    data.key("edit_identity").text(cells.edit_identity);
-    data.key("view_key").text(cells.view_key);
-    data.key("pose_sha256").text(cells.pose_sha256);
-    data.key("physics_advanced").truth(cells.physics_advanced);
+void write_appearance_data(OperatorData data, int frame, std::string_view edit, std::string_view view,
+                           const values::TimelineFrameState *record) {
+    data.key("frame").integer(frame);
+    data.key("edit_identity").text(edit);
+    data.key("view_key").text(view);
+    data.key("pose_sha256").text(record ? std::string_view(record->pose_sha256) : std::string_view{});
+    data.key("physics_advanced").truth(record && record->physics_advanced);
 }
 
-void declare_appearance_data(io::DataSink &sink) {
-    OperatorData data(sink);
-    write_appearance_data(data, AppearanceCells{});
+void declare_appearance_data(io::DataSink &sink) { write_appearance_data(OperatorData(sink), 0, {}, {}, nullptr); }
+
+void write_evidence_data(OperatorData data, const EditProductEvidence &product) {
+    data.key("bytes").integer(static_cast<long long>(product.bytes));
+    data.key("sha256").text(product.sha256);
+    data.key("bone_keys").integer(static_cast<long long>(product.bone_keys));
+    data.key("morph_keys").integer(static_cast<long long>(product.morph_keys));
+    data.key("camera_keys").integer(static_cast<long long>(product.camera_keys));
 }
 
-AppearanceCells appearance_version(const EditData &edit, const session::View &view) {
-    const DerivedStore &derived = derived_store();
-    AppearanceCells cells;
-    const int displayed = display_frame(edit, view);
-    cells.frame = displayed >= 0 ? displayed : static_cast<int>(edit.start_frame());
-    cells.edit_identity = edit.identity().hex();
-    cells.view_key = view.picture_key().hex();
-    if (const values::TimelineFrameState *record =
-            derived.frame_recorded_at(static_cast<FrameIndex>(cells.frame), edit.identity())) {
-        cells.pose_sha256 = record->pose_sha256;
-        cells.physics_advanced = record->physics_advanced;
-    }
-    return cells;
-}
+void declare_evidence_data(io::DataSink &sink) { write_evidence_data(OperatorData(sink), {}); }
 
-//   The product one model's motion encodes to right now, named by this request.
-struct EvidenceCells {
-    bool product_ok = false;
-    std::size_t product_bytes = 0;
-    std::string product_sha256;
-    std::size_t bone_keys = 0;
-    std::size_t morph_keys = 0;
-    std::size_t camera_keys = 0;
-    std::string problem;
-};
-
-void write_evidence_data(OperatorData &data, const EvidenceCells &cells) {
-    data.key("bytes").integer(static_cast<long long>(cells.product_bytes));
-    data.key("sha256").text(cells.product_sha256);
-    data.key("bone_keys").integer(static_cast<long long>(cells.bone_keys));
-    data.key("morph_keys").integer(static_cast<long long>(cells.morph_keys));
-    data.key("camera_keys").integer(static_cast<long long>(cells.camera_keys));
-}
-
-void declare_evidence_data(io::DataSink &sink) {
-    OperatorData data(sink);
-    write_evidence_data(data, EvidenceCells{});
-}
-
-EvidenceCells evidence_of(const EditData &edit, std::size_t model) {
+const EditProductEvidence &evidence_of(const EditData &edit, std::size_t model) {
     DerivedStore &derived = derived_store();
     const Identity key = edit.identity();
-    EvidenceCells cells;
+    if (const auto *held = derived.product_evidence_for(model, key))
+        return *held;
     const ModelAsset *asset = asset_of(edit, model);
-    const EditProductEvidence *held = derived.product_evidence_for(model, key);
-    if (held != nullptr) {
-        cells.product_ok = held->ok;
-        cells.product_bytes = held->bytes;
-        cells.product_sha256 = held->sha256;
-        cells.bone_keys = held->bone_keys;
-        cells.morph_keys = held->morph_keys;
-        cells.camera_keys = held->camera_keys;
-        cells.problem = held->problem;
-        return cells;
-    }
     values::PhaseTimer timer(values::Phase::MotionEncode);
     EditProductEvidence product;
     const MotionValue *motion = edit.motion_of(model);
@@ -322,27 +202,13 @@ EvidenceCells evidence_of(const EditData &edit, std::size_t model) {
             product.camera_keys = file.camera_keys.size();
         }
     }
-    derived.note_product_evidence(model, key, product);
-    cells.product_ok = product.ok;
-    cells.product_bytes = product.bytes;
-    cells.product_sha256 = product.sha256;
-    cells.bone_keys = product.bone_keys;
-    cells.morph_keys = product.morph_keys;
-    cells.camera_keys = product.camera_keys;
-    cells.problem = product.problem;
-    return cells;
+    return derived.note_product_evidence(model, key, std::move(product));
 }
 
-//   The state report: the cells the three values decide, the project path, and whether the value moved since the save
-//   point. The state cells are read here and not kept in the snapshot, so the snapshot answers only what the three
-//   values decide.
-Answer state_of_session(const op::state &, ReportTo<StateReport> output, const EditData &edit,
-                        const session::View &view, const session::EditStack &history, State &state) {
-    StateReport report;
-    report.cells = session_cells_of(state_this_value_carries(edit, view, history));
-    report.cells.project_path = state.project_path;
-    report.cells.dirty = edit.identity() != state.save_point.identity;
-    output(std::move(report));
+Answer state_of_session(const op::state &, OperatorData data, const EditData &edit, const session::View &view,
+                        const session::EditStack &history, State &state) {
+    const auto &value = state_this_value_carries(edit, view, history);
+    write_state_data(data, value, state.project_path, edit.identity() != state.save_point.identity);
     return Answer{};
 }
 
@@ -453,7 +319,10 @@ Answer phase_ledger(const op::_phases &params, OperatorData data, const EditData
 
 Answer picture(const op::_appearance &, OperatorData data, const EditData &edit, const session::View &view,
                const session::EditStack &) {
-    write_appearance_data(data, appearance_version(edit, view));
+    const int displayed = display_frame(edit, view);
+    const int frame = displayed >= 0 ? displayed : static_cast<int>(edit.start_frame());
+    const auto *record = derived_store().frame_recorded_at(static_cast<FrameIndex>(frame), edit.identity());
+    write_appearance_data(data, frame, edit.identity().hex(), view.picture_key().hex(), record);
     Answer answer;
     return answer;
 }
@@ -469,9 +338,9 @@ Answer product_of_one_model(const op::evidence &params, OperatorData data, const
         return answer;
     }
     bind_assets(edit);
-    const EvidenceCells cells = evidence_of(edit, model);
+    const auto &cells = evidence_of(edit, model);
     const ModelAsset *asset = asset_of(edit, model);
-    if (!cells.product_ok) {
+    if (!cells.ok) {
         answer.refuse(TextBuilder()
                           .literal("evidence: the product the motion of ")
                           .literal(model_cell(edit, asset, model))
@@ -486,7 +355,7 @@ Answer product_of_one_model(const op::evidence &params, OperatorData data, const
 
 }
 
-MMDM_BIND(state, state_of_session, nullptr, declare_report<Report>,
+MMDM_BIND(state, state_of_session, nullptr, declare_state_data,
           "an overview of this session: the project path, whether it is dirty, the frame it stands on, the "
           "current model and the scene's models, and the preview")
 

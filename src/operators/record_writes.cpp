@@ -535,8 +535,6 @@ void write_fold_records_data(OperatorData data, std::size_t removed) { data.inte
 
 void declare_fold_records_data(io::DataSink &sink) { write_fold_records_data(OperatorData(sink), 0); }
 
-void declare_none(io::DataSink &) {}
-
 }
 
 //   Every frame of every model's action, and of the scene's own camera track, that carries more than one record, folded
@@ -657,11 +655,11 @@ AnswerWith<EditData> folded_records(const op::fold_records &, OperatorData data,
     write_fold_records_data(data, removed);
     return an_answer(std::move(landing));
 }
-MMDM_BIND(motion_delete_morph_key, morph_key_deleted, nullptr, declare_none,
+MMDM_BIND(motion_delete_morph_key, morph_key_deleted, nullptr, declare_nothing,
           "delete one morph key at one frame, leaving every other key untouched: deleting the last key of a "
           "track takes the track with it")
 
-MMDM_BIND(motion_set_morph_key, morph_key_set, nullptr, declare_none,
+MMDM_BIND(motion_set_morph_key, morph_key_set, nullptr, declare_nothing,
           "insert or replace one morph key at one frame, leaving every other key untouched; a morph this "
           "model does not carry is refused by name, because a write never creates a morph")
 
@@ -671,7 +669,7 @@ MMDM_BIND(fold_records, folded_records, nullptr, declare_fold_records_data,
           "else. Every frame keeps the same pose and framing it evaluated to before. The answer is how many "
           "records were removed")
 
-MMDM_BIND(camera_delete_key, camera_key_deleted, nullptr, declare_none,
+MMDM_BIND(camera_delete_key, camera_key_deleted, nullptr, declare_nothing,
           "delete one camera key of this scene's track at one frame, leaving every other camera key "
           "untouched: a frame with two records is ambiguous and refused")
 

@@ -15,37 +15,48 @@
 namespace mmdm {
 namespace operators {
 
-void KeyReadReport::write(OperatorData data) const {
-    data.begin_array();
-    for (const BoneKeyframe &one : data.each(keys)) {
-        data.begin_object();
-        write_bone_key_record(data, one);
-        data.end_object();
-    }
-    data.end_array();
-}
-
-void MorphKeyReadReport::write(OperatorData data) const {
-    data.begin_array();
-    for (const MorphKeyframe &one : data.each(keys)) {
-        data.begin_object();
-        data.key("weight").number(one.weight);
-        data.end_object();
-    }
-    data.end_array();
-}
-
-void CameraKeyReadReport::write(OperatorData data) const {
-    data.begin_array();
-    for (const CameraKeyframe &one : data.each(keys)) {
-        data.begin_object();
-        write_camera_key_record(data, one);
-        data.end_object();
-    }
-    data.end_array();
-}
-
 namespace {
+
+void write_morph_key_record(OperatorData &data, const MorphKeyframe &key) { data.key("weight").number(key.weight); }
+
+template <class Key>
+void write_records(OperatorData data, void (*write)(OperatorData &, const Key &),
+                   const PersistentKeyMap<Key> *keys = nullptr, FrameIndex frame = 0) {
+    const auto record = [&](const Key &key) {
+        data.begin_object();
+        write(data, key);
+        data.end_object();
+    };
+    data.begin_array();
+    if (data.declaring())
+        record(Key{});
+    else if (keys)
+        keys->records_at(frame, record);
+    data.end_array();
+}
+
+void declare_bone_key_read(io::DataSink &sink) { write_records(OperatorData(sink), write_bone_key_record); }
+void declare_morph_key_read(io::DataSink &sink) { write_records(OperatorData(sink), write_morph_key_record); }
+void declare_camera_key_read(io::DataSink &sink) { write_records(OperatorData(sink), write_camera_key_record); }
+
+void write_selected_key(OperatorData data, const session::SelectedKey &key) {
+    data.begin_object();
+    data.key("row").text(key.row.text());
+    data.key("frame").integer(key.frame);
+    data.end_object();
+}
+
+void write_key_selection_data(OperatorData data, const session::KeySelection &selection) {
+    data.key("held").begin_array();
+    if (data.declaring())
+        write_selected_key(data, {});
+    selection.keys.for_each([&](const auto &key) { write_selected_key(data, key); });
+    data.end_array();
+    write_selected_key(data.key("anchor"), selection.anchor);
+    write_selected_key(data.key("main"), selection.present() ? selection.main() : session::SelectedKey{});
+}
+
+void declare_key_selection(io::DataSink &sink) { write_key_selection_data(OperatorData(sink), {}); }
 
 //   The highest frame an address can name: a frame beyond this one is not cast down to a frame it is not.
 constexpr long long kTheHighestFrame = std::numeric_limits<FrameIndex>::max();
@@ -152,8 +163,8 @@ bool morph_of_this_call(const std::string &op, const Optional<std::string_view> 
     return false;
 }
 
-Answer a_key_read(const op::motion_key &params, ReportTo<KeyReadReport> output, const EditData &edit,
-                  const session::View &view, const session::EditStack &) {
+Answer a_key_read(const op::motion_key &params, OperatorData data, const EditData &edit, const session::View &view,
+                  const session::EditStack &) {
     const std::string op = "motion_key";
     Answer answer;
     ModelCells cells;
@@ -174,17 +185,11 @@ Answer a_key_read(const op::motion_key &params, ReportTo<KeyReadReport> output, 
         return answer;
     }
     const FrameIndex at = static_cast<FrameIndex>(frame);
-    KeyReadReport report;
-    if (keys != nullptr)
-        keys->records_at(at, [&](const BoneKeyframe &key) { report.keys.push_back(key); });
-    report.records = report.keys.size();
-    if (report.records == 1)
-        report.key = report.keys.front();
-    output(std::move(report));
+    write_records(data, write_bone_key_record, keys, at);
     return answer;
 }
 
-Answer a_morph_key_read(const op::motion_morph_key &params, ReportTo<MorphKeyReadReport> output, const EditData &edit,
+Answer a_morph_key_read(const op::motion_morph_key &params, OperatorData data, const EditData &edit,
                         const session::View &view, const session::EditStack &) {
     const std::string op = "motion_morph_key";
     Answer answer;
@@ -202,15 +207,12 @@ Answer a_morph_key_read(const op::motion_morph_key &params, ReportTo<MorphKeyRea
     }
     const FrameIndex at = static_cast<FrameIndex>(frame);
     const MorphTrackValue *track = morph_track_named(*cells.motion, morph);
-    MorphKeyReadReport report;
-    if (track != nullptr)
-        track->keyframes.records_at(at, [&](const MorphKeyframe &key) { report.keys.push_back(key); });
-    output(std::move(report));
+    write_records(data, write_morph_key_record, track ? &track->keyframes : nullptr, at);
     return answer;
 }
 
-Answer a_camera_key_read(const op::camera_key &params, ReportTo<CameraKeyReadReport> output, const EditData &edit,
-                         const session::View &, const session::EditStack &) {
+Answer a_camera_key_read(const op::camera_key &params, OperatorData data, const EditData &edit, const session::View &,
+                         const session::EditStack &) {
     const std::string op = "camera_key";
     Answer answer;
     const long long frame = *params.frame;
@@ -219,59 +221,33 @@ Answer a_camera_key_read(const op::camera_key &params, ReportTo<CameraKeyReadRep
         return answer;
     }
     const FrameIndex at = static_cast<FrameIndex>(frame);
-    CameraKeyReadReport report;
-    edit.camera_keys().records_at(at, [&](const CameraKeyframe &key) { report.keys.push_back(key); });
-    report.records = report.keys.size();
-    if (report.records == 1)
-        report.key = report.keys.front();
-    output(std::move(report));
+    write_records(data, write_camera_key_record, &edit.camera_keys(), at);
     return answer;
 }
 
-void write_selected_key(OperatorData data, const session::SelectedKey &key) {
-    data.begin_object();
-    data.key("row").text(key.row.text());
-    data.key("frame").integer(key.frame);
-    data.end_object();
-}
-
-Answer key_selection_read(const op::_key_selection &, ReportTo<KeySelectionReport> output, const EditData &,
-                          const session::View &view, const session::EditStack &) {
-    const session::KeySelection &selection = view.selection().keys;
-    KeySelectionReport report;
-    report.held = selection.keys.to_a_sequence();
-    report.anchor = selection.anchor;
-    report.main = selection.present() ? selection.main() : session::SelectedKey{};
-    output(std::move(report));
+Answer key_selection_read(const op::_key_selection &, OperatorData data, const EditData &, const session::View &view,
+                          const session::EditStack &) {
+    write_key_selection_data(data, view.selection().keys);
     return Answer{};
 }
 
 }
 
-void KeySelectionReport::write(OperatorData data) const {
-    data.key("held").begin_array();
-    for (const session::SelectedKey &key : data.each(held))
-        write_selected_key(data, key);
-    data.end_array();
-    write_selected_key(data.key("anchor"), anchor);
-    write_selected_key(data.key("main"), main);
-}
-
-MMDM_BIND(motion_key, a_key_read, nullptr, declare_report<Report>,
+MMDM_BIND(motion_key, a_key_read, nullptr, declare_bone_key_read,
           "read the keys of a bone or controller at one frame: a list carrying every record the frame holds (none "
           "when no key stands there), each with its translation, rotation, four curves, and whether it still "
           "carries the VMD interpolation block the file gave it")
 
-MMDM_BIND(motion_morph_key, a_morph_key_read, nullptr, declare_report<Report>,
+MMDM_BIND(motion_morph_key, a_morph_key_read, nullptr, declare_morph_key_read,
           "read the morph keys at one frame: a list carrying every record the frame holds, each with the weight it "
           "carries and nothing else, because a morph key has no interpolation curve. A morph this model does not "
           "carry is refused by name")
 
-MMDM_BIND(camera_key, a_camera_key_read, nullptr, declare_report<Report>,
+MMDM_BIND(camera_key, a_camera_key_read, nullptr, declare_camera_key_read,
           "read the scene camera's keys at one frame: a list carrying every record the frame holds, each with its "
           "look-at point, rotation, distance, field of view, projection and six curves")
 
-MMDM_BIND(_key_selection, key_selection_read, nullptr, declare_report<Report>,
+MMDM_BIND(_key_selection, key_selection_read, nullptr, declare_key_selection,
           "the session's held key cells, anchor and main key, including held cells whose keys are gone")
 
 }

@@ -10,8 +10,8 @@
     MMDM_FRAMING(X) \
     X(Optional, CameraCurves, interpolation, camera_interpolation_help())
 
-MMDM_CALL(camera_set_key, NoReport, MMDM_CAMERA_KEY)
-MMDM_CALL(set_view, NoReport, MMDM_FRAMING)
+MMDM_CALL(camera_set_key, MMDM_CAMERA_KEY)
+MMDM_CALL(set_view, MMDM_FRAMING)
 
 #undef MMDM_CAMERA_KEY
 #undef MMDM_FRAMING

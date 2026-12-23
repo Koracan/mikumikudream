@@ -7,7 +7,6 @@
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/door_internal.h"
-#include "operators/file_calls.h"
 #include "operators/model_files.h"
 #include "operators/motion_files.h"
 #include "operators/operator.h"
@@ -31,10 +30,11 @@ namespace operators {
 
 namespace {
 
-void declare_none(io::DataSink &) {}
-
-void write_motion_loaded_data(OperatorData data, long long skipped_camera_keys,
-                              const std::vector<LoadWarning> &warnings) {
+void write_motion_loaded_data(OperatorData data, long long bone_keys, long long morph_keys, long long ik_keys,
+                              long long skipped_camera_keys, const std::vector<LoadWarning> &warnings) {
+    data.key("bone_keys").integer(bone_keys);
+    data.key("morph_keys").integer(morph_keys);
+    data.key("ik_keys").integer(ik_keys);
     data.key("skipped_camera_keys").integer(skipped_camera_keys);
     data.key("warnings").begin_array();
     for (const LoadWarning &warning : data.each(warnings)) {
@@ -46,14 +46,16 @@ void write_motion_loaded_data(OperatorData data, long long skipped_camera_keys,
     data.end_array();
 }
 
-void declare_motion_loaded_data(io::DataSink &sink) { write_motion_loaded_data(OperatorData(sink), 0, {}); }
+void declare_motion_loaded_data(io::DataSink &sink) { write_motion_loaded_data(OperatorData(sink), 0, 0, 0, 0, {}); }
 
-void write_camera_loaded_data(OperatorData data, long long skipped_bone_keys, long long skipped_morph_keys) {
+void write_camera_loaded_data(OperatorData data, long long camera_keys, long long skipped_bone_keys,
+                              long long skipped_morph_keys) {
+    data.key("camera_keys").integer(camera_keys);
     data.key("skipped_bone_keys").integer(skipped_bone_keys);
     data.key("skipped_morph_keys").integer(skipped_morph_keys);
 }
 
-void declare_camera_loaded_data(io::DataSink &sink) { write_camera_loaded_data(OperatorData(sink), 0, 0); }
+void declare_camera_loaded_data(io::DataSink &sink) { write_camera_loaded_data(OperatorData(sink), 0, 0, 0); }
 
 //   Empty edit data that keeps this run's own physics shape: a project made inside a run is stepped by the profile,
 //   the substep count and the stepper the run already stands on; every other cell is the new edit data's own, except
@@ -295,10 +297,11 @@ AnswerWith<EditData> motion_this_call_names(const op::open_motion &params, Opera
                                   .literal(" failed: ")
                                   .literal(written.problem)
                                   .literal(kNoKeyWasWritten));
-    EditData landing = std::move(written.value);
-    answer.edit() = landing;
-    const long long skipped_camera_keys = static_cast<long long>(read.camera.camera_keyframes.size());
-    write_motion_loaded_data(data, skipped_camera_keys, read.warnings);
+    answer.edit() = std::move(written.value);
+    write_motion_loaded_data(data, static_cast<long long>(read.motion.bone_keyframe_count()),
+                             static_cast<long long>(read.motion.morph_keyframe_count()),
+                             static_cast<long long>(read.motion.ik_keyframe_count()),
+                             static_cast<long long>(read.camera.camera_keyframes.size()), read.warnings);
     return answer;
 }
 
@@ -337,30 +340,31 @@ AnswerWith<EditData> camera_track_this_call_names(const op::open_camera &params,
                                   .literal(" failed: ")
                                   .literal(written.problem)
                                   .literal(kNoKeyWasWritten));
-    EditData landing = std::move(written.value);
-    answer.edit() = landing;
-    write_camera_loaded_data(data, static_cast<long long>(read.motion.bone_keyframe_count()),
+    answer.edit() = std::move(written.value);
+    write_camera_loaded_data(data, static_cast<long long>(read.camera.camera_keyframes.size()),
+                             static_cast<long long>(read.motion.bone_keyframe_count()),
                              static_cast<long long>(read.motion.morph_keyframe_count()));
     return answer;
 }
 
 }
 
-MMDM_BIND(new_project, fresh_project, nullptr, declare_none,
+MMDM_BIND(new_project, fresh_project, nullptr, declare_nothing,
           "clear the session to an empty project with the run's physics shape, the project path cleared "
           "and the view born again; nothing is answered")
 
-MMDM_BIND(open_project, project_this_call_names, nullptr, declare_none,
+MMDM_BIND(open_project, project_this_call_names, nullptr, declare_nothing,
           "open a project file as the session, reading every model reference the file names; a reference "
           "that cannot be read refuses the whole load and nothing is answered")
 
 MMDM_BIND(open_motion, motion_this_call_names, nullptr, declare_motion_loaded_data,
-          "load a VMD's bone, morph and IK keys into the current model, folded into the action it already "
-          "carries; answers how many camera keys were skipped and the reader's warnings for the file")
+          "load a VMD's bone, morph and IK keys into the current model, shifting every key by the cursor frame "
+          "and replacing keys that land on the same frame; answer the file's bone, morph and IK key counts, "
+          "skipped camera keys and warnings")
 
 MMDM_BIND(open_camera, camera_track_this_call_names, nullptr, declare_camera_loaded_data,
-          "open the camera track of a VMD as this scene's camera track, folded onto the track already "
-          "there; answers how many bone and morph keys were skipped")
+          "load a VMD's camera track into the scene, shifting every key by the cursor frame and replacing keys "
+          "that land on the same frame; answer the file's camera key count and skipped bone and morph keys")
 
 }
 }

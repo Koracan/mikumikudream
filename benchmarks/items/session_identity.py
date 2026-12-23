@@ -20,7 +20,7 @@ import mmdm
 
 model, motion = sys.argv[1], sys.argv[2]
 @OPENING@
-rows = mmdm.ops.row_model()['rows']
+rows = mmdm.ops.row_model()
 keyed = [row for row in rows if row['kind'] == 'bone' and row.get('key_frames')]
 if not keyed:
     raise SystemExit('this session has no bone row that holds a key, so the key set stays empty')
@@ -31,9 +31,11 @@ before = mmdm.ops._appearance()
 began = time.perf_counter()
 identities = [mmdm.ops._appearance() for _index in range(@CALLS@)]
 elapsed = [(time.perf_counter() - began) * 1000000.0]
-state = mmdm.ops.state()
-result = {'session': {key: state.get(key) for key in ('profile', 'profile_origin', 'substeps', 'physics',
-                                                      'frame', 'start_frame', 'end_frame', 'preview')},
+session = {}
+for source in (mmdm.ops.state(), mmdm.ops.config(), mmdm.ops.timeline()):
+    session.update(source)
+result = {'session': {key: session.get(key) for key in ('profile', 'profile_origin', 'substeps', 'physics',
+                                                        'frame', 'start_frame', 'max_key_frame', 'preview')},
           'row': row, 'frame': frame, 'row_model_rows': len(rows),
           'before': {key: before.get(key) for key in ('frame', 'edit_identity', 'view_key', 'pose_sha256')},
           'after': {key: identities[-1].get(key) for key in ('frame', 'edit_identity', 'view_key', 'pose_sha256')},
@@ -117,6 +119,6 @@ def measure(env):
                 "run_two.view_key": second.get("view_key"),
                 "edit_identity": first.get("edit_identity"),
                 "frame_identity": first.get("frame")}
-    for key in ("profile", "profile_origin", "substeps", "physics", "frame", "start_frame", "end_frame"):
+    for key in ("profile", "profile_origin", "substeps", "physics", "frame", "start_frame", "max_key_frame"):
         readings["session." + key] = session.get(key)
     return {"arms": arms, "readings": readings}

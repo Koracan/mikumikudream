@@ -32,23 +32,23 @@ PyObject *PythonSink::take() {
     return root;
 }
 
-void PythonSink::put(PyObject *value) {
+bool PythonSink::put(PyObject *value) {
     if (value == nullptr) {
         failed_ = true;
-        return;
+        return false;
     }
     if (failed_) {
         Py_DECREF(value);
-        return;
+        return false;
     }
     if (containers_.empty()) {
         if (root_ != nullptr) {
             Py_DECREF(value);
             set_failed("an answer is one value, and this call wrote another at the top level");
-            return;
+            return false;
         }
         root_ = value;
-        return;
+        return true;
     }
     PyObject *top = containers_.back();
     if (pending_key_ != nullptr) {
@@ -56,65 +56,27 @@ void PythonSink::put(PyObject *value) {
             Py_CLEAR(pending_key_);
             Py_DECREF(value);
             set_failed("a key can only name a member of an object");
-            return;
+            return false;
         }
     } else if (!PyList_Check(top)) {
         Py_DECREF(value);
         set_failed("a value in an object needs a key");
-        return;
+        return false;
     }
     const int written = pending_key_ != nullptr ? PyDict_SetItem(top, pending_key_, value) : PyList_Append(top, value);
     Py_CLEAR(pending_key_);
     if (written != 0) {
         failed_ = true;
         Py_DECREF(value);
-        return;
+        return false;
     }
     Py_DECREF(value);
+    return true;
 }
 
 void PythonSink::open(PyObject *container) {
-    if (container == nullptr) {
-        failed_ = true;
-        return;
-    }
-    if (failed_) {
-        Py_DECREF(container);
-        return;
-    }
-    if (containers_.empty()) {
-        if (root_ != nullptr) {
-            Py_DECREF(container);
-            set_failed("an answer is one value, and this call wrote another at the top level");
-            return;
-        }
-        root_ = container;
+    if (put(container))
         containers_.push_back(container);
-        return;
-    }
-    PyObject *top = containers_.back();
-    if (pending_key_ != nullptr) {
-        if (!PyDict_Check(top)) {
-            Py_CLEAR(pending_key_);
-            Py_DECREF(container);
-            set_failed("a key can only name a member of an object");
-            return;
-        }
-    } else if (!PyList_Check(top)) {
-        Py_DECREF(container);
-        set_failed("a value in an object needs a key");
-        return;
-    }
-    const int written =
-        pending_key_ != nullptr ? PyDict_SetItem(top, pending_key_, container) : PyList_Append(top, container);
-    Py_CLEAR(pending_key_);
-    if (written != 0) {
-        failed_ = true;
-        Py_DECREF(container);
-        return;
-    }
-    containers_.push_back(container);
-    Py_DECREF(container);
 }
 
 void PythonSink::close(bool array) {

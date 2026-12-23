@@ -28,12 +28,12 @@ For a loop of calls, skip the client and hold the port yourself: `./CONTROL-PORT
 ## Calling Python
 
 {{variant:portable}}
-Both programs embed `{{module:mmdm}}`, and every operator is a function of `{{module:mmdm}}.{{module_entry:ops}}` taking its parameters by keyword. A call that ran answers its data as a dict. An operator picked while the script runs is `getattr({{module:mmdm}}.{{module_entry:ops}}, name)(**values)`.
+Both programs embed `{{module:mmdm}}`, and every operator is a function of `{{module:mmdm}}.{{module_entry:ops}}` taking its parameters by keyword. A command that ran answers `None`; a reading answers the value itself — a scalar, a list or a dict carrying only the keys its `Returns` names. An operator picked while the script runs is `getattr({{module:mmdm}}.{{module_entry:ops}}, name)(**values)`.
 {{variant:minimal}}
-The command-line program embeds `{{module:mmdm}}`, and every operator is a function of `{{module:mmdm}}.{{module_entry:ops}}` taking its parameters by keyword. A call that ran answers its data as a dict. An operator picked while the script runs is `getattr({{module:mmdm}}.{{module_entry:ops}}, name)(**values)`.
+The command-line program embeds `{{module:mmdm}}`, and every operator is a function of `{{module:mmdm}}.{{module_entry:ops}}` taking its parameters by keyword. A command that ran answers `None`; a reading answers the value itself — a scalar, a list or a dict carrying only the keys its `Returns` names. An operator picked while the script runs is `getattr({{module:mmdm}}.{{module_entry:ops}}, name)(**values)`.
 {{end}}
 
-`help({{module:mmdm}}.{{module_entry:ops}}.<name>)` is the manual of one operator: the signature in its real types, one sentence per parameter, what the call writes, and `Returns: {...}` — the shape of its data, key by key.
+`help({{module:mmdm}}.{{module_entry:ops}}.<name>)` is the manual of one operator: the signature in its real types, one sentence per parameter, what the call writes, and `Returns: <type>` — the answer's shape as a flat Python type expression, with `| None` on a nullable value. An object carries a fixed set of keys: a value it does not hold is `None` (JSON null), not a missing key, and an empty list is `[]`.
 
 {{variant:portable}}
 `{{module_entry:callback}}` wraps a function something else calls later, so its failure is reported once on the window; inside a step it joins that step.
@@ -44,8 +44,8 @@ The command-line program embeds `{{module:mmdm}}`, and every operator is a funct
 ```python
 import mmdm
 
-answer = mmdm.ops.set_frame(frame=7)
-print(answer["frame"])
+mmdm.ops.set_frame(frame=7)
+print(mmdm.ops.step_frame(frames=1))
 mmdm.ops.motion_set_key(name="center", frame=0, rotation=[0, 0, 0, 1])
 ```
 
@@ -69,12 +69,12 @@ MikuMikuDream uses persistent data structures, so a call is cheap: a key write, 
 
 ## The undo stack is predictable
 
-{{operator:push_checkpoint}} is the only checkpoint, and it answers no_op when the document is still the value the stack holds. A script is one outermost undo step, so a script that wrote has had its checkpoint pushed on the way out. That is what lets a script change, push, measure and undo round after round, and leave the person the history they had.
+{{operator:push_checkpoint}} is the only checkpoint, and a document still on the value the stack holds appends no step. A script is one outermost undo step, so a script that wrote has had its checkpoint pushed on the way out. That is what lets a script change, push, measure and undo round after round, and leave the person the history they had.
 
 {{variant:portable}}
 ## The picture and the window stand on their own beat
 
-The viewport has a beat of its own and does not refresh on the write a script just made: `{{operator:beat}}` walks that beat and answers the picture after it. The window's own cells (menu ticks, panels, the status line, the time view) are drawn once, when the script ends; `mmdm.window.refresh_widgets()` redraws them inside a script. A host with no window has neither, and publishes no beat.
+The viewport has a beat of its own and does not refresh on the write a script just made: `{{operator:beat}}` walks that beat, assembles the frame's batch of bytes for the viewport and answers that batch's key. Passing a key it answered back as `held` skips assembling the batch the viewport already holds. The window's own cells (menu ticks, panels, the status line, the time view) are drawn once, when the script ends; `mmdm.window.refresh_widgets()` redraws them inside a script. A host with no window has neither, and publishes no beat.
 
 ## The window
 

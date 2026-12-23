@@ -12,7 +12,7 @@ def call(name, **params):
 
 
 def rows():
-    return call('row_model')['rows']
+    return call('row_model')
 
 
 def index_of(rows, identity):

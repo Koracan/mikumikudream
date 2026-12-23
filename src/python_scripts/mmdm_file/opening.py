@@ -26,6 +26,6 @@ def open_a_path(path):
         return 'add_model', mmdm.ops.add_model(path=path)
     if kind == 'project':
         return 'open_project', mmdm.ops.open_project(path=path)
-    camera = mmdm.ops.state()['selected_camera']
+    camera = mmdm.ops.selection()['camera']
     door = 'open_camera' if camera else 'open_motion'
     return door, getattr(mmdm.ops, door)(path=path)

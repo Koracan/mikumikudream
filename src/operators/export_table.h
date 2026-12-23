@@ -1,16 +1,47 @@
 #pragma once
 
-#include "operators/file_calls.h"
-
 #include <atomic>
 #include <condition_variable>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <vector>
 
 namespace mmdm {
 namespace operators {
+
+struct OperatorData;
+
+//   One product a batch landed: the file, the manifest beside it, and the model it carries.
+struct ExportProduct {
+    std::string path;
+    std::string manifest;
+    long long bytes = 0;
+    std::string sha256;
+    std::string model_identity;
+    std::string model_name;
+    void write(OperatorData data) const;
+};
+
+struct ExportProgress {
+    bool started = false;
+    bool finished = false;
+    bool ok = false;
+    bool cancelled = false;
+    long long frames = 0;
+    long long frame_last = 0;
+    long long frame_total = 0;
+    long long stages = 0;
+    std::string stage;
+    long long stage_step = 0;
+    long long stage_steps = 0;
+    long long products_wanted = 0;
+    std::vector<ExportProduct> products;
+    std::string scratch;
+    std::string problem;
+    void write(OperatorData data) const;
+};
 
 //   One export flight: the record its worker folds events into, the stop it is asked for, and the thread it runs on.
 //   It outlives the call that started it, so the verdict it reached and the product it installed stay readable.

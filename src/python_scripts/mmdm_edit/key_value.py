@@ -19,7 +19,7 @@ FIELDS = {
 
 def a_key(kind, name, model, row, frame, data):
     value = {field: data[field] for field in FIELDS[kind] if field in data}
-    return {'kind': kind, 'name': name, 'model': model, 'row': row, 'frame': data['frame'],
+    return {'kind': kind, 'name': name, 'model': model, 'row': row, 'frame': frame,
             'from_row': row, 'from_frame': frame, 'value': value,
             'from_file': bool(data.get('interpolation_from_file', False))}
 

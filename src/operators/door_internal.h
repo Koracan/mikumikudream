@@ -1,10 +1,13 @@
 #pragma once
 
+#include "io/data_sink_declaring.h"
 #include "operators/history_family.h"
 #include "operators/scope.h"
 #include "operators/state.h"
 
 namespace mmdm::operators {
+
+inline void declare_nothing(io::DataSink &) {}
 
 class OperatorDoor::Frame {
   public:
@@ -17,7 +20,7 @@ class OperatorDoor::Frame {
 };
 
 template <class Run>
-CallStatus OperatorDoor::dispatch(Target target, const std::string &name, Writes writes, OperatorResult &out, Run run) {
+CallStatus OperatorDoor::dispatch(Target target, const std::string &name, Writes writes, Error &out, Run run) {
     auto *session = context(target, name, out);
     if (!session)
         return CallStatus::ContextRefused;
@@ -32,42 +35,21 @@ CallStatus OperatorDoor::dispatch(Target target, const std::string &name, Writes
     }
 }
 
-template <class Report> struct ReportTo {
-    OperatorData data;
-    std::optional<Report> &report;
-    void operator()(Report value) const { report.emplace(std::move(value)).write(data); }
-};
-
-template <class Report> void declare_report(io::DataSink &sink) { Report{}.write(OperatorData(sink)); }
-
-template <class Report> auto output_for(io::DataSink &sink, std::optional<Report> &report) {
-    if constexpr (std::same_as<Report, NoReport>)
-        return OperatorData(sink);
+template <auto Body, class Args> auto run_body(const Args &args, io::DataSink &sink, const session::Session &session) {
+    const auto &edit = session.edit();
+    const auto &view = session.view();
+    const auto &history = session.history();
+    OperatorData data(sink);
+    if constexpr (requires { Body(args, data, edit, view, history, state()); })
+        return Body(args, data, edit, view, history, state());
+    else if constexpr (requires { Body(args, data, edit, view, history); })
+        return Body(args, data, edit, view, history);
     else
-        return ReportTo<Report>{OperatorData(sink), report};
-}
-
-template <class Implementation, class Args, class Output>
-auto answer_of(Implementation &run, const Args &params, Output data, const EditData &edit, const session::View &view,
-               const session::EditStack &history, State &state) {
-    if constexpr (requires { run(params, data, edit, view, history, state); })
-        return run(params, data, edit, view, history, state);
-    else if constexpr (requires { run(params, data, edit, view, history); })
-        return run(params, data, edit, view, history);
-    else
-        return run(params, edit, view, history);
-}
-
-template <auto Body, class Args>
-auto run_body(const Args &args, io::DataSink &sink, std::optional<typename Args::Report> &report,
-              const session::Session &session) {
-    auto run = Body;
-    return answer_of(run, args, output_for(sink, report), session.edit(), session.view(), session.history(), state());
+        return Body(args, edit, view, history);
 }
 
 template <auto Body, class Args, class... Keys> consteval Writes authority() {
     using AnswerType = decltype(run_body<Body>(std::declval<const Args &>(), std::declval<io::DataSink &>(),
-                                               std::declval<std::optional<typename Args::Report> &>(),
                                                std::declval<const session::Session &>()));
     constexpr Writes writes = writes_of<AnswerType>::value;
     static_assert(std::same_as<std::tuple<Keys...>,
@@ -77,43 +59,39 @@ template <auto Body, class Args, class... Keys> consteval Writes authority() {
 }
 
 template <auto Body, auto Rule, class Args>
-CallStatus OperatorDoor::execute(session::Session &session, const Args &args, io::DataSink &sink, OperatorResult &out,
-                                 std::optional<typename Args::Report> &report) {
+CallStatus OperatorDoor::execute(session::Session &session, const Args &args, io::DataSink &sink, Error &out) {
     if constexpr (Rule != nullptr) {
         if (const auto reason = Rule(args); !reason.empty()) {
-            out.refuse(reason);
+            out = reason;
             return CallStatus::InvalidParams;
         }
     }
-    using AnswerType = decltype(run_body<Body>(args, sink, report, session));
+    using AnswerType = decltype(run_body<Body>(args, sink, session));
     if constexpr (!writes_of<AnswerType>::value.empty())
         scope_->it_is_about_to_land();
-    auto answer = run_body<Body>(args, sink, report, session);
+    auto answer = run_body<Body>(args, sink, session);
     session.land(std::move(answer));
-    out = std::move(static_cast<AnswerCommon &>(answer));
-    out.data = OperatorData(sink);
+    out = std::move(answer.error);
     return CallStatus::Ran;
 }
 
 template <auto Body, auto Rule, class Args, class... Keys>
-Result<typename Args::Report> OperatorDoor::invoke(Target target, const Args &args, io::DataSink &sink, Keys...) {
-    Result<typename Args::Report> result;
-    OperatorResult out;
-    result.status =
-        dispatch(target, Args::operator_name, authority<Body, Args, Keys...>(), out, [&](session::Session &session) {
-            return execute<Body, Rule>(session, args, sink, out, result.report);
-        });
-    static_cast<Verdict &>(result) = std::move(static_cast<Verdict &>(out));
-    return result;
+Error OperatorDoor::invoke(Target target, const Args &args, io::DataSink &sink, CallStatus &status, Keys...) {
+    Error error;
+    status = dispatch(target, Args::operator_name, authority<Body, Args, Keys...>(), error,
+                      [&](session::Session &session) { return execute<Body, Rule>(session, args, sink, error); });
+    return error;
 }
 
 template <class Args, auto Body, auto Rule, class... Keys>
-Operator OperatorDoor::describe(std::string summary, void (*declare)(io::DataSink &), Keys...) {
+Operator OperatorDoor::describe(std::string summary, void (&declare)(io::DataSink &), Keys...) {
     Operator op;
     op.name = Args::operator_name;
     op.summary = std::move(summary);
     op.params = Args::parameters();
-    op.declares_data = declare;
+    io::DeclaringSink sink;
+    declare(sink);
+    op.data = std::move(sink).take();
     op.writes_ = authority<Body, Args, Keys...>();
     return op;
 }
@@ -121,8 +99,8 @@ Operator OperatorDoor::describe(std::string summary, void (*declare)(io::DataSin
 }
 
 #define MMDM_BIND(id, body, rule, declare, summary, ...)                                                               \
-    auto op::id::invoke(Target target, io::DataSink &sink) const -> Result<Report> {                                   \
-        return OperatorDoor::instance().invoke<body, rule>(target, *this, sink __VA_OPT__(, ) __VA_ARGS__);            \
+    Error op::id::invoke(Target target, io::DataSink &sink, CallStatus &status) const {                                \
+        return OperatorDoor::instance().invoke<body, rule>(target, *this, sink, status __VA_OPT__(, ) __VA_ARGS__);    \
     }                                                                                                                  \
     Operator op::id::describe() {                                                                                      \
         return OperatorDoor::describe<op::id, body, rule>(summary, declare __VA_OPT__(, ) __VA_ARGS__);                \

@@ -2,6 +2,7 @@
 
 #include "gui/language.h"
 
+#include "io/data_sink.h"
 #include "operators/calls.h"
 
 #include <QtCore/QString>
@@ -9,9 +10,89 @@
 #include <QtCore/QVariantMap>
 
 #include <string>
+#include <string_view>
 
 namespace mmdm {
 namespace gui {
+namespace {
+
+class ExportProgressSink : public io::NullSink {
+  public:
+    ExportProgressSink(bool visible, bool &running, long long &frames, long long &total, long long &landed,
+                       long long &wanted, long long &bytes, std::string &problem)
+        : write_(visible), running_(running), frames_(frames), total_(total), landed_(landed), wanted_(wanted),
+          bytes_(bytes), problem_(problem) {}
+
+    void key(std::string_view name) override { key_ = name; }
+
+    void truth(bool value) override {
+        if (key_ == "running") {
+            if (value)
+                write_ = true;
+            if (write_)
+                running_ = value;
+        }
+        key_ = {};
+    }
+
+    void integer(long long value) override {
+        if (write_) {
+            if (key_ == "frame_last")
+                frames_ = value;
+            else if (key_ == "frame_total")
+                total_ = value;
+            else if (key_ == "products_wanted")
+                wanted_ = value;
+            else if (in_products_ && key_ == "bytes")
+                bytes_ += value;
+        }
+        key_ = {};
+    }
+
+    void text(std::string_view value) override {
+        if (write_ && key_ == "problem")
+            problem_.assign(value);
+        key_ = {};
+    }
+
+    void begin_array() override {
+        if (key_ == "products") {
+            if (write_) {
+                landed_ = 0;
+                bytes_ = 0;
+            }
+            in_products_ = true;
+        }
+        key_ = {};
+    }
+
+    void end_array() override {
+        in_products_ = false;
+        key_ = {};
+    }
+
+    void begin_object() override {
+        if (in_products_ && write_)
+            ++landed_;
+        key_ = {};
+    }
+
+    void end_object() override { key_ = {}; }
+
+  private:
+    bool write_ = false;
+    bool &running_;
+    long long &frames_;
+    long long &total_;
+    long long &landed_;
+    long long &wanted_;
+    long long &bytes_;
+    std::string &problem_;
+    std::string_view key_;
+    bool in_products_ = false;
+};
+
+}
 
 QVariantMap MainWindow::export_popup() const {
     QVariantMap popup;
@@ -57,7 +138,7 @@ bool MainWindow::reads_call(const std::string &name, const operators::Writes &, 
 }
 
 void MainWindow::note_call(const operators::OperatorCallEvent &call) {
-    if (call.status != operators::CallStatus::Ran || !call.answer.ok)
+    if (call.status != operators::CallStatus::Ran || call.error)
         return;
     if (reading_export_progress_)
         return;
@@ -71,26 +152,18 @@ void MainWindow::read_export_progress() {
     if (reading_export_progress_)
         return;
     reading_export_progress_ = true;
-    const auto result = host_.call(operators::op::export_progress{});
+    ExportProgressSink sink(export_visible_, export_running_, export_frames_, export_total_, export_landed_,
+                            export_wanted_, export_bytes_, export_problem_);
+    const auto result = host_.call(operators::op::export_progress{}, sink);
     reading_export_progress_ = false;
-    if (result.status != operators::CallStatus::Ran || !result.ok || !result.report)
+    if (result)
         return;
-    const operators::ExportProgress &progress = *result.report;
-    const bool running = progress.running();
+    const bool running = export_running_;
     //   The first read is the one that decides whether this export is shown at all: a call the door refused never
     //   started a bake, and an export that had already ended before this read leaves no popup behind.
     if (!export_visible_ && !running)
         return;
     export_visible_ = true;
-    export_running_ = running;
-    export_frames_ = progress.frames;
-    export_total_ = progress.frame_total;
-    export_landed_ = progress.products_landed;
-    export_wanted_ = progress.products_wanted;
-    export_bytes_ = 0;
-    for (const operators::ExportProduct &product : progress.products)
-        export_bytes_ += product.bytes;
-    export_problem_ = progress.problem;
     emit export_popup_changed();
     if (running)
         export_poll_->start();

@@ -57,8 +57,10 @@ class SessionHost {
 
     //   The sink is the front end's own: it exists before the call and this host hands it to the door, so the answer's
     //   typed values land where the caller that will read them put them. A caller with no reader passes none.
-    template <operators::RegisteredCall Args> auto call(const Args &args, io::DataSink &sink = io::null_sink()) {
-        return args.invoke(operators::Target(session_), sink);
+    template <operators::RegisteredCall Args>
+    operators::Error call(const Args &args, io::DataSink &sink = io::null_sink()) {
+        operators::CallStatus status;
+        return args.invoke(operators::Target(session_), sink, status);
     }
 
     //   The one scope a front end opens, and the one entry a script, a command, a console line and a request all take:

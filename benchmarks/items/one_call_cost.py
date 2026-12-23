@@ -23,7 +23,7 @@ import mmdm
 
 model, motion = sys.argv[1], sys.argv[2]
 @OPENING@
-rows = mmdm.ops.row_model()['rows']
+rows = mmdm.ops.row_model()
 keyed = [row for row in rows if row.get('kind') == 'bone' and row.get('key_frames')]
 if not keyed:
     raise SystemExit('this session has no bone row that holds a key, so there is no key to select')
@@ -67,9 +67,11 @@ def rounds_of(call):
     return [[timed(call, index) for index in range(@CALLS@)] for _round in range(@ROUNDS@)]
 
 
-state = mmdm.ops.state()
-result = {'session': {key: state.get(key) for key in ('profile', 'profile_origin', 'substeps', 'physics',
-                                                      'frame', 'start_frame', 'end_frame', 'preview')},
+session = {}
+for source in (mmdm.ops.state(), mmdm.ops.config(), mmdm.ops.timeline()):
+    session.update(source)
+result = {'session': {key: session.get(key) for key in ('profile', 'profile_origin', 'substeps', 'physics',
+                                                        'frame', 'start_frame', 'max_key_frame', 'preview')},
           'row_model_rows': len(rows), 'keyed_bone_rows': len(keyed),
           'row': {'identity': row, 'bone': bone['name'], 'frame': frame},
           'warmup_calls': @WARMUP@, 'arms': {}}
@@ -165,6 +167,6 @@ def measure(env):
                 "keyed_bone_rows": payload.get("keyed_bone_rows"),
                 "row.identity": row.get("identity"), "row.bone": row.get("bone"),
                 "row.frame": row.get("frame")}
-    for key in ("profile", "profile_origin", "substeps", "physics", "frame", "start_frame", "end_frame"):
+    for key in ("profile", "profile_origin", "substeps", "physics", "frame", "start_frame", "max_key_frame"):
         readings["session." + key] = session.get(key)
     return {"arms": arms, "readings": readings}

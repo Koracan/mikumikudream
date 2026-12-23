@@ -88,14 +88,6 @@ void write_shape(TextBuilder &out, const io::DeclaredNode &node, const std::stri
     out.literal("]}");
 }
 
-//   The shape an operator declares by writing it into a declaring sink: the answer's own code runs once against that
-//   sink and what it wrote is what this document publishes, so the two cannot drift apart.
-void write_declared_cell(TextBuilder &out, const operators::Operator &op) {
-    io::DeclaringSink sink;
-    op.declares_data(sink);
-    write_shape(out, io::declared_shape(sink.written()));
-}
-
 void write_operators(TextBuilder &out) {
     const std::vector<operators::Operator> &table = operators::OperatorTable::instance().operators();
     out.literal("[\n");
@@ -109,7 +101,7 @@ void write_operators(TextBuilder &out) {
         write_writes(out, op.writes());
         out.literal(",\n");
         out.literal("      \"data\": ");
-        write_declared_cell(out, op);
+        write_shape(out, op.data);
         out.literal(",\n");
         out.literal("      \"params\": ");
         write_params(out, op);

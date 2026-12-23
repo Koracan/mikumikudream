@@ -7,13 +7,6 @@
 namespace mmdm {
 namespace operators {
 
-void Verdict::refuse(const std::string &why) {
-    ok = false;
-    error = why;
-}
-
-void Verdict::refuse(const TextBuilder &why) { refuse(std::string(why.value())); }
-
 AnswerWith<EditData> keep_edit_data(AnswerWith<EditData> answer, const EditData &edit, const std::string &why) {
     answer.edit() = edit;
     answer.refuse(why);
@@ -35,40 +28,6 @@ AnswerWith<EditData, session::View> keep_both(AnswerWith<EditData, session::View
 AnswerWith<EditData, session::View> keep_both(AnswerWith<EditData, session::View> answer, const EditData &edit,
                                               const session::View &view, const TextBuilder &why) {
     return keep_both(std::move(answer), edit, view, std::string(why.value()));
-}
-
-int exit_code_of(CallStatus status, const AnswerCommon &answer) {
-    if (status != CallStatus::Ran)
-        return kRefused;
-    return answer.ok ? kJudgedYes : kJudgedNo;
-}
-
-std::string call_status_text(CallStatus status, bool ok) {
-    switch (status) {
-    case CallStatus::Ran:
-        return ok ? "ok" : "operator-failed";
-    case CallStatus::UnknownOperator:
-        return "unknown-operator";
-    case CallStatus::InvalidParams:
-        return "invalid-params";
-    case CallStatus::ContextRefused:
-        return "context-refused";
-    }
-    return "unknown";
-}
-
-const char *call_status_name(CallStatus status) {
-    switch (status) {
-    case CallStatus::Ran:
-        return "Ran";
-    case CallStatus::UnknownOperator:
-        return "UnknownOperator";
-    case CallStatus::InvalidParams:
-        return "InvalidParams";
-    case CallStatus::ContextRefused:
-        return "ContextRefused";
-    }
-    return "Unknown";
 }
 
 }

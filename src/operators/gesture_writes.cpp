@@ -55,6 +55,73 @@ template <class Why> AnswerWith<View> a_component_refusal(const View &view, cons
     return answer;
 }
 
+void write_pose_component_data(OperatorData data, const std::string &bone, FrameIndex frame, std::string_view component,
+                               double value, const FixedAxisProjection &projection) {
+    data.key("held").truth(true);
+    data.key("bone").text(bone);
+    data.key("frame").integer(static_cast<long long>(frame));
+    data.key("component").text(component);
+    data.key("value").number(value);
+    data.key("axis")
+        .nullable(projection.applied)
+        .begin_array()
+        .number(projection.axis.x)
+        .number(projection.axis.y)
+        .number(projection.axis.z)
+        .end_array();
+    data.key("kept_degrees").nullable(projection.applied).number(projection.kept_degrees);
+    data.key("dropped_degrees").nullable(projection.applied).number(projection.dropped_degrees);
+}
+
+void declare_pose_component_data(io::DataSink &sink) {
+    write_pose_component_data(OperatorData(sink), {}, 0, {}, 0.0, FixedAxisProjection{});
+}
+
+void write_held_camera_data(OperatorData data, std::string_view component, FrameIndex frame, double value) {
+    data.key("held").truth(true);
+    data.key("component").text(component);
+    data.key("frame").integer(static_cast<long long>(frame));
+    data.key("value").number(value);
+}
+
+void declare_held_camera_data(io::DataSink &sink) { write_held_camera_data(OperatorData(sink), {}, 0, 0.0); }
+
+void write_held_morph_data(OperatorData data, const std::string &morph, FrameIndex frame, double weight, bool clamped) {
+    data.key("held").truth(true);
+    data.key("morph").text(morph);
+    data.key("frame").integer(static_cast<long long>(frame));
+    data.key("weight").number(weight);
+    data.key("clamped").nullable(clamped).number(weight);
+}
+
+void declare_held_morph_data(io::DataSink &sink) { write_held_morph_data(OperatorData(sink), {}, 0, 0.0, false); }
+
+void write_curve_held_data(OperatorData data, bool held, CurvePhase phase, FrameIndex frame, bool has_bone,
+                           const std::string &bone, const std::vector<std::string> &channels) {
+    data.key("held").truth(held);
+    data.key("phase").text(curve_phase_name(phase));
+    data.key("frame").integer(static_cast<long long>(frame));
+    data.key("bone").nullable(has_bone).text(bone);
+    data.key("channels").begin_array();
+    for (const std::string &channel : channels)
+        data.text(channel);
+    data.end_array();
+}
+
+void declare_curve_held_data(io::DataSink &sink) {
+    write_curve_held_data(OperatorData(sink), false, CurvePhase::Hold, 0, false, {}, {});
+}
+
+void write_preroll_curve_held_data(OperatorData data, bool held, CurvePhase phase, const InterpolationCurve &curve) {
+    data.key("held").truth(held);
+    data.key("phase").text(curve_phase_name(phase));
+    data.key("curve").begin_array().integer(curve.x1).integer(curve.y1).integer(curve.x2).integer(curve.y2).end_array();
+}
+
+void declare_preroll_curve_held_data(io::DataSink &sink) {
+    write_preroll_curve_held_data(OperatorData(sink), false, CurvePhase::Hold, InterpolationCurve{});
+}
+
 //   The frame these calls land on: the one the session stands on, pulled into the edit data's own range. A number typed
 //   into the panel belongs to the frame the panel shows, and the panel shows the frame the session stands on.
 FrameIndex frame_number_lands_on(const EditData &edit, const View &view) {
@@ -79,8 +146,8 @@ ModelCells model_under_selection(const EditData &edit, const View &view) {
 //   evaluation reads over the motion. Holding writes no key and moves no step - the Return that writes keys is keypose,
 //   which reads this candidate first, so the picture shows exactly what that key will say. What the bone's fixed axis does
 //   with a typed rotation is part of the candidate, and the answer names it.
-AnswerWith<View> pose_component_written(const op::_edit_pose &params, ReportTo<PoseComponentReport> output,
-                                        const EditData &edit, const View &view, const session::EditStack &) {
+AnswerWith<View> pose_component_written(const op::_edit_pose &params, OperatorData data, const EditData &edit,
+                                        const View &view, const session::EditStack &) {
     const std::string component{*params.component};
     const double value = *params.value;
     const std::string what = TextBuilder()
@@ -145,7 +212,7 @@ AnswerWith<View> pose_component_written(const op::_edit_pose &params, ReportTo<P
         }
         GestureOverride candidate = GestureOverride{}.placed_on(frame, view.selection().model_identity);
         candidate.put_controller(entry);
-        output(PoseComponentReport{controller, frame, pose_component_name(which), value, FixedAxisProjection{}});
+        write_pose_component_data(data, controller, frame, pose_component_name(which), value, FixedAxisProjection{});
         return a_component_answer(session::write_candidate(view, candidate));
     }
     const Bone &bone_here = cells.asset->skeleton.bones[static_cast<std::size_t>(bone)];
@@ -198,15 +265,15 @@ AnswerWith<View> pose_component_written(const op::_edit_pose &params, ReportTo<P
     entry.rotation = rotation;
     GestureOverride candidate = GestureOverride{}.placed_on(frame, view.selection().model_identity);
     candidate.put(entry);
-    output(PoseComponentReport{bone_name, frame, pose_component_name(which), value, projection});
+    write_pose_component_data(data, bone_name, frame, pose_component_name(which), value, projection);
     return a_component_answer(session::write_candidate(view, candidate));
 }
 
 //   One number of the scene camera's framing, held as the gesture candidate: the framing this frame already reads with
 //   that one number replaced, which the assembly, the picking and the camera gizmo read off the candidate. Holding writes
 //   no key and moves no step; the Return that writes the whole framing as one key is keypose.
-AnswerWith<View> camera_number_written(const op::_edit_camera &params, ReportTo<HeldCameraReport> output,
-                                       const EditData &edit, const View &view, const session::EditStack &) {
+AnswerWith<View> camera_number_written(const op::_edit_camera &params, OperatorData data, const EditData &edit,
+                                       const View &view, const session::EditStack &) {
     const std::string component{*params.component};
     const double value = *params.value;
     const std::string what = TextBuilder()
@@ -239,7 +306,7 @@ AnswerWith<View> camera_number_written(const op::_edit_camera &params, ReportTo<
     entry.held = true;
     entry.camera = framing;
     candidate.put_camera(entry);
-    output(HeldCameraReport{camera_component_name(which), frame, value});
+    write_held_camera_data(data, camera_component_name(which), frame, value);
     return a_component_answer(session::write_candidate(view, candidate));
 }
 
@@ -249,8 +316,8 @@ AnswerWith<View> camera_number_written(const op::_edit_camera &params, ReportTo<
 //   names the number that was typed beside the one held. Holding writes no key and moves no step. The candidate a drag
 //   holds on another bone is kept when it belongs to this model, and dropped when it does not: a candidate belongs to one
 //   frame and one model.
-AnswerWith<View> morph_weight_written(const op::_edit_morph &params, ReportTo<HeldMorphReport> output,
-                                      const EditData &edit, const View &view, const session::EditStack &) {
+AnswerWith<View> morph_weight_written(const op::_edit_morph &params, OperatorData data, const EditData &edit,
+                                      const View &view, const session::EditStack &) {
     const std::string morph{*params.morph};
     const double asked = *params.weight;
     const std::string what = TextBuilder()
@@ -299,7 +366,7 @@ AnswerWith<View> morph_weight_written(const op::_edit_morph &params, ReportTo<He
     entry.name = morph;
     entry.weight = static_cast<float>(weight);
     candidate.put_morph(entry);
-    output(HeldMorphReport{morph, frame, weight, clamped});
+    write_held_morph_data(data, morph, frame, weight, clamped);
     return a_component_answer(session::write_candidate(view, candidate));
 }
 
@@ -351,28 +418,26 @@ View without_a_candidate_curve(const View &view) {
 
 //   One four-curve key's candidate curve: the view holds it, and the evaluation reads the channels it names on the key
 //   it names at exactly the section they cover. The key itself is untouched, so nothing enters the undo history.
-AnswerWith<View> bone_curve_held(const op::_hold_bone_curve &params, ReportTo<CurveHeldReport> output,
-                                 const EditData &edit, const View &view, const session::EditStack &) {
+AnswerWith<View> bone_curve_held(const op::_hold_bone_curve &params, OperatorData data, const EditData &edit,
+                                 const View &view, const session::EditStack &) {
     const std::string op = "_hold_bone_curve";
-    CurveHeldReport held;
     CurvePhase phase = CurvePhase::Hold;
     AnswerWith<View> refused;
     if (!a_curve_phase(*params.phase, op, view, &phase, &refused))
         return refused;
-    held.phase = phase;
-    held.frame = static_cast<FrameIndex>(*params.frame);
-    held.name = std::string(*params.bone);
-    if (held.frame < 0 || held.frame > kTheAbsurdFrameBound)
+    const FrameIndex frame = static_cast<FrameIndex>(*params.frame);
+    const std::string bone_name{*params.bone};
+    if (frame < 0 || frame > kTheAbsurdFrameBound)
         return a_component_refusal(view, TextBuilder()
                                              .literal(op)
                                              .literal(": refusing: frame ")
-                                             .integer(held.frame)
+                                             .integer(frame)
                                              .literal(" is not a frame a key stands on (0..")
                                              .integer(kTheAbsurdFrameBound)
                                              .literal("): nothing was held")
                                              .take());
     if (phase == CurvePhase::Drop) {
-        output(held);
+        write_curve_held_data(data, false, phase, frame, true, bone_name, {});
         return a_component_answer(without_a_candidate_curve(view));
     }
     ModelCells cells;
@@ -383,8 +448,8 @@ AnswerWith<View> bone_curve_held(const op::_hold_bone_curve &params, ReportTo<Cu
     //   A key that carries the four curves is one record, so the candidate names the row it belongs to by that row's own
     //   name: a bone's, or a controller the plan names. The one judge of which of the two it is decides whether there is
     //   anything to hold at all.
-    if (place_of_a_name(*cells.asset, held.name).kind == ControllerKind::Missing)
-        return a_component_refusal(view, name_refused(op, *cells.asset, held.name, "nothing was held"));
+    if (place_of_a_name(*cells.asset, bone_name).kind == ControllerKind::Missing)
+        return a_component_refusal(view, name_refused(op, *cells.asset, bone_name, "nothing was held"));
     if (!params.interpolation)
         return a_component_refusal(view,
                                    TextBuilder()
@@ -394,10 +459,11 @@ AnswerWith<View> bone_curve_held(const op::_hold_bone_curve &params, ReportTo<Cu
                                        .take());
     GestureOverrideCurve curve;
     curve.held = true;
-    curve.name = held.name;
-    curve.frame = held.frame;
+    curve.name = bone_name;
+    curve.frame = frame;
+    std::vector<std::string> channels;
     const std::string problem = land_the_curves<BoneCurveChannel>(op, *params.interpolation, kBoneCurveChannelCount,
-                                                                  bone_curve_channel_name, &curve, &held.channels);
+                                                                  bone_curve_channel_name, &curve, &channels);
     if (!problem.empty())
         return a_component_refusal(view, problem);
     const int identity = cells.model == nullptr ? 0 : cells.model->model_identity();
@@ -406,35 +472,32 @@ AnswerWith<View> bone_curve_held(const op::_hold_bone_curve &params, ReportTo<Cu
         candidate = GestureOverride{};
     candidate = candidate.placed_on(frame_this_session_stands_on(edit, view), identity);
     candidate.curve = curve;
-    held.held = true;
-    output(std::move(held));
+    write_curve_held_data(data, true, phase, frame, true, bone_name, channels);
     return a_component_answer(session::write_candidate(view, candidate));
 }
 
 //   One camera key's candidate curve: the same draft, one subject over. The camera belongs to the scene and not to a
 //   model, so only the candidate's frame cell follows this call: the model it stands on and every other candidate cell
 //   are left exactly as they were. A framing a gesture holds stays the framing the picture looks through.
-AnswerWith<View> camera_curve_held(const op::_hold_camera_curve &params, ReportTo<CurveHeldReport> output,
-                                   const EditData &edit, const View &view, const session::EditStack &) {
+AnswerWith<View> camera_curve_held(const op::_hold_camera_curve &params, OperatorData data, const EditData &edit,
+                                   const View &view, const session::EditStack &) {
     const std::string op = "_hold_camera_curve";
-    CurveHeldReport held;
     CurvePhase phase = CurvePhase::Hold;
     AnswerWith<View> refused;
     if (!a_curve_phase(*params.phase, op, view, &phase, &refused))
         return refused;
-    held.phase = phase;
-    held.frame = static_cast<FrameIndex>(*params.frame);
-    if (held.frame < 0 || held.frame > kTheAbsurdFrameBound)
+    const FrameIndex frame = static_cast<FrameIndex>(*params.frame);
+    if (frame < 0 || frame > kTheAbsurdFrameBound)
         return a_component_refusal(view, TextBuilder()
                                              .literal(op)
                                              .literal(": refusing: frame ")
-                                             .integer(held.frame)
+                                             .integer(frame)
                                              .literal(" is not a frame a key stands on (0..")
                                              .integer(kTheAbsurdFrameBound)
                                              .literal("): nothing was held")
                                              .take());
     if (phase == CurvePhase::Drop) {
-        output(held);
+        write_curve_held_data(data, false, phase, frame, false, {}, {});
         return a_component_answer(without_a_candidate_curve(view));
     }
     if (!params.interpolation)
@@ -447,16 +510,16 @@ AnswerWith<View> camera_curve_held(const op::_hold_camera_curve &params, ReportT
     GestureOverrideCurve curve;
     curve.held = true;
     curve.on_camera = true;
-    curve.frame = held.frame;
+    curve.frame = frame;
+    std::vector<std::string> channels;
     const std::string problem = land_the_curves<CameraCurveChannel>(op, *params.interpolation, kCameraCurveChannelCount,
-                                                                    camera_curve_channel_name, &curve, &held.channels);
+                                                                    camera_curve_channel_name, &curve, &channels);
     if (!problem.empty())
         return a_component_refusal(view, problem);
     GestureOverride candidate = view.candidate();
     candidate.frame = frame_this_session_stands_on(edit, view);
     candidate.curve = curve;
-    held.held = true;
-    output(std::move(held));
+    write_curve_held_data(data, true, phase, frame, false, {}, channels);
     return a_component_answer(session::write_candidate(view, candidate));
 }
 
@@ -464,8 +527,8 @@ AnswerWith<View> camera_curve_held(const op::_hold_camera_curve &params, ReportT
 //   seeded with while they are in hand. Holding writes nothing of the edit data and lands no key - the numbers travel
 //   with the edit data only through set_preroll, so a drag that never lets go leaves the pre-roll where it was. Dropping
 //   clears this cell and leaves the pose, the framing, the weights and the key's curve where they are.
-AnswerWith<View> preroll_curve_held(const op::_hold_preroll_curve &params, ReportTo<PrerollCurveHeldReport> output,
-                                    const EditData &edit, const View &view, const session::EditStack &) {
+AnswerWith<View> preroll_curve_held(const op::_hold_preroll_curve &params, OperatorData data, const EditData &edit,
+                                    const View &view, const session::EditStack &) {
     const std::string op = "_hold_preroll_curve";
     CurvePhase phase = CurvePhase::Hold;
     AnswerWith<View> refused;
@@ -474,7 +537,7 @@ AnswerWith<View> preroll_curve_held(const op::_hold_preroll_curve &params, Repor
     GestureOverride candidate = view.candidate();
     if (phase == CurvePhase::Drop) {
         candidate.preroll_curve = GestureOverridePrerollCurve{};
-        output(PrerollCurveHeldReport{false, phase, preroll_in_effect(edit, view).curve});
+        write_preroll_curve_held_data(data, false, phase, preroll_in_effect(edit, view).curve);
         if (!candidate.holds())
             candidate = GestureOverride{};
         return a_component_answer(session::write_candidate(view, candidate));
@@ -499,7 +562,7 @@ AnswerWith<View> preroll_curve_held(const op::_hold_preroll_curve &params, Repor
         InterpolationCurve{static_cast<std::uint8_t>(numbers[0]), static_cast<std::uint8_t>(numbers[1]),
                            static_cast<std::uint8_t>(numbers[2]), static_cast<std::uint8_t>(numbers[3])};
     const View held_view = session::write_candidate(view, candidate);
-    output(PrerollCurveHeldReport{true, phase, preroll_in_effect(edit, held_view).curve});
+    write_preroll_curve_held_data(data, true, phase, preroll_in_effect(edit, held_view).curve);
     return a_component_answer(held_view);
 }
 
@@ -508,91 +571,28 @@ static_assert(kCameraCurveChannelCount <= kChannelCurvesAtMost);
 
 }
 
-//   The facts of a held pose component: the bone, the frame and the number the candidate carries, and what the bone's
-//   fixed axis did with the rotation that number makes.
-void PoseComponentReport::write(OperatorData data) const {
-    data.key("held").truth(true);
-    data.key("bone").text(bone);
-    data.key("frame").integer(static_cast<long long>(frame));
-    data.key("component").text(component);
-    data.key("value").number(value);
-    const OperatorData turned = data.when(projection.applied);
-    turned.key("axis").begin_array();
-    turned.number(projection.axis.x);
-    turned.number(projection.axis.y);
-    turned.number(projection.axis.z);
-    turned.end_array();
-    turned.key("kept_degrees").number(projection.kept_degrees);
-    turned.key("dropped_degrees").number(projection.dropped_degrees);
-}
-
-//   The facts of a held camera number: the frame and the number the candidate carries. A commit's facts are the ones the
-//   one camera-key writer writes, because that is the door the key goes through.
-void HeldCameraReport::write(OperatorData data) const {
-    data.key("held").truth(true);
-    data.key("component").text(component);
-    data.key("frame").integer(static_cast<long long>(frame));
-    data.key("value").number(value);
-}
-
-//   The facts of a held morph weight. A weight the call had to pull into [0, 1] is the value that warned.
-void HeldMorphReport::write(OperatorData data) const {
-    data.key("held").truth(true);
-    data.key("morph").text(morph);
-    data.key("frame").integer(static_cast<long long>(frame));
-    data.key("weight").number(weight);
-    data.when(clamped).key("clamped").number(weight);
-}
-
-//   The facts of one candidate curve: whether the view holds one now, the phase that was asked, the key frame it names,
-//   the bone it belongs to (empty for the scene camera) and the channels it gives.
-void CurveHeldReport::write(OperatorData data) const {
-    data.key("held").truth(held);
-    data.key("phase").text(curve_phase_name(phase));
-    data.key("frame").integer(static_cast<long long>(frame));
-    data.key("bone").text(name);
-    data.key("channels").begin_array();
-    for (const std::string &channel : channels)
-        data.text(channel);
-    data.end_array();
-}
-
-//   The facts of one candidate pre-roll curve: whether the view holds one now, the phase that was asked, and the four
-//   numbers the world is seeded with after this call - the candidate's while one is in hand, the resolved curve's
-//   otherwise.
-void PrerollCurveHeldReport::write(OperatorData data) const {
-    data.key("held").truth(held);
-    data.key("phase").text(curve_phase_name(phase));
-    data.key("curve").begin_array();
-    data.integer(curve.x1);
-    data.integer(curve.y1);
-    data.integer(curve.x2);
-    data.integer(curve.y2);
-    data.end_array();
-}
-
-MMDM_BIND(_edit_pose, pose_component_written, nullptr, declare_report<Report>,
+MMDM_BIND(_edit_pose, pose_component_written, nullptr, declare_pose_component_data,
           "hold one pose component of the selected bone or controller as the gesture candidate. No key is written "
           "until the candidate's numbers are landed as keys on the selected rows; a number the bone cannot take "
           "is refused by name, and a rotation is projected onto the bone's fixed axis")
 
-MMDM_BIND(_edit_camera, camera_number_written, nullptr, declare_report<Report>,
+MMDM_BIND(_edit_camera, camera_number_written, nullptr, declare_held_camera_data,
           "hold one number of the scene camera's framing as the gesture candidate; the picture follows the "
           "candidate and no key is written until the framing is landed as the camera key")
 
-MMDM_BIND(_edit_morph, morph_weight_written, nullptr, declare_report<Report>,
+MMDM_BIND(_edit_morph, morph_weight_written, nullptr, declare_held_morph_data,
           "hold one morph weight as the gesture candidate; the picture follows the candidate and no key is "
           "written until the weight is landed in this frame's morph key")
 
-MMDM_BIND(_hold_bone_curve, bone_curve_held, nullptr, declare_report<Report>,
+MMDM_BIND(_hold_bone_curve, bone_curve_held, nullptr, declare_curve_held_data,
           "hold or drop the candidate curves of one bone key. The picture follows the draft while the key keeps "
           "its numbers; drop clears the draft curve and leaves every other candidate as it is")
 
-MMDM_BIND(_hold_camera_curve, camera_curve_held, nullptr, declare_report<Report>,
+MMDM_BIND(_hold_camera_curve, camera_curve_held, nullptr, declare_curve_held_data,
           "hold or drop the candidate curves of one camera key. A framing the gesture candidate holds takes "
           "precedence over the draft; drop clears the draft curve and nothing else")
 
-MMDM_BIND(_hold_preroll_curve, preroll_curve_held, nullptr, declare_report<Report>,
+MMDM_BIND(_hold_preroll_curve, preroll_curve_held, nullptr, declare_preroll_curve_held_data,
           "hold or drop the candidate curve of the pre-roll's blend segment. The world the picture reads uses the "
           "four numbers while the candidate is held; no edit data is written until the curve is landed, and drop "
           "clears the candidate and nothing else")

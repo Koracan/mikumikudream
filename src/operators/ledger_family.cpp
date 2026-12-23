@@ -123,8 +123,6 @@ void write_no_op_data(OperatorData data) { data.key("no_op").truth(true); }
 
 void declare_no_op_data(io::DataSink &sink) { write_no_op_data(OperatorData(sink)); }
 
-void declare_no_data(io::DataSink &) {}
-
 //   The world's account, read now. No cell of it is one of the three values: the world belongs to this layer, and this
 //   answer is the cost's own reading - it fills nothing, drops nothing and moves no frame.
 Answer account_of_world(const op::_world_diagnostics &, OperatorData data, const EditData &, const session::View &view,
@@ -233,10 +231,10 @@ MMDM_BIND(_world_diagnostics, account_of_world, nullptr, declare_world_diagnosti
           "and substep count, total steps, last read milliseconds, and the pre-roll run's seed lengths, bodies, "
           "steps and residuals. It changes nothing")
 
-MMDM_BIND(_fail_on_purpose, fail_on_purpose, nullptr, declare_no_data,
+MMDM_BIND(_fail_on_purpose, fail_on_purpose, nullptr, declare_nothing,
           "throw an exception instead of answering; it takes no parameter and changes nothing")
 
-MMDM_BIND(reset_physics, world_thrown_away, nullptr, declare_no_data,
+MMDM_BIND(reset_physics, world_thrown_away, nullptr, declare_nothing,
           "discard the current physics world so the next read starts from a fresh one; the frame does not move "
           "and the motion is untouched. A world that has nothing to reset is refused by name")
 

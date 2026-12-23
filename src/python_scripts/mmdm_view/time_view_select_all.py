@@ -24,7 +24,7 @@ def drawn_identities():
 
 
 def shown_rows():
-    rows = {row['identity']: row for row in call('row_model')['rows']}
+    rows = {row['identity']: row for row in call('row_model')}
     return int(time_view().property('startFrame')), [rows[one] for one in drawn_identities() if one in rows]
 
 

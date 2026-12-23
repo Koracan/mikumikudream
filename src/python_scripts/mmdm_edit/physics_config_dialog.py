@@ -160,7 +160,8 @@ class CurvePage(QWidget):
 
     def press_at(self, x, y):
         self._before = list(self._curve)
-        self._held = self._asked((x, y))['hit']
+        hit = self._asked((x, y))['hit']
+        self._held = hit if hit is not None else 0
         self._hovered = self._held
         self._dragged = False
         self._reaches = False
@@ -168,7 +169,8 @@ class CurvePage(QWidget):
 
     def drag_at(self, x, y):
         if self._held == 0:
-            self._hovered = self._asked((x, y))['hit']
+            hit = self._asked((x, y))['hit']
+            self._hovered = hit if hit is not None else 0
             self.update()
             return
         answer = self._asked((x, y), self._held)
@@ -176,7 +178,11 @@ class CurvePage(QWidget):
             self._drop()
             return
         self._reaches = True
-        drafted = [int(one) for one in answer['drafted']]
+        drafted_values = answer['drafted']
+        if drafted_values is None:
+            self._drop()
+            return
+        drafted = [int(one) for one in drafted_values]
         if drafted == self._curve:
             return
         self._dragged = True
@@ -196,7 +202,8 @@ class CurvePage(QWidget):
             self._told.landed()
         else:
             self._drop()
-        self._hovered = self._asked((x, y))['hit']
+        hit = self._asked((x, y))['hit']
+        self._hovered = hit if hit is not None else 0
         self.update()
 
     def _drop(self):
@@ -278,9 +285,10 @@ class PhysicsConfigDialog(QDialog):
     """The four cells of this edit data's pre-roll and this run's reading. It keeps no value of its own: every change
     is one operator call, and closing it leaves nothing behind."""
 
-    def __init__(self, reading, diagnostics, parent=None):
+    def __init__(self, reading, configuration, diagnostics, parent=None):
         super().__init__(parent)
         self._reading = reading or {}
+        self._configuration = configuration or {}
         self._diagnostics = diagnostics or {}
         self._filling = False
         self.setWindowTitle(a_sentence('caption'))
@@ -324,7 +332,7 @@ class PhysicsConfigDialog(QDialog):
     def _curve_page(self):
         group = QGroupBox(a_sentence('curve'))
         column = QVBoxLayout(group)
-        self._curve = CurvePage(self._reading.get('preroll_curve'), self, group)
+        self._curve = CurvePage(self._configuration.get('preroll_curve'), self, group)
         column.addWidget(self._curve, 0, Qt.AlignHCenter)
         self._numbers = QLabel(group)
         column.addWidget(self._numbers)
@@ -356,17 +364,17 @@ class PhysicsConfigDialog(QDialog):
 
     def _fill(self):
         self._filling = True
-        self._seed.setCurrentIndex(max(0, self._seed.findData(self._reading.get('preroll_seed'))))
-        self._blend.setValue(int(self._reading.get('preroll_blend_steps') or 0))
-        self._hold.setValue(int(self._reading.get('preroll_hold_steps') or 0))
-        self._curve.set_curve(self._reading.get('preroll_curve'))
+        self._seed.setCurrentIndex(max(0, self._seed.findData(self._configuration.get('preroll_seed'))))
+        self._blend.setValue(int(self._configuration.get('preroll_blend_steps') or 0))
+        self._hold.setValue(int(self._configuration.get('preroll_hold_steps') or 0))
+        self._curve.set_curve(self._configuration.get('preroll_curve'))
         self._numbers.setText(', '.join(str(one) for one in self._curve.curve()))
-        source = self._reading.get('preroll_source') or PROFILE
+        source = self._configuration.get('preroll_source') or PROFILE
         self._source.setText(a_sentence('source', (a_sentence('source.' + source),)))
         self._readout.clear()
         for key, cells in readout(self._reading, self._diagnostics):
             self._readout.addItem(a_sentence(key, cells))
-        self._reset.setEnabled(plan(self._reading, self._draft(), RESET)[0] is not None)
+        self._reset.setEnabled(plan(self._configuration, self._draft(), RESET)[0] is not None)
         self._filling = False
 
     def _draft(self):
@@ -375,18 +383,19 @@ class PhysicsConfigDialog(QDialog):
 
     def _commit(self, action=WRITE):
         if self._filling:
-            return None
-        call, problem = plan(self._reading, self._draft(), action)
+            return False
+        call, problem = plan(self._configuration, self._draft(), action)
         self._reason.setText('' if problem is None else a_sentence(*problem))
         if call is None:
-            return None
-        answer = getattr(mmdm.ops, call[0])(**call[1])
-        if action != HOLD and action != DROP:
+            return False
+        getattr(mmdm.ops, call[0])(**call[1])
+        if action not in (HOLD, DROP):
             self._read_the_session_again()
-        return answer
+        return True
 
     def _read_the_session_again(self):
         self._reading = mmdm.ops.state()
+        self._configuration = mmdm.ops.config()
         _beat_the_picture()
         self._diagnostics = mmdm.ops._world_diagnostics()
         self._fill()
@@ -399,7 +408,7 @@ class PhysicsConfigDialog(QDialog):
         self._commit(DROP)
 
     def landed(self):
-        if self._commit(WRITE) is None:
+        if not self._commit(WRITE):
             self._fill()
         self._commit(DROP)
 
@@ -433,9 +442,10 @@ def ask():
     if window._nobody_can_answer('physics configuration'):
         return False
     reading = mmdm.ops.state()
+    configuration = mmdm.ops.config()
     _beat_the_picture()
     diagnostics = mmdm.ops._world_diagnostics()
-    dialog = PhysicsConfigDialog(reading, diagnostics)
+    dialog = PhysicsConfigDialog(reading, configuration, diagnostics)
     window._stand_over_the_main_window(dialog)
     dialog.exec()
     return True

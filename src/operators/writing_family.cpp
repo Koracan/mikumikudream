@@ -16,7 +16,6 @@
 #include "operators/answer.h"
 #include "operators/bytes_on_disk.h"
 #include "operators/door_internal.h"
-#include "operators/file_calls.h"
 #include "operators/state.h"
 #include "operators/values.h"
 #include "report/digest.h"
@@ -42,8 +41,6 @@ namespace operators {
 std::vector<std::string> project_encoding_choices() { return param_values(format::kEncodingNames); }
 
 namespace {
-
-void declare_none(io::DataSink &) {}
 
 std::string default_spec_dir() { return TextBuilder().literal(executable_dir()).literal("/assets/specs").take(); }
 
@@ -349,7 +346,6 @@ Answer generate_fixtures(const op::_generate_fixtures &params, const EditData &,
             write_one(".vmd", vmd_bytes);
         }
     }
-    answer.ok = problems.empty();
     if (!problems.empty()) {
         TextBuilder why;
         write_joined(why, problems, " | ");
@@ -360,13 +356,13 @@ Answer generate_fixtures(const op::_generate_fixtures &params, const EditData &,
 
 }
 
-MMDM_BIND(save_project, save_the_project, nullptr, declare_none,
+MMDM_BIND(save_project, save_the_project, nullptr, declare_nothing,
           "write the session to a project file; nothing is answered")
 
-MMDM_BIND(export_camera, export_camera_track, nullptr, declare_none,
+MMDM_BIND(export_camera, export_camera_track, nullptr, declare_nothing,
           "export the scene's camera track as a VMD of camera keys; nothing is answered")
 
-MMDM_BIND(_generate_fixtures, generate_fixtures, nullptr, declare_none,
+MMDM_BIND(_generate_fixtures, generate_fixtures, nullptr, declare_nothing,
           "write the samples a spec directory declares: one .pmx and one .vmd for every .spec file; nothing "
           "is answered")
 

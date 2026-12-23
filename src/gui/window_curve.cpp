@@ -6,6 +6,7 @@
 
 #include "core/key_types.h"
 #include "eval/motion_edit.h"
+#include "io/data_sink.h"
 #include "operators/answer.h"
 #include "operators/calls.h"
 #include "operators/row_model.h"
@@ -70,35 +71,126 @@ template <class Curves> operators::Optional<Curves> curves_optional(bool present
     return operators::Optional<Curves>(curves);
 }
 
-template <class Report> bool a_curve_call_landed(const operators::Result<Report> &result, std::string *problem) {
-    if (result.status == operators::CallStatus::Ran && result.ok)
+bool a_curve_call_landed(const operators::Error &error, std::string *problem) {
+    if (!error)
         return true;
     if (problem != nullptr)
-        *problem = result.error.empty() ? operators::call_status_text(result.status, result.ok) : result.error;
+        *problem = *error;
     return false;
 }
 
-void read_bone_channels(CurveReading *reading, const BoneKeyframe *key) {
-    reading->channels = static_cast<int>(kBoneCurveChannelCount);
-    for (std::size_t at = 0; at < kBoneCurveChannelCount; ++at) {
-        const BoneCurveChannel channel = static_cast<BoneCurveChannel>(at);
-        CurveChannel &one = reading->curves[at];
-        one.name = bone_curve_channel_name(channel);
-        if (key != nullptr)
-            one.curve = bone_curve_of(*key, channel);
-    }
-}
+class KeyCurveSink : public io::NullSink {
+  public:
+    KeyCurveSink(CurveReading &reading, bool bone) : reading_(reading), bone_(bone) {}
 
-void read_camera_channels(CurveReading *reading, const CameraKeyframe *key) {
-    reading->channels = static_cast<int>(kCameraCurveChannelCount);
-    for (std::size_t at = 0; at < kCameraCurveChannelCount; ++at) {
-        const CameraCurveChannel channel = static_cast<CameraCurveChannel>(at);
-        CurveChannel &one = reading->curves[at];
-        one.name = camera_curve_channel_name(channel);
-        if (key != nullptr)
-            one.curve = camera_curve_of(*key, channel);
+    void key(std::string_view name) override { key_ = name; }
+
+    void begin_object() override {
+        if (object_depth_ == 0) {
+            ++reading_.records;
+            if (reading_.records == 1)
+                begin_record();
+            else
+                clear_record();
+        } else if (object_depth_ == 1 && key_ == "interpolation") {
+            in_interpolation_ = true;
+        }
+        ++object_depth_;
+        key_ = {};
     }
-}
+
+    void end_object() override {
+        if (in_interpolation_ && object_depth_ == 2)
+            in_interpolation_ = false;
+        --object_depth_;
+        key_ = {};
+    }
+
+    void begin_array() override {
+        if (reading_.records == 1 && in_interpolation_ && object_depth_ == 2) {
+            const int slot = slot_named(key_);
+            if (slot >= 0) {
+                curve_slot_ = slot;
+                curve_at_ = 0;
+            }
+        }
+        ++array_depth_;
+        key_ = {};
+    }
+
+    void end_array() override {
+        --array_depth_;
+        if (array_depth_ == 1)
+            curve_slot_ = -1;
+        key_ = {};
+    }
+
+    void integer(long long value) override {
+        if (reading_.records == 1 && curve_slot_ >= 0 && curve_at_ < 4) {
+            InterpolationCurve &curve = reading_.curves[static_cast<std::size_t>(curve_slot_)].curve;
+            switch (curve_at_) {
+            case 0:
+                curve.x1 = static_cast<int>(value);
+                break;
+            case 1:
+                curve.y1 = static_cast<int>(value);
+                break;
+            case 2:
+                curve.x2 = static_cast<int>(value);
+                break;
+            case 3:
+                curve.y2 = static_cast<int>(value);
+                break;
+            }
+            ++curve_at_;
+        }
+        key_ = {};
+    }
+
+    void truth(bool value) override {
+        if (reading_.records == 1 && object_depth_ == 1 && key_ == "interpolation_from_file")
+            reading_.from_file = value;
+        key_ = {};
+    }
+
+  private:
+    void begin_record() {
+        const std::size_t count = bone_ ? kBoneCurveChannelCount : kCameraCurveChannelCount;
+        reading_.channels = static_cast<int>(count);
+        for (std::size_t at = 0; at < count; ++at) {
+            CurveChannel &one = reading_.curves[at];
+            one.name = bone_ ? bone_curve_channel_name(static_cast<BoneCurveChannel>(at))
+                             : camera_curve_channel_name(static_cast<CameraCurveChannel>(at));
+            one.curve = InterpolationCurve{};
+        }
+        reading_.from_file = false;
+        curve_slot_ = -1;
+    }
+
+    void clear_record() {
+        reading_.channels = 0;
+        reading_.curves = {};
+        reading_.from_file = false;
+        curve_slot_ = -1;
+    }
+
+    int slot_named(std::string_view name) const {
+        for (int at = 0; at < reading_.channels; ++at) {
+            if (reading_.curves[static_cast<std::size_t>(at)].name == name)
+                return at;
+        }
+        return -1;
+    }
+
+    CurveReading &reading_;
+    bool bone_ = false;
+    std::string_view key_;
+    int object_depth_ = 0;
+    int array_depth_ = 0;
+    bool in_interpolation_ = false;
+    int curve_slot_ = -1;
+    int curve_at_ = 0;
+};
 
 }
 
@@ -160,47 +252,30 @@ CurveReading MainWindow::curve_reading_now() {
                          mmdm::gui::tr("curve.multi").arg(reading.selected_keys))
                             .toStdString();
 
+    KeyCurveSink sink(reading, four_curves);
     if (four_curves) {
-        const auto result = host_.call(operators::op::motion_key{
-            .name = reading.name,
-            .frame = static_cast<long long>(reading.key_frame),
-            .model = model_identity_optional(reading.model_identity),
-        });
+        const auto result = host_.call(
+            operators::op::motion_key{
+                .name = reading.name,
+                .frame = static_cast<long long>(reading.key_frame),
+                .model = model_identity_optional(reading.model_identity),
+            },
+            sink);
         if (!a_curve_call_landed(result, &reading.problem))
             return reading;
-        if (!result.report) {
-            reading.problem = mmdm::gui::tr("curve.no_key").arg(reading.key_frame).toStdString();
-            return reading;
-        }
-        reading.records = static_cast<int>(result.report->records);
-        if (!result.report->found()) {
-            reading.problem = mmdm::gui::tr("curve.no_key").arg(reading.key_frame).toStdString();
-            return reading;
-        }
-        if (reading.records != 1) {
-            reading.problem = mmdm::gui::tr("curve.ambiguous").arg(reading.records).toStdString();
-            return reading;
-        }
-        read_bone_channels(&reading, result.report->key ? &*result.report->key : nullptr);
-        reading.from_file = result.report->interpolation_from_file();
     } else {
-        const auto result = host_.call(operators::op::camera_key{.frame = static_cast<long long>(reading.key_frame)});
+        const auto result =
+            host_.call(operators::op::camera_key{.frame = static_cast<long long>(reading.key_frame)}, sink);
         if (!a_curve_call_landed(result, &reading.problem))
             return reading;
-        if (!result.report) {
-            reading.problem = mmdm::gui::tr("curve.no_key").arg(reading.key_frame).toStdString();
-            return reading;
-        }
-        reading.records = static_cast<int>(result.report->records);
-        if (!result.report->found()) {
-            reading.problem = mmdm::gui::tr("curve.no_key").arg(reading.key_frame).toStdString();
-            return reading;
-        }
-        if (reading.records != 1) {
-            reading.problem = mmdm::gui::tr("curve.ambiguous").arg(reading.records).toStdString();
-            return reading;
-        }
-        read_camera_channels(&reading, result.report->key ? &*result.report->key : nullptr);
+    }
+    if (reading.records == 0) {
+        reading.problem = mmdm::gui::tr("curve.no_key").arg(reading.key_frame).toStdString();
+        return reading;
+    }
+    if (reading.records != 1) {
+        reading.problem = mmdm::gui::tr("curve.ambiguous").arg(reading.records).toStdString();
+        return reading;
     }
     reading.editable = true;
     return reading;

@@ -16,6 +16,11 @@ Reading Reading::section(const char *name) const {
     return out;
 }
 
+bool Reading::has_section(const char *name) const {
+    const json::Value *one = cell(name);
+    return one != nullptr && one->is_object();
+}
+
 std::string Reading::text_cell(const char *name) const {
     const json::Value *one = cell(name);
     return one != nullptr && one->is_string() ? one->text : std::string();

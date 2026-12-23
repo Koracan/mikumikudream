@@ -5,8 +5,9 @@ from tools.session import door
 
 NAME = "beat_cost"
 SURFACE = "gui"
-WHY = ("the per-call cost a script pays when it beats the viewport: one beat that assembles this frame's"
-       " batch of bytes and hands it over, on the real miku.pmx + lamb-long.vmd session")
+WHY = ("the per-call cost a script pays when it beats the viewport: a beat that assembles this frame's"
+       " batch of bytes and hands it over, beside one handed the batch key it already holds, on the real"
+       " miku.pmx + lamb-long.vmd session")
 PARAMS = {"rounds": 7, "calls": 51}
 
 RESULT_MARK = "RESULT "
@@ -28,8 +29,21 @@ counts = {}
 WIDTH, HEIGHT = window.viewport_canvas()
 
 
+def phase_calls(name):
+    return mmdm.ops._phases().get(name, {}).get('calls', 0)
+
+
+last_batch = ['']
+
+
 def beat():
-    return mmdm.ops.beat(width=WIDTH, height=HEIGHT)
+    held = last_batch[0]
+    if held:
+        key = mmdm.ops.beat(width=WIDTH, height=HEIGHT, held=held)
+    else:
+        key = mmdm.ops.beat(width=WIDTH, height=HEIGHT)
+    last_batch[0] = key
+    return key
 
 
 def walk(index):
@@ -45,10 +59,7 @@ def prepare_in_hand(index):
 
 
 def call(index):
-    answer = beat()
-    cell = 'assembled' if answer.get('assembled') else 'in_hand'
-    counts[cell] = counts.get(cell, 0) + 1
-    return answer
+    return beat()
 
 
 ARMS = (('beat_assembles', prepare_assembles), ('beat_in_hand', prepare_in_hand))
@@ -63,22 +74,27 @@ def timed(prepare, index):
 
 def rounds_of(prepare):
     counts.clear()
+    before_assembled = phase_calls('viewport_assembly')
+    before_in_hand = phase_calls('viewport_beat_skipped')
     for index in range(@WARMUP@):
         prepare(index)
         call(index)
-    return [[timed(prepare, index) for index in range(@CALLS@)] for _round in range(@ROUNDS@)]
+    rounds = [[timed(prepare, index) for index in range(@CALLS@)] for _round in range(@ROUNDS@)]
+    counts['assembled'] = phase_calls('viewport_assembly') - before_assembled
+    counts['in_hand'] = phase_calls('viewport_beat_skipped') - before_in_hand
+    return rounds
 
 
-state = mmdm.ops.state()
-result = {'session': {key: state.get(key) for key in ('profile', 'profile_origin', 'substeps', 'physics',
-                                                     'frame', 'start_frame', 'end_frame', 'preview')},
+session = {}
+for source in (mmdm.ops.state(), mmdm.ops.config(), mmdm.ops.timeline()):
+    session.update(source)
+result = {'session': {key: session.get(key) for key in ('profile', 'profile_origin', 'substeps', 'physics',
+                                                       'frame', 'start_frame', 'max_key_frame', 'preview')},
           'warmup_calls': @WARMUP@, 'frame_walk': WALK, 'arms': {}, 'beats': {}}
 for name, prepare in ARMS:
     result['arms'][name] = rounds_of(prepare)
     result['beats'][name] = dict(counts)
-last = beat()
-result['last'] = {'assembled': last.get('assembled'), 'frame': last.get('frame'),
-                  'pixels': last.get('pixels')}
+result['last'] = {'batch_key': beat()}
 print('@RESULT@' + json.dumps(result, ensure_ascii=False))
 '''
 
@@ -88,10 +104,10 @@ OPENING_TAIL = ("mmdm.ops._switch_physics(on=False)\n"
 
 NOTES = {
     "beat_assembles": "one beat on a frame the cursor walked to just before the clock started: it"
-                      " assembles this frame's batch and hands it over, so the name and the log lines of this beat"
-                      " are the ones that get written",
-    "beat_in_hand": "one beat on the frame the batch already stands on: the gate finds the picture in"
-                    " hand, nothing is assembled and nothing is handed over",
+                      " assembles this frame's batch of bytes and hands it over, and answers the batch key the"
+                      " next beat is handed",
+    "beat_in_hand": "one beat on the frame the batch already stands on, naming the key the previous beat answered:"
+                    " the gate finds the picture in hand, nothing is assembled and nothing is handed over",
 }
 
 UNIT = "us"
@@ -122,6 +138,9 @@ def payload_of(code, stdout, stderr):
             if not (beats.get("beat_assembles") or {}).get("assembled"):
                 raise RuntimeError("no beat of the arm that walks the cursor assembled a batch, so the readings"
                                    " measure no assembly: %s" % (stdout + stderr).strip()[-800:])
+            if not (beats.get("beat_in_hand") or {}).get("in_hand"):
+                raise RuntimeError("no beat of the arm that names the held key skipped assembly, so the readings"
+                                   " measure no hand-over skip: %s" % (stdout + stderr).strip()[-800:])
             return payload
     raise RuntimeError("the measuring process printed no %s line: %s"
                        % (RESULT_MARK.strip(), (stdout + stderr).strip()[-800:]))
@@ -159,8 +178,7 @@ def measure(env):
         counts = beats.get(name) or {}
         readings["beats." + name + ".assembled"] = counts.get("assembled", 0)
         readings["beats." + name + ".in_hand"] = counts.get("in_hand", 0)
-    readings["last.frame"] = last.get("frame")
-    readings["last.pixels"] = last.get("pixels")
-    for key in ("profile", "profile_origin", "substeps", "physics", "frame", "start_frame", "end_frame"):
+    readings["last.batch_key"] = last.get("batch_key")
+    for key in ("profile", "profile_origin", "substeps", "physics", "frame", "start_frame", "max_key_frame"):
         readings["session." + key] = session.get(key)
     return {"arms": arms, "readings": readings}

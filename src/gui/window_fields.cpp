@@ -4,10 +4,13 @@
 #include "gui/panel_fields.h"
 
 #include "core/text_builder.h"
+#include "io/data_sink_text.h"
 #include "operators/calls.h"
 
 #include <algorithm>
+#include <array>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace mmdm {
@@ -19,11 +22,38 @@ namespace {
 constexpr double kTheWeightLow = 0.0;
 constexpr double kTheWeightHigh = 1.0;
 
-template <class Report> bool a_call_landed(const operators::Result<Report> &result, std::string *problem) {
-    if (result.status == operators::CallStatus::Ran && result.ok)
+class PoseHeldSink : public io::TextSink {
+  public:
+    const std::array<double, 4> *rotation() const { return rotation_count_ == 4 ? &rotation_ : nullptr; }
+
+    void key(std::string_view name) override {
+        io::TextSink::key(name);
+        key_ = name;
+    }
+
+    void begin_array() override {
+        io::TextSink::begin_array();
+        if (key_ == "rotation")
+            rotation_count_ = 0;
+    }
+
+    void number(double value) override {
+        io::TextSink::number(value);
+        if (key_ == "rotation" && rotation_count_ < 4)
+            rotation_[static_cast<std::size_t>(rotation_count_++)] = value;
+    }
+
+  private:
+    std::string_view key_;
+    std::array<double, 4> rotation_{};
+    int rotation_count_ = 0;
+};
+
+bool a_call_landed(const operators::Error &error, std::string *problem) {
+    if (!error)
         return true;
     if (problem != nullptr)
-        *problem = result.error.empty() ? operators::call_status_text(result.status, result.ok) : result.error;
+        *problem = *error;
     return false;
 }
 
@@ -33,18 +63,18 @@ template <class Report> bool a_call_landed(const operators::Result<Report> &resu
 //   onto the fixed axis) moves all four, so the whole quaternion the answer carries is shown and not only the cell that
 //   was typed. A translation cell is its own number and shows the one it landed.
 void show_confirmed_pose(PropertiesPanel &panel, const std::string &component, double typed,
-                         const operators::PoseHeld *held) {
+                         const std::array<double, 4> *rotation) {
     PanelField field;
     const bool a_rotation = panel_field_from(component, &field) && field.kind == PanelFieldKind::Pose &&
                             pose_component_is_a_rotation(field.pose);
-    if (!a_rotation || held == nullptr) {
+    if (!a_rotation || rotation == nullptr) {
         panel.show_confirmed(component, typed);
         return;
     }
-    panel.show_confirmed(pose_component_name(PoseComponent::Rx), held->rotation.x);
-    panel.show_confirmed(pose_component_name(PoseComponent::Ry), held->rotation.y);
-    panel.show_confirmed(pose_component_name(PoseComponent::Rz), held->rotation.z);
-    panel.show_confirmed(pose_component_name(PoseComponent::Rw), held->rotation.w);
+    panel.show_confirmed(pose_component_name(PoseComponent::Rx), (*rotation)[0]);
+    panel.show_confirmed(pose_component_name(PoseComponent::Ry), (*rotation)[1]);
+    panel.show_confirmed(pose_component_name(PoseComponent::Rz), (*rotation)[2]);
+    panel.show_confirmed(pose_component_name(PoseComponent::Rw), (*rotation)[3]);
 }
 
 bool MainWindow::land_a_field(const std::string &component, double value, EditPhase phase, std::string *problem) {
@@ -75,20 +105,24 @@ bool MainWindow::land_a_field(const std::string &component, double value, EditPh
     }
     const auto cells = properties_->pose_cell_numbers();
     const bool confirming = phase == EditPhase::Commit || phase == EditPhase::Blur;
-    const auto result = call(operators::op::_hold_pose{
-        .px = cells[static_cast<std::size_t>(PoseComponent::Px)],
-        .py = cells[static_cast<std::size_t>(PoseComponent::Py)],
-        .pz = cells[static_cast<std::size_t>(PoseComponent::Pz)],
-        .rx = cells[static_cast<std::size_t>(PoseComponent::Rx)],
-        .ry = cells[static_cast<std::size_t>(PoseComponent::Ry)],
-        .rz = cells[static_cast<std::size_t>(PoseComponent::Rz)],
-        .rw = cells[static_cast<std::size_t>(PoseComponent::Rw)],
-        .confirming = confirming,
-    });
+    PoseHeldSink sink;
+    const auto result = host_.call(
+        operators::op::_hold_pose{
+            .px = cells[static_cast<std::size_t>(PoseComponent::Px)],
+            .py = cells[static_cast<std::size_t>(PoseComponent::Py)],
+            .pz = cells[static_cast<std::size_t>(PoseComponent::Pz)],
+            .rx = cells[static_cast<std::size_t>(PoseComponent::Rx)],
+            .ry = cells[static_cast<std::size_t>(PoseComponent::Ry)],
+            .rz = cells[static_cast<std::size_t>(PoseComponent::Rz)],
+            .rw = cells[static_cast<std::size_t>(PoseComponent::Rw)],
+            .confirming = confirming,
+        },
+        sink);
+    remember_call(operators::op::_hold_pose::operator_name, result, sink);
     if (!a_call_landed(result, problem))
         return false;
     if (confirming)
-        show_confirmed_pose(*properties_, component, value, result.report ? &*result.report : nullptr);
+        show_confirmed_pose(*properties_, component, value, sink.rotation());
     return true;
 }
 

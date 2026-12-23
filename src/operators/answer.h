@@ -9,6 +9,7 @@
 #include "session/landing.h"
 
 #include <concepts>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -35,10 +36,6 @@ struct Writes {
     constexpr bool operator!=(const Writes &other) const { return !(*this == other); }
 };
 
-//   The handle an answer's typed values are written through: the front end that will consume the answer supplies the
-//   sink before the call, the operator writes into it while it runs, and the door appends its own keys afterwards. Nobody
-//   on this path builds text, and a number stays a number all the way to the other side. A scalar or array written with
-//   no key is the root result; nothing written is None; keys open an object result.
 struct OperatorData {
     io::DataSink *sink = nullptr;
 
@@ -48,8 +45,14 @@ struct OperatorData {
     bool writing() const { return sink != nullptr; }
     bool declaring() const { return sink != nullptr && sink->declaring(); }
 
-    //   One branch's handle: a branch this call did not take writes nothing, and a declaration takes every branch.
-    OperatorData when(bool taken) const { return (taken || declaring()) ? *this : OperatorData{}; }
+    OperatorData nullable(bool present) const {
+        if (declaring())
+            return nullable();
+        if (present)
+            return *this;
+        null();
+        return {};
+    }
 
     template <class Element> std::span<const Element> each(const std::vector<Element> &given) const {
         return io::elements(given, declaring());
@@ -112,29 +115,17 @@ struct OperatorData {
     }
 };
 
-//   The half of an answer that is not written cells: what it read, what it has to say, what it left on disk, what it
-//   wrote, and whether it judged yes. A landing takes the cells away and this half is what the door hands on, so an
-//   answer that ran and a landed answer are the same type.
-struct Verdict {
-    bool ok = true;
-    //   Why this call is not ok: the door's own refusal before it ran, or what the run itself found. Empty when ok.
-    std::string error;
+using Error = std::optional<std::string>;
 
-    void refuse(const std::string &why);
-    void refuse(const TextBuilder &why);
+struct Answer {
+    Error error;
+
+    void refuse(std::string why) { error = std::move(why); }
+    void refuse(const TextBuilder &why) { error.emplace(why.value()); }
 };
-
-struct AnswerCommon : Verdict {
-    //   Where this answer's typed values were written, as the door handed it to the implementation. It is the same
-    //   object the front end will hand over, so the C++ answer and the Python answer are one shape.
-    OperatorData data;
-};
-
-//   A call that wrote nothing.
-struct Answer : AnswerCommon {};
 
 //   A call that wrote those cells and only those: the face is the template's arguments.
-template <class... Written> struct AnswerWith : AnswerCommon {
+template <class... Written> struct AnswerWith : Answer {
     static_assert(((std::same_as<Written, EditData> || std::same_as<Written, session::View> ||
                     std::same_as<Written, session::EditStack>) &&
                    ...));
@@ -151,8 +142,6 @@ template <class... Written> struct AnswerWith : AnswerCommon {
     session::View &view() { return cell_of<session::View>(cells); }
     session::EditStack &history() { return cell_of<session::EditStack>(cells); }
 };
-
-using OperatorResult = AnswerCommon;
 
 //   The answer a call that wrote nothing hands back: a landing has no way to skip a cell an answer wrote, so the only
 //   value a refusal of an edit-data writer can carry is the one that stood when the call came in.
@@ -197,13 +186,6 @@ enum ExitCode : int {
     kRefused = 2,
     kNoSuchName = 3,
 };
-
-int exit_code_of(CallStatus status, const AnswerCommon &answer);
-
-std::string call_status_text(CallStatus status, bool ok);
-
-//   The name of one end of a call, as the table spells it.
-const char *call_status_name(CallStatus status);
 
 }
 }

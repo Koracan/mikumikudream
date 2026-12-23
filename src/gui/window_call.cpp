@@ -13,11 +13,11 @@
 namespace mmdm {
 namespace gui {
 
-void MainWindow::remember_call(const std::string &name, const operators::Verdict &answer, io::TextSink &sink) {
+void MainWindow::remember_call(const std::string &name, const operators::Error &error, io::TextSink &sink) {
     last_answer_command_ = name;
     last_answer_text_ = sink.take();
-    if (!answer.ok && !answer.error.empty()) {
-        std::fprintf(stderr, "[FAIL] %s\n", answer.error.c_str());
+    if (error && !error->empty()) {
+        std::fprintf(stderr, "[FAIL] %s\n", error->c_str());
         std::fflush(stderr);
     }
 }

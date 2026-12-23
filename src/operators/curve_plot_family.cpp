@@ -7,9 +7,8 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <string>
-#include <utility>
-#include <vector>
 
 namespace mmdm {
 namespace operators {
@@ -22,76 +21,50 @@ std::string analysis_curve_help() {
 
 namespace {
 
-struct CurvePlotCells {
-    CurveRect rect;
-    CurvePoint point1;
-    CurvePoint point2;
-    std::array<CurvePoint, curve_polyline_size()> points{};
-    bool has_pointer = false;
-    long long hit = 0;
-    bool reaches = false;
-    bool has_draft = false;
-    InterpolationCurve drafted;
-};
-
-void write_a_point(OperatorData &data, const CurvePoint &point) {
+void write_a_point(OperatorData data, const CurvePoint &point) {
     data.key("x").number(point.x);
     data.key("y").number(point.y);
 }
 
-void write_curve_plot_data(OperatorData &data, const CurvePlotCells &cells) {
+void write_curve_plot_data(OperatorData data, const CurveRect &rect, const CurvePoint &point1, const CurvePoint &point2,
+                           const std::array<CurvePoint, curve_polyline_size()> &points,
+                           const std::optional<long long> &hit, const std::optional<bool> &reaches,
+                           const std::optional<InterpolationCurve> &drafted) {
     data.key("plot").begin_object();
-    data.key("x").number(cells.rect.left);
-    data.key("y").number(cells.rect.top);
-    data.key("width").number(cells.rect.width);
-    data.key("height").number(cells.rect.height);
+    data.key("x").number(rect.left);
+    data.key("y").number(rect.top);
+    data.key("width").number(rect.width);
+    data.key("height").number(rect.height);
     data.end_object();
     data.key("point1").begin_object();
-    write_a_point(data, cells.point1);
+    write_a_point(data, point1);
     data.end_object();
     data.key("point2").begin_object();
-    write_a_point(data, cells.point2);
+    write_a_point(data, point2);
     data.end_object();
     data.key("points").begin_array();
-    for (const CurvePoint &point : cells.points) {
+    for (const CurvePoint &point : points) {
         data.begin_object();
         write_a_point(data, point);
         data.end_object();
     }
     data.end_array();
-    const OperatorData pointer = data.when(cells.has_pointer);
-    pointer.key("hit").integer(cells.hit);
-    pointer.key("reaches").truth(cells.reaches);
-    const OperatorData draft = data.when(cells.has_draft);
-    draft.key("drafted").begin_array();
-    draft.integer(cells.drafted.x1);
-    draft.integer(cells.drafted.y1);
-    draft.integer(cells.drafted.x2);
-    draft.integer(cells.drafted.y2);
+    data.key("hit").nullable(hit.has_value()).integer(hit.value_or(0));
+    data.key("reaches").nullable(reaches.has_value()).truth(reaches.value_or(false));
+    const OperatorData draft = data.key("drafted").nullable(drafted.has_value());
+    const InterpolationCurve curve = drafted.value_or(InterpolationCurve{});
+    draft.begin_array();
+    draft.integer(curve.x1);
+    draft.integer(curve.y1);
+    draft.integer(curve.x2);
+    draft.integer(curve.y2);
     draft.end_array();
 }
 
 void declare_curve_plot_data(io::DataSink &sink) {
-    OperatorData data(sink);
-    write_curve_plot_data(data, CurvePlotCells{});
-}
-
-CurvePlotCells curve_plot_cells_of(const InterpolationCurve &curve, int width, int height, const CurvePoint &pointer,
-                                   bool a_pointer, int handle) {
-    CurvePlotCells cells;
-    cells.rect = curve_plot_rect(curve_plot_side(width, height));
-    cells.point1 = curve_handle_point(cells.rect, curve, 1);
-    cells.point2 = curve_handle_point(cells.rect, curve, 2);
-    curve_polyline(cells.rect, curve, cells.points.data());
-    cells.has_pointer = a_pointer;
-    cells.drafted = curve;
-    if (!a_pointer)
-        return cells;
-    cells.hit = curve_handle_at(cells.rect, curve, pointer);
-    cells.reaches = curve_reaches_plot(cells.rect, pointer);
-    cells.drafted = curve_dragged_to(cells.rect, curve, handle, pointer);
-    cells.has_draft = handle != 0 && cells.reaches;
-    return cells;
+    const std::array<CurvePoint, curve_polyline_size()> points{};
+    write_curve_plot_data(OperatorData(sink), CurveRect{}, CurvePoint{}, CurvePoint{}, points, std::nullopt,
+                          std::nullopt, std::nullopt);
 }
 
 //   The four numbers a call gives, read in full before anything is answered: the refusal names the parameter it refused.
@@ -134,9 +107,22 @@ Answer curve_plot_read(const op::curve_plot &args, OperatorData data, const Edit
     const PlotPair &extent = *args.extent;
     const bool a_pointer = static_cast<bool>(args.point);
     const PlotPair pointer = args.point.value_or({});
-    write_curve_plot_data(data,
-                          curve_plot_cells_of(curve, a_pixel(extent[0]), a_pixel(extent[1]),
-                                              CurvePoint{pointer[0], pointer[1]}, a_pointer, static_cast<int>(handle)));
+    const CurveRect rect = curve_plot_rect(curve_plot_side(a_pixel(extent[0]), a_pixel(extent[1])));
+    const CurvePoint point1 = curve_handle_point(rect, curve, 1);
+    const CurvePoint point2 = curve_handle_point(rect, curve, 2);
+    std::array<CurvePoint, curve_polyline_size()> points{};
+    curve_polyline(rect, curve, points.data());
+    const CurvePoint pointer_point{pointer[0], pointer[1]};
+    std::optional<long long> hit;
+    std::optional<bool> reaches;
+    std::optional<InterpolationCurve> drafted;
+    if (a_pointer) {
+        hit = static_cast<long long>(curve_handle_at(rect, curve, pointer_point));
+        reaches = curve_reaches_plot(rect, pointer_point);
+        if (handle != 0 && *reaches)
+            drafted = curve_dragged_to(rect, curve, static_cast<int>(handle), pointer_point);
+    }
+    write_curve_plot_data(data, rect, point1, point2, points, hit, reaches, drafted);
     return answer;
 }
 

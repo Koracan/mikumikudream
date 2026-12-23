@@ -44,8 +44,6 @@ Mat4 capture_world_of(const ModelAsset &asset, const ModelEvaluation &pose, cons
     return pose.bones[static_cast<std::size_t>(bone)].world;
 }
 
-void declare_no_data(io::DataSink &) {}
-
 //   The pose this frame's picture shows, made the goal of one chain: the end bone's world position lands in the goal
 //   cell's translation, and - for a goal whose home carries an orientation - the turn that keeps the end bone's
 //   orientation lands in its rotation. The write goes through the one door a key is written through, so one call is one
@@ -194,7 +192,7 @@ AnswerWith<EditData> ik_snapshot_written(const op::ik_snapshot &args, const Edit
 
 }
 
-MMDM_BIND(ik_snapshot, ik_snapshot_written, nullptr, declare_no_data,
+MMDM_BIND(ik_snapshot, ik_snapshot_written, nullptr, declare_nothing,
           "make the pose this frame shows the goal of one IK chain, so the chain starts from where the arm "
           "already stands instead of the rest pose: the end bone's world position becomes the goal value's "
           "translation (a derived chain keeps it in that bone's own key, a generated chain in that controller's "

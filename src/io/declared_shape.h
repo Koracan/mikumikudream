@@ -1,7 +1,5 @@
 #pragma once
 
-#include "io/data_sink_declaring.h"
-
 #include <string>
 #include <vector>
 
@@ -17,10 +15,6 @@ struct DeclaredNode {
     std::vector<DeclaredNode> fields;
     std::vector<DeclaredNode> element;
 };
-
-//   A declared shape read as one tree: 'a.b' is a key of an object, 'a[]' is one element of a list and 'a[].b' is a key
-//   of the object each element of that list carries; a path of '' is the root value itself.
-DeclaredNode declared_shape(const std::vector<DeclaringSink::Written> &written);
 
 //   The Python word one declared kind is spelled with, so the module, its stub and the answer's own help page take the
 //   word from the declaration instead of keeping a table beside it.

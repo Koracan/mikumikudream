@@ -2,11 +2,11 @@
 
 ## 0. 用法
 
-Python 侧怎么调由算子自己说：`help(mmdm.ops.<名字>)` 给签名、每条参数一句、写什么，以及 `Returns: {...}`——答案形状的平铺 Python 类型表达式，那个答案类自己也带着同一条。散文在 `tools/package_docs/skill_prose.md`，随包只剩 `docs/SKILL.md` 与 `docs/CONTROL-PORT.md`。
+Python 侧怎么调由算子自己说：`help(mmdm.ops.<名字>)` 给签名、每条参数一句、写什么，以及 `Returns:`——答案形状的平铺 Python 类型表达式。普通命令成功时答 `None`，读数直接答标量、列表或带键对象，被拒绝仍抛异常。对象带固定键集合，缺值为 `null`（Python `None`）；空集合 `[]` 与 `null` 不混用；多项共同有无的对象整体可空。`state()` 顶层 `model` 是 `None` 或 `{index, identity, name, path, bones, has_motion}`。散文在 `tools/package_docs/skill_prose.md`，随包只剩 `docs/SKILL.md` 与 `docs/CONTROL-PORT.md`。
 
 ## 1. 窗口刷新
 
-控件与视口不随算子调用立即刷新：脚本收尾时窗口发布一次，视口按窗口自己的拍子走。脚本中途要最新的控件调 `mmdm.window.refresh_widgets()`，要视口调 `beat`。
+控件与视口不随算子调用立即刷新：脚本收尾时窗口发布一次，视口按窗口自己的拍子走。脚本中途要最新的控件调 `mmdm.window.refresh_widgets()`，要视口调 `beat`；`beat` 答这一拍批次的键，把上次答的键作为 `held` 传回可跳过重装视口已持有的批次。
 
 ## 2. 取表
 
@@ -35,12 +35,7 @@ Python 侧怎么调由算子自己说：`help(mmdm.ops.<名字>)` 给签名、�
     "summary": string,   // 整句
     "visible": bool,   // false = 内部/验收条目：可调用，包内 SKILL.md 的清单不列它
     "writes": [string],   // edit_data / view / history；空 = 哪个值都不写（不是 undo 的一步、也不落盘）
-    "data": {   // 这条答复里 data 那一格的声明
-      "purpose": string,
-      "shapeless": string,   // 非空 = 只有 console：那一格装的是这一跑打印的对象，没有可声明的键
-      "one_key_two_kinds": string,   // 非空 = 键照旧声明与对账，只不判类型（同名键这里是数、那里是文本）
-      "fields": [field]   // 空 = 这条答复没有 data 那一格；对象把它的键写在 field.fields 里
-    },
+    "data": shape,   // 这条答复的声明；根 type 为 none 时成功答 None
     // name 不带 --，Python 侧直接做关键字；values 空 = 自由取值，switch 的 values 是 "true,false"
     "params": [{"name":string, "required":bool, "help":string, "values":[string], "type":string}]
   }],
@@ -54,7 +49,13 @@ Python 侧怎么调由算子自己说：`help(mmdm.ops.<名字>)` 给签名、�
 }
 
 exitCode = {"name":string, "code":number, "outcomes":string, "meaning":string}
-field    = {"name":string, "type":string, "optional":bool, "help":string, "fields":[field]}
+shape = {
+  "name": string,       // 只有对象字段带；根与列表元素不带
+  "type": string,       // object / list / string / int / number / bool / null / none / any
+  "nullable": bool,     // 值本身可以是 null
+  "element": shape,     // 仅 type = list：元素的形状
+  "fields": [shape]     // type = object 的字段，按声明顺序；其它类型为空
+}
 ```
 
-`data` 那一格是声明：`help()` 里那条 `Returns:` 行由它渲染，键名与类型一个都不手写。这份声明就是答案自己的 writer，门把同一个函数对着真的 sink 跑一遍得到答案，所以声明与答案之间没有第二份事实可对；渲染出来的那条表达式与声明是否一致，由 `tests/modules/test_187_the_answer_row_is_in_the_help.py` 自己从这棵 `data` 树再拼一遍来对账。
+`data` 来自算子写入 `DeclaringSink` 的结果，`--api-json`、`help()` 的 `Returns:` 和答案类的 `__doc__` 都从这棵树渲染，所以声明与答案之间没有第二份事实。`nullable` 的对象、列表或标量在 Python 侧写作 `T | None`；对象字段固定，缺值为 `null`（Python `None`），空集合 `[]` 与 `null` 不混用。

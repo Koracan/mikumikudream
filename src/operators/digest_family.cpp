@@ -146,67 +146,46 @@ BytesOfOneScope bytes_of_one_scope(ScopeReport scope, const EditData &edit) {
     return out;
 }
 
-//   The timeline's cells: the start frame the edit data's own cell carries, the frame rate, and the last frame the
-//   keys of every motion and of the camera track reach, beside the camera track itself.
-struct TimelineCells {
-    int start_frame = 0;
-    int fps = 0;
-    int max_key_frame = 0;
-    std::size_t camera_keys = 0;
-    int camera_end = -1;
-};
+void write_digest_data(OperatorData data, const std::string &value) { data.text(value); }
 
-void declare_digest_data(io::DataSink &sink) {
-    OperatorData data(sink);
-    data.text(std::string());
+void declare_digest_data(io::DataSink &sink) { write_digest_data(OperatorData(sink), std::string()); }
+
+void write_timeline_data(OperatorData data, long long start_frame, long long fps, long long max_key_frame,
+                         long long camera_key_count, long long camera_end) {
+    data.key("start_frame").integer(start_frame);
+    data.key("fps").integer(fps);
+    data.key("max_key_frame").integer(max_key_frame);
+    data.key("camera_keys").integer(camera_key_count);
+    data.key("camera_end").integer(camera_end);
 }
 
-void write_timeline_data(OperatorData &data, const TimelineCells &cells) {
-    data.key("start_frame").integer(cells.start_frame);
-    data.key("fps").integer(cells.fps);
-    data.key("max_key_frame").integer(cells.max_key_frame);
-    data.key("camera_keys").integer(static_cast<long long>(cells.camera_keys));
-    data.key("camera_end").integer(cells.camera_end);
-}
+void declare_timeline_data(io::DataSink &sink) { write_timeline_data(OperatorData(sink), 0, 0, 0, 0, -1); }
 
-void declare_timeline_data(io::DataSink &sink) {
-    OperatorData data(sink);
-    write_timeline_data(data, TimelineCells{});
-}
-
-//   One call's digest answer, filled once and said by the one digest reading.
-struct DigestOfACall {
-    std::string value;
-    bool ok = true;
-    std::string refusal;
-};
-
-DigestOfACall digest_of_a_call(const op::digest &params, const EditData &edit, const session::View &view) {
-    DigestOfACall out;
+Answer digest_of_session(const op::digest &params, OperatorData data, const EditData &edit, const session::View &view,
+                         const session::EditStack &) {
+    Answer answer;
     const std::string op = "digest";
     std::string named;
     if (!a_pinned_text(*params.scope, &named)) {
-        out.ok = false;
-        out.refusal = TextBuilder()
+        answer.refuse(TextBuilder()
                           .literal(op)
                           .literal(": refusing: scope is required and it names which bytes to digest (it declares: ")
                           .literal(joined(names_of_scopes(), " / "))
                           .literal("); nothing was computed")
-                          .take();
-        return out;
+                          .take());
+        return answer;
     }
     ScopeReport scope = ScopeReport::EditData;
     if (!scope_this_call_names(named, &scope)) {
-        out.ok = false;
-        out.refusal = TextBuilder()
+        answer.refuse(TextBuilder()
                           .literal(op)
                           .literal(": refusing: '")
                           .literal(named)
                           .literal("' is not one of the scopes this operator digests (scope declares: ")
                           .literal(joined(names_of_scopes(), " / "))
                           .literal(") - an unknown name is refused by name rather than guessed; nothing was computed")
-                          .take();
-        return out;
+                          .take());
+        return answer;
     }
     const int standing = display_frame(edit, view);
     if (params.frame && *params.frame != standing) {
@@ -217,9 +196,8 @@ DigestOfACall digest_of_a_call(const op::digest &params, const EditData &edit, c
             why.literal("(no frame has been evaluated yet)");
         else
             why.integer(standing);
-        out.ok = false;
-        out.refusal = pin_refused(why).take();
-        return out;
+        answer.refuse(pin_refused(why).take());
+        return answer;
     }
     if (params.start_frame && *params.start_frame != static_cast<long long>(edit.start_frame())) {
         const long long pin = *params.start_frame;
@@ -229,9 +207,8 @@ DigestOfACall digest_of_a_call(const op::digest &params, const EditData &edit, c
             .integer(pin)
             .literal(" but this session says ")
             .integer(edit.start_frame());
-        out.ok = false;
-        out.refusal = pin_refused(why).take();
-        return out;
+        answer.refuse(pin_refused(why).take());
+        return answer;
     }
     const std::string_view pinned_preview = params.preview.value_or(std::string_view{});
     if (!a_pinned_preview_is_this_sessions(view, pinned_preview)) {
@@ -241,22 +218,20 @@ DigestOfACall digest_of_a_call(const op::digest &params, const EditData &edit, c
             .literal(pinned_preview)
             .literal(" but this session says ")
             .literal(view.preview());
-        out.ok = false;
-        out.refusal = pin_refused(why).take();
-        return out;
+        answer.refuse(pin_refused(why).take());
+        return answer;
     }
     const BytesOfOneScope bytes = bytes_of_one_scope(scope, edit);
     if (!bytes.problem.empty()) {
-        out.ok = false;
-        out.refusal = TextBuilder()
+        answer.refuse(TextBuilder()
                           .literal(op)
                           .literal(": the ")
                           .literal(named)
                           .literal(" digest cannot be computed (")
                           .literal(bytes.problem)
                           .literal("); nothing was computed")
-                          .take();
-        return out;
+                          .take());
+        return answer;
     }
     if (!a_sha256_shape(bytes.value)) {
         TextBuilder why;
@@ -271,28 +246,11 @@ DigestOfACall digest_of_a_call(const op::digest &params, const EditData &edit, c
             why.literal(bytes.value);
         why.literal(") - a value that is not 64 lowercase hex digits is not a digest this operator hands out, so it is"
                     " refused instead of being handed out");
-        out.ok = false;
-        out.refusal = why.take();
-        return out;
-    }
-    out.value = bytes.value;
-    return out;
-}
-
-Answer an_answer_of_digest(const DigestOfACall &computed, OperatorData data) {
-    Answer answer;
-    if (!computed.ok) {
-        answer.refuse(computed.refusal);
+        answer.refuse(why.take());
         return answer;
     }
-    data.text(computed.value);
+    write_digest_data(data, bytes.value);
     return answer;
-}
-
-//   The reading-shaped face of the content digest: the scope, the value and the frame of it.
-Answer digest_of_session(const op::digest &params, OperatorData data, const EditData &edit, const session::View &view,
-                         const session::EditStack &) {
-    return an_answer_of_digest(digest_of_a_call(params, edit, view), data);
 }
 
 //   The timeline itself: the start frame and the frame rate the edit data's own cell carries, the last frame the keys
@@ -301,13 +259,10 @@ Answer digest_of_session(const op::digest &params, OperatorData data, const Edit
 Answer timeline_of_session(const op::timeline &, OperatorData data, const EditData &edit, const session::View &,
                            const session::EditStack &) {
     const TimelineValue &timeline_value = edit.project().timeline();
-    TimelineCells cells;
-    cells.start_frame = static_cast<int>(timeline_value.start_frame());
-    cells.fps = timeline_value.fps();
-    cells.max_key_frame = static_cast<int>(max_key_frame(edit));
-    cells.camera_keys = camera_keys(edit);
-    cells.camera_end = cells.camera_keys == 0 ? -1 : static_cast<int>(camera_track_end(edit));
-    write_timeline_data(data, cells);
+    const long long camera_key_count = static_cast<long long>(camera_keys(edit));
+    write_timeline_data(data, static_cast<long long>(timeline_value.start_frame()),
+                        static_cast<long long>(timeline_value.fps()), static_cast<long long>(max_key_frame(edit)),
+                        camera_key_count, camera_key_count == 0 ? -1 : static_cast<long long>(camera_track_end(edit)));
     Answer answer;
     return answer;
 }

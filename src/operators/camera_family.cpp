@@ -15,8 +15,6 @@ std::string camera_interpolation_help() {
 
 namespace {
 
-void declare_none(io::DataSink &) {}
-
 AnswerWith<EditData> camera_key_set(const op::camera_set_key &params, const EditData &edit, const session::View &,
                                     const session::EditStack &) {
     return camera_key_written(params.operator_name, params, edit);
@@ -24,7 +22,7 @@ AnswerWith<EditData> camera_key_set(const op::camera_set_key &params, const Edit
 
 }
 
-MMDM_BIND(camera_set_key, camera_key_set, nullptr, declare_none,
+MMDM_BIND(camera_set_key, camera_key_set, nullptr, declare_nothing,
           "insert or replace one camera key of the scene's track at one frame, leaving every other camera key "
           "untouched. The camera track belongs to the scene and not to any model")
 

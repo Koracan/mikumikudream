@@ -116,7 +116,7 @@ def _import_model(model, directory, work, index, notes):
               reason)
         return None
     imported = Imported()
-    imported.identity = added['identity']
+    imported.identity = added
     _call('set_frame', frame=0)
     _call('_select_model')
     imported.bone_names_over = tracks.names_over(model)
@@ -196,8 +196,8 @@ def import_project(path):
             bone_keys += landed.bone_keys
             morph_keys += landed.morph_keys
             ik_keys += landed.ik_keys
-        camera_path, camera_keys = _camera_file(project, work)
-        _call('open_camera', path=camera_path)
+        camera_path, _ = _camera_file(project, work)
+        camera_keys = _call('open_camera', path=camera_path)['camera_keys']
         _call('_switch_physics', on=project.physics_on)
         _call('set_frame', frame=0)
     finally:

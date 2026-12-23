@@ -374,28 +374,6 @@ HandlesReading handles_of(const EditData &edit, const session::View &view, Frame
 
 namespace {
 
-ModelUsageReading model_usage_of(const EditData &edit, const session::View &view, FrameIndex frame,
-                                 std::vector<std::string> *notes) {
-    ModelUsageReading out;
-    const SkeletonEvaluator &machine = machine_of(edit, view, frame);
-    std::vector<Identity> identities;
-    identities.reserve(edit.models());
-    for (std::size_t model = 0; model < edit.models(); model++) {
-        const Model *held = edit.model_at(model);
-        identities.push_back(held == nullptr ? Identity() : held->identity());
-    }
-    const std::vector<values::ModelUsageRow> rows = values::model_usage_rows(machine, identities, notes);
-    const values::ModelUsageTotals totals = values::model_usage_totals(machine);
-    out.rows = values::model_usage_rebuild_json(rows);
-    out.columns = values::model_usage_rebuild_columns(rows, totals);
-    out.runtime_builds = totals.runtime_builds;
-    out.sampler_builds = totals.sampler_builds;
-    out.skins = totals.skins;
-    out.world_matrix_updates = totals.world_matrix_updates;
-    out.after_physics_world_matrix_updates = totals.after_physics_world_matrix_updates;
-    return out;
-}
-
 //   The bones of one frame written out as one JSON object per line, the temporary file renamed into place only once the
 //   whole text is on disk: a half product is never left behind under the name the call asked for.
 BonesReading bones_of(const EditData &edit, const session::View &view, const std::string &path,
@@ -599,7 +577,7 @@ void write_ik_switch_cell_data(OperatorData data, const IkSwitchCellReading &ik)
     data.key("switch_bone").text(ik.switch_bone);
     data.key("driven").truth(ik.driven);
     data.key("switch_keys").begin_array();
-    for (const FrameIndex key : ik.switch_keys)
+    for (const FrameIndex key : data.each(ik.switch_keys))
         data.integer(static_cast<long long>(key));
     data.end_array();
     data.key("problem").text(ik.problem);
@@ -615,16 +593,16 @@ void write_external_parent_cell_data(OperatorData data, const ExternalParentCell
     data.key("alive").truth(cell.alive);
     data.key("has_record").truth(cell.has_record);
     data.key("bindings").begin_array();
-    for (const FrameIndex frame : cell.bindings)
+    for (const FrameIndex frame : data.each(cell.bindings))
         data.integer(static_cast<long long>(frame));
     data.end_array();
     data.key("models").begin_array();
-    for (const ExternalParentTargetModelReading &model : cell.models) {
+    for (const ExternalParentTargetModelReading &model : data.each(cell.models)) {
         data.begin_object();
         data.key("model").text(model.model);
         data.key("label").text(model.label);
         data.key("ring").begin_array();
-        for (const std::string &bone : model.ring)
+        for (const std::string &bone : data.each(model.ring))
             data.text(bone);
         data.end_array();
         data.end_object();
@@ -633,22 +611,24 @@ void write_external_parent_cell_data(OperatorData data, const ExternalParentCell
     data.key("problem").text(cell.problem);
 }
 
-void write_properties_data(OperatorData data, const PropertiesReading &reading) {
-    data.key("frame").integer(reading.frame);
+void write_properties_data(OperatorData data, long long frame, const PoseReading &pose, const MorphWeightReading &morph,
+                           const CameraFramingReading &camera, const IkSwitchCellReading &ik,
+                           const ExternalParentCellReading &external_parent) {
+    data.key("frame").integer(frame);
     data.key("pose").begin_object();
-    write_pose_data(data, reading.pose);
+    write_pose_data(data, pose);
     data.end_object();
     data.key("morph").begin_object();
-    write_morph_weight_data(data, reading.morph);
+    write_morph_weight_data(data, morph);
     data.end_object();
     data.key("camera").begin_object();
-    write_camera_framing_data(data, reading.camera);
+    write_camera_framing_data(data, camera);
     data.end_object();
     data.key("ik").begin_object();
-    write_ik_switch_cell_data(data, reading.ik);
+    write_ik_switch_cell_data(data, ik);
     data.end_object();
     data.key("external_parent").begin_object();
-    write_external_parent_cell_data(data, reading.external_parent);
+    write_external_parent_cell_data(data, external_parent);
     data.end_object();
 }
 
@@ -661,7 +641,7 @@ void write_handle_family_data(OperatorData data, const values::GizmoHandleGeomet
     data.key("pivot_screen").begin_array().number(family.pivot_screen.x).number(family.pivot_screen.y).end_array();
     data.key("degenerate_count").integer(family.degenerate_count);
     data.key("candidates").begin_array();
-    for (const values::GizmoHitCandidate &candidate : family.candidates) {
+    for (const values::GizmoHitCandidate &candidate : data.each(family.candidates)) {
         data.begin_object();
         data.key("handle").text(candidate.name);
         data.key("screen_a").begin_array().number(candidate.screen_a.x).number(candidate.screen_a.y).end_array();
@@ -675,7 +655,7 @@ void write_handle_family_data(OperatorData data, const values::GizmoHandleGeomet
             .number(candidate.axis.z)
             .end_array();
         data.key("path").begin_array();
-        for (const Vec2 p : candidate.path)
+        for (const Vec2 p : data.each(candidate.path))
             data.begin_array().number(p.x).number(p.y).end_array();
         data.end_array();
         data.key("degenerate").truth(candidate.degenerate);
@@ -750,21 +730,39 @@ void write_handles_data(OperatorData data, const HandlesReading &handles) {
 //   What rebuilding each model cost: the rows the evaluator wrote (its own product, kept as the text it is), the column
 //   line of those rows, and the batch sums. The lines that come with the rows are the evaluator's words, so they land in
 //   notes.
-void write_model_usage_data(OperatorData data, const ModelUsageReading &usage, const std::vector<std::string> &notes) {
-    data.key("model_usage_rows").text(usage.rows);
-    data.key("columns").text(usage.columns);
-    data.key("runtime_builds").integer(usage.runtime_builds);
-    data.key("sampler_builds").integer(usage.sampler_builds);
-    data.key("skins").integer(usage.skins);
-    data.key("world_matrix_updates").integer(usage.world_matrix_updates);
-    data.key("after_physics_world_matrix_updates").integer(usage.after_physics_world_matrix_updates);
+void write_model_usage_data(OperatorData data, const std::vector<values::ModelUsageRow> &rows,
+                            const values::ModelUsageTotals &totals, const std::vector<std::string> &notes) {
+    data.key("model_usage_rows").text(values::model_usage_rebuild_json(rows));
+    data.key("columns").text(values::model_usage_rebuild_columns(rows, totals));
+    data.key("runtime_builds").integer(totals.runtime_builds);
+    data.key("sampler_builds").integer(totals.sampler_builds);
+    data.key("skins").integer(totals.skins);
+    data.key("world_matrix_updates").integer(totals.world_matrix_updates);
+    data.key("after_physics_world_matrix_updates").integer(totals.after_physics_world_matrix_updates);
     data.key("notes").begin_array();
-    for (const std::string &note : notes)
+    for (const std::string &note : data.each(notes))
         data.text(note);
     data.end_array();
 }
 
-void declare_no_data(io::DataSink &) {}
+void declare_properties_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_properties_data(data, 0, PoseReading{}, MorphWeightReading{}, CameraFramingReading{}, IkSwitchCellReading{},
+                          ExternalParentCellReading{});
+}
+
+void declare_handles_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    write_handles_data(data, HandlesReading{});
+}
+
+void declare_model_usage_data(io::DataSink &sink) {
+    OperatorData data(sink);
+    const std::vector<values::ModelUsageRow> rows;
+    const values::ModelUsageTotals totals;
+    const std::vector<std::string> notes;
+    write_model_usage_data(data, rows, totals, notes);
+}
 
 }
 
@@ -817,16 +815,14 @@ IkSwitchCellReading ik_switch_of(const EditData &edit, const session::View &view
     return out;
 }
 
-Answer properties_of_selection(const op::properties &, ReportTo<PropertiesReport> output, const EditData &edit,
+Answer properties_of_selection(const op::properties &, OperatorData data, const EditData &edit,
                                const session::View &view, const session::EditStack &) {
     bind_assets(edit);
     const FrameIndex frame = frame_this_session_stands_on(edit, view);
-    PropertiesReading reading;
-    reading.frame = static_cast<int>(frame);
-    reading.pose = pose_of_the_selection(edit, view, frame);
-    reading.morph = morph_weight_of(edit, view, frame);
-    reading.camera = camera_framing_of(edit, view, frame);
-    reading.ik = ik_switch_of(edit, view, frame);
+    const PoseReading pose = pose_of_the_selection(edit, view, frame);
+    const MorphWeightReading morph = morph_weight_of(edit, view, frame);
+    const CameraFramingReading camera = camera_framing_of(edit, view, frame);
+    const IkSwitchCellReading ik = ik_switch_of(edit, view, frame);
     //   The external parent cell stands on the selected node: a bone of this model, or the controller the model's own
     //   chain plan names. Which node that is, is the selection's answer; where it hangs on is the track's, read in one
     //   place - the same one the write refuses from.
@@ -838,14 +834,14 @@ Answer properties_of_selection(const op::properties &, ReportTo<PropertiesReport
         node = asset->skeleton.bones[static_cast<std::size_t>(bone)].name;
     else
         node = view.selection().controller;
-    reading.external_parent = external_parent_cell_of(edit, model, node, frame);
-    output(PropertiesReport{reading});
+    const ExternalParentCellReading external_parent = external_parent_cell_of(edit, model, node, frame);
+    write_properties_data(data, static_cast<long long>(frame), pose, morph, camera, ik, external_parent);
     return Answer();
 }
 
 //   The pixel pair this reading lays its handles out on is the pair the call itself names: the canvas belongs to the
 //   front end that asked, and this layer reaches no widget.
-Answer handles_over_selection(const op::_handles &params, ReportTo<HandlesReport> output, const EditData &edit,
+Answer handles_over_selection(const op::_handles &params, OperatorData data, const EditData &edit,
                               const session::View &view, const session::EditStack &) {
     Answer answer;
     std::string no_canvas;
@@ -856,21 +852,29 @@ Answer handles_over_selection(const op::_handles &params, ReportTo<HandlesReport
     }
     bind_assets(edit);
     const FrameIndex frame = frame_this_session_stands_on(edit, view);
-    output(HandlesReport{handles_of(edit, view, frame, site)});
+    write_handles_data(data, handles_of(edit, view, frame, site));
     return answer;
 }
 
-Answer cost_of_each_model(const op::_model_usage &, ReportTo<ModelUsageReport> output, const EditData &edit,
-                          const session::View &view, const session::EditStack &) {
+Answer cost_of_each_model(const op::_model_usage &, OperatorData data, const EditData &edit, const session::View &view,
+                          const session::EditStack &) {
     bind_assets(edit);
     const FrameIndex frame = frame_this_session_stands_on(edit, view);
+    const SkeletonEvaluator &machine = machine_of(edit, view, frame);
+    std::vector<Identity> identities;
+    identities.reserve(edit.models());
+    for (std::size_t model = 0; model < edit.models(); model++) {
+        const Model *held = edit.model_at(model);
+        identities.push_back(held == nullptr ? Identity() : held->identity());
+    }
     std::vector<std::string> notes;
-    ModelUsageReading usage = model_usage_of(edit, view, frame, &notes);
-    output(ModelUsageReport{std::move(usage), std::move(notes)});
+    const std::vector<values::ModelUsageRow> rows = values::model_usage_rows(machine, identities, &notes);
+    const values::ModelUsageTotals totals = values::model_usage_totals(machine);
+    write_model_usage_data(data, rows, totals, notes);
     return Answer();
 }
 
-Answer bones_of_one_frame(const op::dump_bones &params, OperatorData, const EditData &edit, const session::View &view,
+Answer bones_of_one_frame(const op::dump_bones &params, const EditData &edit, const session::View &view,
                           const session::EditStack &) {
     Answer answer;
     bind_assets(edit);
@@ -884,12 +888,6 @@ Answer bones_of_one_frame(const op::dump_bones &params, OperatorData, const Edit
     return answer;
 }
 
-void PropertiesReport::write(OperatorData data) const { write_properties_data(data, reading); }
-
-void HandlesReport::write(OperatorData data) const { write_handles_data(data, handles); }
-
-void ModelUsageReport::write(OperatorData data) const { write_model_usage_data(data, usage, notes); }
-
 std::string dump_bones_format_help() {
     return TextBuilder()
         .literal(kTheOneShapeTheBoneExitWrites)
@@ -899,23 +897,23 @@ std::string dump_bones_format_help() {
 
 std::vector<std::string> dump_bones_format_choices() { return {kTheOneShapeTheBoneExitWrites}; }
 
-MMDM_BIND(properties, properties_of_selection, nullptr, declare_report<Report>,
+MMDM_BIND(properties, properties_of_selection, nullptr, declare_properties_data,
           "the frame and the numbers for the selection at it: the selected bone's or controller's pose, the "
           "selected morph's weight, the scene camera's framing, the IK switch cell the selection stands on, and "
           "the external parent cell the selection stands on. Reading them assembles nothing")
 
-MMDM_BIND(_handles, handles_over_selection, nullptr, declare_report<Report>,
+MMDM_BIND(_handles, handles_over_selection, nullptr, declare_handles_data,
           "the handles drawn over the selection at this frame: which families are drawn, the screen-space "
           "geometry of each family (its pivot, every candidate's two points and radius, and whether it is "
           "degenerate), the camera gizmo drawn over the scene camera, and the camera this view lays the frame out "
           "by. The call names the pixel pair it reads; it writes nothing")
 
-MMDM_BIND(_model_usage, cost_of_each_model, nullptr, declare_report<Report>,
+MMDM_BIND(_model_usage, cost_of_each_model, nullptr, declare_model_usage_data,
           "what rebuilding each model of this scene has cost so far: one row per model in scene order, with the "
           "state it was built with, the sampler bound to its motion, and the two batch sums of those rows. A "
           "model's skin count is not included")
 
-MMDM_BIND(dump_bones, bones_of_one_frame, nullptr, declare_no_data,
+MMDM_BIND(dump_bones, bones_of_one_frame, nullptr, declare_nothing,
           "write the bones of the frame this session stands on to a JSONL file: one JSON object per bone, "
           "carrying that bone's world matrix")
 

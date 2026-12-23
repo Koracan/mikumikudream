@@ -151,11 +151,9 @@ json::Value a_node_of_every_kind() {
     return node;
 }
 
-void declare_a_node(io::DataSink &sink) {
-    OperatorData data(sink);
-    data.key("document");
-    write_a_node(data, a_node_of_every_kind());
-}
+void write_document(OperatorData data, const json::Value &document) { write_a_node(data.key("document"), document); }
+
+void declare_a_node(io::DataSink &sink) { write_document(OperatorData(sink), a_node_of_every_kind()); }
 
 Answer json_echo(const op::_json_echo &params, OperatorData data, const EditData &, const session::View &,
                  const session::EditStack &) {
@@ -174,8 +172,7 @@ Answer json_echo(const op::_json_echo &params, OperatorData data, const EditData
         answer.refuse(why);
         return answer;
     }
-    data.key("document");
-    write_a_node(data, document);
+    write_document(data, document);
     return answer;
 }
 

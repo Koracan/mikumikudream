@@ -276,11 +276,10 @@ void PropertiesPanel::set_cancel_callback(std::function<void(const std::string &
 //   naming an empty model or zero bones. The two lines of the pages name the bone, the morph and the camera the answers
 //   stand on, and they are read here rather than kept, so a new language is the same answers read again.
 void PropertiesPanel::refresh_lines() {
-    const bool has_model = state_reading_.truth_cell("has_model");
-    const QString model_cell =
-        has_model ? QString::fromStdString(state_reading_.text_cell("model_name")) : mmdm::gui::tr("prop.none");
-    const QString bones_cell =
-        has_model ? QString::number(state_reading_.integer_cell("bones", 0)) : mmdm::gui::tr("prop.none");
+    const Reading model = state_reading_.section("model");
+    const bool has_model = state_reading_.has_section("model");
+    const QString model_cell = has_model ? QString::fromStdString(model.text_cell("name")) : mmdm::gui::tr("prop.none");
+    const QString bones_cell = has_model ? QString::number(model.integer_cell("bones", 0)) : mmdm::gui::tr("prop.none");
     state_text_ = (mmdm::gui::tr("prop.state.model").arg(model_cell) + QChar('\n') +
                    mmdm::gui::tr("prop.state.bones").arg(bones_cell))
                       .toStdString();

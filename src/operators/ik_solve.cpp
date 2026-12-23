@@ -21,7 +21,9 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -76,23 +78,6 @@ struct IkSolveBone {
     bool limited = false;
 };
 
-struct IkSolveReading {
-    std::string chain;
-    std::string constraint;
-    std::string end_bone;
-    std::string outcome;
-    double residual_cm = 0.0;
-    double beyond_reach_cm = 0.0;
-    Vec3 goal_world;
-    Vec3 translation;
-    Vec3 end_world_pos;
-    Quat end_world_rot;
-    std::vector<IkSolveBone> bones;
-    double pose_farthest_cm = 0.0;
-    double pose_mean_travel_cm = 0.0;
-    std::string pose_farthest_bone;
-};
-
 void write_a_point(OperatorData data, const Vec3 &point) {
     data.begin_array().number(point.x).number(point.y).number(point.z).end_array();
 }
@@ -101,25 +86,31 @@ void write_a_quaternion(OperatorData data, const Quat &rotation) {
     data.begin_array().number(rotation.x).number(rotation.y).number(rotation.z).number(rotation.w).end_array();
 }
 
-void write_ik_solve_data(OperatorData data, const IkSolveReading &reading) {
-    data.key("chain").text(reading.chain);
-    data.key("constraint").text(reading.constraint);
-    data.key("outcome").text(reading.outcome);
-    data.key("residual_cm").number(reading.residual_cm);
-    data.key("beyond_reach_cm").number(reading.beyond_reach_cm);
+void write_ik_solve_data(OperatorData data, std::string_view chain, std::string_view constraint,
+                         std::string_view outcome, double residual_cm, double beyond_reach_cm, const Vec3 &goal_world,
+                         const Vec3 &translation, std::string_view end_bone, const Vec3 &end_world_pos,
+                         const Quat &end_world_rot, const std::vector<IkSolveBone> &bones,
+                         const std::optional<double> &pose_farthest_cm,
+                         const std::optional<double> &pose_mean_travel_cm,
+                         const std::optional<std::string> &pose_farthest_bone) {
+    data.key("chain").text(chain);
+    data.key("constraint").text(constraint);
+    data.key("outcome").text(outcome);
+    data.key("residual_cm").number(residual_cm);
+    data.key("beyond_reach_cm").number(beyond_reach_cm);
     data.key("goal_world");
-    write_a_point(data, reading.goal_world);
+    write_a_point(data, goal_world);
     data.key("translation");
-    write_a_point(data, reading.translation);
+    write_a_point(data, translation);
     data.key("end").begin_object();
-    data.key("bone").text(reading.end_bone);
+    data.key("bone").text(end_bone);
     data.key("world_pos");
-    write_a_point(data, reading.end_world_pos);
+    write_a_point(data, end_world_pos);
     data.key("world_rot");
-    write_a_quaternion(data, reading.end_world_rot);
+    write_a_quaternion(data, end_world_rot);
     data.end_object();
     data.key("bones").begin_array();
-    for (const IkSolveBone &bone : data.each(reading.bones)) {
+    for (const IkSolveBone &bone : data.each(bones)) {
         data.begin_object();
         data.key("bone").text(bone.bone);
         data.key("world_pos");
@@ -134,14 +125,18 @@ void write_ik_solve_data(OperatorData data, const IkSolveReading &reading) {
         data.end_object();
     }
     data.end_array();
-    data.key("pose_farthest_cm").number(reading.pose_farthest_cm);
-    data.key("pose_mean_travel_cm").number(reading.pose_mean_travel_cm);
-    data.key("pose_farthest_bone").text(reading.pose_farthest_bone);
+    data.key("pose_farthest_cm").nullable(pose_farthest_cm.has_value()).number(pose_farthest_cm.value_or(0.0));
+    data.key("pose_mean_travel_cm").nullable(pose_mean_travel_cm.has_value()).number(pose_mean_travel_cm.value_or(0.0));
+    data.key("pose_farthest_bone")
+        .nullable(pose_farthest_bone.has_value())
+        .text(pose_farthest_bone.value_or(std::string()));
 }
 
 void declare_ik_solve_data(io::DataSink &sink) {
-    OperatorData data(sink);
-    write_ik_solve_data(data, IkSolveReading{});
+    const std::vector<IkSolveBone> bones;
+    write_ik_solve_data(OperatorData(sink), std::string_view{}, std::string_view{}, std::string_view{}, 0.0, 0.0,
+                        Vec3{}, Vec3{}, std::string_view{}, Vec3{}, Quat{}, bones, std::nullopt, std::nullopt,
+                        std::nullopt);
 }
 
 //   What one trial came to, in the shape both halves answer with.
@@ -588,21 +583,17 @@ Answer solve_one_chain_towards_a_point(const op::ik_solve &args, OperatorData da
     const std::vector<WalkedBone> landed =
         the_pose_the_write_lands(asset->skeleton, moved, links, link_locals, pose.bones);
 
-    IkSolveReading reading;
-    reading.chain = chain.name;
-    reading.constraint = chain.constraint;
-    reading.end_bone = chain.end_bone;
-    reading.outcome = ik_solve_outcome_name(trial.outcome);
-    reading.goal_world = goal_world;
-    reading.translation = goal_cell;
+    const std::string outcome = ik_solve_outcome_name(trial.outcome);
+    Vec3 end_world_pos;
+    Quat end_world_rot;
 
     const BoneIndex end = asset->skeleton.find(chain.end_bone);
     bool end_stands_in_the_walk = false;
     for (std::size_t at = 0; at < moved.size(); at++) {
         if (moved[at].bone != end)
             continue;
-        reading.end_world_pos = a_position_of(landed[at].world);
-        reading.end_world_rot = a_quaternion_with_w_not_negative(quat_from_mat4(landed[at].world));
+        end_world_pos = a_position_of(landed[at].world);
+        end_world_rot = a_quaternion_with_w_not_negative(quat_from_mat4(landed[at].world));
         end_stands_in_the_walk = true;
         break;
     }
@@ -624,10 +615,11 @@ Answer solve_one_chain_towards_a_point(const op::ik_solve &args, OperatorData da
             chain_length += length(a_position_of(trial.links[k].world) - a_position_of(trial.links[k - 1].world));
     }
     if (!trial.links.empty())
-        chain_length += length(reading.end_world_pos - a_position_of(trial.links.back().world));
-    const Vec3 root = trial.links.empty() ? reading.end_world_pos : a_position_of(trial.links.front().world);
-    reading.residual_cm = centimetres_of(length(reading.end_world_pos - goal_world));
-    reading.beyond_reach_cm = centimetres_of(length(goal_world - root) - chain_length);
+        chain_length += length(end_world_pos - a_position_of(trial.links.back().world));
+    const Vec3 root = trial.links.empty() ? end_world_pos : a_position_of(trial.links.front().world);
+    const double residual_cm = centimetres_of(length(end_world_pos - goal_world));
+    const double beyond_reach_cm = centimetres_of(length(goal_world - root) - chain_length);
+    std::vector<IkSolveBone> bones;
 
     for (std::size_t k = 0; k < trial.links.size(); k++) {
         const IkTrialLink &link = trial.links[k];
@@ -650,12 +642,15 @@ Answer solve_one_chain_towards_a_point(const op::ik_solve &args, OperatorData da
         bone.translation = landed[walked].translation;
         bone.rotation = a_quaternion_with_w_not_negative(landed[walked].rotation);
         bone.limited = link.limited;
-        reading.bones.push_back(std::move(bone));
+        bones.push_back(std::move(bone));
     }
 
     float farthest = 0.0f;
     double travelled_total = 0.0;
     std::size_t travelled = 0;
+    std::optional<double> pose_farthest_cm;
+    std::optional<double> pose_mean_travel_cm;
+    std::optional<std::string> pose_farthest_bone;
     for (std::size_t at = 0; at < moved.size(); at++) {
         const std::size_t i = static_cast<std::size_t>(moved[at].bone);
         if (i >= pose.bones.size())
@@ -667,14 +662,17 @@ Answer solve_one_chain_towards_a_point(const op::ik_solve &args, OperatorData da
         travelled_total += static_cast<double>(travel);
         if (travel > farthest) {
             farthest = travel;
-            reading.pose_farthest_bone = asset->skeleton.bones[i].name;
+            pose_farthest_bone = asset->skeleton.bones[i].name;
         }
     }
-    reading.pose_farthest_cm = centimetres_of(farthest);
-    reading.pose_mean_travel_cm =
-        travelled == 0 ? 0.0 : centimetres_of(travelled_total / static_cast<double>(travelled));
+    if (travelled != 0) {
+        pose_farthest_cm = centimetres_of(farthest);
+        pose_mean_travel_cm = centimetres_of(travelled_total / static_cast<double>(travelled));
+    }
 
-    write_ik_solve_data(data, reading);
+    write_ik_solve_data(data, chain.name, chain.constraint, outcome, residual_cm, beyond_reach_cm, goal_world,
+                        goal_cell, chain.end_bone, end_world_pos, end_world_rot, bones, pose_farthest_cm,
+                        pose_mean_travel_cm, pose_farthest_bone);
     return answer;
 }
 

@@ -17,8 +17,6 @@ namespace operators {
 
 namespace {
 
-void declare_no_data(io::DataSink &) {}
-
 //   One checkpoint: the value this session now holds goes on the history. The value is the only judge: a scope that
 //   landed the value the cursor already names is not a step.
 AnswerWith<session::EditStack> checkpoint_of_this_scope(const op::push_checkpoint &params, const EditData &edit_data,
@@ -98,12 +96,12 @@ AnswerWith<EditData, session::View, session::EditStack> step_forward(const op::r
 
 }
 
-MMDM_BIND(push_checkpoint, checkpoint_of_this_scope, nullptr, declare_no_data,
+MMDM_BIND(push_checkpoint, checkpoint_of_this_scope, nullptr, declare_nothing,
           "append the edit data this session now holds to its history. A value that did not move is not a "
           "step: nothing is appended. It writes the history and nothing else",
           HistoryWriterKey{})
 
-MMDM_BIND(undo, step_back, nullptr, declare_no_data,
+MMDM_BIND(undo, step_back, nullptr, declare_nothing,
           "step the history's cursor back one checkpoint and hand back that checkpoint's edit data, with the "
           "history the cursor now names. It writes the edit data and the history, and it stands the selection on "
           "a model that checkpoint carries: the one it already stood on while the checkpoint carries that "
@@ -112,7 +110,7 @@ MMDM_BIND(undo, step_back, nullptr, declare_no_data,
           "take back - one step is one scope",
           HistoryWriterKey{})
 
-MMDM_BIND(redo, step_forward, nullptr, declare_no_data,
+MMDM_BIND(redo, step_forward, nullptr, declare_nothing,
           "step the history's cursor forward one checkpoint and hand back that checkpoint's edit data, with the "
           "history the cursor now names. It writes the edit data and the history, and it stands the selection on "
           "a model that checkpoint carries: the one it already stood on while the checkpoint carries that "
