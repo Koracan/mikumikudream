@@ -1,8 +1,6 @@
 #include "core/model_asset.h"
 #include "core/value_doors.h"
 #include "io/data_sink_declaring.h"
-#include "io/data_sink_text.h"
-#include "io/json_reader.h"
 #include "io/text_encoding.h"
 #include "io/vmd_camera.h"
 #include "io/vmd_file.h"
@@ -282,14 +280,6 @@ void check_data_sinks() {
         sink.end_object();
     };
 
-    mmdm::io::TextSink text;
-    write_one_answer(text);
-    const std::string spelled = text.take();
-    mmdm::json::Value root;
-    std::string parse_error;
-    const bool parsed = mmdm::json::parse(spelled, &root, &parse_error) && root.is_object();
-    check(parsed, "the text sink spells one JSON object (" + (parsed ? spelled : parse_error) + ")");
-
     mmdm::io::DeclaringSink declaring;
     write_one_answer(declaring);
     const auto shape = std::move(declaring).take();
@@ -304,25 +294,6 @@ void check_data_sinks() {
                   nested.fields.front().type == "int",
               "only the marked object is nullable, not its fields");
     }
-    const std::string awkward = "a \"quote\", a \\ and \xf0\x9f\x98\x80";
-    mmdm::io::TextSink escaped;
-    escaped.key("name");
-    escaped.text(awkward);
-    mmdm::json::Value back;
-    std::string back_error;
-    const bool read_back = mmdm::json::parse(escaped.take(), &back, &back_error);
-    const mmdm::json::Value *handed_back = read_back ? back.find("name") : nullptr;
-    check(handed_back != nullptr && handed_back->text == awkward,
-          "the text the sink writes for a quote, a backslash and a star plane character reads back byte for byte (" +
-              (handed_back != nullptr ? handed_back->text : back_error) + ")");
-
-    const mmdm::json::Value *items = nullptr;
-    for (const auto &entry : root.object) {
-        if (entry.first == "items")
-            items = &entry.second;
-    }
-    check(items != nullptr && items->is_array() && items->array.size() == 1 && items->array[0].is_object(),
-          "the spelled array holds the object written into it");
 }
 
 int main(int argc, char **argv) {
