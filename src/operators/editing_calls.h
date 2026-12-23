@@ -123,19 +123,6 @@ struct PrerollReport {
     void write(OperatorData data) const;
 };
 
-struct IkKeyReport {
-    std::string model;
-    std::string model_name;
-    std::string chain;
-    std::string constraint;
-    FrameIndex frame = 0;
-    bool driven = true;
-    std::string switch_bone;
-    bool cleared = false;
-    bool written = false;
-    void write(OperatorData data) const;
-};
-
 struct KeyReadReport {
     std::string name;
     FrameIndex frame = 0;
@@ -167,43 +154,6 @@ struct KeySelectionReport {
     std::vector<session::SelectedKey> held;
     session::SelectedKey anchor;
     session::SelectedKey main;
-    void write(OperatorData data) const;
-};
-
-struct ExternalParentBindingReport {
-    std::string model;
-    std::string model_name;
-    std::string node;
-    FrameIndex frame = 0;
-    bool bound = false;
-    std::string target_model;
-    std::string target_bone;
-    bool written = false;
-    bool deleted = false;
-    void write(OperatorData data) const;
-};
-
-struct ExternalParentNodeReport {
-    std::string node;
-    bool bound = false;
-    std::string target_model;
-    std::string target_bone;
-    bool alive = false;
-    std::vector<FrameIndex> records;
-};
-
-struct ExternalParentsReport {
-    std::string model;
-    std::string model_name;
-    FrameIndex frame = 0;
-    std::vector<ExternalParentNodeReport> rows;
-    void write(OperatorData data) const;
-};
-
-struct ExternalParentTargetsReport {
-    std::string model;
-    std::string name;
-    std::vector<std::string> bones;
     void write(OperatorData data) const;
 };
 

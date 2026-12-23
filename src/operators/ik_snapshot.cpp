@@ -44,62 +44,14 @@ Mat4 capture_world_of(const ModelAsset &asset, const ModelEvaluation &pose, cons
     return pose.bones[static_cast<std::size_t>(bone)].world;
 }
 
-//   What one call wrote: the chain it named, the cell it landed the value in and the two halves of that value. A goal
-//   whose home carries an orientation keeps the turn the cell already says when this frame is one the chain answers on,
-//   and receives the turn the shown pose asks for otherwise.
-struct IkSnapshotReading {
-    std::string model;
-    std::string model_name;
-    std::string chain;
-    std::string constraint;
-    std::string end_bone;
-    FrameIndex frame = 0;
-    std::string goal;
-    std::string goal_home;
-    Vec3 goal_value;
-    bool has_rotation = false;
-    Vec4 rotation;
-    bool kept_rotation = false;
-    bool written = false;
-};
-
-void write_ik_snapshot_data(OperatorData &data, const IkSnapshotReading &reading) {
-    data.key("model").text(reading.model);
-    data.key("model_name").text(reading.model_name);
-    data.key("chain").text(reading.chain);
-    data.key("constraint").text(reading.constraint);
-    data.key("end_bone").text(reading.end_bone);
-    data.key("frame").integer(static_cast<long long>(reading.frame));
-    data.key("goal").text(reading.goal);
-    data.key("goal_home").text(reading.goal_home);
-    data.key("goal_value").begin_array();
-    data.number(reading.goal_value.x);
-    data.number(reading.goal_value.y);
-    data.number(reading.goal_value.z);
-    data.end_array();
-    const OperatorData turned = data.when(reading.has_rotation);
-    turned.key("rotation").begin_array();
-    turned.number(reading.rotation.x);
-    turned.number(reading.rotation.y);
-    turned.number(reading.rotation.z);
-    turned.number(reading.rotation.w);
-    turned.end_array();
-    data.when(reading.written).key("written").truth(true);
-    data.when(reading.kept_rotation).key("kept_rotation").truth(true);
-    data.when(!reading.written).key("no_op").truth(true);
-}
-
-void declare_ik_snapshot_data(io::DataSink &sink) {
-    OperatorData data(sink);
-    write_ik_snapshot_data(data, IkSnapshotReading{});
-}
+void declare_no_data(io::DataSink &) {}
 
 //   The pose this frame's picture shows, made the goal of one chain: the end bone's world position lands in the goal
 //   cell's translation, and - for a goal whose home carries an orientation - the turn that keeps the end bone's
 //   orientation lands in its rotation. The write goes through the one door a key is written through, so one call is one
 //   key at one frame and one step of the history.
-AnswerWith<EditData> ik_snapshot_written(const op::ik_snapshot &args, OperatorData data, const EditData &edit,
-                                         const session::View &view, const session::EditStack &) {
+AnswerWith<EditData> ik_snapshot_written(const op::ik_snapshot &args, const EditData &edit, const session::View &view,
+                                         const session::EditStack &) {
     const std::string &op = operators::op::ik_snapshot::operator_name;
     std::size_t model = 0;
     std::string why;
@@ -193,22 +145,11 @@ AnswerWith<EditData> ik_snapshot_written(const op::ik_snapshot &args, OperatorDa
     BoneKeyNumbers numbers;
     numbers.has_translation = true;
     numbers.translation = value;
-    IkSnapshotReading reading;
-    reading.model = model_identity_cell(edit, model);
-    reading.model_name = asset->name;
-    reading.chain = chain.name;
-    reading.constraint = chain.constraint;
-    reading.end_bone = chain.end_bone;
-    reading.frame = frame;
-    reading.goal = chain.goal;
-    reading.goal_home = ik_goal_kind_name(chain.goal_home);
-    reading.goal_value = value;
     //   A goal that lives in a bone carries a translation and no orientation: a chain the model derives turns its links
     //   and leaves the target bone's own rotation alone, so the orientation the solve keeps is the one the picture shows.
     //   A controller's cell carries one too, and it is the turn the position solve does not already do.
     const bool answers_here =
         chain.goal_home == IkGoalKind::kController && ik_chain_driven_at(chain, held->motion(), frame);
-    reading.kept_rotation = answers_here;
     if (chain.goal_home == IkGoalKind::kController && !answers_here) {
         const IkConstraint *constraint = ik_constraint_named(*planned.plan, chain.constraint);
         if (constraint == nullptr)
@@ -237,8 +178,6 @@ AnswerWith<EditData> ik_snapshot_written(const op::ik_snapshot &args, OperatorDa
         const bool hangs = machine != nullptr && hanging.world_of_controller(chain.goal, &space);
         numbers.rotation =
             vec4(ik_value_of_turn(turn, hangs ? space : capture_world_of(*asset, pose, chain.capture_bone)));
-        reading.has_rotation = true;
-        reading.rotation = numbers.rotation;
     }
     ModelCells cells;
     cells.index = model;
@@ -248,8 +187,6 @@ AnswerWith<EditData> ik_snapshot_written(const op::ik_snapshot &args, OperatorDa
     BoneKeyOutcome outcome = motion_key_written(edit, cells, op, BoneKeyEditKind::Set, chain.goal, frame, numbers);
     if (!outcome.ok)
         return a_refusal(edit, outcome.refusal);
-    reading.written = outcome.changed;
-    write_ik_snapshot_data(data, reading);
     if (!outcome.changed)
         return an_answer_that_moved_nothing(edit);
     return an_answer(std::move(*outcome.value));
@@ -257,14 +194,14 @@ AnswerWith<EditData> ik_snapshot_written(const op::ik_snapshot &args, OperatorDa
 
 }
 
-MMDM_BIND(ik_snapshot, ik_snapshot_written, nullptr, declare_ik_snapshot_data,
+MMDM_BIND(ik_snapshot, ik_snapshot_written, nullptr, declare_no_data,
           "make the pose this frame shows the goal of one IK chain, so the chain starts from where the arm "
           "already stands instead of the rest pose: the end bone's world position becomes the goal value's "
           "translation (a derived chain keeps it in that bone's own key, a generated chain in that controller's "
           "own track) and, for a chain whose goal is a controller, the turn that keeps the end bone's orientation "
           "becomes that key's rotation. A frame the chain already answers on keeps the rotation its cell already "
-          "says. The write is one key at one frame and one undo step; no_op means the cell already read exactly "
-          "this value")
+          "says. The write is one key at one frame and one undo step; a cell that already reads exactly this "
+          "value writes nothing")
 
 }
 }

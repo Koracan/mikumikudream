@@ -16,33 +16,17 @@ namespace operators {
 
 namespace {
 
-//   What one bone's local rotation is in this frame's hands: the chain that produces it, where that chain pulls to, and
-//   the bone whose IK track carries the switch that would turn it off. A bone no chain drives carries empty names and
-//   says so in driven.
-struct IkDrivingReading {
-    std::string model;
-    std::string model_name;
-    FrameIndex frame = 0;
-    std::string name;
-    IkDrivingChain chain;
-};
-
-void write_ik_driving_data(OperatorData data, const IkDrivingReading &reading) {
-    data.key("model").text(reading.model);
-    data.key("model_name").text(reading.model_name);
-    data.key("frame").integer(static_cast<long long>(reading.frame));
-    data.key("name").text(reading.name);
-    data.key("driven").truth(reading.chain.driving);
-    data.key("from_the_model").truth(reading.chain.from_the_model);
-    data.key("chain").text(reading.chain.chain);
-    data.key("constraint").text(reading.chain.constraint);
-    data.key("goal").text(reading.chain.goal);
-    data.key("switch_bone").text(reading.chain.switch_bone);
+void write_ik_driving_data(OperatorData data, const IkDrivingChain &chain) {
+    data.key("from_the_model").truth(chain.from_the_model);
+    data.key("chain").text(chain.chain);
+    data.key("constraint").text(chain.constraint);
+    data.key("goal").text(chain.goal);
+    data.key("switch_bone").text(chain.switch_bone);
 }
 
 void declare_ik_driving_data(io::DataSink &sink) {
     OperatorData data(sink);
-    write_ik_driving_data(data, IkDrivingReading{});
+    write_ik_driving_data(data, IkDrivingChain{});
 }
 
 //   One bone of one model on one frame, read through the one judgement the write gate reads too: the chains are the
@@ -94,13 +78,10 @@ Answer which_chain_drives_one_bone(const op::_ik_driving &args, OperatorData dat
         return answer;
     }
     const ChainPlanLookup planned = chains_planned_for(*asset);
-    IkDrivingReading reading;
-    reading.model = model_identity_cell(edit, model);
-    reading.model_name = asset->name;
-    reading.frame = static_cast<FrameIndex>(*args.frame);
-    reading.name = name;
-    reading.chain = ik_chain_driving_at(*asset, planned.plan, held->motion(), reading.frame, bone);
-    write_ik_driving_data(data, reading);
+    const IkDrivingChain chain =
+        ik_chain_driving_at(*asset, planned.plan, held->motion(), static_cast<FrameIndex>(*args.frame), bone);
+    if (chain.driving)
+        write_ik_driving_data(data, chain);
     return answer;
 }
 
@@ -108,9 +89,8 @@ Answer which_chain_drives_one_bone(const op::_ik_driving &args, OperatorData dat
 
 MMDM_BIND(_ik_driving, which_chain_drives_one_bone, nullptr, declare_ik_driving_data,
           "the chain that produces one bone's local rotation on one frame, if one is switched on there and "
-          "carries a goal value: whether a chain drives that bone (driven), which source it comes from, the chain "
-          "name and constraint, the goal it pulls to, and the bone whose IK track carries its switch. A bone no "
-          "chain drives answers driven=false and empty names")
+          "carries a goal value: which source it comes from, the chain name and constraint, the goal it pulls to, "
+          "and the bone whose IK track carries its switch; None when no chain drives that bone")
 
 }
 }

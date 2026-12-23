@@ -80,30 +80,5 @@ struct BonePixel {
 };
 BonePixel pixel_of_a_bone(const EditData &edit, const session::View &view, ViewportSite site, int bone);
 
-struct PickReading {
-    int frame = -1;
-    int width = 0;
-    int height = 0;
-    double x = 0.0;
-    double y = 0.0;
-    int model = -1;
-    std::string model_identity;
-    std::string model_name;
-    std::string camera_source;
-    bool hit = false;
-    std::string handle;
-    std::string shape;
-    int bone = -1;
-    std::string bone_name;
-    std::string controller;
-    double t = -1.0;
-    double depth = 0.0;
-    double pixel_distance = 0.0;
-    double marker_reach = 0.0;
-    std::size_t candidates = 0;
-    std::size_t hits = 0;
-    std::string problem;
-};
-
 }
 }
