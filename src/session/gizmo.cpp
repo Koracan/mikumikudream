@@ -161,6 +161,25 @@ bool pseudo_pixel_of_ray(const GizmoDragRequest &request, const session::Ray &ra
     return true;
 }
 
+bool screen_rotation_delta(const GizmoDragRequest &request, const Vec3 &axis, const Vec2 &pivot_px, const Vec2 &prev_px,
+                           const Vec2 &cur_px, float *out) {
+    const Vec2 prev = pixel_delta(pivot_px, prev_px);
+    const Vec2 cur = pixel_delta(pivot_px, cur_px);
+    const float prev_len = pixel_length(prev);
+    const float cur_len = pixel_length(cur);
+    if (!(prev_len > 1.0e-6f) || !(cur_len > 1.0e-6f))
+        return false;
+    const Vec2 a{prev.x / prev_len, prev.y / prev_len};
+    const Vec2 b{cur.x / cur_len, cur.y / cur_len};
+    const float screen_angle = std::atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y);
+    Vec3 right;
+    Vec3 up;
+    Vec3 forward;
+    view_axes_of(request, &right, &up, &forward);
+    *out = dot(axis, forward) > 0.0f ? -screen_angle : screen_angle;
+    return true;
+}
+
 bool screen_axis_amount(const GizmoDragRequest &request, const session::Ray &ray, const Vec3 &axis, float *out) {
     if (request.has_screen) {
         Vec2 pivot_px;
@@ -243,43 +262,6 @@ bool screen_plane_delta(const GizmoDragRequest &request, const session::Ray &, c
     const float other_amount = residual * request.world_per_pixel;
     *out = primary * primary_amount + other * other_amount;
     return true;
-}
-
-float fallback_rotation_delta(const GizmoDragRequest &request, const session::Ray &prev_ray, const session::Ray &ray,
-                              const Vec3 &axis, const Vec2 &pivot_px, const Vec2 &prev_px, const Vec2 &cur_px,
-                              bool screen_units, float world_per_pixel) {
-    Vec3 right;
-    Vec3 up;
-    Vec3 forward;
-    view_axes_of(request, &right, &up, &forward);
-    (void)prev_ray;
-    (void)ray;
-    const float wpp = screen_units && world_per_pixel > 0.0f ? world_per_pixel : 1.0f;
-    const float axis_along_view = std::fabs(dot(axis, forward));
-    Vec3 radial;
-    if (axis_along_view < 0.15f) {
-        const float radius_px = screen_units ? 90.0f : 1.0f;
-        radial = -forward * (radius_px * wpp);
-    } else {
-        const Vec2 from_pivot = pixel_delta(pivot_px, cur_px);
-        const float distance_px = pixel_length(from_pivot);
-        const float min_px = screen_units ? 8.0f : 1.0e-4f;
-        Vec2 clamped = from_pivot;
-        if (distance_px < min_px) {
-            if (distance_px > 1.0e-6f)
-                clamped = Vec2{from_pivot.x * (min_px / distance_px), from_pivot.y * (min_px / distance_px)};
-            else
-                clamped = Vec2{min_px, 0.0f};
-        }
-        radial = right * (clamped.x * wpp) - up * (clamped.y * wpp);
-    }
-    const Vec3 velocity = cross(axis, radial);
-    const Vec2 derivative{dot(velocity, right) / wpp, -dot(velocity, up) / wpp};
-    const float denominator = derivative.x * derivative.x + derivative.y * derivative.y;
-    if (!(denominator > 1.0e-8f))
-        return 0.0f;
-    const Vec2 move = pixel_delta(prev_px, cur_px);
-    return (move.x * derivative.x + move.y * derivative.y) / denominator;
 }
 
 //  这一次手势的约束是哪一个。
@@ -446,43 +428,22 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const session::Ray 
         const float factor = request.precision ? 0.1f : 1.0f;
         const bool incremental = request.has_previous;
         const session::Ray prev_ray = incremental ? request.previous_ray : request.start_ray;
-        const float center_eps = request.has_screen && request.world_per_pixel > 0.0f
-                                     ? std::max(request.world_per_pixel * 2.0f, 1.0e-5f)
-                                     : 1.0e-4f;
-        const auto plane_point = [&](const session::Ray &one, Vec3 *point) {
-            if (!plane_hit(one, request.pivot, world_axis, point))
-                return false;
-            const float along = std::fabs(dot(normalize(world_axis), normalize(one.direction)));
-            if (along < 0.15f)
-                return false;
-            return length(*point - request.pivot) > center_eps;
-        };
-        Vec3 v0;
-        Vec3 v1;
+        const Vec2 prev_px = incremental ? request.previous_pixel : request.start_pixel;
+        const Vec2 cur_px = request.current_pixel;
         float delta = 0.0f;
-        if (plane_point(prev_ray, &v0) && plane_point(ray, &v1)) {
-            const Vec3 r0 = v0 - request.pivot;
-            const Vec3 r1 = v1 - request.pivot;
-            delta = std::atan2(dot(world_axis, cross(r0, r1)), dot(r0, r1));
-        } else if (request.has_screen) {
-            Vec2 pivot_px;
-            if (!project_point_of(request, request.pivot, &pivot_px))
-                pivot_px = request.pivot_pixel;
-            const Vec2 prev_px = incremental ? request.previous_pixel : request.start_pixel;
-            const Vec2 cur_px = request.current_pixel;
-            delta = fallback_rotation_delta(request, prev_ray, ray, world_axis, pivot_px, prev_px, cur_px, true,
-                                            request.world_per_pixel);
+        Vec2 pivot_px;
+        if (request.has_screen && project_point_of(request, request.pivot, &pivot_px)) {
+            (void)screen_rotation_delta(request, world_axis, pivot_px, prev_px, cur_px, &delta);
         } else {
             Vec3 right;
             Vec3 up;
             Vec3 forward;
             view_axes_of(request, &right, &up, &forward);
-            Vec2 prev_px;
-            Vec2 cur_px;
-            if (pseudo_pixel_of_ray(request, prev_ray, right, up, forward, &prev_px) &&
-                pseudo_pixel_of_ray(request, ray, right, up, forward, &cur_px))
-                delta =
-                    fallback_rotation_delta(request, prev_ray, ray, world_axis, Vec2{}, prev_px, cur_px, false, 1.0f);
+            Vec2 prev_pseudo;
+            Vec2 cur_pseudo;
+            if (pseudo_pixel_of_ray(request, prev_ray, right, up, forward, &prev_pseudo) &&
+                pseudo_pixel_of_ray(request, ray, right, up, forward, &cur_pseudo))
+                (void)screen_rotation_delta(request, world_axis, Vec2{}, prev_pseudo, cur_pseudo, &delta);
         }
         float raw_total = delta;
         float effective_angle = delta * factor;
