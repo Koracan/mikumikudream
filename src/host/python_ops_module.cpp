@@ -29,15 +29,10 @@ const char kOpsModuleDoc[] =
     "mmdm.ops: one function per operator this build registers.\n"
     "\n"
     "The name of the function is the name of the operator, and its parameters are the ones the\n"
-    "operator declares. A call that answered hands back what its data carries (an empty dict\n"
-    "when it wrote nothing); a call the operator judged no raises mmdm.OperatorError; a call\n"
-    "whose parameters do not fit the declaration raises TypeError.\n";
-
-PyObject *the_data_of(host::PythonSink &written) {
-    if (!written.wrote())
-        return PyDict_New();
-    return written.take();
-}
+    "operator declares. A call that answered hands back its result: None when it has none, a\n"
+    "scalar or list when that is the result, and an object with the keys it declared otherwise.\n"
+    "A call the operator judged no raises mmdm.OperatorError; a call whose parameters do not\n"
+    "fit the declaration raises TypeError.\n";
 
 PyObject *finish_call(const char *name, operators::CallStatus status, const operators::Verdict &answer,
                       host::PythonSink &written) {
@@ -60,7 +55,7 @@ PyObject *finish_call(const char *name, operators::CallStatus status, const oper
         PyErr_SetString(g_operator_error, failed.c_str());
         return nullptr;
     }
-    return the_data_of(written);
+    return written.take();
 }
 
 struct PythonArguments {

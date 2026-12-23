@@ -9,6 +9,7 @@ namespace io {
 
 //   A sink an answer's typed values are written into. The consumer supplies it before the call and keeps the object it
 //   built, so the answer path builds no text and a number never becomes digits that the other side has to read back.
+//   One root value: a write with no key is that scalar or list, and writing nothing is None.
 class DataSink {
   public:
     virtual ~DataSink() = default;
@@ -23,6 +24,9 @@ class DataSink {
     virtual void end_object() = 0;
     virtual void begin_array() = 0;
     virtual void end_array() = 0;
+
+    //   A declaration marker: the value at this position may also be None. Runtime sinks ignore it and write no event.
+    virtual void nullable() {}
 
     //   Whether this sink keeps the names and kinds of what is written and nothing else, so a writer can tell a
     //   declaration from the answer it declares.

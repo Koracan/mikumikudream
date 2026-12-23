@@ -11,7 +11,8 @@ namespace mmdm {
 namespace host {
 
 //   The sink a script's answer is built in: the object a call answers with is made here, one PyObject at a time, so the
-//   answer never exists as JSON text and no number is ever spelled into digits for the interpreter to read back.
+//   answer never exists as JSON text and no number is ever spelled into digits for the interpreter to read back. A
+//   call that writes nothing answers None, a root scalar or list is that Python value, and keys form an object.
 class PythonSink : public io::DataSink {
   public:
     PythonSink() = default;
@@ -19,8 +20,8 @@ class PythonSink : public io::DataSink {
     PythonSink(const PythonSink &) = delete;
     PythonSink &operator=(const PythonSink &) = delete;
 
-    //   The object this call built, as a new reference: nullptr when nothing was written or when building it failed, in
-    //   which case a Python error is already set.
+    //   The root object this call built, as a new reference: None when nothing was written; nullptr when building it
+    //   failed, in which case a Python error is already set.
     PyObject *take();
 
     void key(std::string_view name) override;
@@ -35,9 +36,10 @@ class PythonSink : public io::DataSink {
     void end_array() override;
 
   private:
+    void set_failed(const char *why);
     void put(PyObject *value);
     void open(PyObject *container);
-    void close();
+    void close(bool array);
     void release();
 
     std::vector<PyObject *> containers_;

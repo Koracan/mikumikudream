@@ -32,36 +32,43 @@ std::string camel_of(std::string_view name) {
     return out;
 }
 
-void write_shape(TextBuilder &out, const std::vector<io::DeclaredNode> &fields, const std::string &type_name);
+struct AnswerType {
+    std::string name;
+    const io::DeclaredNode *node = nullptr;
+};
 
-//   What one key carries, in Python's words: a private type of its own when it carries an object, so a reader can see
-//   the keys inside it.
-std::string annotation_of(TextBuilder &out, const io::DeclaredNode &node, const std::string &type_name) {
+//   The Python annotation of one value, emitting the TypedDict class its object carries: a private type of its own
+//   when it holds an object, a list of the element's own annotation when it holds a list, and ' | None' when it may
+//   also be null.
+std::string annotation_of(TextBuilder &out, const io::DeclaredNode &node, const std::string &type_name,
+                          AnswerType &answer) {
+    std::string base;
     if (node.type == io::DeclaringSink::kObject) {
-        write_shape(out, node.fields, type_name);
-        return type_name;
+        std::vector<std::string> annotations;
+        annotations.reserve(node.fields.size());
+        for (const io::DeclaredNode &field : node.fields)
+            annotations.push_back(annotation_of(out, field, type_name + camel_of(field.name), answer));
+        out.literal(type_name).literal(" = _typing.TypedDict('").literal(type_name).literal("', {");
+        for (std::size_t i = 0; i < node.fields.size(); ++i) {
+            if (i != 0)
+                out.literal(", ");
+            out.text(node.fields[i].name).literal(": ").literal(annotations[i]);
+        }
+        out.literal("})\n\n");
+        if (type_name == answer.name && answer.node == nullptr)
+            answer.node = &node;
+        base = type_name;
+    } else if (node.type == io::DeclaringSink::kList) {
+        std::string element = "_typing.Any";
+        if (!node.element.empty())
+            element = annotation_of(out, node.element[0], type_name, answer);
+        base = TextBuilder().literal("list[").literal(element).literal("]").take();
+    } else {
+        base = io::python_type_name(node.type);
     }
-    if (node.type == io::DeclaringSink::kList) {
-        if (node.fields.empty())
-            return TextBuilder().literal("list[").literal(io::python_type_name(node.element)).literal("]").take();
-        write_shape(out, node.fields, type_name);
-        return TextBuilder().literal("list[").literal(type_name).literal("]").take();
-    }
-    return io::python_type_name(node.type);
-}
-
-void write_shape(TextBuilder &out, const std::vector<io::DeclaredNode> &fields, const std::string &type_name) {
-    std::vector<std::string> annotations;
-    annotations.reserve(fields.size());
-    for (const io::DeclaredNode &field : fields)
-        annotations.push_back(annotation_of(out, field, type_name + camel_of(field.name)));
-    out.literal(type_name).literal(" = _typing.TypedDict('").literal(type_name).literal("', {");
-    for (std::size_t i = 0; i < fields.size(); ++i) {
-        if (i != 0)
-            out.literal(", ");
-        out.text(fields[i].name).literal(": ").literal(annotations[i]);
-    }
-    out.literal("})\n\n");
+    if (node.nullable && base != "None" && base != "_typing.Any")
+        return TextBuilder().literal(base).literal(" | None").take();
+    return base;
 }
 
 bool takes_a_closed_set(const operators::OperatorParam &param) {
@@ -174,13 +181,17 @@ void write_operator(TextBuilder &out, const operators::Operator &op, bool for_a_
     const std::string answer_type = TextBuilder().literal("_").literal(camel_of(op.name)).literal("Answer").take();
     io::DeclaringSink sink;
     op.declares_data(sink);
-    const std::vector<io::DeclaredNode> fields = io::declared_nodes(sink.written());
-    const std::string answer_text = io::declared_python_expression(fields);
-    write_shape(out, fields, answer_type);
+    const io::DeclaredNode root = io::declared_shape(sink.written());
+    const std::string answer_text = io::declared_python_expression(root);
+    AnswerType answer{answer_type, nullptr};
+    const std::string return_annotation = annotation_of(out, root, answer_type, answer);
     //   The stub carries the docstring alone: a stub declares types and assigns nothing.
-    if (!for_a_stub)
-        out.literal(answer_type).literal(".__doc__ = ").text(answer_text).literal("\n\n");
-    write_definition(out, op, answer_type, answer_text, for_a_stub);
+    if (!for_a_stub && answer.node != nullptr)
+        out.literal(answer_type)
+            .literal(".__doc__ = ")
+            .text(io::declared_python_expression(*answer.node))
+            .literal("\n\n");
+    write_definition(out, op, return_annotation, answer_text, for_a_stub);
 }
 
 //   What dir() answers: the names the table registers, so the module reads as the table itself -- the internal half

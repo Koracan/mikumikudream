@@ -66,14 +66,24 @@ void write_params(TextBuilder &out, const operators::Operator &op) {
     out.literal("      ]");
 }
 
-void write_declared_node(TextBuilder &out, const io::DeclaredNode &node) {
-    out.literal("{\"name\": ").text(node.name);
-    out.literal(", \"type\": ").text(node.type);
-    out.literal(", \"optional\": false, \"help\": \"\", \"fields\": [");
+void write_shape(TextBuilder &out, const io::DeclaredNode &node, const std::string *name = nullptr) {
+    out.literal("{");
+    if (name != nullptr)
+        out.literal("\"name\": ").text(*name).literal(", ");
+    out.literal("\"type\": ").text(node.type);
+    out.literal(", \"nullable\": ").truth(node.nullable);
+    if (node.type == io::DeclaringSink::kList) {
+        out.literal(", \"element\": ");
+        if (node.element.empty())
+            out.literal("{\"type\": ").text(io::DeclaringSink::kAny).literal(", \"nullable\": false, \"fields\": []}");
+        else
+            write_shape(out, node.element[0]);
+    }
+    out.literal(", \"fields\": [");
     for (std::size_t i = 0; i < node.fields.size(); ++i) {
         if (i != 0)
             out.literal(", ");
-        write_declared_node(out, node.fields[i]);
+        write_shape(out, node.fields[i], &node.fields[i].name);
     }
     out.literal("]}");
 }
@@ -83,15 +93,7 @@ void write_declared_node(TextBuilder &out, const io::DeclaredNode &node) {
 void write_declared_cell(TextBuilder &out, const operators::Operator &op) {
     io::DeclaringSink sink;
     op.declares_data(sink);
-    const std::vector<io::DeclaredNode> fields = io::declared_nodes(sink.written());
-    out.literal("{\"purpose\": ").text(op.summary);
-    out.literal(", \"shapeless\": \"\", \"one_key_two_kinds\": \"\", \"fields\": [");
-    for (std::size_t i = 0; i < fields.size(); ++i) {
-        if (i != 0)
-            out.literal(", ");
-        write_declared_node(out, fields[i]);
-    }
-    out.literal("]}");
+    write_shape(out, io::declared_shape(sink.written()));
 }
 
 void write_operators(TextBuilder &out) {
