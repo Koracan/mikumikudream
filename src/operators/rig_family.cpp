@@ -305,6 +305,12 @@ CameraGizmoReading camera_gizmo_of(const EditData &edit, const session::View &vi
 HandleOverlay handle_overlay_of(const EditData &edit, const session::View &view, FrameIndex frame,
                                 const ViewportSite &site) {
     HandleOverlay overlay;
+    const auto &gesture = view.gesture();
+    const auto &drag = gesture.drag_request;
+    if (gesture.modal_dragging && values::gizmo_handle_is_rotate(drag.handle)) {
+        overlay.feedback.link_pointer = true;
+        overlay.feedback.origin = drag.pivot_pixel;
+    }
     if (!view.display().gizmo)
         return overlay;
     auto &families = overlay.reading;
@@ -316,11 +322,9 @@ HandleOverlay handle_overlay_of(const EditData &edit, const session::View &view,
     if (!hit_request_of(edit, view, frame, site, &request, &why)) {
         overlay.translate.error = overlay.rotate.error = why;
     } else {
-        const auto &gesture = view.gesture();
         const auto &actual = gesture.feedback;
         if (actual.active || gesture.dragging) {
             auto &feedback = overlay.feedback;
-            const auto &drag = gesture.drag_request;
             request.basis = drag.basis;
             feedback.handle = drag.handle;
             feedback.space = drag.space;

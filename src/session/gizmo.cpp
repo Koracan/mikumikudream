@@ -258,7 +258,7 @@ float fallback_rotation_delta(const GizmoDragRequest &request, const session::Ra
     const float axis_along_view = std::fabs(dot(axis, forward));
     Vec3 radial;
     if (axis_along_view < 0.15f) {
-        const float radius_px = screen_units ? kGizmoHandlePixels : 1.0f;
+        const float radius_px = screen_units ? 90.0f : 1.0f;
         radial = -forward * (radius_px * wpp);
     } else {
         const Vec2 from_pivot = pixel_delta(pivot_px, cur_px);
@@ -807,7 +807,8 @@ void layout_handle(GizmoHitCandidate &c, const GizmoHitRequest &request, const G
         c.constraint = GizmoConstraint::View;
         c.axis = fixed ? normalize(request.fixed_axis) : geometry.view_forward;
         if (!fixed) {
-            c.radius = c.handle == GizmoHandle::TranslateView ? 10.0f : size + 13.0f;
+            c.radius =
+                c.handle == GizmoHandle::TranslateView ? 10.0f * kGizmoHandleScale : size + 13.0f * kGizmoHandleScale;
             c.screen_b = {origin.x + c.radius, origin.y};
             return;
         }
@@ -854,10 +855,11 @@ void layout_handle(GizmoHitCandidate &c, const GizmoHitRequest &request, const G
     const Vec2 direction{axis.x / extent, axis.y / extent};
     const Vec2 normal{-direction.y, direction.x};
     const float tip = size * (0.45f + 0.35f * extent);
-    c.screen_a = offset(origin, direction, 12.0f);
+    c.screen_a = offset(origin, direction, 12.0f * kGizmoHandleScale);
     c.screen_b = offset(origin, direction, tip);
-    const Vec2 base = offset(c.screen_b, direction, -16.0f);
-    c.path = {offset(base, normal, -6.0f), c.screen_b, offset(base, normal, 6.0f)};
+    const Vec2 base = offset(c.screen_b, direction, -16.0f * kGizmoHandleScale);
+    const float half_width = 6.0f * kGizmoHandleScale;
+    c.path = {offset(base, normal, -half_width), c.screen_b, offset(base, normal, half_width)};
 }
 
 float distance_to_handle(Vec2 point, const GizmoHitCandidate &c) {

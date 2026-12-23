@@ -110,7 +110,9 @@ void guides(QPainter &p, const operators::HandleFeedback &f, const QSizeF &canva
         if (line.length() < 1)
             line = QLineF(origin, origin + QPointF(64, 0));
         const qreal degrees = f.angle * (f.clockwise ? -180.0 : 180.0) / kPi;
-        const qreal radius = std::clamp(line.length(), 24.0, 86.0);
+        const qreal radius = std::clamp(line.length(), 24.0, 86.0 * values::kGizmoHandleScale);
+        if (f.link_pointer)
+            line.setLength(radius);
         p.setBrush(QColor(255, 210, 48, 58));
         p.drawPie(QRectF(origin.x() - radius, origin.y() - radius, radius * 2, radius * 2), qRound(line.angle() * 16),
                   qRound(std::fmod(degrees, 360.0) * 16));
@@ -170,20 +172,24 @@ void GizmoLayer::show_handles(operators::HandleOverlay handles) {
     const auto &family = handles_.translate.ok ? handles_.translate : handles_.rotate;
     const QRectF canvas(0, 0, family.width, family.height);
     QRectF area = canvas;
-    if (!handles_.feedback.dragging) {
+    if (handles_.feedback.link_pointer) {
+        area = parentItem()->boundingRect();
+    } else if (!handles_.feedback.dragging) {
         const qreal reach = family.handle_pixels + 20;
         area = canvas.intersected(
             QRectF(point(family.pivot_screen) - QPointF(reach, reach), QSizeF(2 * reach, 2 * reach)).toAlignedRect());
     }
     setPosition(area.topLeft());
     setSize(area.size());
-    setVisible(family.ok && !area.isEmpty());
+    setVisible((family.ok || handles_.feedback.link_pointer) && !area.isEmpty());
     hover(pointer_);
     update();
 }
 
 void GizmoLayer::hover(std::optional<Vec2> pos) {
     pointer_ = pos;
+    if (handles_.feedback.link_pointer)
+        update();
     std::optional<Handle> next;
     if (handles_.feedback.dragging) {
         next = handles_.feedback.handle;
@@ -219,6 +225,16 @@ void GizmoLayer::paint(QPainter *painter) {
     if (active)
         draw_handle(p, *active, true, feedback.dragging);
     p.setOpacity(1);
+    if (feedback.link_pointer && pointer_) {
+        const QLineF link(point(feedback.origin), point(*pointer_));
+        QPen dash(shadow, 1.5, Qt::CustomDashLine, Qt::FlatCap);
+        dash.setDashPattern({4, 4});
+        p.setPen(dash);
+        p.drawLine(link.translated(1, 1));
+        dash.setColor(Qt::white);
+        p.setPen(dash);
+        p.drawLine(link);
+    }
     if (feedback.dragging)
         hud(p, handles_, width());
 }

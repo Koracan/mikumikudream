@@ -150,6 +150,7 @@ struct CameraGizmoReading {
 
 struct HandleFeedback {
     bool dragging = false;
+    bool link_pointer = false;
     values::GizmoHandle handle = values::GizmoHandle::TranslateView;
     values::GizmoSpace space = values::GizmoSpace::World;
     values::GizmoConstraint constraint = values::GizmoConstraint::View;

@@ -120,8 +120,9 @@ Vec3 gizmo_rotation_axis(const GizmoDragRequest &request, bool *request_named_ax
 Vec3 gizmo_key_axis(const Vec3 &world_axis, const Quat &parent_world_rotation);
 Vec3 gizmo_world_axis(const Vec3 &key_axis, const Quat &parent_world_rotation);
 
-constexpr float kGizmoHandlePixels = 90.0f;
-constexpr float kGizmoHitTolerancePixels = 6.0f;
+constexpr float kGizmoHandleScale = 0.75f;
+constexpr float kGizmoHandlePixels = 90.0f * kGizmoHandleScale;
+constexpr float kGizmoHitTolerancePixels = 6.0f * kGizmoHandleScale;
 
 enum class GizmoHandleMode { Translate, Rotate };
 const char *gizmo_handle_mode_name(GizmoHandleMode mode);
