@@ -24,6 +24,9 @@ struct GestureAt {
     float py = 0.0f;
     ViewportSite site;
     values::SelectMode mode = values::SelectMode::Replace;
+    bool shift = false;
+    bool ctrl = false;
+    bool alt = false;
 };
 
 //   A keyboard drag (G / R): no handle is hit first; whatever the selection names is the subject.
@@ -58,6 +61,7 @@ struct GestureStep {
     bool snapped = false;
     std::string controller;
     bool moved_camera = false;
+    values::GizmoFeedback feedback;
 };
 
 class GizmoMachine {
@@ -80,6 +84,13 @@ class GizmoMachine {
     //   Esc: the drag and the candidate both go; no key is written.
     GestureStep gesture_is_cancelled(const EditData &edit, const session::View &view,
                                      const session::EditStack &history) const;
+    //   A G / R axis key or an exclusion key changes the running modal drag in place: the snapshot it started on stays
+    //   and the original motion is read again along the new axis, space or constraint.
+    GestureStep gesture_reconstrains_modal(const ModalDrag &request, const EditData &edit, const session::View &view,
+                                           const session::EditStack &history) const;
+    //   One typing key (a digit, the point, a sign or backspace) edits the number the running drag previews.
+    GestureStep gesture_types_a_key(const std::string &token, const EditData &edit, const session::View &view,
+                                    const session::EditStack &history) const;
 
     //   A reading: which handle the pointer is over. It writes nothing, so asking does not move the gesture on.
     values::GizmoHandleHit handle_under_pointer(const GestureAt &request, const EditData &edit,

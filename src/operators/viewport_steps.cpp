@@ -35,7 +35,17 @@ using session::View;
 
 //   The eight keys this viewport judges. One table behind the values cell a script reads, the key a press lands on and
 //   the sentence a refusal names, so the three cannot say different things.
-enum class ViewportKey { Translate, Rotate, AxisX, AxisY, AxisZ, Cancel, Play, HandOver };
+enum class ViewportKey {
+    Translate,
+    Rotate,
+    AxisX,
+    AxisY,
+    AxisZ,
+    Cancel,
+    Play,
+    HandOver,
+    Typing,
+};
 
 struct ViewportKeyName {
     ViewportKey key;
@@ -43,9 +53,14 @@ struct ViewportKeyName {
 };
 
 const ViewportKeyName kTheViewportKeys[] = {
-    {ViewportKey::Translate, "g"},     {ViewportKey::Rotate, "r"},   {ViewportKey::AxisX, "x"},
-    {ViewportKey::AxisY, "y"},         {ViewportKey::AxisZ, "z"},    {ViewportKey::Cancel, "escape"},
-    {ViewportKey::HandOver, "return"}, {ViewportKey::Play, "space"},
+    {ViewportKey::Translate, "g"},     {ViewportKey::Rotate, "r"},      {ViewportKey::AxisX, "x"},
+    {ViewportKey::AxisY, "y"},         {ViewportKey::AxisZ, "z"},       {ViewportKey::Cancel, "escape"},
+    {ViewportKey::HandOver, "return"}, {ViewportKey::Play, "space"},    {ViewportKey::HandOver, "enter"},
+    {ViewportKey::Typing, "0"},        {ViewportKey::Typing, "1"},      {ViewportKey::Typing, "2"},
+    {ViewportKey::Typing, "3"},        {ViewportKey::Typing, "4"},      {ViewportKey::Typing, "5"},
+    {ViewportKey::Typing, "6"},        {ViewportKey::Typing, "7"},      {ViewportKey::Typing, "8"},
+    {ViewportKey::Typing, "9"},        {ViewportKey::Typing, "period"}, {ViewportKey::Typing, "decimal"},
+    {ViewportKey::Typing, "minus"},    {ViewportKey::Typing, "plus"},   {ViewportKey::Typing, "backspace"},
 };
 
 bool a_viewport_key(const std::string &name, ViewportKey *out) {
@@ -92,6 +107,92 @@ bool selection_turns_around_a_fixed_axis(const EditData &edit, const View &view)
     if (asset == nullptr || selected < 0 || static_cast<std::size_t>(selected) >= asset->skeleton.bones.size())
         return false;
     return asset->skeleton.bones[static_cast<std::size_t>(selected)].has_fixed_axis;
+}
+
+int axis_index_of_handle(values::GizmoHandle handle) {
+    switch (handle) {
+    case values::GizmoHandle::TranslateX:
+    case values::GizmoHandle::RotateX:
+    case values::GizmoHandle::TranslateYZ:
+        return 0;
+    case values::GizmoHandle::TranslateY:
+    case values::GizmoHandle::RotateY:
+    case values::GizmoHandle::TranslateZX:
+        return 1;
+    case values::GizmoHandle::TranslateZ:
+    case values::GizmoHandle::RotateZ:
+    case values::GizmoHandle::TranslateXY:
+        return 2;
+    case values::GizmoHandle::TranslateView:
+    case values::GizmoHandle::RotateView:
+        return -1;
+    }
+    return -1;
+}
+
+bool an_axis_handle(values::GizmoHandle handle) {
+    return handle == values::GizmoHandle::TranslateX || handle == values::GizmoHandle::TranslateY ||
+           handle == values::GizmoHandle::TranslateZ || handle == values::GizmoHandle::RotateX ||
+           handle == values::GizmoHandle::RotateY || handle == values::GizmoHandle::RotateZ;
+}
+
+bool an_exclusion_handle(values::GizmoHandle handle) {
+    return handle == values::GizmoHandle::TranslateYZ || handle == values::GizmoHandle::TranslateZX ||
+           handle == values::GizmoHandle::TranslateXY;
+}
+
+values::GizmoHandle exclusion_handle_for(char axis) {
+    if (axis == 'x')
+        return values::GizmoHandle::TranslateYZ;
+    if (axis == 'y')
+        return values::GizmoHandle::TranslateZX;
+    return values::GizmoHandle::TranslateXY;
+}
+
+struct AxisSpecChoice {
+    session::GizmoDragSpec spec;
+    bool locked = false;
+};
+
+AxisSpecChoice next_axis_spec(const session::GizmoGesture &gesture, char axis, bool shift, bool rotates) {
+    const session::GizmoDragSpec current = gesture.drag_spec;
+    const int requested = axis == 'x' ? 0 : (axis == 'y' ? 1 : 2);
+    const bool same_axis = axis_index_of_handle(current.handle) == requested;
+    const session::GizmoDragSpec base{rotates ? values::GizmoHandle::RotateView : values::GizmoHandle::TranslateView,
+                                      values::GizmoSpace::World, values::GizmoConstraint::View, 0.0f};
+    AxisSpecChoice choice;
+    if (!rotates && shift) {
+        if (an_exclusion_handle(current.handle) && same_axis) {
+            if (current.space == values::GizmoSpace::World) {
+                choice.spec = session::GizmoDragSpec{exclusion_handle_for(axis), values::GizmoSpace::Local,
+                                                     values::GizmoConstraint::Plane, 0.0f};
+                choice.locked = true;
+            } else {
+                choice.spec = base;
+                choice.locked = false;
+            }
+        } else {
+            choice.spec = session::GizmoDragSpec{exclusion_handle_for(axis), values::GizmoSpace::World,
+                                                 values::GizmoConstraint::Plane, 0.0f};
+            choice.locked = true;
+        }
+        return choice;
+    }
+    if (an_axis_handle(current.handle) && current.constraint == values::GizmoConstraint::Axis && same_axis) {
+        if (current.space == values::GizmoSpace::World) {
+            choice.spec =
+                session::GizmoDragSpec{current.handle, values::GizmoSpace::Local, values::GizmoConstraint::Axis, 0.0f};
+            choice.locked = true;
+        } else {
+            choice.spec = base;
+            choice.locked = false;
+        }
+        return choice;
+    }
+    choice.spec = session::GizmoDragSpec{handle_along_axis(axis, rotates), values::GizmoSpace::World,
+                                         values::GizmoConstraint::Axis, 0.0f};
+    choice.locked = true;
+    return choice;
 }
 
 //   One navigation of the camera this view looks through. Free, that is the editor camera: the step is immediate and
@@ -328,11 +429,14 @@ AnswerWith<View> pointer_this_call_steps(const op::_pointer_step &params, Report
     at.py = static_cast<float>(y);
     at.site = site;
     at.mode = params.ctrl.value_or(false) ? values::SelectMode::Add : values::SelectMode::Replace;
+    at.ctrl = params.ctrl.value_or(false);
+    at.shift = params.shift.value_or(false);
+    at.alt = params.alt.value_or(false);
     const GizmoMachine &machine = gizmo_machine();
     GestureStep step;
-    if (phase == ViewPointerPhase::Press && view.gesture().modal_dragging) {
-        //   The drag a g or r key runs is not picked by a press: the left button ends it where the pose stands (the keys
-        //   are the only writer) and the right one drops it. Neither picks a bone nor grabs a handle.
+    if (phase == ViewPointerPhase::Press && view.gesture().dragging) {
+        //   A press while a drag runs does not pick a bone or grab a handle: the left button confirms the drag where the
+        //   pose stands and the right one drops it.
         step = carried == ViewPointerButton::Right ? machine.gesture_is_cancelled(edit, view, history)
                                                    : machine.gesture_ends(at, edit, view, history);
     } else if (phase == ViewPointerPhase::Press) {
@@ -370,6 +474,7 @@ AnswerWith<View> pointer_this_call_steps(const op::_pointer_step &params, Report
     report.snapped = step.snapped;
     report.controller = step.controller;
     report.moved_camera = step.moved_camera;
+    report.feedback = step.feedback;
     output(std::move(report));
     return answer;
 }
@@ -444,7 +549,7 @@ AnswerWith<EditData, View> drag_key_this_call_types(const op::_drag_key &params,
         drag.spec.space = values::GizmoSpace::World;
         drag.spec.constraint = values::GizmoConstraint::View;
         drag.spec.handle =
-            pressed == ViewportKey::Translate ? values::GizmoHandle::TranslateXY : values::GizmoHandle::RotateView;
+            pressed == ViewportKey::Translate ? values::GizmoHandle::TranslateView : values::GizmoHandle::RotateView;
         drag.site = site;
         drag.px = static_cast<float>(params.x.value_or(0.0));
         drag.py = static_cast<float>(params.y.value_or(0.0));
@@ -458,6 +563,7 @@ AnswerWith<EditData, View> drag_key_this_call_types(const op::_drag_key &params,
         cells.drag = true;
         cells.gesture = pressed == ViewportKey::Translate ? "translate" : "rotate";
         cells.ok = step.ok;
+        cells.feedback = step.feedback;
         output(std::move(cells));
         return answer;
     }
@@ -468,6 +574,7 @@ AnswerWith<EditData, View> drag_key_this_call_types(const op::_drag_key &params,
         cells.locked = false;
         cells.key = "escape";
         cells.cancelled = true;
+        cells.feedback = step.feedback;
         output(std::move(cells));
         return answer;
     }
@@ -482,13 +589,10 @@ AnswerWith<EditData, View> drag_key_this_call_types(const op::_drag_key &params,
         return answer;
     }
     if (pressed == ViewportKey::AxisX || pressed == ViewportKey::AxisY || pressed == ViewportKey::AxisZ) {
-        //   A letter locks the axis of the drag a g or r key runs: the drag goes back to the state it started on and
-        //   opens again on the same pointer pixel around that one axis. With no such drag there is nothing to lock, so
-        //   nothing is done. A bone that turns only around its own fixed axis is no subject of a locked turn, so that
-        //   press leaves the drag exactly as it stands.
         const session::GizmoGesture &gesture = view.gesture();
         const bool rotates = values::gizmo_handle_is_rotate(gesture.drag_spec.handle);
-        if (!gesture.modal_dragging || (rotates && selection_turns_around_a_fixed_axis(edit, view))) {
+        if (!gesture.dragging || !gesture.modal_dragging ||
+            (rotates && selection_turns_around_a_fixed_axis(edit, view))) {
             DragKeyReport cells;
             cells.locked = false;
             cells.key = key;
@@ -502,27 +606,73 @@ AnswerWith<EditData, View> drag_key_this_call_types(const op::_drag_key &params,
             answer.refuse(refusal);
             return answer;
         }
+        const AxisSpecChoice choice =
+            next_axis_spec(gesture, viewport_key_name(pressed)[0], params.shift.value_or(false), rotates);
         ModalDrag drag;
-        drag.spec.space = values::GizmoSpace::World;
-        drag.spec.constraint = values::GizmoConstraint::Axis;
-        drag.spec.handle = handle_along_axis(viewport_key_name(pressed)[0], rotates);
+        drag.spec = choice.spec;
         drag.site = site;
         drag.px = static_cast<float>(params.x.value_or(0.0));
         drag.py = static_cast<float>(params.y.value_or(0.0));
-        const GestureStep step = machine.gesture_begins_a_modal_drag(drag, edit, view, history);
+        const GestureStep step = machine.gesture_reconstrains_modal(drag, edit, view, history);
         answer.view() = step.view;
         DragKeyReport cells;
         cells.locked = false;
         cells.key = key;
+        cells.drag = true;
         cells.axis_letter = true;
-        cells.locked = true;
+        cells.locked = choice.locked;
         cells.gesture = rotates ? "rotate" : "translate";
         cells.axis = key;
         cells.ok = step.ok;
+        cells.feedback = step.feedback;
         output(std::move(cells));
         return answer;
     }
+    if (pressed == ViewportKey::Typing) {
+        if (!view.gesture().dragging) {
+            DragKeyReport cells;
+            cells.key = key;
+            cells.ok = false;
+            output(std::move(cells));
+            return answer;
+        }
+        const GestureStep step = machine.gesture_types_a_key(key, edit, view, history);
+        answer.view() = step.view;
+        DragKeyReport cells;
+        cells.key = key;
+        cells.drag = true;
+        cells.gesture = step.feedback.mode;
+        cells.axis = step.feedback.axis_name;
+        cells.ok = step.ok;
+        cells.feedback = step.feedback;
+        output(std::move(cells));
+        if (!step.ok && !step.problem.empty()) {
+            answer.refuse(TextBuilder().literal("_drag_key: ").literal(step.problem));
+        }
+        return answer;
+    }
     if (pressed == ViewportKey::HandOver) {
+        const session::GizmoGesture &gesture = view.gesture();
+        if (gesture.dragging) {
+            GestureAt at;
+            at.px = static_cast<float>(params.x.value_or(gesture.drag_pointer_x));
+            at.py = static_cast<float>(params.y.value_or(gesture.drag_pointer_y));
+            at.site.width = static_cast<int>(params.width.value_or(gesture.drag_width));
+            at.site.height = static_cast<int>(params.height.value_or(gesture.drag_height));
+            const GestureStep step = machine.gesture_ends(at, edit, view, history);
+            answer.view() = step.view;
+            DragKeyReport cells;
+            cells.key = key;
+            cells.drag = true;
+            cells.gesture = step.feedback.mode;
+            cells.axis = step.feedback.axis_name;
+            cells.ok = step.ok;
+            cells.feedback = step.feedback;
+            output(std::move(cells));
+            if (!step.ok && !step.problem.empty())
+                answer.refuse(TextBuilder().literal("_drag_key: ").literal(step.problem));
+            return answer;
+        }
         answer.refuse("_drag_key: refusing: the candidate pose is written by the key pose"
                       " call (keypose), not by this key: Return hands the key over and"
                       " writes nothing here; nothing was done");
@@ -552,6 +702,40 @@ void BeatReport::write(OperatorData data) const {
     data.key("batch_key").text(batch_key);
 }
 
+namespace {
+
+void write_feedback_data(OperatorData data, const values::GizmoFeedback &feedback) {
+    data.key("active").truth(feedback.active);
+    data.key("modal").truth(feedback.modal);
+    data.key("numeric").truth(feedback.numeric);
+    data.key("numeric_text").text(feedback.numeric_text);
+    data.key("mode").text(feedback.mode);
+    data.key("space").text(feedback.space);
+    data.key("constraint").text(feedback.constraint);
+    data.key("handle").text(feedback.handle);
+    data.key("axis_name").text(feedback.axis_name);
+    data.key("axis_vector")
+        .begin_array()
+        .number(feedback.axis.x)
+        .number(feedback.axis.y)
+        .number(feedback.axis.z)
+        .end_array();
+    data.key("translation")
+        .begin_array()
+        .number(feedback.translation.x)
+        .number(feedback.translation.y)
+        .number(feedback.translation.z)
+        .end_array();
+    data.key("degrees").number(feedback.degrees);
+    data.key("precision").truth(feedback.precision);
+    data.key("snap_step").number(feedback.snap_step);
+    data.key("selected_bones").integer(feedback.selected_bones);
+    data.key("skipped_bones").integer(feedback.skipped_bones);
+    data.key("unavailable").text(feedback.unavailable);
+}
+
+}
+
 void PointerStepReport::write(OperatorData data) const {
     data.key("phase").text(phase);
     data.key("camera").truth(camera);
@@ -562,6 +746,7 @@ void PointerStepReport::write(OperatorData data) const {
     data.key("snapped").truth(snapped);
     data.key("controller").text(controller);
     data.key("moved_camera").truth(moved_camera);
+    write_feedback_data(data, feedback);
 }
 
 void DragKeyReport::write(OperatorData data) const {
@@ -569,11 +754,15 @@ void DragKeyReport::write(OperatorData data) const {
     const OperatorData drag_data = data.when(drag || locked);
     drag_data.key("gesture").text(gesture);
     drag_data.key("ok").truth(ok);
+    drag_data.key("amount").number(feedback.amount);
+    drag_data.key("snapped").truth(feedback.snapped);
+    drag_data.key("moved_bones").integer(feedback.moved_bones);
     data.when(cancelled).key("cancelled").truth(true);
     data.when(cancelled).key("candidate").truth(false);
     data.when(playing).key("playing").truth(playing_now);
     data.when(axis_letter).key("locked").truth(locked);
     data.when(locked).key("axis").text(axis);
+    write_feedback_data(data, feedback);
 }
 
 std::vector<std::string> viewport_key_choices() { return viewport_key_values(); }
@@ -600,9 +789,10 @@ MMDM_BIND(
 MMDM_BIND(
     _drag_key, drag_key_this_call_types, nullptr, declare_report<Report>,
     "type one key into the viewport and answer the view it left: g and r open a drag on the pixel the pointer last"
-    " stood at, x, y and z lock the axis of the drag that runs, escape lets it go, space plays, and return belongs to"
-    " the key pose. The pointer pixel and the canvas arrive as parameters, so this call reads no widget, and the keys"
-    " that stand on no pixel name neither: a call that opens or locks a drag without them is refused by name")
+    " stood at, x, y and z cycle the running drag axis world, local and then free (shift excludes that axis), digits,"
+    " period, decimal, minus, plus and backspace type an exact number into the drag, return or enter confirms it,"
+    " escape lets it go and space plays. The pointer pixel and the canvas arrive as parameters, so this call reads no"
+    " widget: a call that opens or retargets a drag without them is refused by name")
 
 }
 }

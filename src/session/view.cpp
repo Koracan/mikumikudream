@@ -45,6 +45,29 @@ void write_drag_spec(CanonicalBytes &out, const GizmoDragSpec &spec) {
     out.f32(spec.snap);
 }
 
+void write_feedback(CanonicalBytes &out, const values::GizmoFeedback &feedback) {
+    out.flag(feedback.active);
+    out.flag(feedback.modal);
+    out.flag(feedback.numeric);
+    out.text(feedback.numeric_text);
+    out.text(feedback.mode);
+    out.text(feedback.space);
+    out.text(feedback.constraint);
+    out.text(feedback.handle);
+    out.text(feedback.axis_name);
+    out.vec3(feedback.axis);
+    out.vec3(feedback.translation);
+    out.f32(feedback.amount);
+    out.f32(feedback.degrees);
+    out.flag(feedback.snapped);
+    out.flag(feedback.precision);
+    out.f32(feedback.snap_step);
+    out.i64(feedback.moved_bones);
+    out.i64(feedback.selected_bones);
+    out.i64(feedback.skipped_bones);
+    out.text(feedback.unavailable);
+}
+
 void write_candidate(CanonicalBytes &out, const GestureOverride &candidate) {
     out.i64(candidate.frame);
     out.i64(candidate.model_identity);
@@ -119,6 +142,30 @@ void write_gesture(CanonicalBytes &out, const GizmoGesture &gesture) {
     out.vec3(gesture.drag_request.start_ray.direction);
     out.f32(gesture.drag_request.snap);
     out.vec3(gesture.drag_request.turn_around);
+    out.flag(gesture.drag_request.has_screen);
+    out.i64(gesture.drag_request.width);
+    out.i64(gesture.drag_request.height);
+    out.f32(gesture.drag_request.start_pixel.x);
+    out.f32(gesture.drag_request.start_pixel.y);
+    out.f32(gesture.drag_request.current_pixel.x);
+    out.f32(gesture.drag_request.current_pixel.y);
+    out.f32(gesture.drag_request.previous_pixel.x);
+    out.f32(gesture.drag_request.previous_pixel.y);
+    out.f32(gesture.drag_request.pivot_pixel.x);
+    out.f32(gesture.drag_request.pivot_pixel.y);
+    out.vec3(gesture.drag_request.view_right);
+    out.vec3(gesture.drag_request.view_up);
+    out.f32(gesture.drag_request.world_per_pixel);
+    out.flag(gesture.drag_request.has_previous);
+    out.vec3(gesture.drag_request.previous_ray.origin);
+    out.vec3(gesture.drag_request.previous_ray.direction);
+    out.f32(gesture.drag_request.previous_raw_amount);
+    out.f32(gesture.drag_request.previous_effective_amount);
+    out.vec3(gesture.drag_request.previous_raw_translate);
+    out.vec3(gesture.drag_request.previous_effective_translate);
+    out.flag(gesture.drag_request.precision);
+    out.flag(gesture.drag_request.has_numeric);
+    out.f32(gesture.drag_request.numeric_value);
     write_transform(out, gesture.drag_start);
     out.vec4(Vec4{gesture.drag_parent_world.x, gesture.drag_parent_world.y, gesture.drag_parent_world.z,
                   gesture.drag_parent_world.w});
@@ -127,6 +174,7 @@ void write_gesture(CanonicalBytes &out, const GizmoGesture &gesture) {
         out.i64(bone.bone);
         write_transform(out, bone.key_space);
         out.vec4(Vec4{bone.parent_world.x, bone.parent_world.y, bone.parent_world.z, bone.parent_world.w});
+        out.vec3(bone.fixed_axis);
     }
     out.size(gesture.drag_main);
     out.text(gesture.drag_controller.name);
@@ -162,6 +210,14 @@ void write_gesture(CanonicalBytes &out, const GizmoGesture &gesture) {
     out.flag(gesture.move_snapped);
     out.text(gesture.move_axis_name);
     out.vec3(gesture.move_axis_vector);
+    out.vec4(Vec4{gesture.local_basis.x, gesture.local_basis.y, gesture.local_basis.z, gesture.local_basis.w});
+    out.f32(gesture.drag_pointer_x);
+    out.f32(gesture.drag_pointer_y);
+    out.i64(gesture.drag_width);
+    out.i64(gesture.drag_height);
+    out.flag(gesture.drag_pointer_known);
+    out.text(gesture.numeric_text);
+    write_feedback(out, gesture.feedback);
     out.i64(gesture.candidate_seed_bone);
     out.text(gesture.candidate_seed_pose_sha256);
     out.text(gesture.candidate_seed_bone_world);

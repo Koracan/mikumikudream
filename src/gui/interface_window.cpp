@@ -53,6 +53,8 @@ QString typed_text_of(int key, bool shift) {
         return QString::fromUtf8(".");
     if (key == Qt::Key_Minus)
         return QString::fromUtf8("-");
+    if (key == Qt::Key_Plus)
+        return QString::fromUtf8("+");
     if (key == Qt::Key_Comma)
         return QString::fromUtf8(",");
     return QString();

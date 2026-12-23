@@ -215,6 +215,7 @@ struct PointerStepReport {
     bool snapped = false;
     std::string controller;
     bool moved_camera = true;
+    values::GizmoFeedback feedback;
     void write(OperatorData data) const;
 };
 
@@ -229,6 +230,7 @@ struct DragKeyReport {
     bool ok = false;
     std::string gesture;
     std::string axis;
+    values::GizmoFeedback feedback;
     void write(OperatorData data) const;
 };
 

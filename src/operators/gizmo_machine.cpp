@@ -71,6 +71,50 @@ Quat parent_world_rotation(const EditData &edit, const session::View &view, Fram
     return quat_normalize(quat_mul(quat_from_mat4(pose.world), quat_conjugate(quat_from_mat4(pose.local))));
 }
 
+Quat bone_local_basis(const Bone &bone, const Quat &bone_world_rotation) {
+    Vec3 x{1.0f, 0.0f, 0.0f};
+    Vec3 z{0.0f, 0.0f, 1.0f};
+    if (bone.has_local_axes) {
+        const Vec3 given_x = normalize(bone.local_x_axis);
+        if (length(given_x) > 0.5f)
+            x = given_x;
+        const Vec3 z_perp = bone.local_z_axis - x * dot(x, bone.local_z_axis);
+        if (length(z_perp) > 1.0e-4f) {
+            z = normalize(z_perp);
+        } else {
+            Vec3 hint{0.0f, 1.0f, 0.0f};
+            if (std::fabs(dot(x, hint)) > 0.9f)
+                hint = Vec3{0.0f, 0.0f, 1.0f};
+            z = normalize(cross(hint, x));
+        }
+    }
+    const Vec3 y = normalize(cross(z, x));
+    Mat4 rest = mat4_identity();
+    rest.m[0] = x.x;
+    rest.m[4] = x.y;
+    rest.m[8] = x.z;
+    rest.m[1] = y.x;
+    rest.m[5] = y.y;
+    rest.m[9] = y.z;
+    rest.m[2] = z.x;
+    rest.m[6] = z.y;
+    rest.m[10] = z.z;
+    return quat_normalize(quat_mul(quat_normalize(bone_world_rotation), quat_normalize(quat_from_mat4(rest))));
+}
+
+Quat local_basis_of(const EditData &edit, const session::View &view, FrameIndex frame, BoneIndex bone) {
+    const std::size_t model = model_selection_stands_on(edit, view);
+    const ModelAsset *asset = model < edit.models() ? asset_of(edit, model) : nullptr;
+    const std::vector<ModelEvaluation> &poses = pose_before_write_back(edit, view, frame);
+    if (asset == nullptr || model >= poses.size() || bone < 0 ||
+        static_cast<std::size_t>(bone) >= asset->skeleton.bones.size() ||
+        static_cast<std::size_t>(bone) >= poses[model].bones.size())
+        return Quat{};
+    const Bone &one = asset->skeleton.bones[static_cast<std::size_t>(bone)];
+    const Quat world = quat_normalize(quat_from_mat4(poses[model].bones[static_cast<std::size_t>(bone)].world));
+    return bone_local_basis(one, world);
+}
+
 bool pixel_ray(const EditData &edit, const session::View &view, const ViewportSite &site, FrameIndex frame, float px,
                float py, session::Ray *out, std::string *error) {
     if (!site.known())
@@ -190,18 +234,8 @@ bool hit_request_of(const EditData &edit, const session::View &view, FrameIndex 
                                  .integer(selected)
                                  .literal(" is out of range"));
     request.pivot = world_translation(rows[model].bones[static_cast<std::size_t>(selected)].world);
-    if (view.gesture().grab_spec.space == values::GizmoSpace::Local) {
-        const HangingWorld hanging = HangingWorld::of(rows, machine_at(edit, view, frame), model);
-        Mat4 above;
-        if (hanging.world_of_bone(static_cast<BoneIndex>(selected), &above)) {
-            request.basis = quat_normalize(quat_from_mat4(above));
-        } else {
-            const BoneIndex parent = skeleton.bones[static_cast<std::size_t>(selected)].parent;
-            if (parent >= 0 && static_cast<std::size_t>(parent) < rows[model].bones.size())
-                request.basis =
-                    quat_normalize(quat_from_mat4(rows[model].bones[static_cast<std::size_t>(parent)].world));
-        }
-    }
+    if (view.gesture().grab_spec.space == values::GizmoSpace::Local)
+        request.basis = local_basis_of(edit, view, frame, static_cast<BoneIndex>(selected));
     *out = request;
     return true;
 }
@@ -231,6 +265,17 @@ session::GizmoGesture gesture_after_drag_let_go(const session::GizmoGesture &ges
     next.drags_camera = false;
     next.drag_controller = session::GizmoDragController{};
     next.group.clear();
+    next.local_basis = Quat{};
+    next.numeric_text.clear();
+    next.feedback = values::GizmoFeedback{};
+    next.drag_request.has_previous = false;
+    next.drag_request.previous_raw_amount = 0.0f;
+    next.drag_request.previous_effective_amount = 0.0f;
+    next.drag_request.previous_raw_translate = Vec3{};
+    next.drag_request.previous_effective_translate = Vec3{};
+    next.drag_request.precision = false;
+    next.drag_request.has_numeric = false;
+    next.drag_request.numeric_value = 0.0f;
     next.candidate_seed_bone = -1;
     next.candidate_seed_pose_sha256.clear();
     next.candidate_seed_bone_world.clear();
@@ -274,6 +319,30 @@ Identity drag_key_of(const session::GizmoGesture &gesture, const session::View &
     payload.vec3(gesture.drag_request.start_ray.direction);
     payload.f32(gesture.drag_request.snap);
     payload.vec3(gesture.drag_request.turn_around);
+    payload.flag(gesture.drag_request.has_screen);
+    payload.i64(gesture.drag_request.width);
+    payload.i64(gesture.drag_request.height);
+    payload.f32(gesture.drag_request.start_pixel.x);
+    payload.f32(gesture.drag_request.start_pixel.y);
+    payload.f32(gesture.drag_request.current_pixel.x);
+    payload.f32(gesture.drag_request.current_pixel.y);
+    payload.f32(gesture.drag_request.previous_pixel.x);
+    payload.f32(gesture.drag_request.previous_pixel.y);
+    payload.f32(gesture.drag_request.pivot_pixel.x);
+    payload.f32(gesture.drag_request.pivot_pixel.y);
+    payload.vec3(gesture.drag_request.view_right);
+    payload.vec3(gesture.drag_request.view_up);
+    payload.f32(gesture.drag_request.world_per_pixel);
+    payload.flag(gesture.drag_request.has_previous);
+    payload.vec3(gesture.drag_request.previous_ray.origin);
+    payload.vec3(gesture.drag_request.previous_ray.direction);
+    payload.f32(gesture.drag_request.previous_raw_amount);
+    payload.f32(gesture.drag_request.previous_effective_amount);
+    payload.vec3(gesture.drag_request.previous_raw_translate);
+    payload.vec3(gesture.drag_request.previous_effective_translate);
+    payload.flag(gesture.drag_request.precision);
+    payload.flag(gesture.drag_request.has_numeric);
+    payload.f32(gesture.drag_request.numeric_value);
     write_a_transform(payload, gesture.drag_start);
     payload.vec4(Vec4{gesture.drag_parent_world.x, gesture.drag_parent_world.y, gesture.drag_parent_world.z,
                       gesture.drag_parent_world.w});
@@ -282,6 +351,7 @@ Identity drag_key_of(const session::GizmoGesture &gesture, const session::View &
         payload.i64(bone.bone);
         write_a_transform(payload, bone.key_space);
         payload.vec4(Vec4{bone.parent_world.x, bone.parent_world.y, bone.parent_world.z, bone.parent_world.w});
+        payload.vec3(bone.fixed_axis);
     }
     payload.size(gesture.drag_main);
     payload.text(gesture.drag_controller.name);
@@ -321,6 +391,13 @@ Identity drag_key_of(const session::GizmoGesture &gesture, const session::View &
     payload.f32(view.candidate().camera.camera.fov_degrees);
     payload.flag(view.candidate().camera.camera.perspective);
     payload.vec3(view.candidate().camera.camera.eye);
+    payload.vec4(Vec4{gesture.local_basis.x, gesture.local_basis.y, gesture.local_basis.z, gesture.local_basis.w});
+    payload.f32(gesture.drag_pointer_x);
+    payload.f32(gesture.drag_pointer_y);
+    payload.i64(gesture.drag_width);
+    payload.i64(gesture.drag_height);
+    payload.flag(gesture.drag_pointer_known);
+    payload.text(gesture.numeric_text);
     return merkle_identity("gizmo.drag", nullptr, 0, payload.value());
 }
 

@@ -23,6 +23,7 @@ const float *colour_of_a_handle(values::GizmoHandle handle) {
     case values::GizmoHandle::TranslateYZ:
     case values::GizmoHandle::TranslateZX:
     case values::GizmoHandle::TranslateXY:
+    case values::GizmoHandle::TranslateView:
     case values::GizmoHandle::RotateView:
         break;
     }

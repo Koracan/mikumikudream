@@ -17,6 +17,7 @@ enum class GizmoHandle {
     TranslateYZ,
     TranslateZX,
     TranslateXY,
+    TranslateView,
     RotateX,
     RotateY,
     RotateZ,
@@ -53,6 +54,26 @@ struct GizmoDragRequest {
     float snap = 0.0f;
     //  绕这一根世界轴转：只有骨自己写下了固定轴、而这一次手势没点名轴时才有人填（零向量 = 手柄说）。
     Vec3 turn_around;
+    bool has_screen = false;
+    Mat4 view;
+    Mat4 projection;
+    int width = 0, height = 0;
+    Vec2 start_pixel;
+    Vec2 current_pixel;
+    Vec2 previous_pixel;
+    Vec2 pivot_pixel;
+    Vec3 view_right;
+    Vec3 view_up;
+    float world_per_pixel = 0.0f;
+    bool has_previous = false;
+    session::Ray previous_ray;
+    float previous_raw_amount = 0.0f;
+    float previous_effective_amount = 0.0f;
+    Vec3 previous_raw_translate;
+    Vec3 previous_effective_translate;
+    bool precision = false;
+    bool has_numeric = false;
+    float numeric_value = 0.0f;
 };
 
 struct GizmoDragOutcome {
@@ -67,6 +88,13 @@ struct GizmoDragOutcome {
     bool snapped = false;
     float component_snap = 0.0f;
     GizmoConstraint used_constraint = GizmoConstraint::Axis;
+    float raw_amount = 0.0f;
+    float effective_amount = 0.0f;
+    Vec3 raw_translate;
+    Vec3 effective_translate;
+    float snap_step = 0.0f;
+    bool precision = false;
+    bool numeric = false;
 };
 
 GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const session::Ray &ray);
@@ -166,6 +194,7 @@ struct GizmoHandleHit {
     bool hit = false;
     GizmoHandle handle = GizmoHandle::TranslateX;
     std::string handle_name;
+    GizmoConstraint constraint = GizmoConstraint::Axis;
     float distance = -1.0f;
     int winner_index = -1;
     int degenerate_count = 0;
@@ -176,6 +205,30 @@ GizmoHandleHit decide_handle_hit_core(const GizmoHitRequest &request, const std:
                                       bool ignore_tolerance);
 
 GizmoHandleHit gizmo_hit_handle(const GizmoHitRequest &request, float px, float py);
+
+//   HUD 读的那一份实际手势反馈：模式、空间、约束、轴、实际量、精调/吸附状态与可动数量。
+struct GizmoFeedback {
+    bool active = false;
+    bool modal = false;
+    bool numeric = false;
+    std::string numeric_text;
+    std::string mode;
+    std::string space;
+    std::string constraint;
+    std::string handle;
+    std::string axis_name;
+    Vec3 axis;
+    Vec3 translation;
+    float amount = 0.0f;
+    float degrees = 0.0f;
+    bool snapped = false;
+    bool precision = false;
+    float snap_step = 0.0f;
+    int moved_bones = 0;
+    int selected_bones = 0;
+    int skipped_bones = 0;
+    std::string unavailable;
+};
 
 }
 }

@@ -5,6 +5,7 @@
 #include "core/text_builder.h"
 #include "report/digest.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -28,6 +29,7 @@ Vec3 canonical_direction(GizmoHandle handle) {
         return Vec3{0.0f, 1.0f, 0.0f};
     case GizmoHandle::TranslateZ:
     case GizmoHandle::TranslateXY:
+    case GizmoHandle::TranslateView:
     case GizmoHandle::RotateZ:
     case GizmoHandle::RotateView:
         return Vec3{0.0f, 0.0f, 1.0f};
@@ -37,7 +39,7 @@ Vec3 canonical_direction(GizmoHandle handle) {
 
 bool is_plane_handle(GizmoHandle handle) {
     return handle == GizmoHandle::TranslateYZ || handle == GizmoHandle::TranslateZX ||
-           handle == GizmoHandle::TranslateXY;
+           handle == GizmoHandle::TranslateXY || handle == GizmoHandle::TranslateView;
 }
 bool is_rotate_handle(GizmoHandle handle) {
     return handle == GizmoHandle::RotateX || handle == GizmoHandle::RotateY || handle == GizmoHandle::RotateZ ||
@@ -52,7 +54,7 @@ bool closest_axis_param(const session::Ray &ray, const Vec3 &pivot, const Vec3 &
     const float d = dot(axis, w0);
     const float e = dot(ray.direction, w0);
     const float denom = a * c - b * b;
-    if (std::fabs(denom) < kEpsilon * a * c)
+    if (!(std::fabs(denom) > 1.0e-5f * a * c))
         return false;
     *u_out = (b * e - c * d) / denom;
     return true;
@@ -73,6 +75,210 @@ float snap_value(float value, float step) {
     if (!(step > 0.0f))
         return value;
     return std::round(value / step) * step;
+}
+
+struct PlaneAxes {
+    Vec3 u;
+    Vec3 v;
+};
+
+PlaneAxes canonical_plane_axes(GizmoHandle handle, const Quat &basis) {
+    Vec3 u{1.0f, 0.0f, 0.0f};
+    Vec3 v{0.0f, 1.0f, 0.0f};
+    switch (handle) {
+    case GizmoHandle::TranslateYZ:
+        u = Vec3{0.0f, 1.0f, 0.0f};
+        v = Vec3{0.0f, 0.0f, 1.0f};
+        break;
+    case GizmoHandle::TranslateZX:
+        u = Vec3{0.0f, 0.0f, 1.0f};
+        v = Vec3{1.0f, 0.0f, 0.0f};
+        break;
+    case GizmoHandle::TranslateXY:
+    case GizmoHandle::TranslateView:
+        u = Vec3{1.0f, 0.0f, 0.0f};
+        v = Vec3{0.0f, 1.0f, 0.0f};
+        break;
+    case GizmoHandle::TranslateX:
+    case GizmoHandle::RotateX:
+        u = Vec3{0.0f, 1.0f, 0.0f};
+        v = Vec3{0.0f, 0.0f, 1.0f};
+        break;
+    case GizmoHandle::TranslateY:
+    case GizmoHandle::RotateY:
+        u = Vec3{0.0f, 0.0f, 1.0f};
+        v = Vec3{1.0f, 0.0f, 0.0f};
+        break;
+    case GizmoHandle::TranslateZ:
+    case GizmoHandle::RotateZ:
+    case GizmoHandle::RotateView:
+        u = Vec3{1.0f, 0.0f, 0.0f};
+        v = Vec3{0.0f, 1.0f, 0.0f};
+        break;
+    }
+    return PlaneAxes{normalize(quat_rotate(basis, u)), normalize(quat_rotate(basis, v))};
+}
+
+void view_axes_of(const GizmoDragRequest &request, Vec3 *right, Vec3 *up, Vec3 *forward) {
+    Vec3 f = normalize(request.view_forward);
+    if (length(f) < kEpsilon)
+        f = Vec3{0.0f, 0.0f, 1.0f};
+    Vec3 r = request.view_right;
+    Vec3 u = request.view_up;
+    if (length(r) < kEpsilon || length(u) < kEpsilon) {
+        Vec3 hint{0.0f, 1.0f, 0.0f};
+        if (std::fabs(dot(f, hint)) > 0.98f)
+            hint = Vec3{1.0f, 0.0f, 0.0f};
+        r = normalize(cross(f, hint));
+        u = normalize(cross(r, f));
+    } else {
+        r = normalize(r);
+        u = normalize(u);
+    }
+    *right = r;
+    *up = u;
+    *forward = f;
+}
+
+bool project_point_of(const GizmoDragRequest &request, const Vec3 &world, Vec2 *out) {
+    if (request.width <= 0 || request.height <= 0)
+        return false;
+    return project_world_to_pixel(request.view, request.projection, request.width, request.height, world, out, nullptr);
+}
+
+Vec2 pixel_delta(const Vec2 &from, const Vec2 &to) { return Vec2{to.x - from.x, to.y - from.y}; }
+
+float pixel_length(const Vec2 &v) { return std::sqrt(v.x * v.x + v.y * v.y); }
+
+bool pseudo_pixel_of_ray(const GizmoDragRequest &request, const session::Ray &ray, const Vec3 &right, const Vec3 &up,
+                         const Vec3 &forward, Vec2 *out) {
+    Vec3 point;
+    if (!plane_hit(ray, request.pivot, forward, &point))
+        return false;
+    const Vec3 offset = point - request.pivot;
+    *out = Vec2{dot(offset, right), -dot(offset, up)};
+    return true;
+}
+
+bool screen_axis_amount(const GizmoDragRequest &request, const session::Ray &ray, const Vec3 &axis, float *out) {
+    if (request.has_screen) {
+        Vec2 pivot_px;
+        bool pivot_ok = project_point_of(request, request.pivot, &pivot_px);
+        const float scale = request.world_per_pixel > 0.0f ? request.world_per_pixel : 1.0f;
+        Vec2 end_px;
+        if (pivot_ok && project_point_of(request, request.pivot + axis * scale, &end_px)) {
+            const Vec2 along = pixel_delta(pivot_px, end_px);
+            const float length_px = pixel_length(along);
+            if (length_px > 1.0e-3f) {
+                const Vec2 move = pixel_delta(request.start_pixel, request.current_pixel);
+                const float projected = (move.x * along.x + move.y * along.y) / length_px;
+                *out = projected * scale / length_px;
+                return true;
+            }
+        }
+        float world_per_pixel = request.world_per_pixel;
+        if (!(world_per_pixel > 0.0f) && request.height > 0)
+            (void)world_per_pixel_at(request.view, request.projection, request.height, request.pivot, &world_per_pixel,
+                                     nullptr);
+        if (world_per_pixel > 0.0f) {
+            const Vec2 move = pixel_delta(request.start_pixel, request.current_pixel);
+            *out = -move.y * world_per_pixel;
+            return true;
+        }
+    }
+    Vec3 right;
+    Vec3 up;
+    Vec3 forward;
+    view_axes_of(request, &right, &up, &forward);
+    Vec3 p0;
+    Vec3 p1;
+    if (!plane_hit(request.start_ray, request.pivot, forward, &p0) || !plane_hit(ray, request.pivot, forward, &p1))
+        return false;
+    *out = dot(p1 - p0, up);
+    return true;
+}
+
+bool screen_plane_delta(const GizmoDragRequest &request, const session::Ray &, const Vec3 &u, const Vec3 &v,
+                        const Vec3 &, Vec3 *out) {
+    if (!(request.has_screen && request.world_per_pixel > 0.0f))
+        return false;
+    Vec2 pivot_px;
+    Vec2 u_px;
+    Vec2 v_px;
+    if (!project_point_of(request, request.pivot, &pivot_px) ||
+        !project_point_of(request, request.pivot + u * request.world_per_pixel, &u_px) ||
+        !project_point_of(request, request.pivot + v * request.world_per_pixel, &v_px))
+        return false;
+    const Vec2 du = pixel_delta(pivot_px, u_px);
+    const Vec2 dv = pixel_delta(pivot_px, v_px);
+    const float lu = pixel_length(du);
+    const float lv = pixel_length(dv);
+    const Vec2 move = pixel_delta(request.start_pixel, request.current_pixel);
+    const float det = du.x * dv.y - du.y * dv.x;
+    if (lu * lv > 1.0e-8f && std::fabs(det) > 0.05f * lu * lv) {
+        const float cu = (move.x * dv.y - move.y * dv.x) / det;
+        const float cv = (du.x * move.y - du.y * move.x) / det;
+        *out = u * cu + v * cv;
+        return true;
+    }
+    if (lu < 1.0e-5f && lv < 1.0e-5f)
+        return false;
+    Vec3 primary = u;
+    Vec3 other = v;
+    Vec2 projected = du;
+    float projected_length = lu;
+    if (lv > lu) {
+        primary = v;
+        other = u;
+        projected = dv;
+        projected_length = lv;
+    }
+    if (projected_length < 1.0e-5f)
+        return false;
+    const Vec2 unit{projected.x / projected_length, projected.y / projected_length};
+    const float primary_amount = (move.x * unit.x + move.y * unit.y) * request.world_per_pixel / projected_length;
+    const Vec2 perpendicular{-unit.y, unit.x};
+    const float residual = move.x * perpendicular.x + move.y * perpendicular.y;
+    const float other_amount = residual * request.world_per_pixel;
+    *out = primary * primary_amount + other * other_amount;
+    return true;
+}
+
+float fallback_rotation_delta(const GizmoDragRequest &request, const session::Ray &prev_ray, const session::Ray &ray,
+                              const Vec3 &axis, const Vec2 &pivot_px, const Vec2 &prev_px, const Vec2 &cur_px,
+                              bool screen_units, float world_per_pixel) {
+    Vec3 right;
+    Vec3 up;
+    Vec3 forward;
+    view_axes_of(request, &right, &up, &forward);
+    (void)prev_ray;
+    (void)ray;
+    const float wpp = screen_units && world_per_pixel > 0.0f ? world_per_pixel : 1.0f;
+    const float axis_along_view = std::fabs(dot(axis, forward));
+    Vec3 radial;
+    if (axis_along_view < 0.15f) {
+        const float radius_px = screen_units ? kGizmoHandlePixels : 1.0f;
+        radial = -forward * (radius_px * wpp);
+    } else {
+        const Vec2 from_pivot = pixel_delta(pivot_px, cur_px);
+        const float distance_px = pixel_length(from_pivot);
+        const float min_px = screen_units ? 8.0f : 1.0e-4f;
+        Vec2 clamped = from_pivot;
+        if (distance_px < min_px) {
+            if (distance_px > 1.0e-6f)
+                clamped = Vec2{from_pivot.x * (min_px / distance_px), from_pivot.y * (min_px / distance_px)};
+            else
+                clamped = Vec2{min_px, 0.0f};
+        }
+        radial = right * (clamped.x * wpp) - up * (clamped.y * wpp);
+    }
+    const Vec3 velocity = cross(axis, radial);
+    const Vec2 derivative{dot(velocity, right) / wpp, -dot(velocity, up) / wpp};
+    const float denominator = derivative.x * derivative.x + derivative.y * derivative.y;
+    if (!(denominator > 1.0e-8f))
+        return 0.0f;
+    const Vec2 move = pixel_delta(prev_px, cur_px);
+    return (move.x * derivative.x + move.y * derivative.y) / denominator;
 }
 
 //  这一次手势的约束是哪一个。
@@ -121,6 +327,8 @@ const char *gizmo_handle_name(GizmoHandle handle) {
         return "translate_zx";
     case GizmoHandle::TranslateXY:
         return "translate_xy";
+    case GizmoHandle::TranslateView:
+        return "translate_view";
     case GizmoHandle::RotateX:
         return "rotate_x";
     case GizmoHandle::RotateY:
@@ -145,6 +353,7 @@ bool gizmo_handle_is_rotate(GizmoHandle handle) {
     case GizmoHandle::TranslateYZ:
     case GizmoHandle::TranslateZX:
     case GizmoHandle::TranslateXY:
+    case GizmoHandle::TranslateView:
         return false;
     }
     return false;
@@ -167,7 +376,7 @@ const char *select_mode_name(SelectMode mode) {
 }
 std::string gizmo_handle_list() {
     return "translate_x|translate_y|translate_z|translate_yz|translate_zx|translate_xy|"
-           "rotate_x|rotate_y|rotate_z|rotate_view";
+           "translate_view|rotate_x|rotate_y|rotate_z|rotate_view";
 }
 
 Vec3 gizmo_handle_axis(GizmoHandle handle, const Quat &basis) {
@@ -197,112 +406,14 @@ Vec3 gizmo_world_axis(const Vec3 &key_axis, const Quat &parent_world_rotation) {
 GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const session::Ray &ray) {
     GizmoDragOutcome outcome;
     outcome.axis_name = gizmo_handle_name(request.handle);
-
     const bool rotate = is_rotate_handle(request.handle);
-
     const GizmoConstraint effective = effective_constraint(request);
     outcome.used_constraint = effective;
+    outcome.precision = request.precision;
+    outcome.snap_step = request.snap;
+    outcome.numeric = request.has_numeric;
 
-    Vec3 axis = (request.handle == GizmoHandle::RotateView) ? normalize(request.view_forward)
-                                                            : gizmo_handle_axis(request.handle, request.basis);
-
-    if (!rotate) {
-        if (is_plane_handle(request.handle) && effective == GizmoConstraint::Axis) {
-            outcome.error =
-                TextBuilder()
-                    .literal("[FAIL] gizmo: the translation handle ")
-                    .literal(gizmo_handle_name(request.handle))
-                    .literal(" with constraint=axis is undefined (a plane handle has no single axis). Either use"
-                             " constraint=plane, or switch to an axis handle (")
-                    .literal(gizmo_handle_list())
-                    .literal(") - it must not silently degrade into another path.")
-                    .take();
-            return outcome;
-        }
-        Vec3 displacement;
-        Vec3 used_axis = axis;
-        if (effective == GizmoConstraint::Axis) {
-            float u0 = 0.0f;
-            float u1 = 0.0f;
-            if (!closest_axis_param(request.start_ray, request.pivot, axis, &u0) ||
-                !closest_axis_param(ray, request.pivot, axis, &u1)) {
-                outcome.error = TextBuilder()
-                                    .literal("[FAIL] gizmo: the handle axis ")
-                                    .literal(vec3_text(axis))
-                                    .literal(" is parallel to the ray - the handle parameter cannot be computed"
-                                             " (drag from another angle). No delta is guessed.")
-                                    .take();
-                return outcome;
-            }
-            float amount = u1 - u0;
-            outcome.amount = amount;
-            if (request.snap > 0.0f) {
-                const float snapped = snap_value(amount, request.snap);
-                outcome.snapped = (snapped != amount);
-                amount = snapped;
-            }
-            displacement = axis * amount;
-        } else if (effective == GizmoConstraint::Plane) {
-            Vec3 p0, p1;
-            if (!plane_hit(request.start_ray, request.pivot, axis, &p0) || !plane_hit(ray, request.pivot, axis, &p1)) {
-                outcome.error = TextBuilder()
-                                    .literal("[FAIL] gizmo: the handle plane (normal ")
-                                    .literal(vec3_text(axis))
-                                    .literal(") is parallel to the ray or its intersection is behind - no point on"
-                                             " the plane can be obtained.")
-                                    .take();
-                return outcome;
-            }
-            displacement = p1 - p0;
-        } else {
-            const Vec3 forward = normalize(request.view_forward);
-            if (is_plane_handle(request.handle)) {
-                Vec3 p0, p1;
-                if (!plane_hit(request.start_ray, request.pivot, forward, &p0) ||
-                    !plane_hit(ray, request.pivot, forward, &p1)) {
-                    outcome.error =
-                        "[FAIL] gizmo: the view plane is parallel to the ray - no point on the plane can be obtained.";
-                    return outcome;
-                }
-                displacement = p1 - p0;
-                used_axis = forward;
-            } else {
-                const Vec3 projected = axis - forward * dot(forward, axis);
-                if (length(projected) < kEpsilon) {
-                    outcome.error = TextBuilder()
-                                        .literal("[FAIL] gizmo: the handle axis ")
-                                        .literal(vec3_text(axis))
-                                        .literal(" is parallel to the line of sight - projecting onto the view plane"
-                                                 " degenerates to a point (constraint=view is undefined here).")
-                                        .take();
-                    return outcome;
-                }
-                used_axis = normalize(projected);
-                float u0 = 0.0f;
-                float u1 = 0.0f;
-                if (!closest_axis_param(request.start_ray, request.pivot, used_axis, &u0) ||
-                    !closest_axis_param(ray, request.pivot, used_axis, &u1)) {
-                    outcome.error =
-                        "[FAIL] gizmo: the handle axis projected onto the view plane is parallel to the ray - the handle parameter cannot be computed.";
-                    return outcome;
-                }
-                float amount = u1 - u0;
-                outcome.amount = amount;
-                if (request.snap > 0.0f) {
-                    const float snapped = snap_value(amount, request.snap);
-                    outcome.snapped = (snapped != amount);
-                    amount = snapped;
-                }
-                displacement = used_axis * amount;
-            }
-        }
-        //   产出的是世界那一份位移，不是键空间的数：坐标系只决定手柄画在哪三根轴上（GizmoSpace 之后
-        //   不再承担除一次父骨旋转的职责），换算在 gizmo_key_space 那一处、只做一次。
-        outcome.world_translate = displacement;
-        outcome.component_snap = (request.snap > 0.0f && effective != GizmoConstraint::Axis) ? request.snap : 0.0f;
-        outcome.axis = used_axis;
-    } else {
-        outcome.rotates = true;
+    if (rotate) {
         if (request.handle == GizmoHandle::RotateView && request.constraint != GizmoConstraint::View) {
             outcome.error = TextBuilder()
                                 .literal("[FAIL] gizmo: rotate_view only accepts constraint=view (it rotates the line"
@@ -313,43 +424,280 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const session::Ray 
             return outcome;
         }
         const Vec3 world_axis = gizmo_rotation_axis(request);
-        //  这一根轴是谁说的：骨自己写下的固定轴说的时候报"fixed"，视平面那一档报"view"，其余是手柄的名字。
         if (length(request.turn_around) > 0.0f)
             outcome.axis_name = "fixed";
         else if (request.handle == GizmoHandle::RotateView || effective == GizmoConstraint::View)
             outcome.axis_name = "view";
-        Vec3 v0, v1;
-        if (!plane_hit(request.start_ray, request.pivot, world_axis, &v0) ||
-            !plane_hit(ray, request.pivot, world_axis, &v1)) {
-            outcome.error = TextBuilder()
-                                .literal("[FAIL] gizmo: the rotation plane (normal ")
-                                .literal(vec3_text(world_axis))
-                                .literal(") is parallel to the ray or its intersection is behind - no angle can be"
-                                         " determined.")
-                                .take();
+        outcome.rotates = true;
+        if (request.has_numeric) {
+            const float angle = request.numeric_value * kPi / 180.0f;
+            outcome.axis = world_axis;
+            outcome.amount = angle;
+            outcome.raw_amount = angle;
+            outcome.effective_amount = angle;
+            outcome.ok = true;
             return outcome;
         }
-        const Vec3 r0 = v0 - request.pivot;
-        const Vec3 r1 = v1 - request.pivot;
-        if (length(r0) < kEpsilon || length(r1) < kEpsilon) {
-            outcome.error =
-                "[FAIL] gizmo: the intersection of the ray with the rotation plane lies on the pivot - no angle can be determined (is the pivot outside the view frustum?)";
-            return outcome;
+        const float factor = request.precision ? 0.1f : 1.0f;
+        const bool incremental = request.has_previous;
+        const session::Ray prev_ray = incremental ? request.previous_ray : request.start_ray;
+        const float center_eps = request.has_screen && request.world_per_pixel > 0.0f
+                                     ? std::max(request.world_per_pixel * 2.0f, 1.0e-5f)
+                                     : 1.0e-4f;
+        const auto plane_point = [&](const session::Ray &one, Vec3 *point) {
+            if (!plane_hit(one, request.pivot, world_axis, point))
+                return false;
+            const float along = std::fabs(dot(normalize(world_axis), normalize(one.direction)));
+            if (along < 0.15f)
+                return false;
+            return length(*point - request.pivot) > center_eps;
+        };
+        Vec3 v0;
+        Vec3 v1;
+        float delta = 0.0f;
+        if (plane_point(prev_ray, &v0) && plane_point(ray, &v1)) {
+            const Vec3 r0 = v0 - request.pivot;
+            const Vec3 r1 = v1 - request.pivot;
+            delta = std::atan2(dot(world_axis, cross(r0, r1)), dot(r0, r1));
+        } else if (request.has_screen) {
+            Vec2 pivot_px;
+            if (!project_point_of(request, request.pivot, &pivot_px))
+                pivot_px = request.pivot_pixel;
+            const Vec2 prev_px = incremental ? request.previous_pixel : request.start_pixel;
+            const Vec2 cur_px = request.current_pixel;
+            delta = fallback_rotation_delta(request, prev_ray, ray, world_axis, pivot_px, prev_px, cur_px, true,
+                                            request.world_per_pixel);
+        } else {
+            Vec3 right;
+            Vec3 up;
+            Vec3 forward;
+            view_axes_of(request, &right, &up, &forward);
+            Vec2 prev_px;
+            Vec2 cur_px;
+            if (pseudo_pixel_of_ray(request, prev_ray, right, up, forward, &prev_px) &&
+                pseudo_pixel_of_ray(request, ray, right, up, forward, &cur_px))
+                delta =
+                    fallback_rotation_delta(request, prev_ray, ray, world_axis, Vec2{}, prev_px, cur_px, false, 1.0f);
         }
-        float angle = std::atan2(dot(world_axis, cross(r0, r1)), dot(r0, r1));
-        outcome.amount = angle;
+        float raw_total = delta;
+        float effective_angle = delta * factor;
+        if (incremental) {
+            raw_total = request.previous_raw_amount + delta;
+            effective_angle = request.previous_effective_amount + delta * factor;
+        }
+        outcome.raw_amount = raw_total;
+        outcome.effective_amount = effective_angle;
+        float angle = effective_angle;
         if (request.snap > 0.0f) {
-            const float degrees_step = request.snap;
             const float degrees = angle * 180.0f / kPi;
-            const float snapped_degrees = snap_value(degrees, degrees_step);
+            const float snapped_degrees = snap_value(degrees, request.snap);
             if (snapped_degrees != degrees) {
                 outcome.snapped = true;
                 angle = snapped_degrees * kPi / 180.0f;
             }
         }
+        outcome.amount = angle;
         outcome.axis = world_axis;
+        outcome.ok = true;
+        return outcome;
     }
 
+    if (is_plane_handle(request.handle) && effective == GizmoConstraint::Axis) {
+        outcome.error =
+            TextBuilder()
+                .literal("[FAIL] gizmo: the translation handle ")
+                .literal(gizmo_handle_name(request.handle))
+                .literal(" with constraint=axis is undefined (a plane handle has no single axis). Either use"
+                         " constraint=plane, or switch to an axis handle (")
+                .literal(gizmo_handle_list())
+                .literal(") - it must not silently degrade into another path.")
+                .take();
+        return outcome;
+    }
+    const Vec3 axis = gizmo_handle_axis(request.handle, request.basis);
+    if (request.has_numeric) {
+        Vec3 direction = axis;
+        if (effective == GizmoConstraint::View) {
+            Vec3 right;
+            Vec3 up;
+            Vec3 forward;
+            view_axes_of(request, &right, &up, &forward);
+            if (is_plane_handle(request.handle)) {
+                direction = right;
+            } else {
+                const Vec3 projected = axis - forward * dot(forward, axis);
+                direction = length(projected) >= kEpsilon ? normalize(projected) : axis;
+            }
+        } else if (effective == GizmoConstraint::Plane) {
+            if (request.handle == GizmoHandle::TranslateView) {
+                Vec3 right;
+                Vec3 up;
+                Vec3 forward;
+                view_axes_of(request, &right, &up, &forward);
+                direction = right;
+            } else {
+                direction = canonical_plane_axes(request.handle, request.basis).u;
+            }
+        }
+        outcome.world_translate = direction * request.numeric_value;
+        outcome.raw_translate = outcome.world_translate;
+        outcome.effective_translate = outcome.world_translate;
+        outcome.axis = direction;
+        outcome.amount = request.numeric_value;
+        outcome.ok = true;
+        return outcome;
+    }
+
+    Vec3 raw_delta;
+    Vec3 used_axis = axis;
+    bool axis_measure = false;
+    if (effective == GizmoConstraint::Axis) {
+        float u0 = 0.0f;
+        float u1 = 0.0f;
+        if (closest_axis_param(request.start_ray, request.pivot, axis, &u0) &&
+            closest_axis_param(ray, request.pivot, axis, &u1)) {
+            raw_delta = axis * (u1 - u0);
+        } else {
+            float amount = 0.0f;
+            if (!screen_axis_amount(request, ray, axis, &amount)) {
+                outcome.error = TextBuilder()
+                                    .literal("[FAIL] gizmo: the handle axis ")
+                                    .literal(vec3_text(axis))
+                                    .literal(" cannot be computed from this view - no delta is guessed.")
+                                    .take();
+                return outcome;
+            }
+            raw_delta = axis * amount;
+        }
+        used_axis = axis;
+        axis_measure = true;
+    } else if (effective == GizmoConstraint::Plane) {
+        Vec3 p0;
+        Vec3 p1;
+        if (plane_hit(request.start_ray, request.pivot, axis, &p0) && plane_hit(ray, request.pivot, axis, &p1)) {
+            raw_delta = p1 - p0;
+        } else {
+            Vec3 right;
+            Vec3 up;
+            Vec3 forward;
+            view_axes_of(request, &right, &up, &forward);
+            PlaneAxes axes = request.handle == GizmoHandle::TranslateView
+                                 ? PlaneAxes{right, up}
+                                 : canonical_plane_axes(request.handle, request.basis);
+            if (!screen_plane_delta(request, ray, axes.u, axes.v, forward, &raw_delta)) {
+                outcome.error = TextBuilder()
+                                    .literal("[FAIL] gizmo: the handle plane (normal ")
+                                    .literal(vec3_text(axis))
+                                    .literal(") is parallel to the ray or its intersection is behind - no point on"
+                                             " the plane can be obtained.")
+                                    .take();
+                return outcome;
+            }
+        }
+        used_axis = axis;
+    } else {
+        Vec3 right;
+        Vec3 up;
+        Vec3 forward;
+        view_axes_of(request, &right, &up, &forward);
+        if (is_plane_handle(request.handle)) {
+            Vec3 p0;
+            Vec3 p1;
+            if (plane_hit(request.start_ray, request.pivot, forward, &p0) &&
+                plane_hit(ray, request.pivot, forward, &p1)) {
+                raw_delta = p1 - p0;
+            } else if (!screen_plane_delta(request, ray, right, up, forward, &raw_delta)) {
+                outcome.error =
+                    "[FAIL] gizmo: the view plane is parallel to the ray - no point on the plane can be obtained.";
+                return outcome;
+            }
+            used_axis = forward;
+        } else {
+            const Vec3 projected = axis - forward * dot(forward, axis);
+            if (length(projected) < kEpsilon) {
+                float amount = 0.0f;
+                if (!screen_axis_amount(request, ray, axis, &amount)) {
+                    outcome.error = TextBuilder()
+                                        .literal("[FAIL] gizmo: the handle axis ")
+                                        .literal(vec3_text(axis))
+                                        .literal(" is parallel to the line of sight and no pixel motion can map"
+                                                 " it - no delta is guessed.")
+                                        .take();
+                    return outcome;
+                }
+                raw_delta = axis * amount;
+                used_axis = axis;
+            } else {
+                used_axis = normalize(projected);
+                float u0 = 0.0f;
+                float u1 = 0.0f;
+                if (closest_axis_param(request.start_ray, request.pivot, used_axis, &u0) &&
+                    closest_axis_param(ray, request.pivot, used_axis, &u1)) {
+                    raw_delta = used_axis * (u1 - u0);
+                } else {
+                    float amount = 0.0f;
+                    if (!screen_axis_amount(request, ray, used_axis, &amount)) {
+                        outcome.error =
+                            "[FAIL] gizmo: the handle axis projected onto the view plane is parallel to the ray -"
+                            " the handle parameter cannot be computed.";
+                        return outcome;
+                    }
+                    raw_delta = used_axis * amount;
+                }
+            }
+            axis_measure = true;
+        }
+    }
+
+    const float factor = request.precision ? 0.1f : 1.0f;
+    const Vec3 effective_delta =
+        request.previous_effective_translate + (raw_delta - request.previous_raw_translate) * factor;
+    outcome.raw_translate = raw_delta;
+    outcome.effective_translate = effective_delta;
+    Vec3 snapped_delta = effective_delta;
+    bool snapped = false;
+    if (request.snap > 0.0f) {
+        const float step = request.snap;
+        if (effective == GizmoConstraint::Axis || (effective == GizmoConstraint::View && axis_measure)) {
+            const float along = dot(effective_delta, used_axis);
+            const float snapped_along = snap_value(along, step);
+            snapped = snapped_along != along;
+            snapped_delta = used_axis * snapped_along;
+        } else if (effective == GizmoConstraint::View) {
+            Vec3 right;
+            Vec3 up;
+            Vec3 forward;
+            view_axes_of(request, &right, &up, &forward);
+            const float du = dot(effective_delta, right);
+            const float dv = dot(effective_delta, up);
+            const float su = snap_value(du, step);
+            const float sv = snap_value(dv, step);
+            snapped = su != du || sv != dv;
+            snapped_delta = right * su + up * sv;
+        } else {
+            PlaneAxes axes = canonical_plane_axes(request.handle, request.basis);
+            if (request.handle == GizmoHandle::TranslateView) {
+                Vec3 right;
+                Vec3 up;
+                Vec3 forward;
+                view_axes_of(request, &right, &up, &forward);
+                axes = PlaneAxes{right, up};
+            }
+            const float du = dot(effective_delta, axes.u);
+            const float dv = dot(effective_delta, axes.v);
+            const float su = snap_value(du, step);
+            const float sv = snap_value(dv, step);
+            snapped = su != du || sv != dv;
+            snapped_delta = axes.u * su + axes.v * sv;
+        }
+    }
+    outcome.world_translate = snapped_delta;
+    outcome.snapped = snapped;
+    outcome.component_snap = 0.0f;
+    outcome.axis = used_axis;
+    outcome.amount = axis_measure ? dot(snapped_delta, used_axis) : 0.0f;
+    if (effective == GizmoConstraint::View && !is_plane_handle(request.handle) && axis_measure)
+        outcome.amount = dot(snapped_delta, used_axis);
     outcome.ok = true;
     return outcome;
 }

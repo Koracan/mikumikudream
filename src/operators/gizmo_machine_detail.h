@@ -36,6 +36,11 @@ const ModelAsset *standing_asset(const EditData &edit, const session::View &view
 //   of that bone's own world and local matrices instead of a second matrix built here.
 Quat parent_world_rotation(const EditData &edit, const session::View &view, FrameIndex frame, BoneIndex bone);
 
+//   The local space of one bone: its current pose rotation read together with the PMX local axes it wrote down,
+//   never its parent's orientation.
+Quat bone_local_basis(const Bone &bone, const Quat &bone_world_rotation);
+Quat local_basis_of(const EditData &edit, const session::View &view, FrameIndex frame, BoneIndex bone);
+
 //   The ray one pointer pixel casts: the pixels are the call's own (the widget that asked, or the pair a script
 //   named), because a session may be asked by two differently sized canvases in the same breath.
 bool pixel_ray(const EditData &edit, const session::View &view, const ViewportSite &site, FrameIndex frame, float px,

@@ -31,6 +31,7 @@ struct GizmoDragBone {
     BoneIndex bone = -1;
     values::GizmoTransform key_space;
     Quat parent_world;
+    Vec3 fixed_axis;
 };
 
 //   一条拖拽动的那一个非骨控制器：它自己的值（父骨空间里相对 rest 的偏移与旋转）、父骨世界旋转，
@@ -81,6 +82,14 @@ struct GizmoGesture {
     bool move_snapped = false;
     std::string move_axis_name;
     Vec3 move_axis_vector;
+    Quat local_basis;
+    float drag_pointer_x = 0.0f;
+    float drag_pointer_y = 0.0f;
+    int drag_width = 0;
+    int drag_height = 0;
+    bool drag_pointer_known = false;
+    std::string numeric_text;
+    values::GizmoFeedback feedback;
     int candidate_seed_bone = -1;
     std::string candidate_seed_pose_sha256;
     std::string candidate_seed_bone_world;

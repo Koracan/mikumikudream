@@ -22,6 +22,12 @@ namespace {
 
 using operators::OperatorData;
 
+operators::Optional<bool> drag_switch_given(bool value) {
+    if (!value)
+        return {};
+    return operators::Optional<bool>(value);
+}
+
 struct NamedKey {
     const char *name;
     int key;
@@ -32,12 +38,26 @@ struct NamedKey {
 //   The sign and the point are named too: the cells of the properties panel hold decimal numbers, so a keyboard driven
 //   from outside could not type one of them without these two.
 const NamedKey kNamedKeys[] = {
-    {"backspace", Qt::Key_Backspace}, {"comma", Qt::Key_Comma},       {"delete", Qt::Key_Delete},
-    {"down", Qt::Key_Down},           {"end", Qt::Key_End},           {"enter", Qt::Key_Enter},
-    {"escape", Qt::Key_Escape},       {"home", Qt::Key_Home},         {"left", Qt::Key_Left},
-    {"minus", Qt::Key_Minus},         {"pagedown", Qt::Key_PageDown}, {"pageup", Qt::Key_PageUp},
-    {"period", Qt::Key_Period},       {"return", Qt::Key_Return},     {"right", Qt::Key_Right},
-    {"space", Qt::Key_Space},         {"tab", Qt::Key_Tab},           {"up", Qt::Key_Up},
+    {"backspace", Qt::Key_Backspace},
+    {"comma", Qt::Key_Comma},
+    {"decimal", Qt::Key_Period},
+    {"delete", Qt::Key_Delete},
+    {"down", Qt::Key_Down},
+    {"end", Qt::Key_End},
+    {"enter", Qt::Key_Enter},
+    {"escape", Qt::Key_Escape},
+    {"home", Qt::Key_Home},
+    {"left", Qt::Key_Left},
+    {"minus", Qt::Key_Minus},
+    {"pagedown", Qt::Key_PageDown},
+    {"pageup", Qt::Key_PageUp},
+    {"period", Qt::Key_Period},
+    {"plus", Qt::Key_Plus},
+    {"return", Qt::Key_Return},
+    {"right", Qt::Key_Right},
+    {"space", Qt::Key_Space},
+    {"tab", Qt::Key_Tab},
+    {"up", Qt::Key_Up},
 };
 
 int key_of_name(const std::string &name) {
@@ -308,8 +328,118 @@ void run_key_row(MainWindow &window, const KeyRow &row) {
     }
 }
 
+const char *drag_typing_token(int key, Qt::KeyboardModifiers modifiers) {
+    if (key >= Qt::Key_0 && key <= Qt::Key_9) {
+        static const char *const digits[10] = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"};
+        return digits[key - Qt::Key_0];
+    }
+    if (key == Qt::Key_Period)
+        return "period";
+    if (key == Qt::Key_Comma)
+        return "period";
+    if (key == Qt::Key_Minus)
+        return "minus";
+    if (key == Qt::Key_Plus || (key == Qt::Key_Equal && (modifiers & Qt::ShiftModifier) != 0))
+        return "plus";
+    if (key == Qt::Key_Backspace)
+        return "backspace";
+    return nullptr;
+}
+
+void call_drag_key(MainWindow &window, const std::string &key, bool ctrl, bool shift, bool alt) {
+    const Viewport *viewport = window.viewport();
+    if (viewport == nullptr) {
+        (void)window.call(operators::op::_drag_key{
+            .key = key,
+            .ctrl = drag_switch_given(ctrl),
+            .shift = drag_switch_given(shift),
+            .alt = drag_switch_given(alt),
+        });
+        return;
+    }
+    const QSize canvas = viewport->canvas();
+    const PointerEvent &pointer = viewport->last_pointer();
+    (void)window.call(operators::op::_drag_key{
+        .key = key,
+        .x = pointer.x,
+        .y = pointer.y,
+        .width = static_cast<long long>(canvas.width()),
+        .height = static_cast<long long>(canvas.height()),
+        .ctrl = drag_switch_given(ctrl),
+        .shift = drag_switch_given(shift),
+        .alt = drag_switch_given(alt),
+    });
+}
+
+bool active_drag_takes_a_key(MainWindow &window, int key, Qt::KeyboardModifiers modifiers) {
+    if (!window.session().view().gesture().dragging)
+        return false;
+    const bool ctrl = (modifiers & Qt::ControlModifier) != 0;
+    const bool shift = (modifiers & Qt::ShiftModifier) != 0;
+    const bool alt = (modifiers & Qt::AltModifier) != 0;
+    if (const char *token = drag_typing_token(key, modifiers)) {
+        call_drag_key(window, token, ctrl, shift, alt);
+        return true;
+    }
+    if (key == Qt::Key_Return || key == Qt::Key_Enter) {
+        call_drag_key(window, "return", ctrl, shift, alt);
+        return true;
+    }
+    if (key == Qt::Key_Escape) {
+        call_drag_key(window, "escape", ctrl, shift, alt);
+        return true;
+    }
+    if (key == Qt::Key_X || key == Qt::Key_Y || key == Qt::Key_Z) {
+        const char letter = key == Qt::Key_X ? 'x' : (key == Qt::Key_Y ? 'y' : 'z');
+        call_drag_key(window, std::string(1, letter), ctrl, shift, alt);
+        return true;
+    }
+    if (key == Qt::Key_G || key == Qt::Key_R) {
+        const char letter = key == Qt::Key_G ? 'g' : 'r';
+        call_drag_key(window, std::string(1, letter), ctrl, shift, alt);
+        return true;
+    }
+    return false;
+}
+
+bool a_pure_modifier_key(int key) {
+    return key == Qt::Key_Shift || key == Qt::Key_Control || key == Qt::Key_Alt || key == Qt::Key_Meta;
+}
+
+void drag_modifiers_changed(MainWindow &window, bool press, int key, Qt::KeyboardModifiers modifiers) {
+    session::GizmoGesture gesture = window.session().view().gesture();
+    if (!gesture.dragging)
+        return;
+    bool ctrl = (modifiers & Qt::ControlModifier) != 0;
+    bool shift = (modifiers & Qt::ShiftModifier) != 0;
+    bool alt = (modifiers & Qt::AltModifier) != 0;
+    if (key == Qt::Key_Shift)
+        shift = press;
+    else if (key == Qt::Key_Control)
+        ctrl = press;
+    else if (key == Qt::Key_Alt)
+        alt = press;
+    else if (key == Qt::Key_Meta)
+        return;
+    const int width = gesture.drag_width > 0 ? gesture.drag_width : static_cast<int>(window.viewport_site().width);
+    const int height = gesture.drag_height > 0 ? gesture.drag_height : static_cast<int>(window.viewport_site().height);
+    if (width <= 0 || height <= 0)
+        return;
+    (void)window.call(operators::op::_pointer_step{
+        .phase = "move",
+        .x = static_cast<double>(gesture.drag_pointer_x),
+        .y = static_cast<double>(gesture.drag_pointer_y),
+        .width = static_cast<long long>(width),
+        .height = static_cast<long long>(height),
+        .held = drag_switch_given(true),
+        .ctrl = drag_switch_given(ctrl),
+        .shift = drag_switch_given(shift),
+        .alt = drag_switch_given(alt),
+    });
+}
+
 bool key_is_taken_before_focus(MainWindow &window, QObject *watched, QEvent *event) {
-    if (event == nullptr || event->type() != QEvent::KeyPress)
+    if (event == nullptr || (event->type() != QEvent::KeyPress && event->type() != QEvent::KeyRelease))
         return false;
     QQuickWindow *quick_window = window.window();
     if (quick_window == nullptr || watched == nullptr)
@@ -320,6 +450,21 @@ bool key_is_taken_before_focus(MainWindow &window, QObject *watched, QEvent *eve
     if (table_keeps_out(window, quick_window))
         return false;
     const QKeyEvent *press = static_cast<QKeyEvent *>(event);
+    const bool is_press = event->type() == QEvent::KeyPress;
+    if (a_pure_modifier_key(press->key())) {
+        if (window.session().view().gesture().dragging) {
+            drag_modifiers_changed(window, is_press, press->key(), press->modifiers());
+            event->accept();
+            return true;
+        }
+        return false;
+    }
+    if (!is_press)
+        return false;
+    if (active_drag_takes_a_key(window, press->key(), press->modifiers())) {
+        event->accept();
+        return true;
+    }
     const KeyRow *row = row_of_a_press(press->key(), press->modifiers());
     if (row == nullptr || !row_is_taken_from_focus(*row))
         return false;
@@ -332,7 +477,10 @@ bool key_is_taken_after_focus(MainWindow &window, int key, int modifiers) {
     QQuickWindow *quick_window = window.window();
     if (quick_window == nullptr || table_keeps_out(window, quick_window))
         return false;
-    const KeyRow *row = row_of_a_press(key, static_cast<Qt::KeyboardModifiers>(modifiers));
+    const Qt::KeyboardModifiers typed = static_cast<Qt::KeyboardModifiers>(modifiers);
+    if (active_drag_takes_a_key(window, key, typed))
+        return true;
+    const KeyRow *row = row_of_a_press(key, typed);
     if (row == nullptr)
         return false;
     run_key_row(window, *row);

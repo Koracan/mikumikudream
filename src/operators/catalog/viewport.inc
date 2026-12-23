@@ -153,12 +153,15 @@
     X(Optional, bool, alt, "true = the alt key is held with this event")
 
 #define MMDM_DRAG_KEY(X) \
-    X(Required, std::string_view, key, "which key to type (the values cell lists the eight)", viewport_key_choices()) \
+    X(Required, std::string_view, key, "which key to type (the values cell lists the names)", viewport_key_choices()) \
     X(Optional, double, x, \
       "the pixel the pointer last stood at, horizontal, or left out for a key that stands on none: space, escape" \
       " and return need no pixel, and g, r, x, y and z are refused by name without one") \
     X(Optional, double, y, "the pixel the pointer last stood at, vertical, beside x") \
-    MMDM_CANVAS(X)
+    MMDM_CANVAS(X) \
+    X(Optional, bool, ctrl, "true = the control key is held with this event") \
+    X(Optional, bool, shift, "true = the shift key is held with this event") \
+    X(Optional, bool, alt, "true = the alt key is held with this event")
 
 MMDM_CALL(set_preview, PreviewReport, MMDM_SET_PREVIEW)
 MMDM_CALL(set_render_device, DeviceReport, MMDM_SET_RENDER_DEVICE)
