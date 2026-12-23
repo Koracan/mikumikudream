@@ -38,24 +38,6 @@ struct CameraKeyOutcome {
     void write(OperatorData data) const;
 };
 
-struct CheckpointReport {
-    std::string label;
-    bool appended = false;
-    std::size_t depth = 0;
-    std::size_t cursor = 0;
-    void write(OperatorData data) const;
-};
-
-struct StepReport {
-    std::string_view action;
-    bool landed = false;
-    std::string label;
-    std::string landed_identity;
-    std::size_t depth = 0;
-    std::size_t cursor = 0;
-    void write(OperatorData data) const;
-};
-
 template <class T> class Required {
   public:
     template <class U>
