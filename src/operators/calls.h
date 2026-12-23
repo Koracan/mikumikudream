@@ -31,13 +31,6 @@ template <class Report> struct Result : Verdict {
     std::optional<Report> report;
 };
 
-struct CameraKeyOutcome {
-    CameraKeyframe key;
-    bool changed = false;
-    bool inserted = false;
-    void write(OperatorData data) const;
-};
-
 template <class T> class Required {
   public:
     template <class U>

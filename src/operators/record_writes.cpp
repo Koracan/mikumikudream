@@ -18,31 +18,6 @@
 namespace mmdm {
 namespace operators {
 
-//   One morph key: the morph, the frame, the weight it now carries and whether the frame gained the key or had it
-//   rewritten. A weight the frame already carried moved nothing.
-void MorphKeyReport::write(OperatorData data) const {
-    data.key("morph").text(morph);
-    data.key("frame").integer(static_cast<long long>(frame));
-    data.key("weight").number(weight);
-    data.when(changed).key("written").truth(true);
-    data.when(changed).key("action").text(inserted ? "inserted" : "replaced");
-    data.when(!changed).key("no_op").truth(true);
-}
-
-//   One morph key taken away, and how many keys the track it left behind holds: a track that loses its last key leaves
-//   the action, so zero says both that this was the last key and that the track is gone.
-void DeletedMorphKeyReport::write(OperatorData data) const {
-    data.key("morph").text(morph);
-    data.key("frame").integer(static_cast<long long>(frame));
-    data.key("keys_left").integer(static_cast<long long>(keys_left));
-}
-
-//   One camera key taken away, and how many keys the track it left behind holds.
-void DeletedCameraKeyReport::write(OperatorData data) const {
-    data.key("frame").integer(static_cast<long long>(frame));
-    data.key("keys_left").integer(static_cast<long long>(keys_left));
-}
-
 //   ---- one morph key -----------------------------------------------------------------------------------------
 MorphKeyOutcome morph_key_written(const EditData &edit, const ModelCells &cells, const std::string &morph,
                                   long long frame, double weight) {
@@ -119,7 +94,6 @@ MorphKeyOutcome morph_key_written(const EditData &edit, const ModelCells &cells,
     }
     if (!changed) {
         outcome.ok = true;
-        outcome.weight = key.weight;
         return outcome;
     }
     MorphKeyWrite write;
@@ -140,14 +114,12 @@ MorphKeyOutcome morph_key_written(const EditData &edit, const ModelCells &cells,
     }
     outcome.ok = true;
     outcome.changed = true;
-    outcome.inserted = at == 0;
-    outcome.weight = key.weight;
     outcome.value = std::move(written.value);
     return outcome;
 }
 
-AnswerWith<EditData> morph_key_set(const op::motion_set_morph_key &params, ReportTo<MorphKeyReport> output,
-                                   const EditData &edit, const session::View &view, const session::EditStack &) {
+AnswerWith<EditData> morph_key_set(const op::motion_set_morph_key &params, const EditData &edit,
+                                   const session::View &view, const session::EditStack &) {
     const std::string op = "motion_set_morph_key";
     ModelCells cells;
     std::string why;
@@ -158,7 +130,6 @@ AnswerWith<EditData> morph_key_set(const op::motion_set_morph_key &params, Repor
     MorphKeyOutcome outcome = morph_key_written(edit, cells, morph, frame, *params.weight);
     if (!outcome.ok)
         return keep_edit_data(AnswerWith<EditData>{}, edit, TextBuilder().literal(outcome.refusal));
-    output(MorphKeyReport{morph, static_cast<FrameIndex>(frame), outcome.weight, outcome.changed, outcome.inserted});
     if (!outcome.changed)
         return an_answer_that_moved_nothing(edit);
     return an_answer(std::move(*outcome.value));
@@ -188,8 +159,7 @@ std::string morph_key_taken_away(const EditData &edit, std::size_t model, const 
     return morph_keys_taken_away(edit, model, morph, std::vector<FrameIndex>{frame}, landing);
 }
 
-AnswerWith<EditData> morph_key_deleted(const op::motion_delete_morph_key &params,
-                                       ReportTo<DeletedMorphKeyReport> output, const EditData &edit,
+AnswerWith<EditData> morph_key_deleted(const op::motion_delete_morph_key &params, const EditData &edit,
                                        const session::View &view, const session::EditStack &) {
     const std::string op = "motion_delete_morph_key";
     ModelCells cells;
@@ -275,9 +245,6 @@ AnswerWith<EditData> morph_key_deleted(const op::motion_delete_morph_key &params
         return keep_edit_data(
             AnswerWith<EditData>{}, edit,
             TextBuilder().literal(op).literal(": refusing: ").literal(problem).literal("; nothing was written"));
-    const MotionValue *after = landing.motion_of(cells.index);
-    const MorphTrackValue *left = after == nullptr ? nullptr : morph_track_named(*after, morph);
-    output(DeletedMorphKeyReport{morph, static_cast<FrameIndex>(frame), left == nullptr ? 0 : left->keyframes.size()});
     return an_answer(std::move(landing));
 }
 
@@ -403,8 +370,7 @@ bool camera_framing_of_a_call(const std::string &op, const op::set_view &params,
 
 //   One camera key written into the scene's own track: only the frame is required, and every field the call leaves out
 //   keeps what the key at that frame already reads - a frame with no key reads the track's own framing there.
-AnswerWith<EditData> camera_key_written(const std::string &op, const op::camera_set_key &params,
-                                        ReportTo<CameraKeyOutcome> output, const EditData &edit) {
+AnswerWith<EditData> camera_key_written(const std::string &op, const op::camera_set_key &params, const EditData &edit) {
     const long long frame = *params.frame;
     if (frame < 0 || frame > kTheCameraFrameBound)
         return keep_edit_data(AnswerWith<EditData>{}, edit,
@@ -449,7 +415,6 @@ AnswerWith<EditData> camera_key_written(const std::string &op, const op::camera_
     if (params.interpolation)
         land_camera_curves(&wanted, *params.interpolation);
     if (held != nullptr && same_camera_key(*held, wanted)) {
-        output({wanted, false, false});
         return an_answer_that_moved_nothing(edit);
     }
     CameraKeyWrite write;
@@ -464,12 +429,11 @@ AnswerWith<EditData> camera_key_written(const std::string &op, const op::camera_
                                   .literal(": refusing: ")
                                   .literal(written.problem)
                                   .literal("; nothing was written"));
-    output({wanted, true, held == nullptr});
     return an_answer(std::move(written));
 }
 
-AnswerWith<EditData> camera_key_deleted(const op::camera_delete_key &params, ReportTo<DeletedCameraKeyReport> output,
-                                        const EditData &edit, const session::View &, const session::EditStack &) {
+AnswerWith<EditData> camera_key_deleted(const op::camera_delete_key &params, const EditData &edit,
+                                        const session::View &, const session::EditStack &) {
     const std::string op = "camera_delete_key";
     const long long frame = *params.frame;
     if (frame < 0)
@@ -513,7 +477,6 @@ AnswerWith<EditData> camera_key_deleted(const op::camera_delete_key &params, Rep
                                   .literal(": refusing: ")
                                   .literal(written.problem)
                                   .literal("; nothing was written"));
-    output(DeletedCameraKeyReport{static_cast<FrameIndex>(frame), edit.camera_keys().size() - 1});
     return an_answer(std::move(written));
 }
 
@@ -568,24 +531,18 @@ template <class Key> std::size_t removed_records_of(const std::vector<FoldedKey<
     return removed;
 }
 
-}
+void write_fold_records_data(OperatorData data, std::size_t removed) { data.integer(static_cast<long long>(removed)); }
 
-void FoldRecordsReport::write(OperatorData data) const {
-    const OperatorData folded = data.when(counts.folded());
-    folded.key("bone_frames").integer(static_cast<long long>(counts.bone_frames));
-    folded.key("morph_frames").integer(static_cast<long long>(counts.morph_frames));
-    folded.key("ik_frames").integer(static_cast<long long>(counts.ik_frames));
-    folded.key("controller_frames").integer(static_cast<long long>(counts.controller_frames));
-    folded.key("camera_frames").integer(static_cast<long long>(counts.camera_frames));
-    folded.key("records_removed").integer(static_cast<long long>(counts.records_removed));
-    folded.key("written").truth(true);
-    data.when(!counts.folded()).key("no_op").truth(true);
+void declare_fold_records_data(io::DataSink &sink) { write_fold_records_data(OperatorData(sink), 0); }
+
+void declare_none(io::DataSink &) {}
+
 }
 
 //   Every frame of every model's action, and of the scene's own camera track, that carries more than one record, folded
 //   onto its first record: one write per such frame, all of them landing together or none of them. Every frame then
 //   holds exactly the record the evaluator already read there, so no frame evaluates any differently.
-AnswerWith<EditData> folded_records(const op::fold_records &, ReportTo<FoldRecordsReport> output, const EditData &edit,
+AnswerWith<EditData> folded_records(const op::fold_records &, OperatorData data, const EditData &edit,
                                     const session::View &, const session::EditStack &) {
     const std::string op = "fold_records";
     FoldPlan plan;
@@ -604,17 +561,11 @@ AnswerWith<EditData> folded_records(const op::fold_records &, ReportTo<FoldRecor
     }
     plan_of_keys(&plan.camera_keys, 0, std::string(), edit.camera_keys());
 
-    FoldCounts counts;
-    counts.bone_frames = plan.bones.size();
-    counts.morph_frames = plan.morphs.size();
-    counts.ik_frames = plan.ik_switches.size();
-    counts.controller_frames = plan.controllers.size();
-    counts.camera_frames = plan.camera_keys.size();
-    counts.records_removed = removed_records_of(plan.bones) + removed_records_of(plan.morphs) +
-                             removed_records_of(plan.ik_switches) + removed_records_of(plan.controllers) +
-                             removed_records_of(plan.camera_keys);
-    if (!counts.folded()) {
-        output(FoldRecordsReport{counts});
+    const std::size_t removed = removed_records_of(plan.bones) + removed_records_of(plan.morphs) +
+                                removed_records_of(plan.ik_switches) + removed_records_of(plan.controllers) +
+                                removed_records_of(plan.camera_keys);
+    if (removed == 0) {
+        write_fold_records_data(data, 0);
         return an_answer_that_moved_nothing(edit);
     }
 
@@ -703,26 +654,24 @@ AnswerWith<EditData> folded_records(const op::fold_records &, ReportTo<FoldRecor
                                       .literal("; nothing was written"));
         landing = std::move(written.value);
     }
-    output(FoldRecordsReport{counts});
+    write_fold_records_data(data, removed);
     return an_answer(std::move(landing));
 }
-MMDM_BIND(motion_delete_morph_key, morph_key_deleted, nullptr, declare_report<Report>,
+MMDM_BIND(motion_delete_morph_key, morph_key_deleted, nullptr, declare_none,
           "delete one morph key at one frame, leaving every other key untouched: deleting the last key of a "
           "track takes the track with it")
 
-MMDM_BIND(motion_set_morph_key, morph_key_set, nullptr, declare_report<Report>,
+MMDM_BIND(motion_set_morph_key, morph_key_set, nullptr, declare_none,
           "insert or replace one morph key at one frame, leaving every other key untouched; a morph this "
-          "model does not carry is refused by name, because a write never creates a morph. Its data says "
-          "what happened: no_op means the key already carried exactly this weight, so nothing was written; "
-          "written means the key was written, and action says whether it was inserted or replaced")
+          "model does not carry is refused by name, because a write never creates a morph")
 
-MMDM_BIND(fold_records, folded_records, nullptr, declare_report<Report>,
+MMDM_BIND(fold_records, folded_records, nullptr, declare_fold_records_data,
           "fold every frame of this session that carries more than one record onto that frame's first record in "
           "canonical order, across every model's action tracks and the scene's camera track, changing nothing "
-          "else. Every frame keeps the same pose and framing it evaluated to before. Its data says how many "
-          "frames of each list it folded and how many records went; a session with no such frame answers no_op")
+          "else. Every frame keeps the same pose and framing it evaluated to before. The answer is how many "
+          "records were removed")
 
-MMDM_BIND(camera_delete_key, camera_key_deleted, nullptr, declare_report<Report>,
+MMDM_BIND(camera_delete_key, camera_key_deleted, nullptr, declare_none,
           "delete one camera key of this scene's track at one frame, leaving every other camera key "
           "untouched: a frame with two records is ambiguous and refused")
 

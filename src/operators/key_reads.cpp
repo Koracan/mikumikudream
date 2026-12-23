@@ -16,36 +16,33 @@ namespace mmdm {
 namespace operators {
 
 void KeyReadReport::write(OperatorData data) const {
-    if (key.has_value())
-        write_key_facts(data, name, *key);
-    else if (data.declaring())
-        write_key_facts(data, name, BoneKeyframe{});
-    else {
-        data.key("name").text(name);
-        data.key("frame").integer(static_cast<long long>(frame));
+    data.begin_array();
+    for (const BoneKeyframe &one : data.each(keys)) {
+        data.begin_object();
+        write_bone_key_record(data, one);
+        data.end_object();
     }
-    data.key("found").truth(records >= 1);
-    data.key("records").integer(static_cast<long long>(records));
+    data.end_array();
 }
 
 void MorphKeyReadReport::write(OperatorData data) const {
-    data.key("morph").text(morph);
-    data.key("frame").integer(static_cast<long long>(frame));
-    if (key.has_value() || data.declaring())
-        data.key("weight").number(key.has_value() ? static_cast<double>(key->weight) : 0.0);
-    data.key("found").truth(records >= 1);
-    data.key("records").integer(static_cast<long long>(records));
+    data.begin_array();
+    for (const MorphKeyframe &one : data.each(keys)) {
+        data.begin_object();
+        data.key("weight").number(one.weight);
+        data.end_object();
+    }
+    data.end_array();
 }
 
 void CameraKeyReadReport::write(OperatorData data) const {
-    if (key.has_value())
-        write_camera_key_facts(data, *key);
-    else if (data.declaring())
-        write_camera_key_facts(data, CameraKeyframe{});
-    else
-        data.key("frame").integer(static_cast<long long>(frame));
-    data.key("found").truth(records >= 1);
-    data.key("records").integer(static_cast<long long>(records));
+    data.begin_array();
+    for (const CameraKeyframe &one : data.each(keys)) {
+        data.begin_object();
+        write_camera_key_record(data, one);
+        data.end_object();
+    }
+    data.end_array();
 }
 
 namespace {
@@ -177,13 +174,12 @@ Answer a_key_read(const op::motion_key &params, ReportTo<KeyReadReport> output, 
         return answer;
     }
     const FrameIndex at = static_cast<FrameIndex>(frame);
-    const std::size_t records = keys == nullptr ? 0 : keys->count_at(at);
     KeyReadReport report;
-    report.name = name;
-    report.frame = at;
-    report.records = records;
-    if (records == 1)
-        report.key = *keys->find(at);
+    if (keys != nullptr)
+        keys->records_at(at, [&](const BoneKeyframe &key) { report.keys.push_back(key); });
+    report.records = report.keys.size();
+    if (report.records == 1)
+        report.key = report.keys.front();
     output(std::move(report));
     return answer;
 }
@@ -206,13 +202,9 @@ Answer a_morph_key_read(const op::motion_morph_key &params, ReportTo<MorphKeyRea
     }
     const FrameIndex at = static_cast<FrameIndex>(frame);
     const MorphTrackValue *track = morph_track_named(*cells.motion, morph);
-    const std::size_t records = track == nullptr ? 0 : track->keyframes.count_at(at);
     MorphKeyReadReport report;
-    report.morph = morph;
-    report.frame = at;
-    report.records = records;
-    if (records == 1)
-        report.key = *track->keyframes.find(at);
+    if (track != nullptr)
+        track->keyframes.records_at(at, [&](const MorphKeyframe &key) { report.keys.push_back(key); });
     output(std::move(report));
     return answer;
 }
@@ -227,12 +219,11 @@ Answer a_camera_key_read(const op::camera_key &params, ReportTo<CameraKeyReadRep
         return answer;
     }
     const FrameIndex at = static_cast<FrameIndex>(frame);
-    const std::size_t records = edit.camera_keys().count_at(at);
     CameraKeyReadReport report;
-    report.frame = at;
-    report.records = records;
-    if (records == 1)
-        report.key = *edit.camera_keys().find(at);
+    edit.camera_keys().records_at(at, [&](const CameraKeyframe &key) { report.keys.push_back(key); });
+    report.records = report.keys.size();
+    if (report.records == 1)
+        report.key = report.keys.front();
     output(std::move(report));
     return answer;
 }
@@ -267,24 +258,18 @@ void KeySelectionReport::write(OperatorData data) const {
 }
 
 MMDM_BIND(motion_key, a_key_read, nullptr, declare_report<Report>,
-          "read one key of a bone or controller at one frame: its translation and rotation, each of its four "
-          "curves, and whether it still carries the VMD interpolation block the file gave it. Its data names the "
-          "address, says whether a key stands there (found) and how many records the frame carries (records), and "
-          "gives the key's own fields only when exactly one record stands there; two records do not name one key, "
-          "so none is picked")
+          "read the keys of a bone or controller at one frame: a list carrying every record the frame holds (none "
+          "when no key stands there), each with its translation, rotation, four curves, and whether it still "
+          "carries the VMD interpolation block the file gave it")
 
 MMDM_BIND(motion_morph_key, a_morph_key_read, nullptr, declare_report<Report>,
-          "read one morph key at one frame: the weight it carries and nothing else, because a morph key has no "
-          "interpolation curve. Its data names the address, says whether a key stands there (found) and how many "
-          "records the frame carries (records), and gives the weight only when exactly one record stands there; "
-          "two records do not name one key, so no weight is picked. A morph this model does not carry is refused "
-          "by name")
+          "read the morph keys at one frame: a list carrying every record the frame holds, each with the weight it "
+          "carries and nothing else, because a morph key has no interpolation curve. A morph this model does not "
+          "carry is refused by name")
 
 MMDM_BIND(camera_key, a_camera_key_read, nullptr, declare_report<Report>,
-          "read one key of the scene's camera track: its look-at point, rotation, distance, field of view, "
-          "projection and six curves. Its data says whether a key stands there (found) and how many records the "
-          "frame carries (records), and gives the key's own fields only when exactly one record stands there; a "
-          "frame with no key answers found false")
+          "read the scene camera's keys at one frame: a list carrying every record the frame holds, each with its "
+          "look-at point, rotation, distance, field of view, projection and six curves")
 
 MMDM_BIND(_key_selection, key_selection_read, nullptr, declare_report<Report>,
           "the session's held key cells, anchor and main key, including held cells whose keys are gone")
