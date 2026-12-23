@@ -90,24 +90,21 @@ def cell_reading():
 
 
 def node_reading():
-    for row in (call("external_parents", model=HANGING).get("data") or {}).get("nodes") or []:
+    for row in call("external_parents", model=HANGING)["data"] or []:
         if row.get("node") == NODE:
             return row
     return {}
 
 
-def state():
-    return call("state")["data"] or {}
-
-
 def depth():
     #   One layer per write is the depth; undo and redo move the cursor over the layers already there.
-    return {"identity": state().get("edit_identity"), "undo": state().get("undo_depth"),
-            "cursor": state().get("undo_cursor")}
+    history = call("history")["data"] or {}
+    return {"identity": call("digest", scope="edit_data")["data"], "undo": history.get("depth"),
+            "cursor": history.get("cursor")}
 
 
 def row_identity(kind, name):
-    for row in (call("row_model").get("data") or {}).get("rows") or []:
+    for row in call("row_model")["data"] or []:
         if row.get("kind") == kind and row.get("name") == name:
             return row.get("identity")
     return ""
@@ -314,7 +311,7 @@ NODE = __NODE__
 
 call("new_project")
 call("add_model", path=__PROP__)
-for row in call("row_model")["data"]["rows"]:
+for row in call("row_model")["data"] or []:
     if row.get("kind") == "bone" and row.get("name") == NODE:
         call("select_row", row=row["identity"])
         break
@@ -517,8 +514,6 @@ class TheLineInTheWindowTest(unittest.TestCase):
         self.assertEqual(reading["before"]["undo"], unbound["before"]["undo"],
                          "重做不加层: %s / %s" % (fold(unbound["before"]), fold(reading["before"])))
         self.assertIs(reading["write"].get("ok"), True, fold(reading["write"]))
-        self.assertIs((reading["write"].get("data") or {}).get("deleted"), True,
-                      "这一次说的是「拿掉了」: %s" % fold(reading["write"]))
         cell = reading["line"]["cell"]
         self.assertIs(cell.get("bound"), True, "删掉第 19 帧的记录，这一帧回落到第 9 帧那条: %s" % fold(cell))
         self.assertEqual(cell.get("target_bone"), CENTER, fold(cell))

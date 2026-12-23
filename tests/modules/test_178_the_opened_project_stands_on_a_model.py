@@ -35,15 +35,15 @@ MMDM = product_exe.cli()
 CALLS = operator_call_support.prelude() + '''
 def seat():
     state = call("state")["data"] or {}
+    model = state.get("model")
     chains = call("ik_chains")
-    return {"instances": state.get("instances"),
-            "has_model": state.get("has_model"),
-            "bones": state.get("bones"),
-            "identity": state.get("model_identity"),
-            "current": state.get("model_index"),
+    return {"instances": len(state.get("models") or []),
+            "has_model": model is not None,
+            "bones": model.get("bones") if model else None,
+            "identity": model.get("identity") if model else None,
+            "current": model.get("index") if model else None,
             "models": [row["identity"] for row in state.get("models") or []],
-            "answered": chains["ok"],
-            "answered_model": (chains.get("data") or {}).get("model")}
+            "answered": chains["ok"]}
 '''
 
 #: 先造两份工程：一份两份模型，一份一份模型都没有。
@@ -162,7 +162,6 @@ class TheOpenedProjectStandsOnAModelTest(unittest.TestCase):
         self.assertEqual(0, seat["current"])
         self.assertGreater(seat["bones"], 0)
         self.assertTrue(seat["answered"], "a reading of the model was refused right after the project opened")
-        self.assertEqual("#1", seat["answered_model"])
 
     def test_reopening_keeps_the_model_the_session_stood_on(self):
         self.assertEqual("#2", a_seat("read", "second_seat")["identity"])

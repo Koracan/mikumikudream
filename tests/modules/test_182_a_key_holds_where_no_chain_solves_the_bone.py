@@ -108,23 +108,23 @@ def a_reading(name):
     held = the_run()[name]
     if held.get("ok") is not True:
         raise AssertionError("%s was refused: %s" % (name, fold(str(held.get("error")), 400)))
-    return held.get("data") or {}
+    return held.get("data")
 
 
 def the_candidate(frame, bone):
-    data = a_reading("frame%d" % frame)
-    for record in data.get("candidates") or []:
-        if record["index"] == BONES.index(bone):
-            return record
-    raise AssertionError("frame %d answered no candidate for %r: %r" % (frame, bone, data.get("candidates")))
+    records = a_reading("frame%d" % frame) or []
+    index = BONES.index(bone)
+    if index < len(records):
+        return records[index]
+    raise AssertionError("frame %d answered no candidate for %r: %r" % (frame, bone, records))
 
 
 def the_chain(frame):
-    data = a_reading("chains%d" % frame)
-    for chain in data.get("chains") or []:
+    data = a_reading("chains%d" % frame) or []
+    for chain in data:
         if chain.get("switch_bone") == "左足ＩＫ":
             return chain
-    raise AssertionError("frame %d named no chain switching on 左足ＩＫ: %r" % (frame, data.get("chains")))
+    raise AssertionError("frame %d named no chain switching on 左足ＩＫ: %r" % (frame, data))
 
 
 class AKeyHoldsWhereNoChainSolvesTheBoneTest(unittest.TestCase):

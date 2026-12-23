@@ -154,7 +154,7 @@ def controller_of_a_model(second):
     call("_switch_physics", on=False)
     call("add_model", path=PENDULUM)
     call("add_model", path=second)
-    rows = (call("row_model").get("data") or {}).get("rows") or []
+    rows = call("row_model")["data"] or []
     found = [row for row in rows if row.get("name") == GOAL]
     return found[0] if found else None
 
@@ -216,13 +216,13 @@ if goal_flat is not None:
 # 六、goal 住在骨里、而那根骨挂在另一份模型的骨上（足ＩＫ 那一格就是它）：ik_snapshot 把末端此刻的世界点写进那一格，
 # 同一帧再读回来末端一个位置也不动；不挂的那一份作对照。
 def bone_row(name):
-    rows = (call("row_model").get("data") or {}).get("rows") or []
+    rows = call("row_model")["data"] or []
     found = [row for row in rows if row.get("kind") == "bone" and row.get("name") == name]
     return found[0] if found else None
 
 
 def goal_worlds():
-    chains = (call("ik_chains", model="#2").get("data") or {}).get("chains") or []
+    chains = call("ik_chains", model="#2")["data"] or []
     return {chain["goal"]: chain["goal_world"] for chain in chains}
 
 
@@ -320,9 +320,10 @@ class TheDragAndTheKeyLandInTheParentSpace(unittest.TestCase):
 
     def test_the_key_lands_as_the_offset_and_the_picture_stays_where_it_stood(self):
         arm = the_window_arm()
-        self.assertTrue(arm["bound_landed_keys"]["data"]["written"], arm["bound_landed_keys"])
-        written = arm["bound_key"]["data"]
-        self.assertTrue(written["found"], written)
+        self.assertTrue(arm["bound_landed_keys"]["ok"], arm["bound_landed_keys"])
+        records = arm["bound_key"]["data"] or []
+        self.assertEqual(1, len(records), "the landed key read back as %r" % (arm["bound_key"],))
+        written = records[0]
         self.assertEqual(written["translation"], arm["bound_keys_during"]["translation"],
                          "the key that landed is not the number the drag showed")
         self.assertEqual(arm["bound_landed"], arm["bound_during"],
@@ -373,17 +374,17 @@ class TheDragAndTheKeyLandInTheParentSpace(unittest.TestCase):
                            "the drag moved the controller nowhere: %r" % (flat,))
         self.assertPlaced("the same pointer path written under a turned parent bone is not the same world offset",
                           flat, placed(arm["controller_parent"][PARENT_BONE], turned))
-        self.assertTrue(arm["controller_landed_keys"]["data"]["written"], arm["controller_landed_keys"])
+        self.assertTrue(arm["controller_landed_keys"]["ok"], arm["controller_landed_keys"])
         landed = arm["controller_keys_landed"]["translation"]
         self.assertPlaced("the key that landed is not the value the drag showed", arm["controller_keys_during"]["translation"],
                           landed)
-        goals = {chain["goal"]: chain["goal_world"] for chain in arm["controller_chains_landed"]["data"]["chains"]}
+        goals = {chain["goal"]: chain["goal_world"] for chain in arm["controller_chains_landed"]["data"] or []}
         self.assertPlaced("the key that landed is not the offset the chain's goal stands at, read in the parent's"
                           " space", goals[GOAL], placed(arm["controller_parent"][PARENT_BONE], landed))
 
     def the_goal_takes_the_end_place(self, scene, what):
         '''这一格写成末端此刻站的那一点：写完之后 goal 就站在末端站过的地方，同一帧再读回来末端不动。'''
-        self.assertTrue(scene["snapshot"]["data"]["written"], "%s: the snapshot wrote nothing: %r" % (what, scene["snapshot"]))
+        self.assertTrue(scene["snapshot"]["ok"], "%s: the snapshot was refused: %r" % (what, scene["snapshot"]))
         end_before = head(scene["before"][LEG_END])
         goal_before = head(scene["before"][LEG_GOAL])
         goal_after = scene["chains_after"][LEG_GOAL]

@@ -16,8 +16,9 @@ from control_port_support import fold, run_code                 # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow     # noqa: E402
 
 PRELUDE = operator_call_support.prelude() + "import mmdm\n"
-READ = ("cells = call('state')['data']\n"
-        "result = {'start_frame': cells['start_frame'], 'undo_depth': cells['undo_depth']}\n")
+READ = ("cells = call('timeline')['data']\n"
+        "hist = call('history')['data']\n"
+        "result = {'start_frame': cells['start_frame'], 'undo_depth': hist['depth']}\n")
 UNDO = "call('undo')\n"
 WRAPPED = 24
 AFTER = 36
@@ -28,9 +29,10 @@ WRAP_THEN_WRITE = (
     "wrapped = mmdm.callback(write_once)\n"
     "returned = wrapped()\n"
     "call('set_start_frame', frame={after})\n"
-    "cells = call('state')['data']\n"
+    "cells = call('timeline')['data']\n"
+    "hist = call('history')['data']\n"
     "result = {{'returned': returned, 'start_frame': cells['start_frame'],\n"
-    "          'undo_depth': cells['undo_depth']}}\n"
+    "          'undo_depth': hist['depth']}}\n"
 ).format(wrapped=WRAPPED, after=AFTER)
 
 

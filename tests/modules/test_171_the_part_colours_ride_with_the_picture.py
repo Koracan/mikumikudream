@@ -52,8 +52,7 @@ def shot(tag, **params):
     answer = call("render_frame", output=path, width=WIDTH, height=HEIGHT, **params)
     if not answer["ok"]:
         return {"ok": False, "error": answer["error"]}
-    return {"ok": True, "error": "", "path": path, "renderer": answer["data"]["renderer"],
-            "data": answer["data"]}
+    return {"ok": True, "error": "", "path": path, "data": answer["data"]}
 
 
 out = {}
@@ -300,8 +299,8 @@ class ThePartColoursRideWithThePicture(unittest.TestCase):
         arm = the_window_arm()
         the_gpu_drew_now(arm)
         self.assertTrue(arm["off"]["ok"], arm["off"]["error"])
-        self.assertNotIn("part_colours", arm["off"]["data"],
-                         "a picture drawn without the parameter carries no table: %r" % (arm["off"]["data"],))
+        self.assertIsNone(arm["off"]["data"].get("part_colours"),
+                          "a picture drawn without the parameter carries no table: %r" % (arm["off"]["data"],))
         with open(arm["off"]["path"], "rb") as handle:
             plain = handle.read()
         with open(arm["first"]["path"], "rb") as handle:
@@ -313,7 +312,7 @@ class ThePartColoursRideWithThePicture(unittest.TestCase):
         refused = arm["cpu_coloured"]
         self.assertFalse(refused["ok"], "the cpu raster drew a part-coloured picture: %r" % (refused,))
         self.assertTrue(arm["cpu_plain"]["ok"], arm["cpu_plain"]["error"])
-        self.assertNotIn("part_colours", arm["cpu_plain"]["data"], "%r" % (arm["cpu_plain"]["data"],))
+        self.assertIsNone(arm["cpu_plain"]["data"].get("part_colours"), "%r" % (arm["cpu_plain"]["data"],))
         self.assertTrue(os.path.isfile(arm["cpu_plain"]["path"]), "the cpu raster drew no picture at all")
 
     def test_a_build_with_no_gpu_refuses_the_name_before_the_cell(self):
@@ -324,7 +323,7 @@ class ThePartColoursRideWithThePicture(unittest.TestCase):
         refused = arm["cpu_coloured"]
         self.assertFalse(refused["ok"], "%r" % (refused,))
         self.assertTrue(arm["cpu_plain"]["ok"], arm["cpu_plain"]["error"])
-        self.assertNotIn("part_colours", arm["cpu_plain"]["data"], "%r" % (arm["cpu_plain"]["data"],))
+        self.assertIsNone(arm["cpu_plain"]["data"].get("part_colours"), "%r" % (arm["cpu_plain"]["data"],))
 
 
 if __name__ == "__main__":

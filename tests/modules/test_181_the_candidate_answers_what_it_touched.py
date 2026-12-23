@@ -130,8 +130,8 @@ def quat_mul(a, b):
 
 def the_rotation_at(name, frame):
     #   这一帧的键带的那份旋转：没有这一帧的键时，采样值就是单位旋转。
-    held = (call("motion_key", name=name, frame=frame).get("data") or {})
-    return held["rotation"] if held.get("found") else [0.0, 0.0, 0.0, 1.0]
+    held = call("motion_key", name=name, frame=frame).get("data") or []
+    return held[0]["rotation"] if held else [0.0, 0.0, 0.0, 1.0]
 
 
 def a_turn(name, degrees, frame):
@@ -212,7 +212,7 @@ def a_reading(name):
     held = the_run()[name]
     if held.get("ok") is not True:
         raise AssertionError("%s was refused: %s" % (name, fold(str(held.get("error")), 400)))
-    return held.get("data") or {}
+    return held.get("data")
 
 
 def the_generated():
@@ -226,15 +226,15 @@ class TheCandidateAnswersWhatItTouchedTest(unittest.TestCase):
 
     def test_the_difference_of_a_candidate_is_this_frames_reading_of_the_same_pairs_on_a_fixture(self):
         data = a_reading("far_apart")
-        records = data["candidates"]
+        records = data or []
         zero = records[-1]
         before = {(pair["a"], pair["b"]): pair for pair in zero["pairs"]}
         self.assertLess(len(before), K, "the frame's own list holds %d pair(s): the cut may have taken some, so a "
                                         "pair missing from it may still read something" % len(before))
-        for record in records[:-1]:
+        for index, record in enumerate(records[:-1]):
             listed = record["pairs"]
             self.assertEqual(record["pairs_touched"], len(listed),
-                             "candidate %d touched %d pair(s) and listed %d" % (record["index"],
+                             "candidate %d touched %d pair(s) and listed %d" % (index,
                                                                                  record["pairs_touched"], len(listed)))
             hits = sum(pair["hits"] for pair in listed)
             deepest = sum(pair["deepest_cm"] for pair in listed)
@@ -243,20 +243,19 @@ class TheCandidateAnswersWhatItTouchedTest(unittest.TestCase):
             was_deepest = sum(before[(pair["a"], pair["b"])]["deepest_cm"] for pair in listed
                               if (pair["a"], pair["b"]) in before)
             self.assertEqual(record["touched_hits"], hits,
-                             "candidate %d: touched_hits is not the sum of its own pairs" % record["index"])
+                             "candidate %d: touched_hits is not the sum of its own pairs" % index)
             self.assertLessEqual(abs(record["touched_deepest_cm"] - deepest), DEPTH_TOLERANCE_CM,
-                                 "candidate %d: touched_deepest_cm is not the sum of its own pairs" % record["index"])
+                                 "candidate %d: touched_deepest_cm is not the sum of its own pairs" % index)
             self.assertEqual(record["delta_hits"], hits - was_hits,
-                             "candidate %d: the difference is not this frame's reading of the same pairs"
-                             % record["index"])
+                             "candidate %d: the difference is not this frame's reading of the same pairs" % index)
             self.assertLessEqual(abs(record["delta_depth"] - (deepest - was_deepest)), DEPTH_TOLERANCE_CM,
-                                 "candidate %d: the two depths do not subtract" % record["index"])
+                                 "candidate %d: the two depths do not subtract" % index)
 
     def test_a_candidate_that_moves_no_pair_answers_no_pair_and_asks_no_frame(self):
         for frame in FRAMES:
             data = a_reading("quiet%d" % frame)
-            self.assertEqual(1, len(data["candidates"]))
-            record = data["candidates"][0]
+            self.assertEqual(1, len(data or []))
+            record = data[0]
             self.assertEqual(0, record["pairs_touched"],
                              "a bone whose turn brings nothing within the reach touched %d pair(s)"
                              % record["pairs_touched"])
@@ -265,14 +264,16 @@ class TheCandidateAnswersWhatItTouchedTest(unittest.TestCase):
             self.assertEqual(0, record["delta_hits"])
             self.assertEqual(0.0, record["delta_depth"])
             self.assertEqual([], record["pairs"])
+            self.assertIsNone(record["frame_hits"])
+            self.assertIsNone(record["frame_deepest_cm"])
 
     def test_an_empty_list_of_candidates_answers_no_record(self):
-        self.assertEqual([], a_reading("no_candidates")["candidates"])
+        self.assertEqual([], a_reading("no_candidates"))
 
     def test_k_cuts_every_pair_list_and_leaves_the_frames_two_sums_alone(self):
         for frame in FRAMES:
-            wide = a_reading("cut16_%d" % frame)["candidates"][0]
-            nothing = a_reading("cut0_%d" % frame)["candidates"][0]
+            wide = a_reading("cut16_%d" % frame)[0]
+            nothing = a_reading("cut0_%d" % frame)[0]
             self.assertEqual(K, len(wide["pairs"]),
                              "k=16 named %d pair(s) at frame %d, though the frame reads far more than 16"
                              % (len(wide["pairs"]), frame))
@@ -282,10 +283,10 @@ class TheCandidateAnswersWhatItTouchedTest(unittest.TestCase):
             self.assertLessEqual(abs(wide["frame_deepest_cm"] - nothing["frame_deepest_cm"]), DEPTH_TOLERANCE_CM,
                                  "k moved the frame's deepest reading at frame %d" % frame)
         for frame in FRAMES:
-            for record in a_reading("frame%d" % frame)["candidates"][:-1]:
+            for index, record in enumerate(a_reading("frame%d" % frame)[:-1]):
                 self.assertEqual(min(record["pairs_touched"], K), len(record["pairs"]),
                                  "frame %d candidate %d: the list is %d record(s) for %d touched pair(s) at k=%d"
-                                 % (frame, record["index"], len(record["pairs"]), record["pairs_touched"], K))
+                                 % (frame, index, len(record["pairs"]), record["pairs_touched"], K))
 
 
 if __name__ == "__main__":

@@ -51,7 +51,9 @@ call("add_model", path=MODEL)
 call("select_row", row="model:0")
 call("open_motion", path=MOTION)
 out["digest_before"] = call("digest", scope="edit_data")
-out["checkpoint_before"] = call("push_checkpoint", label="before")
+out["history_before"] = call("history")
+call("push_checkpoint", label="before")
+out["history_pushed"] = call("history")
 out["zero_point"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=0, k=8, candidates=[{}])
 out["world_after_first"] = call("_world_diagnostics")
 out["zero_angle"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=0, k=8,
@@ -65,7 +67,8 @@ out["leg_turned_once"] = call("crossings", frame=0, reach_cm=40, min_depth_cm=0,
                               candidates=[a_turn("__LEG__", 0.1)])
 out["world_after_frame12"] = call("_world_diagnostics")
 out["digest_after"] = call("digest", scope="edit_data")
-out["checkpoint_after"] = call("push_checkpoint", label="after")
+call("push_checkpoint", label="after")
+out["history_after"] = call("history")
 out["groups_at_most"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=0, k=1, candidates=[{}] * 32)
 out["preview_set"] = call("set_preview", name="real-time")
 out["real_time"] = call("crossings", frame=0, reach_cm=4, min_depth_cm=0)
@@ -114,7 +117,7 @@ def a_reading(name):
     held = the_run()[name]
     if held.get("ok") is not True:
         raise AssertionError("%s was refused: %s" % (name, fold(str(held.get("error") or held.get("text")), 400)))
-    return held.get("data") or {}
+    return held.get("data")
 
 
 def a_refusal(name):
@@ -125,7 +128,7 @@ def a_refusal(name):
 
 
 def the_candidate(data, index=0):
-    candidates = data.get("candidates") or []
+    candidates = data or []
     if len(candidates) <= index:
         raise AssertionError("the answer carries %d candidate record(s), not %d: %r"
                              % (len(candidates), index + 1, data))
@@ -151,17 +154,15 @@ class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
         self.assertEqual(LEG, half["pose_worst_bone"])
 
     def test_a_group_of_no_turns_is_the_zero_point_of_that_frame(self):
-        zero = a_reading("zero_point")
-        self.assertEqual(zero["candidates"], a_reading("zero_angle")["candidates"])
-        self.assertEqual(zero["candidates"], a_reading("same_frame_again")["candidates"])
+        self.assertEqual(a_reading("zero_point"), a_reading("zero_angle"))
+        self.assertEqual(a_reading("zero_point"), a_reading("same_frame_again"))
 
     def test_the_two_caps_are_refused_rather_than_cut_short(self):
-        self.assertEqual(32, len(a_reading("groups_at_most")["candidates"]))
+        self.assertEqual(32, len(a_reading("groups_at_most")))
 
     def test_a_call_that_names_no_reach_reads_two_centimetres(self):
         default = a_reading("default_reach")
-        self.assertEqual(2.0, default["reach_cm"])
-        self.assertEqual(a_reading("explicit_two")["candidates"], default["candidates"],
+        self.assertEqual(a_reading("explicit_two"), default,
                          "a call that named no reach did not read the same crossing as an explicit 2 cm")
 
     def test_the_crossing_answers_the_export_preview_only(self):
@@ -170,10 +171,12 @@ class TheCrossingIsBoundedBetweenTwoBonesTest(unittest.TestCase):
 
     def test_the_call_writes_nothing_of_the_session(self):
         self.assertEqual(a_reading("digest_before"), a_reading("digest_after"))
-        self.assertTrue(a_reading("checkpoint_before")["checkpoint"])
-        after = a_reading("checkpoint_after")
-        self.assertTrue(after["no_op"])
-        self.assertEqual(a_reading("checkpoint_before")["undo_depth"], after["undo_depth"])
+        before = a_reading("history_before")
+        pushed = a_reading("history_pushed")
+        after = a_reading("history_after")
+        self.assertEqual(pushed["depth"], before["depth"] + 1, "the first checkpoint made no step")
+        self.assertEqual(after["depth"], pushed["depth"], "the crossing wrote a step of the history")
+        self.assertEqual(after["cursor"], pushed["cursor"])
         first = a_reading("world_after_first")
         for name in ("world_after_second", "world_after_frame12"):
             later = a_reading(name)

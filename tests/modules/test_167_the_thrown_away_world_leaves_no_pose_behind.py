@@ -89,11 +89,11 @@ out["animation"] = bones("animation")
 
 carried("real-time")
 out["carried"] = bones("carried")
-out["thrown"] = data_of("reset_physics")
+out["thrown"] = call("reset_physics")
 out["right_after_the_throw"] = bones("right-after-the-throw")
 data_of("set_frame", frame=FRAME)
 out["rebuilt"] = bones("rebuilt")
-out["thrown_again"] = data_of("reset_physics")
+out["thrown_again"] = call("reset_physics")
 data_of("set_frame", frame=FRAME)
 out["rebuilt_again"] = bones("rebuilt-again")
 
@@ -241,7 +241,7 @@ class TheThrownAwayWorldLeavesNoPoseBehindTest(unittest.TestCase):
 
     def test_the_pose_right_after_the_throw_is_the_one_the_motion_gives(self):
         read = self.read
-        self.assertTrue((read.get("thrown") or {}).get("written"),
+        self.assertTrue((read.get("thrown") or {}).get("ok"),
                         "reset_physics did not throw a world away: %r" % (read.get("thrown"),))
         problems = bone_problems(read, "right_after_the_throw", "animation",
                                  "right after the throw the frame still carries the pose of the world that was"
@@ -259,7 +259,7 @@ class TheThrownAwayWorldLeavesNoPoseBehindTest(unittest.TestCase):
 
     def test_the_button_has_a_fixed_point(self):
         read = self.read
-        self.assertTrue((read.get("thrown_again") or {}).get("written"),
+        self.assertTrue((read.get("thrown_again") or {}).get("ok"),
                         "the second reset_physics did not throw a world away: %r" % (read.get("thrown_again"),))
         problems = bone_problems(read, "rebuilt_again", "rebuilt",
                                  "throwing the world away a second time and reading the same frame hands out another"

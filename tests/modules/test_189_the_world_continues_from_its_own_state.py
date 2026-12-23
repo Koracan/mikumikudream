@@ -24,6 +24,7 @@ MMDM = product_exe.cli()
 MARK = "[T189] "
 
 SCRIPT = operator_call_support.prelude() + """
+import hashlib
 import json
 import os
 import sys
@@ -42,19 +43,21 @@ def data(op, **params):
     answer = call(op, **params)
     if not answer.get("ok"):
         raise RuntimeError("%s refused: %s" % (op, answer.get("error")))
-    return answer.get("data") or {}
+    return answer.get("data")
 
 
 def snapshot(frame, tag):
-    moved = data("set_frame", frame=frame)
+    data("set_frame", frame=frame)
     diag = data("_world_diagnostics")
     path = os.path.join(WORK, tag + ".jsonl")
     if os.path.isfile(path):
         os.remove(path)
-    dumped = data("dump_bones", output=path)
+    data("dump_bones", output=path)
+    with open(path, "rb") as handle:
+        pose = hashlib.sha256(handle.read()).hexdigest()
     return {"state": diag["state_identity"], "prefix": diag["prefix_identity"],
-            "pose": dumped["outputs"][0]["sha256"], "world_builds": diag["world_builds"],
-            "hit": moved["hit"], "substeps": moved["substeps"], "path": path}
+            "pose": pose, "world_builds": diag["world_builds"],
+            "hit": diag["hit"], "substeps": diag["substeps"], "path": path}
 
 
 setup()
@@ -67,10 +70,10 @@ else:
     out["f12"] = snapshot(12, "12")
     with open(out["f12"]["path"], encoding="utf-8") as handle:
         names = [json.loads(line)["bone"] for line in handle]
-    pivot = next(name for name in names if data("motion_key", name=name, frame=40).get("found"))
+    pivot = next(name for name in names if data("motion_key", name=name, frame=40))
     data("motion_set_key", name=pivot, frame=50, translation=[0.0, -1.5, 0.5],
          rotation=[0.0, 0.0, 0.0, 1.0])
-    out["edit_max"] = data("state")["max_key_frame"]
+    out["edit_max"] = data("timeline")["max_key_frame"]
     data("push_checkpoint", label="future")
     out["f16_edited"] = snapshot(16, "16-edited")
     data("undo")

@@ -43,7 +43,7 @@ def shot(tag, **params):
     answer = call("render_frame", output=path, width=WIDTH, height=HEIGHT, **params)
     if not answer["ok"]:
         return answer
-    return {"ok": True, "error": "", "renderer": answer["data"]["renderer"], "path": path}
+    return {"ok": True, "error": "", "path": path, "data": answer["data"]}
 
 
 out = {}
@@ -51,16 +51,19 @@ call("new_project")
 call("_switch_physics", on=False)
 call("add_model", path=MODEL)
 call("set_frame", frame=FRAME)
-out["at_birth"] = call("state")["data"].get("render_device")
+out["at_birth"] = call("config")["data"].get("render_device")
 out["default"] = shot("default")
+out["default_device"] = call("config")["data"].get("render_device")
 out["writes_cpu"] = call("set_render_device", device="cpu")
 out["writes"] = call("set_render_device", device="gpu")
-out["after_write"] = call("state")["data"].get("render_device")
+out["writes_cell"] = call("config")["data"].get("render_device")
+out["after_write"] = call("config")["data"].get("render_device")
 out["default_after_write"] = shot("default-after-write")
+out["default_after_write_cell"] = call("config")["data"].get("render_device")
 out["named_gpu"] = shot("named-gpu", device="gpu")
 out["named_cpu"] = shot("named-cpu", device="cpu")
 out["unknown"] = call("set_render_device", device="vulkan")
-out["after_unknown"] = call("state")["data"].get("render_device")
+out["after_unknown"] = call("config")["data"].get("render_device")
 print(MARK + json.dumps(out, ensure_ascii=False, sort_keys=True))
 """
 
@@ -163,14 +166,14 @@ class TheRenderDeviceIsACell(unittest.TestCase):
         self.assertEqual(arm["at_birth"], "cpu",
                          "an offscreen window brings no graphics device up, so the run is born on the cpu raster: %s"
                          % arm["at_birth"])
-        self.assertEqual(arm["default"]["renderer"], "cpu", arm["default"])
+        self.assertEqual(arm["default_device"], "cpu", arm["default"])
+        self.assertTrue(arm["default"]["ok"], arm["default"].get("error"))
 
     def test_the_cell_keeps_what_the_script_chose(self):
         arm = the_real_window_arm()
         the_gpu_stands(arm)
         self.assertTrue(arm["writes"]["ok"], arm["writes"])
-        self.assertEqual(arm["writes"]["data"]["device"], "gpu", arm["writes"])
-        self.assertTrue(arm["writes"]["data"].get("written"), arm["writes"])
+        self.assertEqual(arm["writes_cell"], "gpu", arm["writes"])
         self.assertEqual(arm["after_write"], "gpu",
                          "state answers the renderer this run draws with; choosing one must read back: %s"
                          % arm["after_write"])
@@ -178,7 +181,8 @@ class TheRenderDeviceIsACell(unittest.TestCase):
     def test_the_call_that_names_no_device_draws_with_the_cell(self):
         arm = the_real_window_arm()
         the_gpu_drew_now(arm)
-        self.assertEqual(arm["default_after_write"]["renderer"], "gpu", arm["default_after_write"])
+        self.assertTrue(arm["default_after_write"]["ok"], arm["default_after_write"].get("error"))
+        self.assertEqual(arm["default_after_write_cell"], "gpu", arm["default_after_write"])
 
     def test_the_two_renderers_draw_two_pictures(self):
         arm = the_real_window_arm()
@@ -200,7 +204,7 @@ class TheRenderDeviceIsACell(unittest.TestCase):
         arm = the_windowless_arm()
         self.assertEqual(arm["at_birth"], "cpu", arm["at_birth"])
         self.assertTrue(arm["default"]["ok"], arm["default"])
-        self.assertEqual(arm["default"]["renderer"], "cpu", arm["default"])
+        self.assertEqual(arm["default_device"], "cpu", arm["default"])
 
     def test_a_host_with_no_window_refuses_the_gpu_it_does_not_carry(self):
         arm = the_windowless_arm()

@@ -74,7 +74,7 @@ def apart(one, other):
 
 def chain_named(model, name):
     call("select_row", row=model)
-    for one in (call("ik_chains")["data"] or {}).get("chains") or []:
+    for one in call("ik_chains")["data"] or []:
         if one.get("name") == name:
             return one
     return None

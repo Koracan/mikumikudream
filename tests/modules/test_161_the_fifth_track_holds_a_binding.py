@@ -53,15 +53,11 @@ def nodes(model, frame=None):
     if frame is not None:
         params["frame"] = frame
     answer = call("external_parents", **params)
-    return answer["data"].get("nodes") if answer["data"] else None
+    return answer["data"] or []
 
 
 def identity():
-    return (call("digest", scope="edit_data")["data"] or {}).get("value")
-
-
-def depth():
-    return (call("state")["data"] or {}).get("undo_depth")
+    return call("digest", scope="edit_data")["data"]
 
 
 def one(nodes_at, node):
@@ -135,10 +131,10 @@ out["kept_the_open_project"] = identity() == kept_before
 # 四：装一份新动作，四条旧轨被覆盖，第五条轨不动。
 fresh(IK_MODEL, PENDULUM)
 call("select_row", row="model:0")
-out["key_frames_before"] = (call("row_model")["data"] or {}).get("rows")
+out["key_frames_before"] = call("row_model")["data"]
 call("external_parent", model="#1", node="全ての親", frame=3, target_model="#2", target_bone="支点")
 out["open_motion"] = call("open_motion", path=IK_MOTION)
-out["key_frames_after"] = (call("row_model")["data"] or {}).get("rows")
+out["key_frames_after"] = call("row_model")["data"]
 out["after_new_action"] = nodes("#1", 3)
 
 # 五：五类拒绝各自具名，且一个字节都没写。

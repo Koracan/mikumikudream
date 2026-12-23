@@ -59,9 +59,10 @@ def names(entries):
 
 
 def the_cells():
-    state = _invoke('state')['data']
-    return [state['preroll_seed'], state['preroll_blend_steps'], state['preroll_hold_steps'],
-            state['preroll_curve'], state['preroll_source']]
+    configuration = _invoke('config')['data']
+    return [configuration['preroll_seed'], configuration['preroll_blend_steps'],
+            configuration['preroll_hold_steps'], configuration['preroll_curve'],
+            configuration['preroll_source']]
 
 
 def the_world():
@@ -70,8 +71,8 @@ def the_world():
 
 
 def history():
-    state = _invoke('state')['data']
-    return [state['undo_depth'], state['undo_cursor']]
+    found = _invoke('history')['data']
+    return [found['depth'], found['cursor']]
 
 
 def a_handle(curve):
@@ -87,8 +88,9 @@ _invoke('open_motion', path=MOTION)
 _invoke('set_frame', frame=7)
 
 opened = _invoke('state')['data']
+configuration = _invoke('config')['data']
 world_at_open = the_world()
-box = dialog.PhysicsConfigDialog(opened, world_at_open)
+box = dialog.PhysicsConfigDialog(opened, configuration, world_at_open)
 out['opened'] = {'caption': box.windowTitle(),
                  'seeds': [box._seed.itemData(at) for at in range(box._seed.count())],
                  'seed': box._seed.currentData(),
@@ -108,11 +110,12 @@ del called[:]
 box._blend.setValue(box._blend.value() + 40)
 box._blend.editingFinished.emit()
 out['a_length'] = {'called': called[:], 'cells': the_cells(), 'history': history()}
-out['a_length']['checkpoint'] = _invoke('push_checkpoint', label='a length')['data']
+_invoke('push_checkpoint', label='a length')
+out['a_length']['checkpoint'] = history()
 _invoke('undo')
 out['a_length']['undone'] = the_cells()
 
-again = dialog.PhysicsConfigDialog(_invoke('state')['data'], the_world())
+again = dialog.PhysicsConfigDialog(_invoke('state')['data'], _invoke('config')['data'], the_world())
 out['again'] = {'seed': again._seed.currentData(), 'lengths': [again._blend.value(), again._hold.value()],
                 'curve': again._curve.curve()}
 again.deleteLater()
@@ -130,7 +133,8 @@ box._curve.drag_at(x + 18, y - 30)
 box._curve.release_at(x + 18, y - 30)
 out['a_land'] = {'called': called[:], 'cells': the_cells(), 'widget': box._curve.curve(),
                  'numbers': box._numbers.text(), 'history': history()}
-out['a_land']['checkpoint'] = _invoke('push_checkpoint', label='a drag')['data']
+_invoke('push_checkpoint', label='a drag')
+out['a_land']['checkpoint'] = history()
 
 landed = the_cells()[3]
 before_a_cancel = the_cells()
@@ -227,6 +231,7 @@ from mmdm import window
 _beat_width, _beat_height = window.viewport_canvas()
 _invoke('beat', width=_beat_width, height=_beat_height)
 the_open_box = physics_config_dialog.PhysicsConfigDialog(_invoke('state')['data'],
+                                                        _invoke('config')['data'],
                                                         _invoke('_world_diagnostics')['data'])
 the_open_box.show()
 del called[:]
@@ -288,10 +293,9 @@ class TheBoxTest(unittest.TestCase):
                          % (length["cells"][1], opened["lengths"][0] + 40))
         self.assertEqual(length["cells"][4], "document",
                          "the four cells still come from %r after the write" % (length["cells"][4],))
-        self.assertEqual(length["checkpoint"]["undo_cursor"], length["history"][1] + 1,
+        self.assertEqual(length["checkpoint"][1], length["history"][1] + 1,
                          "one length change made %r steps of the history: %r"
-                         % (length["checkpoint"]["undo_cursor"] - length["history"][1],
-                            length["checkpoint"]))
+                         % (length["checkpoint"][1] - length["history"][1], length["checkpoint"]))
         self.assertEqual(length["undone"], opened["cells"],
                          "one undo left the cells at %r where they stood at %r"
                          % (length["undone"], opened["cells"]))
@@ -345,9 +349,9 @@ class TheBoxTest(unittest.TestCase):
                          % (land["cells"][3], land["widget"]))
         self.assertEqual(land["numbers"], ", ".join(str(one) for one in land["widget"]),
                          "the numbers under the plot read %r" % (land["numbers"],))
-        self.assertEqual(land["checkpoint"]["undo_cursor"], land["history"][1] + 1,
+        self.assertEqual(land["checkpoint"][1], land["history"][1] + 1,
                          "one drag made %r steps of the history: %r"
-                         % (land["checkpoint"]["undo_cursor"] - land["history"][1], land["checkpoint"]))
+                         % (land["checkpoint"][1] - land["history"][1], land["checkpoint"]))
         print("%s a drag: %r -> %r, one step, builds %r" % (MARK, opened["cells"][3], land["cells"][3],
                                                            drag["builds"]))
 

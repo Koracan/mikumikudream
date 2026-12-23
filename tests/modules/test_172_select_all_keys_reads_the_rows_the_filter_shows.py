@@ -88,7 +88,7 @@ def press_select_all():
 
 data_of("new_project")
 data_of("add_model", path=MODEL)
-bones = [one for one in data_of("row_model")["rows"] if one["kind"] == "bone"]
+bones = [one for one in data_of("row_model") or [] if one["kind"] == "bone"]
 first, second = bones[0], bones[1]
 for frame in __FIRST_KEYS__:
     a_key(first, frame)
