@@ -3,6 +3,7 @@
 #include "operators/file_calls.h"
 
 #include <atomic>
+#include <condition_variable>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -15,9 +16,11 @@ namespace operators {
 //   It outlives the call that started it, so the verdict it reached and the product it installed stay readable.
 struct ExportFlight {
     std::mutex mutex;
+    std::condition_variable finished_cv;
     ExportProgress report;
     std::atomic<bool> cancel{false};
-    //   The worker thread's own end: later than the record's finished, and read only by whoever joins it.
+    //   The worker thread's own end: later than the record's finished, and what both a join and a waiting reader
+    //   are answered by.
     std::atomic<bool> done{false};
     //   The files this flight would install into, in product order, and how many of them were files before the bake
     //   began: a cancel says what was left alone, and which of those files it left alone was already there is half of
