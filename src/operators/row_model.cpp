@@ -317,17 +317,11 @@ const values::RowModel &rows_of(const EditData &edit) {
 
 namespace {
 
-//   The rows this value shows, as the values they are: the roots in the order they stand in, then every row with its
-//   identity, its kind, its name, its level, its parent, whether it is a special frame, whether a weight on it changes
-//   the picture (said by morph rows alone; null on any other), the frames it holds a key on, and the counts of what the
-//   rows stand for.
+//   The rows this value shows, in order: each with its identity, its kind, its name, its level, its parent, whether it
+//   is a special frame, whether a weight on it changes the picture (said by morph rows alone; null on any other), and
+//   the frames it holds a key on.
 void write_rows_data(OperatorData &data, const values::RowModel &rows) {
-    data.key("has_model").truth(rows.has_model);
-    data.key("roots").begin_array();
-    for (const values::RowIdentity &root : rows.roots)
-        data.text(root.text());
-    data.end_array();
-    data.key("rows").begin_array();
+    data.begin_array();
     for (const values::Row &row : data.each(rows.rows)) {
         data.begin_object();
         data.key("identity").text(row.identity.text());
@@ -347,15 +341,6 @@ void write_rows_data(OperatorData &data, const values::RowModel &rows) {
         data.end_object();
     }
     data.end_array();
-    data.key("rows_total").integer(static_cast<long long>(rows.rows.size()));
-    data.key("groups").integer(static_cast<long long>(rows.groups));
-    data.key("bone_rows").integer(static_cast<long long>(rows.bone_rows));
-    data.key("morph_rows").integer(static_cast<long long>(rows.morph_rows));
-    data.key("camera_rows").integer(static_cast<long long>(rows.camera_rows));
-    data.key("controller_rows").integer(static_cast<long long>(rows.controller_rows));
-    data.key("ungrouped_bones").integer(static_cast<long long>(rows.ungrouped_bones));
-    data.key("duplicate_bone_items").integer(static_cast<long long>(rows.duplicate_bone_items));
-    data.key("morph_items_under_display_frames").integer(static_cast<long long>(rows.morph_items_under_display_frames));
 }
 
 void declare_rows_data(io::DataSink &sink) {
@@ -373,16 +358,12 @@ Answer rows_this_value_shows(const op::row_model &, OperatorData data, const Edi
 }
 
 MMDM_BIND(row_model, rows_this_value_shows, nullptr, declare_rows_data,
-          "the row model of this session: one row per model / display-frame group / ungrouped group / morph "
-          "category / morph / camera / controller (the controllers group holds every controller the plan names - "
-          "a chain's goal and its pole - one row each; a controller that is also a bone is only its bone row), "
-          "each with its stable identity, display name, level and the frames it holds a key on. A group row "
-          "stands only where it folds two rows or more: the one row a group would fold takes that group's place "
-          "and level. It renders every model of the session and the scene's own camera lane: the camera row and "
-          "one row per model sit at the top level, and a later model's rows carry its prefix (model:1/bone:3) "
-          "while the first model's keep bone:3. A morph category group is addressed by its category number "
-          "(group:morph.2) and carries no name of its own. Rows are addressed by identity, not by visible "
-          "position, and each morph row answers whether a weight on it changes the picture")
+          "the rows of this session's row model, one object per model, group, bone, morph, camera or controller "
+          "row: stable identity, kind, name, level, parent, whether it is a special frame, whether a weight on it "
+          "changes the picture (morph rows only), and the frames it holds a key on. A group row stands only where "
+          "it folds two rows or more; the camera row and one row per model sit at the top level; a later model's "
+          "rows carry its prefix (model:1/bone:3) while the first model's keep bone:3; a morph category group is "
+          "addressed by its category number (group:morph.2)")
 
 }
 }

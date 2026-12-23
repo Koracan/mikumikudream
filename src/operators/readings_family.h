@@ -17,7 +17,6 @@ std::vector<std::string> digest_preview_values();
 
 struct StateReport {
     session::SessionStateCells cells;
-    Identity save_point;
     void write(OperatorData data) const;
 };
 

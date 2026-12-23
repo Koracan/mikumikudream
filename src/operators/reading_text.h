@@ -103,8 +103,8 @@ struct CameraFramingReading {
 };
 
 struct PropertiesReading {
+    int frame = 0;
     PoseReading pose;
-    PoseReading computed;
     MorphWeightReading morph;
     CameraFramingReading camera;
     IkSwitchCellReading ik;
@@ -200,14 +200,8 @@ struct ModelUsageReading {
     long long after_physics_world_matrix_updates = 0;
 };
 
-//   The bones of one frame handed over as a product: what was written, where, and the digest of those bytes.
 struct BonesReading {
     bool ok = false;
-    int frame = 0;
-    std::size_t bones = 0;
-    std::size_t bytes = 0;
-    std::string sha256;
-    std::string path;
     std::string problem;
 };
 

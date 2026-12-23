@@ -1,4 +1,8 @@
 MMDM_CALL(state, StateReport, MMDM_EMPTY)
+MMDM_CALL(selection, NoReport, MMDM_EMPTY)
+MMDM_CALL(history, NoReport, MMDM_EMPTY)
+MMDM_CALL(config, NoReport, MMDM_EMPTY)
+MMDM_CALL(candidate_pose, NoReport, MMDM_EMPTY)
 
 #define MMDM_PHASES_FIELDS(X) \
     X(Optional, long long, samples, "how many of each phase's latest durations to answer, oldest first (the ledger caps them; left out answers none)")

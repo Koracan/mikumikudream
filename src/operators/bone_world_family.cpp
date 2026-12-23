@@ -20,44 +20,28 @@ namespace operators {
 
 namespace {
 
-//   One bone this reading answers: the name the address resolved to, whether the edit data carries a key there, and the
-//   world matrix of the settled pose. The matrix is written in the 16-number layout dump_bones writes, so a reader of
-//   either reads the same slots.
+//   One bone this reading answers: whether the edit data carries a key there, and the world matrix of the settled pose.
+//   The matrix is written in the 16-number layout dump_bones writes, so a reader of either reads the same slots.
 struct BoneWorldRow {
-    std::string bone;
     bool keyed = false;
     Mat4 world;
 };
 
 struct BoneWorldReading {
-    FrameIndex frame = 0;
-    std::string model;
-    std::string preview;
     std::vector<BoneWorldRow> rows;
 };
 
-//   The names, the matrices and the key facts are parallel lists: one name per matrix, one key fact per name. A map
-//   keyed by bone name is not a shape this layer can declare - the declaration names every key - and a row per bone
-//   would put a dict between a caller and every matrix.
 void write_bone_world_data(OperatorData data, const BoneWorldReading &reading) {
-    data.key("frame").integer(static_cast<long long>(reading.frame));
-    data.key("model").text(reading.model);
-    data.key("preview").text(reading.preview);
-    data.key("bones").begin_array();
-    for (const BoneWorldRow &row : reading.rows)
-        data.text(row.bone);
-    data.end_array();
-    data.key("world").begin_array();
-    for (const BoneWorldRow &row : reading.rows) {
-        data.begin_array();
+    data.begin_array();
+    for (const BoneWorldRow &row : data.each(reading.rows)) {
+        data.begin_object();
+        data.key("world").begin_array();
         for (const float number : row.world.m)
             data.number(static_cast<double>(number));
         data.end_array();
+        data.key("keyed").truth(row.keyed);
+        data.end_object();
     }
-    data.end_array();
-    data.key("keyed").begin_array();
-    for (const BoneWorldRow &row : reading.rows)
-        data.truth(row.keyed);
     data.end_array();
 }
 
@@ -182,17 +166,13 @@ Answer bone_worlds_at_one_frame(const op::bone_world_matrices &args, OperatorDat
     const FrameIndex frame = static_cast<FrameIndex>(asked);
     const MotionValue *motion = edit.motion_of(model);
     BoneWorldReading reading;
-    reading.frame = frame;
-    reading.model = model_identity_cell(edit, model);
-    reading.preview = view.preview();
     reading.rows.reserve(bones.size());
     for (const BoneIndex bone : bones) {
         const std::size_t at = static_cast<std::size_t>(bone);
         BoneWorldRow row;
-        row.bone = asset->skeleton.bones[at].name;
         row.world = posed[at].world;
         if (motion != nullptr) {
-            const BoneTrackValue *track = bone_track_named(*motion, row.bone);
+            const BoneTrackValue *track = bone_track_named(*motion, asset->skeleton.bones[at].name);
             row.keyed = track != nullptr && track->keyframes.count_at(frame) != 0;
         }
         reading.rows.push_back(std::move(row));
@@ -204,10 +184,10 @@ Answer bone_worlds_at_one_frame(const op::bone_world_matrices &args, OperatorDat
 }
 
 MMDM_BIND(bone_world_matrices, bone_worlds_at_one_frame, bone_world_rules, declare_bone_world_data,
-          "the world matrix of each named bone in the pose the export preview's world settles at one frame: "
-          "every row is 16 numbers in row-major order, with translation at 3, 7 and 11. keyed says the edit "
-          "data's motion carries a key on that bone at that frame, not that the value holds. A name that is "
-          "not a bone of the model, a frame outside the keys' range, and a session not in the export "
+          "one row per named bone in the order the call names them: the world matrix of the pose the export "
+          "preview's world settles at the given frame, as 16 numbers in row-major order with translation at 3, "
+          "7 and 11, and keyed whether the edit data's motion carries a key on that bone at that frame. A name "
+          "that is not a bone of the model, a frame outside the keys' range, and a session not in the export "
           "preview are refused by name")
 
 }

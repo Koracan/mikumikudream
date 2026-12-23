@@ -146,14 +146,6 @@ BytesOfOneScope bytes_of_one_scope(ScopeReport scope, const EditData &edit) {
     return out;
 }
 
-//   One digest's cells: the scope of this session's bytes it was taken over, the digest itself and the frame it is
-//   about (-1 when the scope is the edit data, which is no frame).
-struct DigestCells {
-    std::string scope;
-    std::string value;
-    int frame = -1;
-};
-
 //   The timeline's cells: the start frame the edit data's own cell carries, the frame rate, and the last frame the
 //   keys of every motion and of the camera track reach, beside the camera track itself.
 struct TimelineCells {
@@ -164,15 +156,9 @@ struct TimelineCells {
     int camera_end = -1;
 };
 
-void write_digest_data(OperatorData &data, const DigestCells &cells) {
-    data.key("scope").text(cells.scope);
-    data.key("value").text(cells.value);
-    data.key("frame").integer(cells.frame);
-}
-
 void declare_digest_data(io::DataSink &sink) {
     OperatorData data(sink);
-    write_digest_data(data, DigestCells{});
+    data.text(std::string());
 }
 
 void write_timeline_data(OperatorData &data, const TimelineCells &cells) {
@@ -190,7 +176,7 @@ void declare_timeline_data(io::DataSink &sink) {
 
 //   One call's digest answer, filled once and said by the one digest reading.
 struct DigestOfACall {
-    DigestCells cells;
+    std::string value;
     bool ok = true;
     std::string refusal;
 };
@@ -289,10 +275,7 @@ DigestOfACall digest_of_a_call(const op::digest &params, const EditData &edit, c
         out.refusal = why.take();
         return out;
     }
-    out.cells.scope = named;
-    out.cells.value = bytes.value;
-    if (scope != ScopeReport::EditData)
-        out.cells.frame = standing;
+    out.value = bytes.value;
     return out;
 }
 
@@ -302,7 +285,7 @@ Answer an_answer_of_digest(const DigestOfACall &computed, OperatorData data) {
         answer.refuse(computed.refusal);
         return answer;
     }
-    write_digest_data(data, computed.cells);
+    data.text(computed.value);
     return answer;
 }
 
@@ -338,16 +321,14 @@ std::vector<std::string> digest_scope_names() { return names_of_scopes(); }
 std::vector<std::string> digest_preview_values() { return param_values(kPreviewPinNames); }
 
 MMDM_BIND(digest, digest_of_session, nullptr, declare_digest_data,
-          "compute the digest of one scope of this session. Two scopes are content digests (sha256, 64 hex "
-          "digits); the edit-data scope answers this version's identity instead, 64 hex digits that are not "
-          "sha256. The answer names the scope, the 64 hex digits and the frame it is about; a request that "
-          "pins a value this session is not on is refused by name")
+          "compute the digest of one scope of this session as 64 hex digits: the edit-data scope answers this "
+          "version's identity instead of sha256, and the other scopes are sha256. A request that pins a value "
+          "this session is not on is refused by name")
 
 MMDM_BIND(timeline, timeline_of_session, nullptr, declare_timeline_data,
           "the timeline this session holds: where it starts, how fast it runs, and the last frame the keys "
-          "reach, beside the camera track (how many keys it holds and where the last one stands). The last "
-          "frame is derived from the keys of every motion and of the camera track and is never earlier than "
-          "the start frame")
+          "reach, beside the camera track's key count and end frame. The last frame is never earlier than the "
+          "start frame")
 
 }
 }

@@ -293,7 +293,7 @@ void PropertiesPanel::refresh_lines() {
     //   a controller row are one sentence here, because the cells and the write behind them are one thing.
     pose_line_ = (pose.truth_cell("ok") ? mmdm::gui::tr("prop.pose_line")
                                               .arg(QString::fromStdString(pose.text_cell("bone_name")))
-                                              .arg(pose.integer_cell("frame", -1))
+                                              .arg(properties_reading_.integer_cell("frame", -1))
                                         : (pose_problem.empty() ? mmdm::gui::tr("prop.pose_unreadable")
                                                                 : QString::fromStdString(pose_problem)))
                      .toStdString();
@@ -343,7 +343,7 @@ void PropertiesPanel::refresh_lines() {
     external_parent_shown_ = external_parent_selected_ && external_parent.truth_cell("bound");
     external_parent_problem_ = external_parent.text_cell("problem");
     external_parent_node_ = external_parent.text_cell("node");
-    external_parent_frame_ = static_cast<FrameIndex>(external_parent.integer_cell("frame", 0));
+    external_parent_frame_ = static_cast<FrameIndex>(properties_reading_.integer_cell("frame", 0));
     external_parent_frames_.clear();
     for (const double frame : external_parent.numbers_cell("bindings"))
         external_parent_frames_.push_back(static_cast<FrameIndex>(frame));
@@ -362,7 +362,7 @@ void PropertiesPanel::refresh_lines() {
     const std::string source = camera.text_cell("source");
     camera_line_ = camera.truth_cell("selected")
                        ? mmdm::gui::tr("prop.camera_line")
-                             .arg(camera.integer_cell("frame", -1))
+                             .arg(properties_reading_.integer_cell("frame", -1))
                              .arg(QString::fromStdString(source.empty() ? std::string("-") : source))
                              .arg(camera.truth_cell("perspective") ? mmdm::gui::tr("prop.camera.perspective_on")
                                                                    : mmdm::gui::tr("prop.camera.perspective_off"))
@@ -442,7 +442,7 @@ void PropertiesPanel::refresh_cells(const Reading &properties_reading) {
     ik_bone_ = ik.text_cell("switch_bone");
     //   The three cells say which record this frame carries: a frame the line names holds the record the driven bit says,
     //   and a frame it does not name carries none - which reads on, but is not the same fact as a record that says on.
-    ik_frame_ = static_cast<FrameIndex>(ik.integer_cell("frame", 0));
+    ik_frame_ = static_cast<FrameIndex>(properties_reading.integer_cell("frame", 0));
     const bool carries = ik_shown_ && std::find(ik_frames_.begin(), ik_frames_.end(), ik_frame_) != ik_frames_.end();
     ik_state_ = !carries ? ik_none_component() : (ik_driven_ ? ik_on_component() : ik_off_component());
 
