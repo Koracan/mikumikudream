@@ -131,7 +131,7 @@ Python packages (your CPython installation)
 {{variant:portable}}
 
 Plugins (the plugins/ directory next to the exe)
-  Each plugin is a directory under plugins/ beside the executable, even in user mode. The shipped plugins add advanced key editing to Edit, and MMD project import and PMX bone renaming to File. Removing a plugin directory and restarting removes only that plugin’s actions.
+  Each plugin is a directory under plugins/ beside the executable, even in user mode. The shipped plugins add advanced key editing to Edit, and MMD project import, PMX bone renaming and the PMX/VMD reader to File. Removing a plugin directory and restarting removes only that plugin’s actions.
   To add a plugin, put plugin.py in an importable directory with lowercase letters, digits and underscores. Define register(add_menu_actions) and call, for example, add_menu_actions('file', [('plugin.example.label', run)]), where run is an ordinary Python function. An optional catalog.tsv in that directory is read automatically. Actions append to the chosen menu as a group in the order given. Plugins have the same permissions as built-in scripts; loading failures are isolated, not sandboxed.
   editing a plugin takes a restart: the window imports each plugin once at start-up and does not watch the directory, so a change is read by the next start and not by this one.
 
