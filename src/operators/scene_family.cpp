@@ -30,11 +30,14 @@ VerdictWith<EditData, session::View> model_file_added(const op::add_model &param
                                                       const EditData &edit, const session::View &view,
                                                       const session::EditStack &) {
     VerdictWith<EditData, session::View> answer;
+    const OperatorId op = params.operator_id;
     const std::string path{*params.path};
     if (path.empty())
         return keep_both(std::move(answer), edit, view,
-                         "add_model: refusing: this call names no path, and a model is read from a file - name one"
-                         " (nothing was added: the scene is the one that was open)");
+                         TextBuilder()
+                             .literal(name_of(op))
+                             .literal(": refusing: this call names no path, and a model is read from a file - name one"
+                                      " (nothing was added: the scene is the one that was open)"));
     ModelFileCells cells;
     cells.path = path;
     cells.reference = path;
@@ -86,10 +89,13 @@ session::View the_selection_after_a_model_left(const EditData &landing, const se
 VerdictWith<EditData, session::View> model_taken_out(const op::delete_model &params, const EditData &edit,
                                                      const session::View &view, const session::EditStack &) {
     VerdictWith<EditData, session::View> answer;
+    const OperatorId op = params.operator_id;
     if (edit.models() == 0)
         return keep_both(std::move(answer), edit, view,
-                         "delete_model: this scene holds 0 model instance(s) - there is nothing to take out (0"
-                         " is a legal scene, not a missing model); nothing was done");
+                         TextBuilder()
+                             .literal(name_of(op))
+                             .literal(": this scene holds 0 model instance(s) - there is nothing to take out (0"
+                                      " is a legal scene, not a missing model); nothing was done"));
     std::size_t model = 0;
     std::string refusal;
     const bool named = static_cast<bool>(params.model);
@@ -97,12 +103,13 @@ VerdictWith<EditData, session::View> model_taken_out(const op::delete_model &par
     if (!model_a_call_names(edit, view, named, text, &model, &refusal))
         return keep_both(
             std::move(answer), edit, view,
-            TextBuilder().literal("delete_model: refusing: ").literal(refusal).literal("; nothing was done"));
+            TextBuilder().literal(name_of(op)).literal(": refusing: ").literal(refusal).literal("; nothing was done"));
     const Model *going = edit.model_at(model);
     if (going == nullptr)
         return keep_both(std::move(answer), edit, view,
                          TextBuilder()
-                             .literal("delete_model: refusing: no model of this scene stands at position ")
+                             .literal(name_of(op))
+                             .literal(": refusing: no model of this scene stands at position ")
                              .integer(static_cast<long long>(model))
                              .literal("; nothing was done"));
     const int removed_identity = model_identity_at(edit, model);
@@ -110,7 +117,8 @@ VerdictWith<EditData, session::View> model_taken_out(const op::delete_model &par
     if (!written.landed())
         return keep_both(std::move(answer), edit, view,
                          TextBuilder()
-                             .literal("delete_model: model ")
+                             .literal(name_of(op))
+                             .literal(": model ")
                              .integer(static_cast<long long>(model))
                              .literal(" was refused:")
                              .literal(written.problem)
@@ -123,25 +131,28 @@ VerdictWith<EditData, session::View> model_taken_out(const op::delete_model &par
 VerdictWith<EditData> model_moved(const op::move_model &params, const EditData &edit, const session::View &view,
                                   const session::EditStack &) {
     VerdictWith<EditData> answer;
+    const OperatorId op = params.operator_id;
     std::size_t from = 0;
     std::string refusal;
     if (!model_a_call_names(edit, view, true, *params.identity, &from, &refusal))
         return keep_edit_data(
             std::move(answer), edit,
-            TextBuilder().literal("move_model: refusing: ").literal(refusal).literal("; nothing was done"));
+            TextBuilder().literal(name_of(op)).literal(": refusing: ").literal(refusal).literal("; nothing was done"));
     const std::string identity = model_identity_cell(edit, from);
     const long long to = *params.to;
     if (to < 0)
         return keep_edit_data(std::move(answer), edit,
                               TextBuilder()
-                                  .literal("move_model: refusing: the position ")
+                                  .literal(name_of(op))
+                                  .literal(": refusing: the position ")
                                   .integer(to)
                                   .literal(" is negative, and a position in the scene's order is a whole number from"
                                            " 0; nothing was done"));
     if (static_cast<std::size_t>(to) >= edit.models())
         return keep_edit_data(std::move(answer), edit,
                               TextBuilder()
-                                  .literal("move_model: refusing: the value holds ")
+                                  .literal(name_of(op))
+                                  .literal(": refusing: the value holds ")
                                   .integer(static_cast<long long>(edit.models()))
                                   .literal(" model instance(s) and only the positions 0..")
                                   .integer(static_cast<long long>(edit.models() - 1))
@@ -151,7 +162,8 @@ VerdictWith<EditData> model_moved(const op::move_model &params, const EditData &
     if (from == static_cast<std::size_t>(to))
         return keep_edit_data(std::move(answer), edit,
                               TextBuilder()
-                                  .literal("move_model: refusing: ")
+                                  .literal(name_of(op))
+                                  .literal(": refusing: ")
                                   .literal(identity)
                                   .literal(" already stands at position ")
                                   .integer(to)
@@ -159,9 +171,12 @@ VerdictWith<EditData> model_moved(const op::move_model &params, const EditData &
                                            " was made; nothing was done"));
     WrittenEdit written = a_model_moved(edit, from, static_cast<std::size_t>(to));
     if (!written.landed())
-        return keep_edit_data(
-            std::move(answer), edit,
-            TextBuilder().literal("move_model: refusing: ").literal(written.problem).literal("; nothing was done"));
+        return keep_edit_data(std::move(answer), edit,
+                              TextBuilder()
+                                  .literal(name_of(op))
+                                  .literal(": refusing: ")
+                                  .literal(written.problem)
+                                  .literal("; nothing was done"));
     answer.edit() = std::move(written.value);
     return answer;
 }

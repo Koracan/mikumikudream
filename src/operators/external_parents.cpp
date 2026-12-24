@@ -144,7 +144,7 @@ void declare_external_parent_targets_data(io::DataSink &sink) {
 //   binds twice pushes one step.
 VerdictWith<EditData> external_parent_written(const op::external_parent &params, const EditData &edit,
                                               const session::View &view, const session::EditStack &) {
-    const std::string op = "external_parent";
+    const OperatorId op = params.operator_id;
     ModelCells cells;
     std::string refusal;
     if (!model_of_this_call(params.model, edit, view, &cells, &refusal))
@@ -155,7 +155,7 @@ VerdictWith<EditData> external_parent_written(const op::external_parent &params,
     const std::string node{*params.node};
     if (node.empty())
         return a_refusal(edit, TextBuilder()
-                                   .literal(op)
+                                   .literal(name_of(op))
                                    .literal(": refusing: no node was named: node wants the name of a bone of that"
                                             " model or of a controller its chain plan names -- nothing was written")
                                    .take());
@@ -172,7 +172,7 @@ VerdictWith<EditData> external_parent_written(const op::external_parent &params,
         int target_model = 0;
         if (!target_text.empty() && !model_identity_in_text(target_text, &target_model))
             return a_refusal(edit, TextBuilder()
-                                       .literal(op)
+                                       .literal(name_of(op))
                                        .literal(": refusing: ")
                                        .literal(not_a_model_identity(edit, target_text))
                                        .literal("; nothing was written")
@@ -193,7 +193,7 @@ VerdictWith<EditData> external_parent_written(const op::external_parent &params,
     WrittenEdit written = an_external_parent_written(edit, write);
     if (!written.landed())
         return a_refusal(edit, TextBuilder()
-                                   .literal(op)
+                                   .literal(name_of(op))
                                    .literal(": refusing: ")
                                    .literal(written.problem)
                                    .literal("; nothing was written")
@@ -210,21 +210,25 @@ VerdictWith<EditData> external_parent_written(const op::external_parent &params,
 Verdict external_parents_of_one_model(const op::external_parents &params, OperatorData data, const EditData &edit,
                                       const session::View &view, const session::EditStack &) {
     Verdict answer;
-    const std::string op = "external_parents";
+    const OperatorId op = params.operator_id;
     std::size_t model = 0;
     std::string refusal;
     const bool named_model = static_cast<bool>(params.model);
     const std::string_view model_text = named_model ? *params.model : std::string_view{};
     if (!model_a_call_names(edit, view, named_model, model_text, &model, &refusal)) {
-        answer.refuse(
-            TextBuilder().literal(op).literal(": refusing: ").literal(refusal).literal("; nothing was read").take());
+        answer.refuse(TextBuilder()
+                          .literal(name_of(op))
+                          .literal(": refusing: ")
+                          .literal(refusal)
+                          .literal("; nothing was read")
+                          .take());
         return answer;
     }
     const Model *held = edit.model_at(model);
     const ModelAsset *asset = asset_of(edit, model);
     if (held == nullptr || asset == nullptr) {
         answer.refuse(TextBuilder()
-                          .literal(op)
+                          .literal(name_of(op))
                           .literal(": refusing: the model this call names names no file this session parsed, so its"
                                    " bones cannot be answered; nothing was read")
                           .take());
@@ -235,7 +239,7 @@ Verdict external_parents_of_one_model(const op::external_parents &params, Operat
         const long long asked = *params.frame;
         if (asked < 0 || asked > kTheAbsurdFrameBound) {
             answer.refuse(TextBuilder()
-                              .literal(op)
+                              .literal(name_of(op))
                               .literal(": refusing: frame ")
                               .integer(asked)
                               .literal(" is outside the timeline (0..")
@@ -270,21 +274,25 @@ Verdict external_parent_targets_of_one_model(const op::_external_parent_targets 
                                              const EditData &edit, const session::View &view,
                                              const session::EditStack &) {
     Verdict answer;
-    const std::string op = "_external_parent_targets";
+    const OperatorId op = params.operator_id;
     std::size_t model = 0;
     std::string refusal;
     const bool named_model = static_cast<bool>(params.model);
     const std::string_view model_text = named_model ? *params.model : std::string_view{};
     if (!model_a_call_names(edit, view, named_model, model_text, &model, &refusal)) {
-        answer.refuse(
-            TextBuilder().literal(op).literal(": refusing: ").literal(refusal).literal("; nothing was read").take());
+        answer.refuse(TextBuilder()
+                          .literal(name_of(op))
+                          .literal(": refusing: ")
+                          .literal(refusal)
+                          .literal("; nothing was read")
+                          .take());
         return answer;
     }
     const Model *held = edit.model_at(model);
     const ModelAsset *asset = asset_of(edit, model);
     if (held == nullptr || asset == nullptr) {
         answer.refuse(TextBuilder()
-                          .literal(op)
+                          .literal(name_of(op))
                           .literal(": refusing: the model this call names names no file this session parsed, so its"
                                    " bones cannot be answered; nothing was read")
                           .take());

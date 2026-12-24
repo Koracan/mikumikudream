@@ -50,19 +50,22 @@ Mat4 capture_world_of(const ModelAsset &asset, const ModelEvaluation &pose, cons
 //   key at one frame and one step of the history.
 VerdictWith<EditData> ik_snapshot_written(const op::ik_snapshot &args, const EditData &edit, const session::View &view,
                                           const session::EditStack &) {
-    const std::string &op = operators::op::ik_snapshot::operator_name;
+    const OperatorId op = args.operator_id;
     std::size_t model = 0;
     std::string why;
     if (!model_a_call_names(edit, view, static_cast<bool>(args.model), args.model.value_or({}), &model, &why))
-        return a_refusal(
-            edit,
-            TextBuilder().literal(op).literal(": refusing: ").literal(why).literal("; nothing was written").take());
+        return a_refusal(edit, TextBuilder()
+                                   .literal(name_of(op))
+                                   .literal(": refusing: ")
+                                   .literal(why)
+                                   .literal("; nothing was written")
+                                   .take());
     bind_assets(edit);
     const ModelAsset *asset = asset_of(edit, model);
     const Model *held = edit.model_at(model);
     if (asset == nullptr || held == nullptr)
         return a_refusal(edit, TextBuilder()
-                                   .literal(op)
+                                   .literal(name_of(op))
                                    .literal(": refusing: the model this call names names no file this session parsed,"
                                             " so there is no chain whose goal this pose could become; nothing was"
                                             " written")
@@ -75,7 +78,7 @@ VerdictWith<EditData> ik_snapshot_written(const op::ik_snapshot &args, const Edi
     const std::string token{*args.chain};
     if (token.empty())
         return a_refusal(edit, TextBuilder()
-                                   .literal(op)
+                                   .literal(name_of(op))
                                    .literal(": refusing: no chain was named: chain wants the name a reading lists,"
                                             " or that chain's constraint when two chains share one name; nothing was"
                                             " written")
@@ -83,7 +86,7 @@ VerdictWith<EditData> ik_snapshot_written(const op::ik_snapshot &args, const Edi
     const ChainPlanLookup planned = chains_planned_for(*asset);
     if (planned.plan == nullptr)
         return a_refusal(edit, TextBuilder()
-                                   .literal(op)
+                                   .literal(name_of(op))
                                    .literal(": refusing: this model's own PMX IK cannot be read as a chain: ")
                                    .literal(planned.problem)
                                    .literal("; nothing was written")
@@ -93,14 +96,17 @@ VerdictWith<EditData> ik_snapshot_written(const op::ik_snapshot &args, const Edi
     std::size_t which = 0;
     std::string error;
     if (!ik_resolve_chain(chains, token, which, error))
-        return a_refusal(
-            edit,
-            TextBuilder().literal(op).literal(": refusing: ").literal(error).literal("; nothing was written").take());
+        return a_refusal(edit, TextBuilder()
+                                   .literal(name_of(op))
+                                   .literal(": refusing: ")
+                                   .literal(error)
+                                   .literal("; nothing was written")
+                                   .take());
     const IkChain &chain = chains.chains[which];
     const BoneIndex end = asset->skeleton.find(chain.end_bone);
     if (end < 0)
         return a_refusal(edit, TextBuilder()
-                                   .literal(op)
+                                   .literal(name_of(op))
                                    .literal(": refusing: the end bone '")
                                    .literal(chain.end_bone)
                                    .literal("' of the chain '")
@@ -115,14 +121,14 @@ VerdictWith<EditData> ik_snapshot_written(const op::ik_snapshot &args, const Edi
     const std::vector<ModelEvaluation> &poses = derived_store().pose_at(edit, candidate_view, frame);
     if (model >= poses.size())
         return a_refusal(edit, TextBuilder()
-                                   .literal(op)
+                                   .literal(name_of(op))
                                    .literal(": refusing: this frame's evaluation carries no row for the model this"
                                             " call names; nothing was written")
                                    .take());
     const ModelEvaluation &pose = poses[model];
     if (static_cast<std::size_t>(end) >= pose.bones.size())
         return a_refusal(edit, TextBuilder()
-                                   .literal(op)
+                                   .literal(name_of(op))
                                    .literal(": refusing: the end bone '")
                                    .literal(chain.end_bone)
                                    .literal("' stands in no row of this frame's pose; nothing was written")
@@ -137,9 +143,12 @@ VerdictWith<EditData> ik_snapshot_written(const op::ik_snapshot &args, const Edi
     std::string problem;
     if (!ik_value_landing_at(*asset, pose, the_goals_place(chain), shown, &value, problem,
                              machine == nullptr ? nullptr : &hanging))
-        return a_refusal(
-            edit,
-            TextBuilder().literal(op).literal(": refusing: ").literal(problem).literal("; nothing was written").take());
+        return a_refusal(edit, TextBuilder()
+                                   .literal(name_of(op))
+                                   .literal(": refusing: ")
+                                   .literal(problem)
+                                   .literal("; nothing was written")
+                                   .take());
     BoneKeyNumbers numbers;
     numbers.has_translation = true;
     numbers.translation = value;
@@ -152,7 +161,7 @@ VerdictWith<EditData> ik_snapshot_written(const op::ik_snapshot &args, const Edi
         const IkConstraint *constraint = ik_constraint_named(*planned.plan, chain.constraint);
         if (constraint == nullptr)
             return a_refusal(edit, TextBuilder()
-                                       .literal(op)
+                                       .literal(name_of(op))
                                        .literal(": refusing: the plan carries no constraint named '")
                                        .literal(chain.constraint)
                                        .literal("' for the chain '")
@@ -166,7 +175,7 @@ VerdictWith<EditData> ik_snapshot_written(const op::ik_snapshot &args, const Edi
                                             pose, frame, shown, &turn, problem,
                                             machine == nullptr ? nullptr : &hanging))
             return a_refusal(edit, TextBuilder()
-                                       .literal(op)
+                                       .literal(name_of(op))
                                        .literal(": refusing: ")
                                        .literal(problem)
                                        .literal("; nothing was written")

@@ -17,7 +17,7 @@ namespace {
 
 VerdictWith<EditData> camera_key_set(const op::camera_set_key &params, const EditData &edit, const session::View &,
                                      const session::EditStack &) {
-    return camera_key_written(params.operator_name, params, edit);
+    return camera_key_written(params.operator_id, params, edit);
 }
 
 }

@@ -344,10 +344,11 @@ BeatBatchSlot a_batch_of(const EditData &edit, const View &stepped, const Viewpo
 //   this frame stands on is assembled for the canvas the call names - unless the caller's own picture already holds it.
 VerdictWith<View> beat_this_call_walks(const op::beat &params, OperatorData data, const EditData &edit,
                                        const View &view, const session::EditStack &) {
+    const OperatorId op = params.operator_id;
     VerdictWith<View> answer;
     answer.view() = view;
     std::string no_canvas;
-    const ViewportSite site = canvas_a_call_names(params, "beat", &no_canvas);
+    const ViewportSite site = canvas_a_call_names(params, &no_canvas);
     if (!site.known()) {
         answer.refuse(no_canvas);
         return answer;
@@ -370,7 +371,8 @@ VerdictWith<View> beat_this_call_walks(const op::beat &params, OperatorData data
         BeatBatchSlot batch = a_batch_of(edit, stepped, site, batch_key);
         if (!batch.holds) {
             answer.refuse(TextBuilder()
-                              .literal("beat: refusing: this beat's batch was not assembled: ")
+                              .literal(name_of(op))
+                              .literal(": refusing: this beat's batch was not assembled: ")
                               .literal(batch.scene.error)
                               .take());
             return answer;
@@ -385,13 +387,15 @@ VerdictWith<View> beat_this_call_walks(const op::beat &params, OperatorData data
 //   looks through, and the left or the right button takes one step of the gizmo's own state machine.
 VerdictWith<View> pointer_this_call_steps(const op::_pointer_step &params, OperatorData data, const EditData &edit,
                                           const View &view, const session::EditStack &history) {
+    const OperatorId op = params.operator_id;
     VerdictWith<View> answer;
     answer.view() = view;
     const std::string_view spelled_phase{*params.phase};
     ViewPointerPhase phase = ViewPointerPhase::Press;
     if (!a_phase_this_call_takes(spelled_phase, &phase)) {
         answer.refuse(TextBuilder()
-                          .literal("_pointer_step: refusing: '")
+                          .literal(name_of(op))
+                          .literal(": refusing: '")
                           .literal(spelled_phase)
                           .literal("' is not a phase of a pointer (")
                           .literal(joined(phase_values(), ", "))
@@ -403,7 +407,8 @@ VerdictWith<View> pointer_this_call_steps(const op::_pointer_step &params, Opera
     ViewPointerButton button = ViewPointerButton::Left;
     if (!spelled_button.empty() && !view_pointer_button_from(spelled_button, &button)) {
         answer.refuse(TextBuilder()
-                          .literal("_pointer_step: refusing: '")
+                          .literal(name_of(op))
+                          .literal(": refusing: '")
                           .literal(spelled_button)
                           .literal("' is not a button of a mouse (")
                           .literal(joined(button_values(), ", "))
@@ -412,7 +417,7 @@ VerdictWith<View> pointer_this_call_steps(const op::_pointer_step &params, Opera
         return answer;
     }
     std::string no_canvas;
-    const ViewportSite site = canvas_a_call_names(params, "_pointer_step", &no_canvas);
+    const ViewportSite site = canvas_a_call_names(params, &no_canvas);
     if (!site.known()) {
         answer.refuse(no_canvas);
         return answer;
@@ -494,7 +499,7 @@ VerdictWith<View> pointer_this_call_steps(const op::_pointer_step &params, Opera
     }
     answer.view() = step.view;
     if (!step.ok && !step.problem.empty()) {
-        answer.refuse(TextBuilder().literal("_pointer_step: ").literal(step.problem));
+        answer.refuse(TextBuilder().literal(name_of(op)).literal(": ").literal(step.problem));
         return answer;
     }
     write_pointer_step_data(data, phase_name, false, &step);
@@ -506,13 +511,15 @@ VerdictWith<View> pointer_this_call_steps(const op::_pointer_step &params, Opera
 //   pixel, so a call that gives neither places the drag nowhere.
 std::string a_drag_stands_on_a_pixel_of_a_canvas(const op::_drag_key &params, const std::string &key,
                                                  ViewportSite *site) {
+    const OperatorId op = params.operator_id;
     std::string no_canvas;
-    *site = canvas_a_call_names(params, "_drag_key", &no_canvas);
+    *site = canvas_a_call_names(params, &no_canvas);
     const bool pixel = static_cast<bool>(params.x) && static_cast<bool>(params.y);
     if (site->known() && pixel)
         return std::string();
     TextBuilder why;
-    why.literal("_drag_key: refusing: the '")
+    why.literal(name_of(op))
+        .literal(": refusing: the '")
         .literal(key)
         .literal("' drag stands on a pointer pixel of a canvas, and this call gives ");
     if (!pixel && !site->known())
@@ -531,6 +538,7 @@ std::string a_drag_stands_on_a_pixel_of_a_canvas(const op::_drag_key &params, co
 VerdictWith<EditData, View> drag_key_this_call_types(const op::_drag_key &params, OperatorData data,
                                                      const EditData &edit, const View &view,
                                                      const session::EditStack &history) {
+    const OperatorId op = params.operator_id;
     VerdictWith<EditData, View> answer;
     answer.edit() = edit;
     answer.view() = view;
@@ -538,7 +546,8 @@ VerdictWith<EditData, View> drag_key_this_call_types(const op::_drag_key &params
     ViewportKey pressed = ViewportKey::Translate;
     if (!a_viewport_key(key, &pressed)) {
         answer.refuse(TextBuilder()
-                          .literal("_drag_key: refusing: '")
+                          .literal(name_of(op))
+                          .literal(": refusing: '")
                           .literal(key)
                           .literal("' is not a key of this viewport (")
                           .literal(joined(viewport_key_values(), ", "))
@@ -557,7 +566,8 @@ VerdictWith<EditData, View> drag_key_this_call_types(const op::_drag_key &params
         if (view.selection().main_bone() < 0 && view.selection().main_morph().empty() &&
             view.selection().controller.empty() && !view.selection().on_scene_camera) {
             answer.refuse(TextBuilder()
-                              .literal("_drag_key: refusing: nothing is selected, so the '")
+                              .literal(name_of(op))
+                              .literal(": refusing: nothing is selected, so the '")
                               .literal(key)
                               .literal("' drag has no subject; nothing was done")
                               .take());
@@ -637,7 +647,7 @@ VerdictWith<EditData, View> drag_key_this_call_types(const op::_drag_key &params
         answer.view() = step.view;
         write_drag_key_data(data, key, step.feedback, step.ok, step.feedback.mode, {}, step.feedback.axis_name);
         if (!step.ok && !step.problem.empty()) {
-            answer.refuse(TextBuilder().literal("_drag_key: ").literal(step.problem));
+            answer.refuse(TextBuilder().literal(name_of(op)).literal(": ").literal(step.problem));
         }
         return answer;
     }
@@ -653,12 +663,17 @@ VerdictWith<EditData, View> drag_key_this_call_types(const op::_drag_key &params
             answer.view() = step.view;
             write_drag_key_data(data, key, step.feedback, step.ok, step.feedback.mode, {}, step.feedback.axis_name);
             if (!step.ok && !step.problem.empty())
-                answer.refuse(TextBuilder().literal("_drag_key: ").literal(step.problem));
+                answer.refuse(TextBuilder().literal(name_of(op)).literal(": ").literal(step.problem));
             return answer;
         }
-        answer.refuse("_drag_key: refusing: the candidate pose is written by the key pose"
-                      " call (keypose), not by this key: Return hands the key over and"
-                      " writes nothing here; nothing was done");
+        answer.refuse(TextBuilder()
+                          .literal(name_of(op))
+                          .literal(": refusing: the candidate pose is written by the key pose"
+                                   " call (")
+                          .literal(name_of(OperatorId::keypose))
+                          .literal("), not by this key: Return hands the key over and"
+                                   " writes nothing here; nothing was done")
+                          .take());
         return answer;
     }
     return answer;

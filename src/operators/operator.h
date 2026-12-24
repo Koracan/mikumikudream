@@ -5,6 +5,7 @@
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/history_family.h"
+#include "operators/operator_id.h"
 #include "operators/state.h"
 #include "session/landing.h"
 
@@ -177,7 +178,7 @@ bool is_a_promised_name(std::string_view name);
 struct Operator {
     Writes writes() const { return writes_; }
 
-    std::string name;
+    OperatorId id;
     std::string summary;
     std::vector<OperatorParam> params;
     io::DeclaredNode data;

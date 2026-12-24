@@ -306,11 +306,13 @@ Verdict candidate_pose_of_session(const op::candidate_pose &, OperatorData data,
 Verdict phase_ledger(const op::_phases &params, OperatorData data, const EditData &, const session::View &,
                      const session::EditStack &) {
     Verdict answer;
+    const OperatorId op = params.operator_id;
     const long long samples = params.samples.value_or(0);
     if (samples < 0) {
-        answer.refuse(
-            TextBuilder().literal("_phases: refusing: 'samples' is how many of each phase's latest durations to answer"
-                                  " and cannot be below zero; nothing was read"));
+        answer.refuse(TextBuilder()
+                          .literal(name_of(op))
+                          .literal(": refusing: 'samples' is how many of each phase's latest durations to answer"
+                                   " and cannot be below zero; nothing was read"));
         return answer;
     }
     write_phases_data(data, values::phase_totals(), static_cast<int>(samples));
@@ -330,11 +332,13 @@ Verdict picture(const op::_appearance &, OperatorData data, const EditData &edit
 Verdict product_of_one_model(const op::evidence &params, OperatorData data, const EditData &edit,
                              const session::View &view, const session::EditStack &) {
     Verdict answer;
+    const OperatorId op = params.operator_id;
     std::size_t model = 0;
     std::string refusal;
     if (!model_a_call_names(edit, view, static_cast<bool>(params.model), params.model.value_or(std::string_view{}),
                             &model, &refusal)) {
-        answer.refuse(TextBuilder().literal("evidence: refusing: ").literal(refusal).literal("; nothing was read"));
+        answer.refuse(
+            TextBuilder().literal(name_of(op)).literal(": refusing: ").literal(refusal).literal("; nothing was read"));
         return answer;
     }
     bind_assets(edit);
@@ -342,7 +346,8 @@ Verdict product_of_one_model(const op::evidence &params, OperatorData data, cons
     const ModelAsset *asset = asset_of(edit, model);
     if (!cells.ok) {
         answer.refuse(TextBuilder()
-                          .literal("evidence: the product the motion of ")
+                          .literal(name_of(op))
+                          .literal(": the product the motion of ")
                           .literal(model_cell(edit, asset, model))
                           .literal(" encodes to right now cannot be produced (")
                           .literal(cells.problem)

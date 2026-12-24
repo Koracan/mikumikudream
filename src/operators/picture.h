@@ -19,7 +19,8 @@ namespace operators {
 //   The pixel pair a call stands on, read off the two cells the call itself names: the canvas belongs to whoever asked
 //   (the window's own widget, a script's own declaration) and this layer reaches no widget, so a call that names none is
 //   refused here by name instead of being handed one nobody asked for.
-template <class Args> ViewportSite canvas_a_call_names(const Args &params, std::string_view op, std::string *refusal) {
+template <class Args> ViewportSite canvas_a_call_names(const Args &params, std::string *refusal) {
+    const OperatorId op = params.operator_id;
     ViewportSite site;
     const bool named_width = static_cast<bool>(params.width);
     const bool named_height = static_cast<bool>(params.height);
@@ -29,7 +30,7 @@ template <class Args> ViewportSite canvas_a_call_names(const Args &params, std::
         site.height = static_cast<int>(*params.height);
     if (!named_width || !named_height) {
         TextBuilder why;
-        why.literal(op).literal(": refusing: this call names no canvas (");
+        why.literal(name_of(op)).literal(": refusing: this call names no canvas (");
         if (!named_width)
             why.literal("width");
         if (!named_width && !named_height)
@@ -44,7 +45,7 @@ template <class Args> ViewportSite canvas_a_call_names(const Args &params, std::
     }
     if (!site.known()) {
         refuse(refusal, TextBuilder()
-                            .literal(op)
+                            .literal(name_of(op))
                             .literal(": refusing: the canvas this call names is ")
                             .integer(site.width)
                             .literal("x")

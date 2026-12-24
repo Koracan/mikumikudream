@@ -37,9 +37,9 @@ void declare_bone_world_data(io::DataSink &sink) {
 
 //   The names this call could not resolve, all of them at once: a typo is refused before the world is walked, and the
 //   refusal says which names were wrong instead of answering zero for them.
-std::string names_refused(std::string_view op, const ModelAsset &asset, const std::vector<std::string> &missing) {
+std::string names_refused(OperatorId op, const ModelAsset &asset, const std::vector<std::string> &missing) {
     TextBuilder why;
-    why.literal(op)
+    why.literal(name_of(op))
         .literal(": refusing: the bones this call names include names that model '")
         .literal(asset.name)
         .literal("' does not carry (")
@@ -59,7 +59,8 @@ std::string names_refused(std::string_view op, const ModelAsset &asset, const st
 std::string bone_world_rules(const op::bone_world_matrices &args) {
     if (args.bones->count > args.bones->value.size())
         return TextBuilder()
-            .literal("bone_world_matrices: refusing: bones carries at most ")
+            .literal(name_of(operators::op::bone_world_matrices::operator_id))
+            .literal(": refusing: bones carries at most ")
             .integer(kTextsAtMost)
             .literal(" entries; nothing was read")
             .take();
@@ -68,7 +69,7 @@ std::string bone_world_rules(const op::bone_world_matrices &args) {
 
 Verdict bone_worlds_at_one_frame(const op::bone_world_matrices &args, OperatorData data, const EditData &edit,
                                  const session::View &view, const session::EditStack &) {
-    const std::string &op = operators::op::bone_world_matrices::operator_name;
+    const OperatorId op = args.operator_id;
     Verdict answer;
     if (const std::string preview_refusal = the_export_rule_refusal(op, view); !preview_refusal.empty()) {
         answer.refuse(preview_refusal);
@@ -78,15 +79,19 @@ Verdict bone_worlds_at_one_frame(const op::bone_world_matrices &args, OperatorDa
     std::size_t model = 0;
     std::string why;
     if (!model_a_call_names(edit, view, static_cast<bool>(args.model), args.model.value_or({}), &model, &why)) {
-        answer.refuse(
-            TextBuilder().literal(op).literal(": refusing: ").literal(why).literal("; nothing was read").take());
+        answer.refuse(TextBuilder()
+                          .literal(name_of(op))
+                          .literal(": refusing: ")
+                          .literal(why)
+                          .literal("; nothing was read")
+                          .take());
         return answer;
     }
     bind_assets(edit);
     const ModelAsset *asset = asset_of(edit, model);
     if (asset == nullptr) {
         answer.refuse(TextBuilder()
-                          .literal(op)
+                          .literal(name_of(op))
                           .literal(": refusing: the model this call names has no skeleton this session parsed, so there"
                                    " is no bone matrix to read; nothing was read")
                           .take());
@@ -95,7 +100,7 @@ Verdict bone_worlds_at_one_frame(const op::bone_world_matrices &args, OperatorDa
     const std::span named(args.bones->value.data(), args.bones->count);
     if (named.empty()) {
         answer.refuse(TextBuilder()
-                          .literal(op)
+                          .literal(name_of(op))
                           .literal(": refusing: bones names no bone, and this reading answers one world matrix per name"
                                    " it is given; nothing was read")
                           .take());
@@ -119,7 +124,7 @@ Verdict bone_worlds_at_one_frame(const op::bone_world_matrices &args, OperatorDa
     const SettledFramePose settled = the_settled_pose_of_a_frame(edit, view, asked);
     if (settled.poses == nullptr) {
         answer.refuse(TextBuilder()
-                          .literal(op)
+                          .literal(name_of(op))
                           .literal(": refusing: ")
                           .literal(settled.refusal)
                           .literal("; nothing was read")
@@ -128,7 +133,7 @@ Verdict bone_worlds_at_one_frame(const op::bone_world_matrices &args, OperatorDa
     }
     if (model >= settled.poses->size()) {
         answer.refuse(TextBuilder()
-                          .literal(op)
+                          .literal(name_of(op))
                           .literal(": refusing: the settled pose of this frame carries ")
                           .integer(static_cast<long long>(settled.poses->size()))
                           .literal(" model(s), and the model this call names is #")
@@ -140,7 +145,7 @@ Verdict bone_worlds_at_one_frame(const op::bone_world_matrices &args, OperatorDa
     const std::vector<BonePose> &posed = (*settled.poses)[model].bones;
     if (posed.size() != asset->skeleton.bones.size()) {
         answer.refuse(TextBuilder()
-                          .literal(op)
+                          .literal(name_of(op))
                           .literal(": refusing: the settled pose of model '")
                           .literal(asset->name)
                           .literal("' carries ")

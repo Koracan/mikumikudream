@@ -117,11 +117,13 @@ struct TheGroupsOfOneCall {
 
 TheGroupsOfOneCall the_groups_this_call_names(const TextGroups &named, const ModelAsset &asset,
                                               const CrossingsGeometry &geometry) {
+    const OperatorId op = operators::op::crossings::operator_id;
     TheGroupsOfOneCall out;
     const std::size_t groups = named.groups;
     if (groups < 2) {
         out.refusal = TextBuilder()
-                          .literal("crossings: refusing: groups is read between two different groups, so a call"
+                          .literal(name_of(op))
+                          .literal(": refusing: groups is read between two different groups, so a call"
                                    " names at least two of them (got ")
                           .integer(static_cast<long long>(groups))
                           .literal("); nothing was done")
@@ -137,7 +139,8 @@ TheGroupsOfOneCall the_groups_this_call_names(const TextGroups &named, const Mod
             const BoneIndex bone = asset.skeleton.find(std::string(name));
             if (bone < 0) {
                 out.refusal = TextBuilder()
-                                  .literal("crossings: refusing: groups names '")
+                                  .literal(name_of(op))
+                                  .literal(": refusing: groups names '")
                                   .literal(name)
                                   .literal("' in group ")
                                   .integer(static_cast<long long>(group + 1))
@@ -150,7 +153,8 @@ TheGroupsOfOneCall the_groups_this_call_names(const TextGroups &named, const Mod
                 continue;
             if (out.bone_group[index] >= 0) {
                 out.refusal = TextBuilder()
-                                  .literal("crossings: refusing: groups names '")
+                                  .literal(name_of(op))
+                                  .literal(": refusing: groups names '")
                                   .literal(name)
                                   .literal("' in group ")
                                   .integer(static_cast<long long>(out.bone_group[index] + 1))
@@ -166,7 +170,8 @@ TheGroupsOfOneCall the_groups_this_call_names(const TextGroups &named, const Mod
         }
         if (points == 0) {
             out.refusal = TextBuilder()
-                              .literal("crossings: refusing: groups names no bone of group ")
+                              .literal(name_of(op))
+                              .literal(": refusing: groups names no bone of group ")
                               .integer(static_cast<long long>(group + 1))
                               .literal(" that carries a vertex of this model's surface, so this group can never stand"
                                        " where a crossing is read; nothing was done")
@@ -175,7 +180,8 @@ TheGroupsOfOneCall the_groups_this_call_names(const TextGroups &named, const Mod
         }
         if (triangles == 0) {
             out.refusal = TextBuilder()
-                              .literal("crossings: refusing: groups names no bone of group ")
+                              .literal(name_of(op))
+                              .literal(": refusing: groups names no bone of group ")
                               .integer(static_cast<long long>(group + 1))
                               .literal(" that carries a triangle of this model's surface, so this group can never be"
                                        " the surface a crossing is read against; nothing was done")
@@ -294,10 +300,12 @@ double reach_of(const op::crossings &args) { return args.reach_cm.value_or(kDefa
 //   k is a count, and a value outside its own range is refused by name. The floor is judged against the reach too: a
 //   band with nothing in it answers zero for every candidate and would read as "no crossing".
 std::string the_call_this_names(const op::crossings &args) {
+    const OperatorId op = args.operator_id;
     const double reach_cm = reach_of(args);
     if (!(reach_cm > 0.0))
         return TextBuilder()
-            .literal("crossings: refusing: reach_cm is the distance past which a depth reads as zero, so it has to be"
+            .literal(name_of(op))
+            .literal(": refusing: reach_cm is the distance past which a depth reads as zero, so it has to be"
                      " greater than zero (got ")
             .number(reach_cm)
             .literal("); nothing was done")
@@ -305,14 +313,16 @@ std::string the_call_this_names(const op::crossings &args) {
     const double min_depth_cm = *args.min_depth_cm;
     if (!(min_depth_cm >= 0.0))
         return TextBuilder()
-            .literal("crossings: refusing: min_depth_cm is the depth below which a point does not read as a"
+            .literal(name_of(op))
+            .literal(": refusing: min_depth_cm is the depth below which a point does not read as a"
                      " crossing, so it is not negative (got ")
             .number(min_depth_cm)
             .literal("); nothing was done")
             .take();
     if (!(min_depth_cm < reach_cm))
         return TextBuilder()
-            .literal("crossings: refusing: min_depth_cm is the depth below which a point does not read as a"
+            .literal(name_of(op))
+            .literal(": refusing: min_depth_cm is the depth below which a point does not read as a"
                      " crossing and reach_cm is the depth at or past which it reads as zero, so the band a"
                      " crossing stands in holds nothing (min_depth_cm ")
             .number(min_depth_cm)
@@ -323,14 +333,16 @@ std::string the_call_this_names(const op::crossings &args) {
     const long long pairs_at_most = args.k.value_or(0);
     if (pairs_at_most < 0)
         return TextBuilder()
-            .literal("crossings: refusing: k is how many bone-pair records one pair list carries, so it is not"
+            .literal(name_of(op))
+            .literal(": refusing: k is how many bone-pair records one pair list carries, so it is not"
                      " negative (got ")
             .integer(pairs_at_most)
             .literal("); nothing was done")
             .take();
     if (pairs_at_most > kPairsAtMost)
         return TextBuilder()
-            .literal("crossings: refusing: k carries at most ")
+            .literal(name_of(op))
+            .literal(": refusing: k carries at most ")
             .integer(kPairsAtMost)
             .literal(" bone-pair records per list (got ")
             .integer(pairs_at_most)
@@ -338,16 +350,22 @@ std::string the_call_this_names(const op::crossings &args) {
             .take();
     if (args.groups &&
         !bounded_groups(args.groups->ends, args.groups->groups, args.groups->count, args.groups->names.size(), false))
-        return "crossings: refusing: groups has invalid bounds; nothing was done";
+        return TextBuilder()
+            .literal(name_of(op))
+            .literal(": refusing: groups has invalid bounds; nothing was done")
+            .take();
     if (args.candidates && !bounded_groups(args.candidates->ends, args.candidates->groups, args.candidates->count,
                                            args.candidates->turns.size(), true))
-        return "crossings: refusing: candidates has invalid bounds; nothing was done";
+        return TextBuilder()
+            .literal(name_of(op))
+            .literal(": refusing: candidates has invalid bounds; nothing was done")
+            .take();
     return {};
 }
 
 Verdict crossings_of_one_frame(const op::crossings &args, OperatorData data, const EditData &edit,
                                const session::View &view, const session::EditStack &) {
-    const std::string &op = operators::op::crossings::operator_name;
+    const OperatorId op = args.operator_id;
     Verdict answer;
     if (const std::string preview_refusal = the_export_rule_refusal(op, view); !preview_refusal.empty()) {
         answer.refuse(preview_refusal);
@@ -356,8 +374,11 @@ Verdict crossings_of_one_frame(const op::crossings &args, OperatorData data, con
     const long long asked = *args.frame;
     const SettledFramePose settled = the_settled_pose_of_a_frame(edit, view, asked);
     if (settled.poses == nullptr) {
-        answer.refuse(
-            TextBuilder().literal(op).literal(": refusing: ").literal(settled.refusal).literal("; nothing was done"));
+        answer.refuse(TextBuilder()
+                          .literal(name_of(op))
+                          .literal(": refusing: ")
+                          .literal(settled.refusal)
+                          .literal("; nothing was done"));
         return answer;
     }
     const FrameIndex frame = static_cast<FrameIndex>(asked);
@@ -365,9 +386,10 @@ Verdict crossings_of_one_frame(const op::crossings &args, OperatorData data, con
     bind_assets(edit);
     const ModelAsset *asset = asset_of(edit, model);
     if (asset == nullptr) {
-        answer.refuse(TextBuilder().literal(op).literal(
-            ": refusing: the model this session stands on names no file this session parsed,"
-            " so there is no surface to judge; nothing was done"));
+        answer.refuse(TextBuilder()
+                          .literal(name_of(op))
+                          .literal(": refusing: the model this session stands on names no file this session parsed,"
+                                   " so there is no surface to judge; nothing was done"));
         return answer;
     }
     const double reach_cm = reach_of(args);
@@ -398,8 +420,11 @@ Verdict crossings_of_one_frame(const op::crossings &args, OperatorData data, con
                                           : std::span<const WorldWrittenRow>(settled.output->written_back));
         std::string refusal;
         if (!poses.settle(*settled.poses, &refusal)) {
-            answer.refuse(
-                TextBuilder().literal(op).literal(": refusing: ").literal(refusal).literal("; nothing was done"));
+            answer.refuse(TextBuilder()
+                              .literal(name_of(op))
+                              .literal(": refusing: ")
+                              .literal(refusal)
+                              .literal("; nothing was done"));
             return answer;
         }
         //   A candidate's turns are read against this frame as well as this skeleton: a turn that asks for the rotation
@@ -410,7 +435,7 @@ Verdict crossings_of_one_frame(const op::crossings &args, OperatorData data, con
             CrossingsCandidate wanted = poses.turns_of(*candidates, group);
             if (!wanted.refusal.empty()) {
                 answer.refuse(TextBuilder()
-                                  .literal(op)
+                                  .literal(name_of(op))
                                   .literal(": refusing: ")
                                   .literal(wanted.refusal)
                                   .literal("; nothing was done"));
@@ -434,8 +459,11 @@ Verdict crossings_of_one_frame(const op::crossings &args, OperatorData data, con
         for (std::size_t group = 0; group < groups; group++) {
             CrossingsPose posed;
             if (!poses.pose_of(geometry, turns[group], &posed, &refusal)) {
-                answer.refuse(
-                    TextBuilder().literal(op).literal(": refusing: ").literal(refusal).literal("; nothing was done"));
+                answer.refuse(TextBuilder()
+                                  .literal(name_of(op))
+                                  .literal(": refusing: ")
+                                  .literal(refusal)
+                                  .literal("; nothing was done"));
                 return answer;
             }
             prepare_candidate(fixture, poses.settled(), posed, &deltas[group]);

@@ -20,16 +20,16 @@ class OperatorDoor::Frame {
 };
 
 template <class Run>
-CallStatus OperatorDoor::dispatch(Target target, const std::string &name, Writes writes, Error &out, Run run) {
-    auto *session = context(target, name, out);
+CallStatus OperatorDoor::dispatch(Target target, OperatorId id, Writes writes, Error &out, Run run) {
+    auto *session = context(target, id, out);
     if (!session) {
-        complete(name, writes, CallStatus::ContextRefused, out);
+        complete(id, writes, CallStatus::ContextRefused, out);
         return CallStatus::ContextRefused;
     }
     Frame frame(*this, *session);
     try {
         const CallStatus status = run(*session);
-        complete(name, writes, status, out);
+        complete(id, writes, status, out);
         return status;
     } catch (...) {
         poison();
@@ -80,7 +80,7 @@ CallStatus OperatorDoor::execute(session::Session &session, const Args &args, io
 template <auto Body, auto Rule, class Args, class... Keys>
 Error OperatorDoor::invoke(Target target, const Args &args, io::DataSink &sink, CallStatus &status, Keys...) {
     Error error;
-    status = dispatch(target, Args::operator_name, authority<Body, Args, Keys...>(), error,
+    status = dispatch(target, Args::operator_id, authority<Body, Args, Keys...>(), error,
                       [&](session::Session &session) { return execute<Body, Rule>(session, args, sink, error); });
     return error;
 }
@@ -88,7 +88,7 @@ Error OperatorDoor::invoke(Target target, const Args &args, io::DataSink &sink, 
 template <class Args, auto Body, auto Rule, class... Keys>
 Operator OperatorDoor::describe(std::string summary, void (&declare)(io::DataSink &), Keys...) {
     Operator op;
-    op.name = Args::operator_name;
+    op.id = Args::operator_id;
     op.summary = std::move(summary);
     op.params = Args::parameters();
     io::DeclaringSink sink;

@@ -5,6 +5,7 @@
 #include "core/physics_snapshot.h"
 #include "core/physics_report.h"
 #include "eval/world_walk.h"
+#include "operators/operator_id.h"
 #include "session/edit_data.h"
 #include "session/view.h"
 
@@ -31,7 +32,7 @@ struct SettledFramePose {
     std::string refusal;
 };
 
-std::string the_export_rule_refusal(std::string_view op, const session::View &view);
+std::string the_export_rule_refusal(OperatorId op, const session::View &view);
 SettledFramePose the_settled_pose_of_a_frame(const EditData &edit, const session::View &view, long long asked);
 
 struct ExportWorldRead {

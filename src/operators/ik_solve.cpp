@@ -425,16 +425,19 @@ IkValuePlace the_goals_place(const IkChain &chain) {
 //   The two doors onto the same cell, refused when a call takes both or neither: the world point a caller computed and
 //   the value the goal's own cell would carry are one question asked two ways.
 std::string the_call_this_names(const op::ik_solve &args) {
+    const OperatorId op = args.operator_id;
     const bool names_world = static_cast<bool>(args.goal_world);
     const bool names_cell = static_cast<bool>(args.translation);
     if (names_world && names_cell)
         return TextBuilder()
-            .literal("ik_solve: refusing: goal_world and translation are the same point said two ways, so a call"
+            .literal(name_of(op))
+            .literal(": refusing: goal_world and translation are the same point said two ways, so a call"
                      " names one of them and not both; nothing was done")
             .take();
     if (!names_world && !names_cell)
         return TextBuilder()
-            .literal("ik_solve: refusing: a call has to name the point the chain should reach, either as goal_world"
+            .literal(name_of(op))
+            .literal(": refusing: a call has to name the point the chain should reach, either as goal_world"
                      " (a world point) or as translation (the value the chain's goal cell would carry); nothing was"
                      " done")
             .take();
@@ -443,21 +446,25 @@ std::string the_call_this_names(const op::ik_solve &args) {
 
 Verdict solve_one_chain_towards_a_point(const op::ik_solve &args, OperatorData data, const EditData &edit,
                                         const session::View &view, const session::EditStack &) {
-    const std::string &op = operators::op::ik_solve::operator_name;
+    const OperatorId op = args.operator_id;
     Verdict answer;
     std::size_t model = 0;
     std::string why;
     if (!model_a_call_names(edit, view, static_cast<bool>(args.model), args.model.value_or({}), &model, &why)) {
-        answer.refuse(TextBuilder().literal(op).literal(": refusing: ").literal(why).literal("; nothing was read"));
+        answer.refuse(
+            TextBuilder().literal(name_of(op)).literal(": refusing: ").literal(why).literal("; nothing was read"));
         return answer;
     }
     bind_assets(edit);
     const ModelAsset *asset = asset_of(edit, model);
     const Model *held = edit.model_at(model);
     if (asset == nullptr || held == nullptr) {
-        answer.refuse(TextBuilder().literal(op).literal(
-            ": refusing: the model this call names names no file this session parsed, so there is no chain to solve;"
-            " nothing was read"));
+        answer.refuse(
+            TextBuilder()
+                .literal(name_of(op))
+                .literal(
+                    ": refusing: the model this call names names no file this session parsed, so there is no chain to solve;"
+                    " nothing was read"));
         return answer;
     }
     const long long frame_number = *args.frame;
@@ -468,15 +475,18 @@ Verdict solve_one_chain_towards_a_point(const op::ik_solve &args, OperatorData d
     const FrameIndex frame = static_cast<FrameIndex>(frame_number);
     const std::string token{*args.chain};
     if (token.empty()) {
-        answer.refuse(TextBuilder().literal(op).literal(
-            ": refusing: no chain was named: chain wants the name a reading lists, or that chain's constraint when"
-            " two chains share one name; nothing was read"));
+        answer.refuse(
+            TextBuilder()
+                .literal(name_of(op))
+                .literal(
+                    ": refusing: no chain was named: chain wants the name a reading lists, or that chain's constraint when"
+                    " two chains share one name; nothing was read"));
         return answer;
     }
     const ChainPlanLookup planned = chains_planned_for(*asset);
     if (planned.plan == nullptr) {
         answer.refuse(TextBuilder()
-                          .literal(op)
+                          .literal(name_of(op))
                           .literal(": refusing: this model's own PMX IK cannot be read as a chain: ")
                           .literal(planned.problem)
                           .literal("; nothing was read"));
@@ -487,24 +497,29 @@ Verdict solve_one_chain_towards_a_point(const op::ik_solve &args, OperatorData d
     std::size_t which = 0;
     std::string error;
     if (!ik_resolve_chain(chains, token, which, error)) {
-        answer.refuse(TextBuilder().literal(op).literal(": refusing: ").literal(error).literal("; nothing was read"));
+        answer.refuse(
+            TextBuilder().literal(name_of(op)).literal(": refusing: ").literal(error).literal("; nothing was read"));
         return answer;
     }
     const IkChain &chain = chains.chains[which];
     const IkConstraint *constraint = ik_constraint_named(*planned.plan, chain.constraint);
     const std::vector<BoneIndex> *covered = ik_covered_bones(*planned.plan, chain.constraint);
     if (constraint == nullptr || covered == nullptr || covered->empty()) {
-        answer.refuse(
-            TextBuilder().literal(op).literal(": refusing: the plan carries no bone this chain moves, so there"
-                                              " is nothing a solve could move; nothing was read"));
+        answer.refuse(TextBuilder()
+                          .literal(name_of(op))
+                          .literal(": refusing: the plan carries no bone this chain moves, so there"
+                                   " is nothing a solve could move; nothing was read"));
         return answer;
     }
 
     const session::View candidate_view = session::write_candidate(view, GestureOverride{});
     const std::vector<ModelEvaluation> &before = derived_store().pose_at(edit, candidate_view, frame);
     if (model >= before.size()) {
-        answer.refuse(TextBuilder().literal(op).literal(
-            ": refusing: this frame's evaluation carries no row for the model this call names; nothing was read"));
+        answer.refuse(
+            TextBuilder()
+                .literal(name_of(op))
+                .literal(
+                    ": refusing: this frame's evaluation carries no row for the model this call names; nothing was read"));
         return answer;
     }
     const SkeletonEvaluator *machine = derived_store().rig_machine();
@@ -521,16 +536,22 @@ Verdict solve_one_chain_towards_a_point(const op::ik_solve &args, OperatorData d
         goal_world = a_point_of(*args.goal_world);
         std::string problem;
         if (!ik_value_landing_at(*asset, before[model], place, goal_world, &goal_cell, problem, binding)) {
-            answer.refuse(
-                TextBuilder().literal(op).literal(": refusing: ").literal(problem).literal("; nothing was read"));
+            answer.refuse(TextBuilder()
+                              .literal(name_of(op))
+                              .literal(": refusing: ")
+                              .literal(problem)
+                              .literal("; nothing was read"));
             return answer;
         }
     } else {
         goal_cell = a_point_of(*args.translation);
         std::string problem;
         if (!ik_value_world_of(*asset, before[model], place, goal_cell, &goal_world, problem, binding)) {
-            answer.refuse(
-                TextBuilder().literal(op).literal(": refusing: ").literal(problem).literal("; nothing was read"));
+            answer.refuse(TextBuilder()
+                              .literal(name_of(op))
+                              .literal(": refusing: ")
+                              .literal(problem)
+                              .literal("; nothing was read"));
             return answer;
         }
     }
@@ -540,7 +561,7 @@ Verdict solve_one_chain_towards_a_point(const op::ik_solve &args, OperatorData d
         const BoneIndex ik_bone = asset->skeleton.find(chain.goal);
         if (ik_bone < 0) {
             answer.refuse(TextBuilder()
-                              .literal(op)
+                              .literal(name_of(op))
                               .literal(": refusing: this model carries no bone '")
                               .literal(chain.goal)
                               .literal("' for the chain to pull to; nothing was read"));
@@ -561,8 +582,11 @@ Verdict solve_one_chain_towards_a_point(const op::ik_solve &args, OperatorData d
                                         before[model].bones, frame, goal_world, binding);
     }
     if (!trial.ok) {
-        answer.refuse(
-            TextBuilder().literal(op).literal(": refusing: ").literal(trial.problem).literal("; nothing was read"));
+        answer.refuse(TextBuilder()
+                          .literal(name_of(op))
+                          .literal(": refusing: ")
+                          .literal(trial.problem)
+                          .literal("; nothing was read"));
         return answer;
     }
 
@@ -599,7 +623,7 @@ Verdict solve_one_chain_towards_a_point(const op::ik_solve &args, OperatorData d
     }
     if (!end_stands_in_the_walk) {
         answer.refuse(TextBuilder()
-                          .literal(op)
+                          .literal(name_of(op))
                           .literal(": refusing: the end bone '")
                           .literal(chain.end_bone)
                           .literal("' of the chain '")

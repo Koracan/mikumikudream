@@ -2,6 +2,8 @@
 
 #include "operators/operator.h"
 
+#include <array>
+#include <cstddef>
 #include <string_view>
 #include <vector>
 
@@ -15,6 +17,7 @@ class OperatorTable {
     static const OperatorTable &instance();
 
     const Operator *find(std::string_view name) const;
+    const Operator &get(OperatorId id) const;
 
     const std::vector<Operator> &operators() const { return operators_; }
 
@@ -22,6 +25,7 @@ class OperatorTable {
     OperatorTable();
 
     std::vector<Operator> operators_;
+    std::array<std::size_t, kOperatorCount> by_id_{};
 };
 
 }

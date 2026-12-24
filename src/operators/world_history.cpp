@@ -795,14 +795,16 @@ ExportWorldIdentity export_world_identity() {
     return out;
 }
 
-std::string the_export_rule_refusal(std::string_view op, const session::View &view) {
+std::string the_export_rule_refusal(OperatorId op, const session::View &view) {
     if (view.preview() == session::kPreviewExport)
         return {};
     return TextBuilder()
-        .literal(op)
+        .literal(name_of(op))
         .literal(": refusing: this reading requires the export preview, but the current preview is '")
         .literal(view.preview())
-        .literal("'. Use set_preview('")
+        .literal("'. Use ")
+        .literal(name_of(OperatorId::set_preview))
+        .literal("('")
         .literal(session::kPreviewExport)
         .literal("') first; nothing was done")
         .take();

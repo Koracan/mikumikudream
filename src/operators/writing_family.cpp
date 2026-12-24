@@ -184,11 +184,14 @@ Verdict refused_answer(Verdict answer, const std::string &why) {
 Verdict save_the_project(const op::save_project &params, OperatorData, const EditData &edit, const session::View &view,
                          const session::EditStack &, State &state) {
     Verdict answer;
+    const OperatorId op = params.operator_id;
     const std::string path{*params.path};
     if (path.empty())
-        return refused_answer(answer, TextBuilder().literal("save_project: refusing: this call names no path,"
-                                                            " and a project is written to a file - name one"
-                                                            " (nothing was written)"));
+        return refused_answer(answer, TextBuilder()
+                                          .literal(name_of(op))
+                                          .literal(": refusing: this call names no path,"
+                                                   " and a project is written to a file - name one"
+                                                   " (nothing was written)"));
     const std::filesystem::path target = from_utf8(path);
     std::error_code error;
     const std::filesystem::path parent = target.parent_path();
@@ -278,31 +281,36 @@ Verdict export_camera_track(const op::export_camera &params, const EditData &edi
 Verdict generate_fixtures(const op::_generate_fixtures &params, const EditData &, const session::View &,
                           const session::EditStack &) {
     Verdict answer;
+    const OperatorId op = params.operator_id;
     const std::string output_dir{*params.output_dir};
     if (output_dir.empty())
-        return refused_answer(answer, TextBuilder().literal("_generate_fixtures: refusing: this call names no output"
-                                                            " directory, and the samples are written into one - name it"
-                                                            " (nothing was written)"));
+        return refused_answer(answer, TextBuilder()
+                                          .literal(name_of(op))
+                                          .literal(": refusing: this call names no output"
+                                                   " directory, and the samples are written into one - name it"
+                                                   " (nothing was written)"));
     std::string spec_dir;
     if (params.spec_dir)
         spec_dir = *params.spec_dir;
     if (spec_dir.empty())
         spec_dir = default_spec_dir();
     if (!directory_exists(spec_dir))
-        return refused_answer(
-            answer, TextBuilder()
-                        .literal("_generate_fixtures: refusing: no spec dir - this call reads the .spec files of ")
-                        .literal(spec_dir)
-                        .literal(params.spec_dir ? " (the directory this call named)"
-                                                 : " (it sits next to the executable when spec_dir is absent)")
-                        .literal(", and there is no such directory; nothing was written"));
+        return refused_answer(answer, TextBuilder()
+                                          .literal(name_of(op))
+                                          .literal(": refusing: no spec dir - this call reads the .spec files of ")
+                                          .literal(spec_dir)
+                                          .literal(params.spec_dir
+                                                       ? " (the directory this call named)"
+                                                       : " (it sits next to the executable when spec_dir is absent)")
+                                          .literal(", and there is no such directory; nothing was written"));
     std::error_code error;
     std::filesystem::create_directories(from_utf8(output_dir), error);
     if (!directory_exists(output_dir))
         return refused_answer(
             answer,
             TextBuilder()
-                .literal("_generate_fixtures: refusing: the output directory ")
+                .literal(name_of(op))
+                .literal(": refusing: the output directory ")
                 .literal(io::quote(output_dir))
                 .literal(" cannot be created")
                 .literal(error ? TextBuilder().literal(":").literal(system_error_text(error)).take() : std::string())
@@ -310,7 +318,8 @@ Verdict generate_fixtures(const op::_generate_fixtures &params, const EditData &
     const std::vector<std::string> names = spec_names(spec_dir);
     if (names.empty())
         return refused_answer(answer, TextBuilder()
-                                          .literal("_generate_fixtures: refusing: no .spec file in ")
+                                          .literal(name_of(op))
+                                          .literal(": refusing: no .spec file in ")
                                           .literal(spec_dir)
                                           .literal(" (the directory holds the spec texts, one per fixture);"
                                                    " nothing was written"));

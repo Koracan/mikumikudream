@@ -27,7 +27,7 @@ namespace operators {
 //   ---- one key of one name: set, delete and the pose the motion's own sampling says ----------------------------
 VerdictWith<EditData> named_key_set(const op::motion_set_key &params, const EditData &edit, const session::View &view,
                                     const session::EditStack &) {
-    const std::string op = "motion_set_key";
+    const OperatorId op = params.operator_id;
     ModelCells cells;
     std::string why;
     if (!model_of_this_call(params.model, edit, view, &cells, &why))
@@ -58,7 +58,7 @@ VerdictWith<EditData> named_key_set(const op::motion_set_key &params, const Edit
 
 VerdictWith<EditData> named_key_deleted(const op::motion_delete_key &params, const EditData &edit,
                                         const session::View &view, const session::EditStack &) {
-    const std::string op = "motion_delete_key";
+    const OperatorId op = params.operator_id;
     ModelCells cells;
     std::string why;
     if (!model_of_this_call(Optional<std::string_view>{}, edit, view, &cells, &why))
@@ -105,15 +105,18 @@ VerdictWith<EditData, session::View> both_as_they_came(EditData edit, session::V
 //   the camera row is the selection.
 VerdictWith<EditData, session::View> pose_pinned(const op::keypose &params, const EditData &edit,
                                                  const session::View &view, const session::EditStack &) {
-    const std::string op = "keypose";
+    const OperatorId op = params.operator_id;
     const auto refused = [&](const TextBuilder &why) {
         return keep_both(VerdictWith<EditData, session::View>{}, edit, view, why);
     };
     if (view.playing())
-        return refused(TextBuilder().literal(op).literal(
-            ": refusing: the PLAYBACK is RUNNING - the frame a key would land on is whichever frame the playback has"
-            " walked to by then, so it is not the frame you picked (stop the playback first); NOTHING was written and"
-            " the undo stack did not move"));
+        return refused(
+            TextBuilder()
+                .literal(name_of(op))
+                .literal(
+                    ": refusing: the PLAYBACK is RUNNING - the frame a key would land on is whichever frame the playback has"
+                    " walked to by then, so it is not the frame you picked (stop the playback first); NOTHING was written and"
+                    " the undo stack did not move"));
     const long long frame = *params.frame;
     const FrameIndex at =
         frame < 0 ? static_cast<FrameIndex>(display_frame(edit, view)) : static_cast<FrameIndex>(frame);
@@ -130,17 +133,20 @@ VerdictWith<EditData, session::View> pose_pinned(const op::keypose &params, cons
         framing.frame = at;
         //   A framing a gesture holds is the one this Return lands: it is the framing the picture shows, so the key
         //   written here is exactly it. With no candidate the track's own framing at this frame is the one written.
-        VerdictWith<EditData> written = camera_key_written("keypose", framing_as_a_key(framing), landing);
+        VerdictWith<EditData> written = camera_key_written(op, framing_as_a_key(framing), landing);
         if (written.error)
             return keep_both({}, edit, view, *written.error);
         changed = written.edit().identity() != landing.identity();
         landing = std::move(written.edit());
     } else {
         if (edit.models() == 0)
-            return refused(TextBuilder().literal(op).literal(
-                ": refusing: this scene holds no model - a bone key and a morph key are written into one model's"
-                " motion, and there is none here (a scene camera key is written when the camera row is the"
-                " selection)"));
+            return refused(
+                TextBuilder()
+                    .literal(name_of(op))
+                    .literal(
+                        ": refusing: this scene holds no model - a bone key and a morph key are written into one model's"
+                        " motion, and there is none here (a scene camera key is written when the camera row is the"
+                        " selection)"));
         ModelCells cells;
         std::string why;
         if (!model_of_this_call(Optional<std::string_view>{}, edit, view, &cells, &why))
@@ -160,11 +166,14 @@ VerdictWith<EditData, session::View> pose_pinned(const op::keypose &params, cons
         //   selection says which controller, and the plan says whether that name is one at all.
         const std::string controller = bones.empty() && morphs.empty() ? selection.controller : std::string();
         if (bones.empty() && morphs.empty() && controller.empty()) {
-            return refused(TextBuilder().literal(op).literal(
-                ": refusing: NO ROW IS SELECTED YET - the selection IS the write target, so there is no row to write"
-                " the pose seen on this frame into (click a bone in the viewport, or click a bone row, a morph row, a"
-                " controller row or the camera row in the structure view; the model row is the MODEL, not a row that"
-                " carries keys); NOTHING was written and the undo stack did not move"));
+            return refused(
+                TextBuilder()
+                    .literal(name_of(op))
+                    .literal(
+                        ": refusing: NO ROW IS SELECTED YET - the selection IS the write target, so there is no row to write"
+                        " the pose seen on this frame into (click a bone in the viewport, or click a bone row, a morph row, a"
+                        " controller row or the camera row in the structure view; the model row is the MODEL, not a row that"
+                        " carries keys); NOTHING was written and the undo stack did not move"));
         }
         //   The pose this frame evaluates to, read once: it is the motion and the candidate together, so a row the
         //   gesture holds is written as the numbers it shows. A row it does not hold falls back to the sampling.
@@ -202,7 +211,7 @@ VerdictWith<EditData, session::View> pose_pinned(const op::keypose &params, cons
                 const int index = morph_named(*cells.asset, morph);
                 if (index < 0)
                     return refused(TextBuilder()
-                                       .literal(op)
+                                       .literal(name_of(op))
                                        .literal(": refusing: morph '")
                                        .literal(morph)
                                        .literal("' is not in model '")
@@ -232,7 +241,7 @@ VerdictWith<EditData, session::View> pose_pinned(const op::keypose &params, cons
                 *cells.asset, *cells.motion, planned_controllers_of(*cells.asset), controller, at);
             if (reading.place.kind != ControllerKind::Controller)
                 return refused(TextBuilder()
-                                   .literal(op)
+                                   .literal(name_of(op))
                                    .literal(": refusing: the selection is the controller '")
                                    .literal(controller)
                                    .literal("', which is not one this model's own chains name (it is not a bone of it"
@@ -277,13 +286,16 @@ VerdictWith<EditData, session::View> pose_pinned(const op::keypose &params, cons
 //   one does not. The rows keep the order their first key was picked in.
 VerdictWith<EditData> selected_key_deleted(const op::_delete_key &, const EditData &edit, const session::View &view,
                                            const session::EditStack &) {
-    const std::string op = "_delete_key";
+    const OperatorId op = operators::op::_delete_key::operator_id;
     const auto refused = [&](const TextBuilder &why) { return keep_edit_data(VerdictWith<EditData>{}, edit, why); };
     const std::vector<session::SelectedKey> selected = view.selection().keys.keys.to_a_sequence();
     if (selected.empty())
-        return refused(TextBuilder().literal(op).literal(
-            ": refusing: NO KEY IS SELECTED - keys are selected by clicking their diamonds in the time view, and only"
-            " the keys that are selected would be deleted (never a whole bone); nothing was done"));
+        return refused(
+            TextBuilder()
+                .literal(name_of(op))
+                .literal(
+                    ": refusing: NO KEY IS SELECTED - keys are selected by clicking their diamonds in the time view, and only"
+                    " the keys that are selected would be deleted (never a whole bone); nothing was done"));
 
     //   Every cell is judged before the first key is written: a set with one cell this layer cannot delete refuses as a
     //   whole, so a call never leaves half of its answer behind.
@@ -351,7 +363,7 @@ VerdictWith<EditData> selected_key_deleted(const op::_delete_key &, const EditDa
                 if (identity.kind != values::RowKind::Bone && identity.kind != values::RowKind::Morph &&
                     identity.kind != values::RowKind::Controller)
                     return refused(TextBuilder()
-                                       .literal(op)
+                                       .literal(name_of(op))
                                        .literal(": refusing: the selected key is on the row '")
                                        .literal(row.asked)
                                        .literal("', and this layer deletes bone keys, morph keys, a controller's"
@@ -363,7 +375,7 @@ VerdictWith<EditData> selected_key_deleted(const op::_delete_key &, const EditDa
                 const MotionValue *motion = edit.motion_of(row.model);
                 if (asset == nullptr || motion == nullptr)
                     return refused(TextBuilder()
-                                       .literal(op)
+                                       .literal(name_of(op))
                                        .literal(": refusing: the selected key (row '")
                                        .literal(row.asked)
                                        .literal("') names a model with no skeleton or no action this scene can"
@@ -373,7 +385,7 @@ VerdictWith<EditData> selected_key_deleted(const op::_delete_key &, const EditDa
                     if (identity.index < 0 || static_cast<std::size_t>(identity.index) >= controllers.size())
                         return refused(
                             TextBuilder()
-                                .literal(op)
+                                .literal(name_of(op))
                                 .literal(": refusing: the selected key names a controller of ")
                                 .literal(model_cell(edit, asset, row.model))
                                 .literal(", and this model's own chains name no such controller any more; nothing"
@@ -383,7 +395,7 @@ VerdictWith<EditData> selected_key_deleted(const op::_delete_key &, const EditDa
                 } else if (identity.kind == values::RowKind::Morph) {
                     if (identity.index < 0 || static_cast<std::size_t>(identity.index) >= asset->morphs.size())
                         return refused(TextBuilder()
-                                           .literal(op)
+                                           .literal(name_of(op))
                                            .literal(": refusing: the selected key names a morph of ")
                                            .literal(model_cell(edit, asset, row.model))
                                            .literal(", and this action carries no such morph any more; nothing was"
@@ -393,7 +405,7 @@ VerdictWith<EditData> selected_key_deleted(const op::_delete_key &, const EditDa
                 } else {
                     if (identity.index < 0 || static_cast<std::size_t>(identity.index) >= asset->skeleton.bones.size())
                         return refused(TextBuilder()
-                                           .literal(op)
+                                           .literal(name_of(op))
                                            .literal(": refusing: the selected key names a bone of ")
                                            .literal(model_cell(edit, asset, row.model))
                                            .literal(", and this model carries no such bone any more; nothing was"
@@ -408,7 +420,7 @@ VerdictWith<EditData> selected_key_deleted(const op::_delete_key &, const EditDa
         const std::size_t index = seen->second;
         if (records_at(planned_rows[index], one.frame) == 0)
             return refused(TextBuilder()
-                               .literal(op)
+                               .literal(name_of(op))
                                .literal(": refusing: the selected key (row '")
                                .literal(planned_rows[index].asked)
                                .literal("', frame ")
@@ -424,7 +436,7 @@ VerdictWith<EditData> selected_key_deleted(const op::_delete_key &, const EditDa
     for (const PlannedRow &one : planned_rows) {
         const auto a_refusal_about = [&](const std::string &problem, FrameIndex frame) {
             return refused(TextBuilder()
-                               .literal(op)
+                               .literal(name_of(op))
                                .literal(": refusing: the write door did not delete the key (row '")
                                .literal(one.asked)
                                .literal("', frame ")
@@ -452,7 +464,7 @@ VerdictWith<EditData> selected_key_deleted(const op::_delete_key &, const EditDa
         cells.asset = asset_of(landing, one.model);
         if (cells.model == nullptr || cells.motion == nullptr || cells.asset == nullptr)
             return refused(TextBuilder()
-                               .literal(op)
+                               .literal(name_of(op))
                                .literal(": refusing: the selected key (row '")
                                .literal(one.asked)
                                .literal("') names a model with no skeleton or no action this scene can reach;"
