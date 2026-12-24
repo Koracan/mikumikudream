@@ -3,11 +3,12 @@
 #pragma once
 
 import mmdm.types;
+import mmdm.edit;
+import mmdm.model;
 #include "core/physics_profile.h"
 #include "core/physics_report.h"
 #include "core/physics_snapshot.h"
 #include "core/pose_set.h"
-#include "core/model_asset.h"
 
 #include <string>
 #include <memory>

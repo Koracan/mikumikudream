@@ -1,10 +1,10 @@
 import mmdm.text;
 import mmdm.types;
+import mmdm.model;
 #include "core/app_paths.h"
 #include "session/edit_data.h"
 #include "core/export_report.h"
 #include "core/file_ops.h"
-#include "core/model_asset.h"
 #include "core/path_text.h"
 #include "core/project_value.h"
 #include "core/value_doors.h"

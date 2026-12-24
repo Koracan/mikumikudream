@@ -2,7 +2,8 @@
 
 import mmdm.types;
 import mmdm.math;
-#include "core/model_asset.h"
+import mmdm.edit;
+import mmdm.model;
 #include "core/camera.h"
 #include "core/gesture_override.h"
 #include "eval/ik_apply.h"

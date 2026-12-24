@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/merkle.h"
+import mmdm.merkle;
 #include "operators/export_table.h"
 
 #include <string>

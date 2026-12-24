@@ -1,13 +1,14 @@
 import mmdm.text;
 import mmdm.types;
 import mmdm.math;
+import mmdm.edit;
+import mmdm.model;
 #include "bake/engine.h"
 
 #include "bake/bake_keys.h"
 #include "bake/bake_plan.h"
 #include "core/evaluation_model_sources.h"
 #include "core/file_ops.h"
-#include "core/model_asset.h"
 #include "core/path_text.h"
 #include "core/progress.h"
 #include "core/project_value.h"

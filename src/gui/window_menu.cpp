@@ -1,11 +1,10 @@
 import mmdm.types;
 import mmdm.text;
+import mmdm.model;
 #include "gui/window.h"
 
 #include "gui/keymap.h"
 #include "gui/language.h"
-
-#include "core/model_asset.h"
 
 #include "operators/calls.h"
 #include "operators/values.h"

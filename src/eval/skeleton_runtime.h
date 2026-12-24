@@ -2,9 +2,9 @@
 
 import mmdm.types;
 import mmdm.math;
+import mmdm.model;
 #include "core/evaluation_model_sources.h"
 #include "core/gesture_override.h"
-#include "core/model_asset.h"
 #include "core/pose_set.h"
 #include "cpu_render/material_segment.h"
 #include "eval/binding_chain.h"

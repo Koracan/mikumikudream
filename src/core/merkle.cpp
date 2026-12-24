@@ -1,9 +1,19 @@
-import mmdm.types;
-#include "core/merkle.h"
+module;
 
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <memory>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
 #include <xxhash.h>
 
-#include <cstring>
+module mmdm.merkle;
+
+import mmdm.types;
 
 namespace mmdm {
 namespace {
@@ -128,5 +138,4 @@ Identity merkle_identity(const char *label, const Identity *children, std::size_
     std::memcpy(out.bytes.data(), wide, out.bytes.size());
     return out;
 }
-
 }

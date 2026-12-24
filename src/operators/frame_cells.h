@@ -1,9 +1,8 @@
 #pragma once
 
 import mmdm.types;
-#include "core/merkle.h"
-
-#include "core/model_asset.h"
+import mmdm.merkle;
+import mmdm.model;
 
 #include <cstddef>
 #include <string>

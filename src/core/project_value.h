@@ -1,9 +1,9 @@
 #pragma once
 
 import mmdm.types;
-#include "core/merkle.h"
-#include "core/persistent_key_map.h"
-#include "core/model_asset.h"
+import mmdm.merkle;
+import mmdm.persistent;
+import mmdm.model;
 #include "core/physics_profile.h"
 
 #include <memory>

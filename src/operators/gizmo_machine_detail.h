@@ -2,8 +2,9 @@
 
 import mmdm.types;
 import mmdm.math;
+import mmdm.merkle;
+import mmdm.model;
 #include "session/edit_data.h"
-#include "core/model_asset.h"
 #include "core/viewport_site.h"
 #include "eval/skeleton_evaluator.h"
 #include "session/gizmo.h"

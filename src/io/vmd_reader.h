@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/model_asset.h"
+import mmdm.model;
 #include "io/vmd_file.h"
 
 #include <string>

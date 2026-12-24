@@ -6,6 +6,7 @@ import mmdm.math;
 #include "eval/skinning.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace mmdm {
 

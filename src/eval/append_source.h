@@ -2,7 +2,9 @@
 
 import mmdm.types;
 import mmdm.math;
-#include "core/model_asset.h"
+import mmdm.model;
+
+#include <cstddef>
 
 namespace mmdm {
 

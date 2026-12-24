@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/model_asset.h"
+import mmdm.model;
 #include "eval/internal_ik.h"
 
 #include <cstddef>

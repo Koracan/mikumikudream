@@ -2,7 +2,7 @@
 
 import mmdm.types;
 import mmdm.math;
-#include "core/merkle.h"
+import mmdm.merkle;
 #include "session/app_state.h"
 #include "session/gizmo.h"
 #include "session/row_model.h"

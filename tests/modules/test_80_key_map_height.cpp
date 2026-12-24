@@ -1,8 +1,10 @@
 //   The frame map's height is a function of the frames it holds, and nothing in its interface says so: the height
 //   only shows in what a lookup of a frame the map builds no level for answers, and in the identity two maps of the
 //   same records share. Both are judged here, together with the shrink that follows erasing the highest frame.
-#include "core/persistent_key_map.h"
 
+import mmdm.types;
+import mmdm.merkle;
+import mmdm.persistent;
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>

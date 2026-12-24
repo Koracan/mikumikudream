@@ -2,7 +2,7 @@
 
 import mmdm.types;
 import mmdm.math;
-#include "core/model_asset.h"
+import mmdm.model;
 #include "eval/crossings_frame.h"
 #include "eval/crossings_kernel.h"
 #include "eval/motion_sampler.h"

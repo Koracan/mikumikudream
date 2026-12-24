@@ -1,7 +1,8 @@
 #pragma once
 
 import mmdm.types;
-#include "core/model_asset.h"
+import mmdm.edit;
+import mmdm.model;
 #include "eval/ik_generate.h"
 #include "eval/internal_ik.h"
 

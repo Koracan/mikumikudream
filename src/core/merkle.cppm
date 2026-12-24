@@ -1,6 +1,5 @@
-#pragma once
+module;
 
-import mmdm.types;
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -11,8 +10,11 @@ import mmdm.types;
 #include <string_view>
 #include <vector>
 
-namespace mmdm {
+export module mmdm.merkle;
 
+import mmdm.types;
+
+export namespace mmdm {
 //   A value's identity: 32 bytes that depend on every byte the value is made of, and on nothing else.
 struct Identity {
     std::array<std::uint8_t, 32> bytes{};
@@ -92,5 +94,4 @@ class CanonicalBytes {
 //   Nothing else in this repository makes an identity out of parts.
 Identity merkle_identity(const char *label, const Identity *children, std::size_t child_count,
                          std::span<const char> payload);
-
 }

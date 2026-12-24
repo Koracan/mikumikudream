@@ -1,7 +1,9 @@
 #pragma once
 
 import mmdm.types;
-#include "core/merkle.h"
+import mmdm.merkle;
+import mmdm.persistent;
+import mmdm.edit;
 #include "core/physics_profile.h"
 #include "core/physics_stepper.h"
 #include "core/pose_set.h"

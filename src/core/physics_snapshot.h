@@ -1,7 +1,7 @@
 #pragma once
 
 import mmdm.types;
-#include "core/merkle.h"
+import mmdm.merkle;
 #include "core/physics_report.h"
 
 #include <array>

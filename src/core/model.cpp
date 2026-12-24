@@ -1,9 +1,20 @@
+module;
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+module mmdm.model;
+
 import mmdm.types;
 import mmdm.text;
-#include "core/model_asset.h"
 
 namespace mmdm {
-
 std::string AssetKey::text() const {
     return TextBuilder()
         .literal(path)
@@ -89,5 +100,4 @@ const char *rigid_body_shape_name(RigidBodyShape shape) {
         return "unknown";
     }
 }
-
 }

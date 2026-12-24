@@ -1,8 +1,8 @@
 #pragma once
 
 import mmdm.types;
+import mmdm.merkle;
 #include "session/edit_data.h"
-#include "core/merkle.h"
 #include "core/evaluation_model_sources.h"
 #include "core/physics_profile.h"
 #include "core/pose_set.h"

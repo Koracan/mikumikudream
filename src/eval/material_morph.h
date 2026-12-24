@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/model_asset.h"
+import mmdm.model;
 #include "cpu_render/material_segment.h"
 
 #include <vector>

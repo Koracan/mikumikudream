@@ -1,7 +1,6 @@
 #pragma once
 
-#include "core/merkle.h"
-
+import mmdm.merkle;
 #include "eval/skeleton_evaluator.h"
 
 #include <cstddef>

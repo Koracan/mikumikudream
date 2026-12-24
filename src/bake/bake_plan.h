@@ -2,12 +2,14 @@
 
 import mmdm.types;
 import mmdm.math;
+import mmdm.persistent;
+import mmdm.edit;
+import mmdm.model;
 #include "bake/bake_keys.h"
-#include "core/edit_values.h"
-#include "core/model_asset.h"
 #include "eval/skeleton_evaluator.h"
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 

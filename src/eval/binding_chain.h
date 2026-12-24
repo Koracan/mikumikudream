@@ -1,9 +1,10 @@
 #pragma once
 
 import mmdm.types;
+import mmdm.merkle;
+import mmdm.edit;
+import mmdm.model;
 #include "core/evaluation_model_sources.h"
-#include "core/merkle.h"
-#include "core/model_asset.h"
 #include "eval/ik_chains.h"
 
 #include <cstddef>

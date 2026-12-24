@@ -1,9 +1,9 @@
 #pragma once
 
 import mmdm.types;
+import mmdm.persistent;
+import mmdm.model;
 #include "core/gesture_override.h"
-#include "core/model_asset.h"
-#include "core/persistent_key_map.h"
 #include "cpu_render/renderer.h"
 #include "core/camera.h"
 #include "core/editor_camera.h"

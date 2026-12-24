@@ -1,7 +1,8 @@
 #pragma once
 
 import mmdm.types;
-#include "core/model_asset.h"
+import mmdm.edit;
+import mmdm.model;
 #include "core/project_value.h"
 #include "format/project_codec.h"
 #include "format/project_document.h"

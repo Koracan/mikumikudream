@@ -1,5 +1,6 @@
 import mmdm.types;
-#include "core/model_asset.h"
+import mmdm.edit;
+import mmdm.model;
 #include "core/value_doors.h"
 #include "io/data_sink_declaring.h"
 #include "io/text_encoding.h"

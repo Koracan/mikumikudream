@@ -1,8 +1,7 @@
+import mmdm.model;
 #include "gui/window.h"
 
 #include "gui/curve_section.h"
-
-#include "core/model_asset.h"
 
 #include "operators/calls.h"
 #include "operators/viewport_steps.h"

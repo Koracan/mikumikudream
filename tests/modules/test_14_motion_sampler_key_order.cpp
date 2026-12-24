@@ -1,6 +1,9 @@
 // 不用 assert：Release 构建会把它优化掉，改用 check() 累计失败数加退出码
+import mmdm.types;
+import mmdm.persistent;
+import mmdm.edit;
+import mmdm.model;
 #include "core/curve_eval.h"
-#include "core/model_asset.h"
 #include "core/value_doors.h"
 #include "eval/motion_sampler.h"
 

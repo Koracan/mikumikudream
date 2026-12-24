@@ -1,9 +1,9 @@
 import mmdm.types;
 import mmdm.text;
+import mmdm.persistent;
+import mmdm.edit;
+import mmdm.model;
 #include "operators/external_parents.h"
-#include "core/edit_values.h"
-#include "core/external_parent.h"
-#include "core/model_asset.h"
 #include "eval/binding_chain.h"
 #include "operators/answer.h"
 #include "operators/derived_store.h"

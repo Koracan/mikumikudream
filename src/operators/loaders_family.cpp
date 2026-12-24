@@ -1,8 +1,8 @@
 import mmdm.text;
 import mmdm.types;
+import mmdm.model;
 #include "session/edit_data_write.h"
 #include "session/view_write.h"
-#include "core/model_asset.h"
 #include "core/project_value.h"
 #include "core/value_doors.h"
 #include "io/nanoem_support.h"

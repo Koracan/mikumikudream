@@ -3,14 +3,13 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 import mmdm.types;
+import mmdm.model;
 #endif
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
 
 #include <nanoem/nanoem.h>
-
-#include "core/model_asset.h"
 
 #include <cstdint>
 #include <string>

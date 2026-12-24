@@ -1,9 +1,9 @@
 import mmdm.types;
+import mmdm.merkle;
+import mmdm.edit;
 #include "eval/binding_chain.h"
 
 #include "core/bone_hierarchy.h"
-#include "core/edit_values.h"
-#include "core/external_parent.h"
 #include "core/sorted_lookup.h"
 #include "eval/append_source.h"
 #include "eval/motion_edit.h"

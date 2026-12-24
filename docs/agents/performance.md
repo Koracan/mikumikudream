@@ -4,7 +4,7 @@
 
 ## PersistentVector
 
-`src/core/persistent_vector.h`。不可变、结构共享的有序容器：一次改动只重建从根到该元素的路径，其余节点与旧值共用。读是 O(log n)，改也是 O(log n)，旧值永远还可用。
+`src/core/persistent.cppm`（`mmdm.persistent`）。不可变、结构共享的有序容器：一次改动只重建从根到该元素的路径，其余节点与旧值共用。读是 O(log n)，改也是 O(log n)，旧值永远还可用。
 
 适合：会话的值（编辑数据、动作、行表、键帧）、任何“新值 = 旧值改一处”的地方、需要同时持有旧值做撤销或比较的地方。
 

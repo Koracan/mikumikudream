@@ -1,8 +1,8 @@
 #pragma once
 
 import mmdm.types;
+import mmdm.model;
 #include "session/edit_data.h"
-#include "core/model_asset.h"
 #include "core/project_value.h"
 #include "operators/scene_camera.h"
 #include "session/session_state.h"

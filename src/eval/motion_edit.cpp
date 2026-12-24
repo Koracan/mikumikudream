@@ -11,6 +11,7 @@ import mmdm.math;
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <span>
 #include <string>
 #include <vector>
 

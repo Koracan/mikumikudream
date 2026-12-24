@@ -1,8 +1,8 @@
 #pragma once
 
+import mmdm.edit;
+import mmdm.model;
 #include "session/edit_data.h"
-#include "core/edit_values.h"
-#include "core/model_asset.h"
 
 #include <memory>
 #include <string>

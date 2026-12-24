@@ -1,10 +1,11 @@
 import mmdm.types;
 import mmdm.math;
 import mmdm.text;
+import mmdm.persistent;
+import mmdm.edit;
 #include "operators/edit_writes_internal.h"
 
 #include "session/edit_data_write.h"
-#include "core/edit_values.h"
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
 #include "eval/vmd_draft.h"

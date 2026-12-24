@@ -2,8 +2,10 @@
 
 import mmdm.types;
 import mmdm.math;
+import mmdm.persistent;
+import mmdm.edit;
+import mmdm.model;
 #include "core/curve_eval.h"
-#include "core/model_asset.h"
 #include "core/camera.h"
 #include "core/gesture_override.h"
 

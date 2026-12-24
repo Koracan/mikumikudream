@@ -1,10 +1,9 @@
 #pragma once
 
 import mmdm.types;
-#include "core/edit_values.h"
-#include "core/merkle.h"
-#include "core/persistent_key_map.h"
-#include "core/persistent_vector.h"
+import mmdm.merkle;
+import mmdm.persistent;
+import mmdm.edit;
 #include "core/project_value.h"
 
 #include <cstddef>

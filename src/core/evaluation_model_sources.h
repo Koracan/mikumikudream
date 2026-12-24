@@ -1,7 +1,7 @@
 #pragma once
 
-#include "core/model_asset.h"
-
+import mmdm.edit;
+import mmdm.model;
 #include <vector>
 
 namespace mmdm {

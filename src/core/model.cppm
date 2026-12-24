@@ -1,7 +1,4 @@
-#pragma once
-
-import mmdm.types;
-#include "core/edit_values.h"
+module;
 
 #include <array>
 #include <cstddef>
@@ -12,8 +9,12 @@ import mmdm.types;
 #include <unordered_map>
 #include <vector>
 
-namespace mmdm {
+export module mmdm.model;
 
+import mmdm.types;
+import mmdm.edit;
+
+export namespace mmdm {
 constexpr int kTimelineFPS = 30;
 constexpr int kMaxVertexBoneWeights = 4;
 
@@ -489,5 +490,4 @@ struct SceneObject {
     std::size_t index = 0;
     std::string name;
 };
-
 }

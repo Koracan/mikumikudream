@@ -2,10 +2,12 @@
 
 import mmdm.types;
 import mmdm.math;
+import mmdm.merkle;
+import mmdm.edit;
+import mmdm.model;
 #include "core/evaluation_model_sources.h"
 #include "core/physics_stepper.h"
 #include "core/pose_set.h"
-#include "core/model_asset.h"
 #include "core/gesture_override.h"
 #include "eval/binding_chain.h"
 #include "eval/ik_readings.h"

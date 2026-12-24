@@ -1,4 +1,5 @@
 import mmdm.types;
+import mmdm.persistent;
 #include "core/value_doors.h"
 
 #include <utility>

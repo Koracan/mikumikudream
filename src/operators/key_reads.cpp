@@ -1,5 +1,6 @@
 import mmdm.types;
-#include "core/edit_values.h"
+import mmdm.persistent;
+import mmdm.edit;
 #include "eval/motion_edit.h"
 #include "operators/answer.h"
 #include "operators/door_internal.h"

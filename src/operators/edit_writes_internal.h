@@ -3,10 +3,9 @@
 import mmdm.math;
 import mmdm.types;
 import mmdm.text;
+import mmdm.edit;
 #include "session/edit_data.h"
 #include "core/camera.h"
-#include "core/edit_payloads.h"
-#include "core/edit_values.h"
 #include "eval/motion_edit.h"
 #include "operators/answer.h"
 #include "operators/calls.h"

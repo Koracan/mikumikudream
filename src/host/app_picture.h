@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/merkle.h"
+import mmdm.merkle;
 #include "operators/viewport_scene.h"
 
 #include <string>

@@ -1,7 +1,7 @@
 #pragma once
 
 import mmdm.types;
-#include "core/model_asset.h"
+import mmdm.model;
 
 #include <cstddef>
 #include <deque>

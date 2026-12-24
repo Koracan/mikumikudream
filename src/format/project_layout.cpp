@@ -4,6 +4,7 @@ import mmdm.text;
 
 #include "format/project_format.h"
 
+#include <cmath>
 #include <cstring>
 #include <utility>
 

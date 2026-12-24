@@ -3,7 +3,8 @@
 #pragma once
 
 import mmdm.types;
-#include "core/model_asset.h"
+import mmdm.edit;
+import mmdm.model;
 #include "eval/ik_chains.h"
 
 #include <cstddef>
@@ -16,8 +17,6 @@ namespace mmdm {
 struct SampledIk;
 struct SampledMotion;
 class MotionSampler;
-struct MorphKeyEdit;
-struct MorphKeyRestore;
 
 // 一条通道一条曲线。骨骼键四条（平移 x/y/z、旋转），相机键六条（注视点 x/y/z、旋转、距离、视场）；
 // 形态键没有插值，不在这里。两条闭集各一份，参数表、写入点与拒绝都读同一份。

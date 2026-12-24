@@ -1,7 +1,9 @@
 import mmdm.text;
+import mmdm.types;
+import mmdm.merkle;
+import mmdm.edit;
 #include "operators/gizmo_machine.h"
 
-#include "core/merkle.h"
 #include "eval/ik_apply.h"
 #include "operators/derived_store.h"
 #include "operators/gizmo_machine_detail.h"

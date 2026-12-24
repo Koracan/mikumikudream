@@ -2,7 +2,8 @@
 
 import mmdm.types;
 import mmdm.math;
-#include "core/model_asset.h"
+import mmdm.edit;
+import mmdm.model;
 #include "core/gesture_override.h"
 #include "eval/binding_chain.h"
 #include "eval/ik_chains.h"

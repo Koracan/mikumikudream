@@ -1,13 +1,13 @@
 #pragma once
 
 import mmdm.types;
-#include "core/model_asset.h"
+import mmdm.merkle;
+import mmdm.persistent;
+import mmdm.model;
 #include "core/display_options.h"
 #include "cpu_render/renderer.h"
 #include "core/gesture_override.h"
 #include "core/editor_camera.h"
-#include "core/merkle.h"
-#include "core/persistent_vector.h"
 #include "session/gizmo_gesture.h"
 #include "session/row_identity.h"
 #include "session/session_state.h"

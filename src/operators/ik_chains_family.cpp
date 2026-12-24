@@ -1,8 +1,8 @@
 import mmdm.types;
 import mmdm.text;
-#include "core/edit_values.h"
+import mmdm.edit;
+import mmdm.model;
 #include "core/gesture_override.h"
-#include "core/model_asset.h"
 #include "eval/ik_apply.h"
 #include "eval/ik_chains.h"
 #include "eval/internal_ik.h"

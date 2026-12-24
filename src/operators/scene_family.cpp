@@ -1,7 +1,7 @@
 import mmdm.types;
 import mmdm.text;
+import mmdm.model;
 #include "session/edit_data_write.h"
-#include "core/model_asset.h"
 #include "operators/answer.h"
 #include "operators/door_internal.h"
 #include "operators/model_files.h"
