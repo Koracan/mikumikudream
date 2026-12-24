@@ -1,8 +1,8 @@
 #pragma once
 
 #include "operators/door.h"
+#include "operators/export_table.h"
 
-#include <string>
 #include <string_view>
 
 namespace mmdm {
@@ -22,19 +22,8 @@ class HostObserver final : public operators::OperatorCallListener {
     void note_scope_closed(const operators::OperatorScopeReport &scope) override;
 };
 
-struct ExportFact {
-    bool ok = false;
-    bool cancelled = false;
-    long long frame_last = 0;
-    long long frame_total = 0;
-    long long products_wanted = 0;
-    long long products = 0;
-    long long bytes = 0;
-    std::string problem;
-};
-
 void note_toast(std::string_view text, bool failure);
-void note_export_terminal(const ExportFact &fact);
+void note_export_terminal(const operators::ExportProgress &report);
 
 }
 }

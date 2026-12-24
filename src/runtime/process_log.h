@@ -2,7 +2,6 @@
 
 #include <cstdio>
 #include <mutex>
-#include <string>
 #include <string_view>
 
 namespace mmdm {
@@ -14,17 +13,6 @@ const char *log_severity_name(LogSeverity severity);
 enum class LogTerminal { None, Stdout, Stderr };
 
 enum class OperatorRefusal { UnknownOperator, InvalidParameters, ContextRefused };
-
-struct ExportTerminalFact {
-    bool ok = false;
-    bool cancelled = false;
-    long long frame_last = 0;
-    long long frame_total = 0;
-    long long products_wanted = 0;
-    long long products = 0;
-    long long bytes = 0;
-    std::string problem;
-};
 
 class ProcessLog {
   public:
@@ -55,7 +43,8 @@ class ProcessLog {
     void note_control_port_zero_send(long long sent, long long total);
     void note_control_port_timeout(long long waited_ms, std::string_view limits);
     void note_toast(std::string_view text, bool failure);
-    void note_export_terminal(const ExportTerminalFact &fact);
+    void note_export_terminal(bool ok, bool cancelled, long long frame_last, long long frame_total,
+                              long long products_wanted, long long products, long long bytes, std::string_view problem);
 
   private:
     ProcessLog() = default;

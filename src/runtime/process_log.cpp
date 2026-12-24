@@ -437,30 +437,32 @@ void ProcessLog::note_toast(std::string_view text, bool failure) {
     record(failure ? LogSeverity::Warn : LogSeverity::Info, "toast", line.value());
 }
 
-void ProcessLog::note_export_terminal(const ExportTerminalFact &fact) {
+void ProcessLog::note_export_terminal(bool ok, bool cancelled, long long frame_last, long long frame_total,
+                                      long long products_wanted, long long products, long long bytes,
+                                      std::string_view problem) {
     TextBuilder line;
-    if (fact.ok) {
+    if (ok) {
         line.literal("export finished: ok, products ")
-            .integer(fact.products)
+            .integer(products)
             .push('/')
-            .integer(fact.products_wanted)
+            .integer(products_wanted)
             .literal(", frames ")
-            .integer(fact.frame_last)
+            .integer(frame_last)
             .push('/')
-            .integer(fact.frame_total)
+            .integer(frame_total)
             .literal(", bytes ")
-            .integer(fact.bytes);
+            .integer(bytes);
         record(LogSeverity::Info, "export", line.value());
         return;
     }
-    if (fact.cancelled) {
+    if (cancelled) {
         line.literal("export cancelled");
-        append_problem(line, fact.problem);
+        append_problem(line, problem);
         record(LogSeverity::Warn, "export", line.value());
         return;
     }
     line.literal("export failed");
-    append_problem(line, fact.problem);
+    append_problem(line, problem);
     record(LogSeverity::Error, "export", line.value());
 }
 

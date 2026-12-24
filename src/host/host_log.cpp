@@ -36,9 +36,16 @@ OperatorRefusal refusal_of(operators::CallStatus status) {
 
 }
 
-HostObserver::HostObserver() { operators::OperatorDoor::instance().listen(*this); }
+HostObserver::HostObserver() {
+    operators::OperatorDoor::instance().listen(*this);
+    operators::set_export_terminal_sink(
+        [](const operators::ExportProgress &report) { host::note_export_terminal(report); });
+}
 
-HostObserver::~HostObserver() { operators::OperatorDoor::instance().stop_listening(*this); }
+HostObserver::~HostObserver() {
+    operators::set_export_terminal_sink({});
+    operators::OperatorDoor::instance().stop_listening(*this);
+}
 
 bool HostObserver::reads_call(const std::string &name, const operators::Writes &, operators::CallStatus, int) const {
     return is_milestone(name);
@@ -73,17 +80,13 @@ void note_toast(std::string_view text, bool failure) {
     ProcessLog::instance().note_toast(text, failure);
 }
 
-void note_export_terminal(const ExportFact &fact) {
-    ExportTerminalFact terminal;
-    terminal.ok = fact.ok;
-    terminal.cancelled = fact.cancelled;
-    terminal.frame_last = fact.frame_last;
-    terminal.frame_total = fact.frame_total;
-    terminal.products_wanted = fact.products_wanted;
-    terminal.products = fact.products;
-    terminal.bytes = fact.bytes;
-    terminal.problem = fact.problem;
-    ProcessLog::instance().note_export_terminal(terminal);
+void note_export_terminal(const operators::ExportProgress &report) {
+    long long bytes = 0;
+    for (const operators::ExportProduct &product : report.products)
+        bytes += product.bytes;
+    ProcessLog::instance().note_export_terminal(report.ok, report.cancelled, report.frame_last, report.frame_total,
+                                                report.products_wanted, static_cast<long long>(report.products.size()),
+                                                bytes, report.problem);
 }
 
 }
