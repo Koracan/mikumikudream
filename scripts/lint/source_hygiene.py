@@ -311,11 +311,29 @@ def read_worktree(path):
         return handle.read()
 
 
-def read_staged(path):
-    proc = git("cat-file", "blob", ":" + path, binary=True)
+def read_staged(paths):
+    if not paths:
+        return {}
+    request = "".join(":" + path + "\n" for path in paths).encode("utf-8")
+    proc = subprocess.run(("git", "cat-file", "--batch"), cwd=ROOT, input=request, capture_output=True)
     if proc.returncode != 0:
-        raise RuntimeError("cannot read the staged blob of %s: %s" % (path, proc.stderr.decode("utf-8", "replace")))
-    return proc.stdout.decode("utf-8", "replace")
+        raise RuntimeError("git cat-file --batch failed: %s" % proc.stderr.decode("utf-8", "replace").strip())
+    data = proc.stdout
+    at = 0
+    out = {}
+    for path in paths:
+        line_end = data.find(b"\n", at)
+        if line_end < 0:
+            raise RuntimeError("cannot read the staged blob of %s: short cat-file answer" % path)
+        header = data[at:line_end]
+        at = line_end + 1
+        parts = header.split(b" ")
+        if len(parts) != 3 or parts[1] != b"blob":
+            raise RuntimeError("cannot read the staged blob of %s: %s" % (path, header.decode("utf-8", "replace")))
+        size = int(parts[2])
+        out[path] = data[at:at + size].decode("utf-8", "replace")
+        at += size + 1
+    return out
 
 
 def files_from_git(mode):
@@ -354,9 +372,10 @@ def main(argv):
                          % (len(boundary), " or ".join(BOUNDARY_DIRS)))
         if empty:
             raise RuntimeError("; ".join(empty))
+        staged_text = read_staged(scope) if mode == "staged" else {}
         hits = []
         for path in scope:
-            text = read_staged(path) if mode == "staged" else read_worktree(path)
+            text = staged_text[path] if mode == "staged" else read_worktree(path)
             for line, rule, detail in problems_of(path, text):
                 hits.append("%s:%d: %s: %s" % (path, line, rule, detail))
     except (OSError, RuntimeError) as error:
