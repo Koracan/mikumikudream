@@ -1,6 +1,6 @@
 #include "fixtures/probe.h"
 
-#include "io/pmx_file.h"
+import mmdm.pmx;
 #include "mmd/names.h"
 
 #include <cmath>

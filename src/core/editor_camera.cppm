@@ -1,9 +1,4 @@
-#pragma once
-
-import mmdm.types;
-import mmdm.math;
-import mmdm.model;
-#include "core/camera.h"
+module;
 
 #include <cstddef>
 #include <iterator>
@@ -11,7 +6,13 @@ import mmdm.model;
 #include <string_view>
 #include <vector>
 
-namespace mmdm {
+export module mmdm.editor_camera;
+
+import mmdm.camera;
+import mmdm.math;
+import mmdm.types;
+
+export namespace mmdm {
 
 struct EditorCamera {
     bool active = false;

@@ -1,3 +1,4 @@
+import mmdm.editor_camera;
 import mmdm.gizmo;
 import mmdm.operator_base;
 import mmdm.operator_values;

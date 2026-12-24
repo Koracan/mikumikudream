@@ -3,7 +3,8 @@
 import mmdm.types;
 import mmdm.edit;
 import mmdm.model;
-#include "core/project_value.h"
+import mmdm.project;
+import mmdm.physics;
 #include "format/project_codec.h"
 #include "format/project_document.h"
 

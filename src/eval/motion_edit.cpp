@@ -1,6 +1,5 @@
 module;
 
-#include "core/value_doors.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -11,11 +10,7 @@ module;
 #include <iterator>
 #include <string_view>
 #include <utility>
-#include "core/curve_eval.h"
-#include "core/camera.h"
-#include "core/gesture_override.h"
 #include <cstdint>
-#include "io/vmd_file.h"
 #include <array>
 #include <map>
 

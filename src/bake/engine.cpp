@@ -1,12 +1,8 @@
 module;
 
-#include "core/evaluation_model_sources.h"
 #include "core/file_ops.h"
 #include "core/path_text.h"
 #include "core/progress.h"
-#include "core/project_value.h"
-#include "io/pmx_reader.h"
-#include "io/vmd_file.h"
 #include "mmdm_version.h"
 #include "physics/master_bone.h"
 #include "physics/physics_profile_load.h"
@@ -24,8 +20,6 @@ module;
 #include <string_view>
 #include <vector>
 #include <cstddef>
-#include "core/physics_profile.h"
-#include "core/switch.h"
 #include <cstdint>
 #include <iterator>
 #include <atomic>
@@ -33,12 +27,7 @@ module;
 #include <functional>
 #include <mutex>
 #include <thread>
-#include "core/curve_eval.h"
-#include "core/camera.h"
-#include "core/gesture_override.h"
 #include <utility>
-#include "core/physics_stepper.h"
-#include "core/pose_set.h"
 
 module mmdm.bake;
 
@@ -50,6 +39,12 @@ import mmdm.model;
 import mmdm.eval;
 import mmdm.cpu_render;
 import mmdm.motion;
+import mmdm.gesture_override;
+import mmdm.physics;
+import mmdm.pmx;
+import mmdm.pose;
+import mmdm.project;
+import mmdm.vmd;
 
 #ifndef MMDM_BUILD_KIND
 #define MMDM_BUILD_KIND ""

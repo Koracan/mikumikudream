@@ -1,8 +1,6 @@
 module;
-#include "core/editor_camera.h"
 
 #include "core/env.h"
-#include "core/evaluation_model_sources.h"
 #include "physics/physics_driver.h"
 #include "physics/physics_stepper_factory.h"
 #include <algorithm>
@@ -18,21 +16,11 @@ module;
 #include <unordered_map>
 #include <utility>
 #include <vector>
-#include "core/project_value.h"
-#include "core/physics_profile.h"
-#include "core/physics_stepper.h"
-#include "core/pose_set.h"
-#include "core/display_options.h"
-#include "core/viewport_site.h"
 #include <array>
 #include <map>
-#include "core/camera.h"
 #include <deque>
-#include "core/physics_report.h"
 #include <functional>
 #include <span>
-#include "core/physics_snapshot.h"
-#include "core/gesture_override.h"
 
 module mmdm.operator_values;
 
@@ -50,6 +38,9 @@ import mmdm.persistent;
 import mmdm.session;
 import mmdm.text;
 import mmdm.types;
+import mmdm.gesture_override;
+import mmdm.physics;
+import mmdm.pose;
 
 namespace mmdm {
 namespace operators {

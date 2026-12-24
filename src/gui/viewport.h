@@ -3,9 +3,9 @@
 import mmdm.gizmo;
 import mmdm.session;
 
-#include "core/display_options.h"
-#include "core/editor_camera.h"
-#include "core/viewport_site.h"
+import mmdm.display;
+import mmdm.editor_camera;
+import mmdm.viewport;
 #include "gpu_render/render_core.h"
 import mmdm.operator_base;
 import mmdm.operator_values;

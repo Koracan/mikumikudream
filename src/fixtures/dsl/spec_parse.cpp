@@ -1,3 +1,5 @@
+import mmdm.pmx;
+import mmdm.vmd;
 import mmdm.text;
 #include "fixtures/dsl/spec_language.h"
 

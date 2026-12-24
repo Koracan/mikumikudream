@@ -5,7 +5,7 @@ import mmdm.types;
 #include "gui/language.h"
 #include "gui/panel_fields.h"
 
-#include "core/curve_geometry.h"
+import mmdm.curve;
 
 #include <QtCore/QObject>
 #include <QtCore/QPointF>

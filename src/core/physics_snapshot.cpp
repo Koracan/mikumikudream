@@ -1,8 +1,17 @@
-import mmdm.types;
-#include "core/physics_snapshot.h"
+module;
+
+#include <array>
+#include <cstddef>
+#include <string>
+#include <vector>
 
 #include <cstring>
 #include <utility>
+
+module mmdm.physics;
+
+import mmdm.merkle;
+import mmdm.types;
 
 namespace mmdm {
 namespace {

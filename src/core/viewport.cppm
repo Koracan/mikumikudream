@@ -1,6 +1,8 @@
-#pragma once
+module;
 
-namespace mmdm {
+export module mmdm.viewport;
+
+export namespace mmdm {
 
 //  这一次调用的现场：画它的那块画布有多大。它不是会话的一格 —— 同一份会话可以被两个不同尺寸问，
 //  两次调用各答各的。

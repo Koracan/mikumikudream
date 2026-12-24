@@ -2,7 +2,8 @@
 
 import mmdm.types;
 import mmdm.model;
-#include "core/project_value.h"
+import mmdm.project;
+import mmdm.physics;
 
 #include <string>
 #include <vector>

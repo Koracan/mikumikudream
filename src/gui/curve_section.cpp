@@ -3,8 +3,7 @@ import mmdm.text;
 
 #include "gui/language.h"
 
-#include "core/curve_eval.h"
-#include "core/curve_geometry.h"
+import mmdm.curve;
 import mmdm.motion;
 
 #include <QtCore/QString>

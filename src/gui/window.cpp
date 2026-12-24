@@ -1,5 +1,7 @@
+import mmdm.viewport;
 import mmdm.gizmo;
-#include "core/gesture_override.h"
+import mmdm.editor_camera;
+import mmdm.gesture_override;
 import mmdm.operator_base;
 import mmdm.session;
 
@@ -11,8 +13,6 @@ import mmdm.text;
 #include "gui/keymap.h"
 #include "gui/language.h"
 #include "gui/panel_fields.h"
-
-#include "core/editor_camera.h"
 
 #include "gpu_render/gpu_frame.h"
 #include "host/host_log.h"

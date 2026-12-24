@@ -1,12 +1,10 @@
 module;
 
-#include "core/bone_hierarchy.h"
 #include "core/sorted_lookup.h"
 #include <algorithm>
 #include <numeric>
 #include <utility>
 #include <cstddef>
-#include "core/evaluation_model_sources.h"
 #include <memory>
 #include <string>
 #include <vector>
@@ -19,6 +17,7 @@ import mmdm.types;
 import mmdm.merkle;
 import mmdm.edit;
 import mmdm.motion;
+import mmdm.model;
 
 namespace mmdm {
 namespace {

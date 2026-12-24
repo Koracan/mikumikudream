@@ -1,10 +1,4 @@
 module;
-#include "core/project_value.h"
-#include "core/gesture_override.h"
-#include "core/evaluation_model_sources.h"
-#include "core/editor_camera.h"
-#include "core/display_options.h"
-#include "core/pose_set.h"
 
 #include <atomic>
 #include <condition_variable>
@@ -21,13 +15,10 @@ module;
 #include <string_view>
 #include <type_traits>
 #include <utility>
-#include "core/viewport_site.h"
 #include <cstddef>
-#include "core/physics_profile.h"
 #include <optional>
 #include <algorithm>
 #include "io/data_sink_declaring.h"
-#include "core/camera.h"
 #include <span>
 
 export module mmdm.operators;
@@ -45,6 +36,9 @@ import mmdm.operator_values;
 import mmdm.session;
 import mmdm.text;
 import mmdm.types;
+import mmdm.camera;
+import mmdm.viewport;
+import mmdm.physics;
 
 export namespace mmdm {
 namespace operators {

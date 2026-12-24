@@ -1,12 +1,9 @@
 import mmdm.types;
 import mmdm.edit;
 import mmdm.model;
-#include "core/value_doors.h"
+import mmdm.vmd;
 #include "io/data_sink_declaring.h"
 #include "io/text_encoding.h"
-#include "io/vmd_camera.h"
-#include "io/vmd_file.h"
-#include "io/vmd_reader.h"
 
 #include <algorithm>
 #include <cstdint>

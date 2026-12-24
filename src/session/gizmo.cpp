@@ -1,7 +1,6 @@
 module;
 
 #include "core/env.h"
-#include "core/camera.h"
 #include "report/digest.h"
 #include <algorithm>
 #include <limits>
@@ -11,7 +10,6 @@ module;
 #include <vector>
 #include <cstddef>
 #include <string>
-#include "core/gesture_override.h"
 #include <array>
 
 module mmdm.gizmo;
@@ -24,6 +22,7 @@ import mmdm.model;
 import mmdm.motion;
 import mmdm.text;
 import mmdm.types;
+import mmdm.camera;
 
 namespace mmdm {
 namespace values {

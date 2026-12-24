@@ -1,12 +1,11 @@
-import mmdm.types;
-import mmdm.text;
-#include "io/pmx_reader.h"
+module;
 
 #include "core/path_text.h"
 #include "io/nanoem_support.h"
-
 #include <atomic>
 #include <chrono>
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <filesystem>
 #include <memory>
@@ -14,6 +13,12 @@ import mmdm.text;
 #include <system_error>
 #include <utility>
 #include <vector>
+
+module mmdm.pmx;
+
+import mmdm.model;
+import mmdm.text;
+import mmdm.types;
 
 namespace mmdm {
 namespace {

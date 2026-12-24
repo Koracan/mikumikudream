@@ -5,7 +5,6 @@ module;
 #include <string>
 #include <cstddef>
 #include <vector>
-#include "core/display_options.h"
 #include <functional>
 #include <map>
 #include <memory>
@@ -15,6 +14,7 @@ export module mmdm.cpu_render;
 
 import mmdm.types;
 import mmdm.math;
+import mmdm.display;
 
 export namespace mmdm {
 namespace cpu_render {

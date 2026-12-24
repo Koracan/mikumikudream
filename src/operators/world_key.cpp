@@ -1,5 +1,4 @@
 module;
-#include "core/display_options.h"
 
 #include "physics/master_bone.h"
 #include <algorithm>
@@ -14,14 +13,7 @@ module;
 #include <utility>
 #include <cstdint>
 #include <cstddef>
-#include "core/gesture_override.h"
-#include "core/camera.h"
-#include "core/editor_camera.h"
 #include <iterator>
-#include "core/evaluation_model_sources.h"
-#include "core/physics_profile.h"
-#include "core/pose_set.h"
-#include "core/project_value.h"
 
 module mmdm.operator_base;
 
@@ -35,6 +27,8 @@ import mmdm.persistent;
 import mmdm.session;
 import mmdm.text;
 import mmdm.types;
+import mmdm.physics;
+import mmdm.pose;
 
 namespace mmdm {
 namespace values {

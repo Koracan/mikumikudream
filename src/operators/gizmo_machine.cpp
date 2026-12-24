@@ -1,16 +1,9 @@
 module;
-#include "core/project_value.h"
-#include "core/evaluation_model_sources.h"
-#include "core/display_options.h"
-#include "core/pose_set.h"
-#include "core/gesture_override.h"
 #include <cmath>
 
-#include "core/editor_camera.h"
 #include <cstddef>
 #include <string>
 #include <utility>
-#include "core/viewport_site.h"
 #include <vector>
 #include <memory>
 
@@ -27,6 +20,9 @@ import mmdm.operator_values;
 import mmdm.session;
 import mmdm.text;
 import mmdm.types;
+import mmdm.gesture_override;
+import mmdm.viewport;
+import mmdm.camera;
 
 namespace mmdm {
 namespace operators {

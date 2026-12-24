@@ -7,15 +7,15 @@ module;
 #include <iterator>
 #include <string_view>
 #include <utility>
-#include "core/curve_eval.h"
-#include "core/camera.h"
-#include "core/gesture_override.h"
 #include <cstdint>
 
 module mmdm.motion;
 
 import mmdm.types;
 import mmdm.math;
+import mmdm.camera;
+import mmdm.curve;
+import mmdm.gesture_override;
 
 namespace mmdm {
 namespace {

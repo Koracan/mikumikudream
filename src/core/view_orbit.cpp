@@ -1,8 +1,11 @@
-import mmdm.math;
-import mmdm.types;
-#include "core/view_orbit.h"
+module;
 
 #include <cmath>
+
+module mmdm.camera;
+
+import mmdm.math;
+import mmdm.types;
 
 namespace mmdm {
 

@@ -1,4 +1,4 @@
-#include "core/project_value.h"
+import mmdm.project;
 import mmdm.gizmo;
 import mmdm.operator_base;
 import mmdm.session;

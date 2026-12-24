@@ -1,7 +1,7 @@
 #pragma once
 
 import mmdm.types;
-#include "core/physics_profile.h"
+import mmdm.physics;
 
 #include <string>
 #include <vector>

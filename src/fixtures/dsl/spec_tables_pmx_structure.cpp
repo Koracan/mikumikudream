@@ -1,3 +1,4 @@
+import mmdm.pmx;
 #include "fixtures/dsl/spec_sections.h"
 
 namespace mmdm {

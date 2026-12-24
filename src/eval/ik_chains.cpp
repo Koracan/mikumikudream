@@ -7,9 +7,6 @@ module;
 #include <vector>
 #include <iterator>
 #include <string_view>
-#include "core/curve_eval.h"
-#include "core/camera.h"
-#include "core/gesture_override.h"
 #include <cstdint>
 
 module mmdm.motion;

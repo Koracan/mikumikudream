@@ -1,9 +1,12 @@
-import mmdm.types;
-import mmdm.math;
-#include "core/bone_hierarchy.h"
+module;
 
 #include <cstddef>
 #include <vector>
+
+module mmdm.model;
+
+import mmdm.math;
+import mmdm.types;
 
 namespace mmdm {
 namespace {

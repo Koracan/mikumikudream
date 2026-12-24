@@ -1,7 +1,14 @@
-import mmdm.types;
-#include "core/pose_set.h"
+module;
 
+#include <cstddef>
+#include <deque>
 #include <utility>
+#include <vector>
+
+module mmdm.pose;
+
+import mmdm.model;
+import mmdm.types;
 
 namespace mmdm {
 

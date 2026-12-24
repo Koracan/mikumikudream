@@ -1,8 +1,11 @@
-import mmdm.types;
-#include "core/curve_eval.h"
+module;
 
 #include <algorithm>
 #include <cmath>
+
+module mmdm.curve;
+
+import mmdm.types;
 
 namespace mmdm {
 namespace {

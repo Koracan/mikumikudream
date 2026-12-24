@@ -1,3 +1,5 @@
+import mmdm.pose;
+import mmdm.physics;
 import mmdm.text;
 #include "physics/physics_stepper_impl.h"
 

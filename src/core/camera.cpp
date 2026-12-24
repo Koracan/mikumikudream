@@ -1,10 +1,13 @@
-import mmdm.types;
-import mmdm.math;
-import mmdm.text;
-#include "core/camera.h"
+module;
 
 #include <cmath>
 #include <string>
+
+module mmdm.camera;
+
+import mmdm.math;
+import mmdm.text;
+import mmdm.types;
 
 namespace mmdm {
 

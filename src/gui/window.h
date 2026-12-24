@@ -1,5 +1,7 @@
 #pragma once
 
+import mmdm.viewport;
+
 import mmdm.gizmo;
 import mmdm.operator_values;
 import mmdm.session;

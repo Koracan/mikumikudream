@@ -1,6 +1,5 @@
 module;
 
-#include "core/bone_hierarchy.h"
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -11,6 +10,7 @@ module mmdm.motion;
 import mmdm.types;
 import mmdm.text;
 import mmdm.eval;
+import mmdm.model;
 
 namespace mmdm {
 

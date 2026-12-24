@@ -1,5 +1,4 @@
 module;
-#include "core/display_options.h"
 
 #include "core/file_ops.h"
 #include "core/path_text.h"
@@ -18,14 +17,7 @@ module;
 #include <vector>
 #include <cstdint>
 #include <cstddef>
-#include "core/gesture_override.h"
-#include "core/camera.h"
-#include "core/editor_camera.h"
 #include <iterator>
-#include "core/evaluation_model_sources.h"
-#include "core/physics_profile.h"
-#include "core/pose_set.h"
-#include "core/project_value.h"
 
 module mmdm.operator_base;
 

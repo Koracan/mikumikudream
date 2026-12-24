@@ -5,8 +5,6 @@ module;
 #include <cstddef>
 #include <string>
 #include <vector>
-#include "core/camera.h"
-#include "core/gesture_override.h"
 #include <array>
 
 module mmdm.gizmo;

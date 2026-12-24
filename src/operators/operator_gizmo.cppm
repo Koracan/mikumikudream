@@ -3,7 +3,6 @@ module;
 #include <memory>
 #include <string>
 #include <vector>
-#include "core/viewport_site.h"
 
 export module mmdm.operator_gizmo;
 
@@ -12,6 +11,7 @@ import mmdm.gizmo;
 import mmdm.model;
 import mmdm.session;
 import mmdm.types;
+import mmdm.viewport;
 
 export namespace mmdm {
 namespace operators {

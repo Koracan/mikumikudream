@@ -1,7 +1,6 @@
 module;
 
 #include <cmath>
-#include "core/camera.h"
 #include <cstddef>
 #include <iterator>
 #include <string>
@@ -10,6 +9,7 @@ module;
 module mmdm.eval;
 
 import mmdm.text;
+import mmdm.camera;
 
 namespace mmdm {
 namespace {

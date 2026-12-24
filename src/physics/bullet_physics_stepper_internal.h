@@ -2,11 +2,12 @@
 
 import mmdm.types;
 import mmdm.text;
-#include "core/physics_stepper.h"
+import mmdm.model;
+import mmdm.physics;
+import mmdm.pose;
 #include "physics/physics_feasibility.h"
 #include "physics/physics_inputs.h"
 #include "physics/physics_warning.h"
-#include "core/physics_profile.h"
 #include "physics/physics_stepper_impl.h"
 
 #include <btBulletDynamicsCommon.h>

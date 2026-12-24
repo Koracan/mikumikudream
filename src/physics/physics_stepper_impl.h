@@ -1,8 +1,8 @@
 #pragma once
 
 import mmdm.types;
-#include "core/physics_stepper.h"
-#include "core/physics_profile.h"
+import mmdm.physics;
+import mmdm.pose;
 
 #include <memory>
 #include <string>

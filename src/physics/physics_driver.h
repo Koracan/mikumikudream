@@ -1,8 +1,8 @@
 #pragma once
 
 import mmdm.types;
-#include "core/pose_set.h"
-#include "core/physics_stepper.h"
+import mmdm.physics;
+import mmdm.pose;
 #include "physics/physics_inputs.h"
 
 #include <functional>

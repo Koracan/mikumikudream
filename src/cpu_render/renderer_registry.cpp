@@ -2,7 +2,6 @@ module;
 
 #include <cstdint>
 #include <string>
-#include "core/display_options.h"
 #include <vector>
 #include <cstddef>
 #include <functional>

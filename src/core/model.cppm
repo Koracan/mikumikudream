@@ -491,3 +491,29 @@ struct SceneObject {
     std::string name;
 };
 }
+
+export namespace mmdm {
+
+//   The parent one bone really has: a link that leaves the table or closes a loop is dropped, so that bone stands as a
+//   root and the rest of the table stays a tree.
+struct BoneLink {
+    BoneIndex parent = -1;
+    bool closes_a_loop = false;
+};
+
+BoneLink bone_link(const Skeleton &skeleton, BoneIndex bone);
+
+//   The offset one bone keeps from its parent at rest, which is zero for a bone that stands as a root.
+Vec3 bone_rest_offset(const Skeleton &skeleton, BoneIndex bone);
+
+}
+
+export namespace mmdm {
+
+//   The two roads between the file's own shape and the value a session holds, and the only two: one turns a motion the
+//   reader produced into the value, the other turns a value into the shape the writer encodes. Nothing else converts,
+//   because the exchange shape is what a file is and the value is what an edit is.
+MotionValue value_of_a_loaded_motion(const Motion &loaded);
+Motion motion_a_draft_writes(const MotionValue &value);
+
+}

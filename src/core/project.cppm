@@ -1,17 +1,18 @@
-#pragma once
-
-import mmdm.types;
-import mmdm.merkle;
-import mmdm.persistent;
-import mmdm.model;
-#include "core/physics_profile.h"
+module;
 
 #include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
-namespace mmdm {
+export module mmdm.project;
+
+import mmdm.merkle;
+import mmdm.model;
+import mmdm.physics;
+import mmdm.types;
+
+export namespace mmdm {
 
 struct ProjectViewport {
     float camera_aspect = 1.6f;

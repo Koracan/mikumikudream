@@ -3,8 +3,7 @@ import mmdm.types;
 import mmdm.persistent;
 import mmdm.edit;
 import mmdm.model;
-#include "core/curve_eval.h"
-#include "core/value_doors.h"
+import mmdm.curve;
 import mmdm.motion;
 
 #include <cmath>

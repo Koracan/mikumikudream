@@ -75,3 +75,13 @@ template <class Key> bool canonical_key_order(const Key &a, const Key &b) {
 }
 
 }
+
+export namespace mmdm {
+
+enum class Switch { On, Off };
+
+inline const char *switch_type_name() { return "switch"; }
+
+inline const char *reserved_none_text() { return "None"; }
+
+}

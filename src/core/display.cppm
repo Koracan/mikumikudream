@@ -1,8 +1,10 @@
-#pragma once
+module;
 
 #include <cstdint>
 
-namespace mmdm {
+export module mmdm.display;
+
+export namespace mmdm {
 namespace cpu_render {
 
 constexpr std::uint8_t kBackgroundRed = 63;

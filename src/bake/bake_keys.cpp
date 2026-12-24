@@ -4,7 +4,6 @@ module;
 #include <cmath>
 #include <cstdint>
 #include <vector>
-#include "io/vmd_file.h"
 #include <cstddef>
 #include <string>
 
@@ -12,6 +11,7 @@ module mmdm.bake;
 
 import mmdm.types;
 import mmdm.math;
+import mmdm.vmd;
 
 namespace mmdm {
 namespace {

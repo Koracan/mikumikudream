@@ -1,7 +1,7 @@
 #pragma once
 
-#include "io/pmx_file.h"
-#include "io/vmd_file.h"
+import mmdm.pmx;
+import mmdm.vmd;
 
 #include <cstddef>
 #include <cstdint>

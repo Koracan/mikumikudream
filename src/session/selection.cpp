@@ -8,8 +8,6 @@ module;
 #include <cstddef>
 #include <string>
 #include <vector>
-#include "core/camera.h"
-#include "core/gesture_override.h"
 #include <array>
 
 module mmdm.gizmo;
@@ -22,6 +20,8 @@ import mmdm.model;
 import mmdm.motion;
 import mmdm.text;
 import mmdm.types;
+import mmdm.camera;
+import mmdm.gesture_override;
 
 namespace mmdm {
 namespace session {

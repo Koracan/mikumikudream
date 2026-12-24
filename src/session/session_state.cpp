@@ -1,22 +1,14 @@
 module;
 
-#include "core/project_value.h"
 #include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
-#include "core/pose_set.h"
-#include "io/pmx_reader.h"
 #include <memory>
-#include "core/evaluation_model_sources.h"
-#include "core/physics_model_sources.h"
 #include <type_traits>
 #include "io/data_sink.h"
 #include <string_view>
 #include <chrono>
-#include "core/display_options.h"
-#include "core/gesture_override.h"
-#include "core/editor_camera.h"
 #include <optional>
 #include <unordered_map>
 #include <tuple>
@@ -32,6 +24,7 @@ import mmdm.model;
 import mmdm.motion;
 import mmdm.persistent;
 import mmdm.types;
+import mmdm.physics;
 
 namespace mmdm {
 namespace session {

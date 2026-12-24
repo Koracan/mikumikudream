@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/viewport_site.h"
+import mmdm.viewport;
 
 namespace mmdm {
 namespace host {

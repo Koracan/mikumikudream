@@ -1,8 +1,7 @@
 #pragma once
 
 import mmdm.types;
-#include "core/physics_stepper.h"
-#include "core/physics_profile.h"
+import mmdm.physics;
 
 #include <cstddef>
 #include <cstdint>

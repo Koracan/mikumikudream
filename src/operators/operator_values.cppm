@@ -1,22 +1,12 @@
 module;
 
-#include "core/physics_profile.h"
-#include "core/physics_snapshot.h"
-#include "core/physics_report.h"
-#include "core/gesture_override.h"
 #include <cstddef>
 #include <memory>
 #include <string>
 #include <vector>
-#include "core/camera.h"
 #include <cstdint>
 #include <deque>
 #include <map>
-#include "core/project_value.h"
-#include "core/physics_stepper.h"
-#include "core/pose_set.h"
-#include "core/display_options.h"
-#include "core/viewport_site.h"
 #include <array>
 #include <functional>
 #include <span>
@@ -36,6 +26,12 @@ import mmdm.operator_base;
 import mmdm.persistent;
 import mmdm.session;
 import mmdm.types;
+import mmdm.camera;
+import mmdm.display;
+import mmdm.gesture_override;
+import mmdm.physics;
+import mmdm.pose;
+import mmdm.viewport;
 
 export namespace mmdm {
 namespace operators {

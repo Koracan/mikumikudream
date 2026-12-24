@@ -1,9 +1,4 @@
-#pragma once
-
-import mmdm.types;
-import mmdm.math;
-import mmdm.model;
-#include "core/camera.h"
+module;
 
 #include <array>
 #include <cstddef>
@@ -11,7 +6,13 @@ import mmdm.model;
 #include <string>
 #include <vector>
 
-namespace mmdm {
+export module mmdm.gesture_override;
+
+import mmdm.camera;
+import mmdm.math;
+import mmdm.types;
+
+export namespace mmdm {
 
 //   一条手势在一根骨上的候选姿态：拖动与数值输入期间，求值在动作之后、IK 与付与之前把它叠到那一根骨上，
 //   于是子骨、付与与 IK 都跟着重解。它改的是求值读什么，不是编辑数据（不进撤销栈、不进工程文件、导出里看不见）。

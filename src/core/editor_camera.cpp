@@ -1,10 +1,18 @@
-import mmdm.types;
-import mmdm.text;
-#include "core/editor_camera.h"
+module;
 
-#include "core/view_orbit.h"
-
+#include <cstddef>
 #include <cmath>
+#include <iterator>
+#include <string>
+#include <string_view>
+#include <vector>
+
+module mmdm.editor_camera;
+
+import mmdm.camera;
+import mmdm.math;
+import mmdm.text;
+import mmdm.types;
 
 namespace mmdm {
 

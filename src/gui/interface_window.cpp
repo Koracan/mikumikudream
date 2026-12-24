@@ -9,7 +9,7 @@ import mmdm.text;
 #include "gui/properties_panel.h"
 #include "gui/variant_sink.h"
 
-#include "core/editor_camera.h"
+import mmdm.editor_camera;
 import mmdm.operators;
 import mmdm.operator_base;
 

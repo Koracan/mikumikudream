@@ -1,7 +1,16 @@
-import mmdm.types;
-#include "core/project_value.h"
+module;
 
+#include <memory>
+#include <string>
 #include <utility>
+#include <vector>
+
+module mmdm.project;
+
+import mmdm.merkle;
+import mmdm.model;
+import mmdm.physics;
+import mmdm.types;
 
 namespace mmdm {
 

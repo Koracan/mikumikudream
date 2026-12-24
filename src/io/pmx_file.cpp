@@ -1,13 +1,19 @@
-import mmdm.text;
-#include "io/pmx_file.h"
+module;
 
 #include "core/path_text.h"
 #include "io/byte_sink.h"
 #include "io/text_encoding.h"
-
+#include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <string>
+#include <vector>
+
+module mmdm.pmx;
+
+import mmdm.text;
 
 namespace mmdm {
 namespace io {

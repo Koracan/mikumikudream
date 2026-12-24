@@ -1,19 +1,22 @@
-import mmdm.text;
-#include "io/vmd_reader.h"
-
-#include "io/vmd_camera.h"
+module;
 
 #include "io/nanoem_support.h"
 #include "io/text_encoding.h"
-#include "io/vmd_file.h"
-
 #include <array>
 #include <chrono>
+#include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <map>
 #include <string>
 #include <vector>
+
+module mmdm.vmd;
+
+import mmdm.model;
+import mmdm.text;
+import mmdm.types;
 
 namespace mmdm {
 namespace {

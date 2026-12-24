@@ -1,15 +1,12 @@
 module;
 
-#include "core/bone_hierarchy.h"
 #include <algorithm>
 #include <numeric>
-#include "io/vmd_file.h"
 #include <cstddef>
 #include <string>
 #include <vector>
 #include <optional>
 #include <cstdint>
-#include "core/evaluation_model_sources.h"
 #include <memory>
 #include <iterator>
 #include <string_view>
@@ -18,12 +15,7 @@ module;
 #include <functional>
 #include <mutex>
 #include <thread>
-#include "core/curve_eval.h"
-#include "core/camera.h"
-#include "core/gesture_override.h"
 #include <utility>
-#include "core/physics_stepper.h"
-#include "core/pose_set.h"
 #include <array>
 #include <map>
 
@@ -34,6 +26,8 @@ import mmdm.math;
 import mmdm.eval;
 import mmdm.cpu_render;
 import mmdm.motion;
+import mmdm.model;
+import mmdm.vmd;
 
 namespace mmdm {
 

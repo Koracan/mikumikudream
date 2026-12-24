@@ -1,9 +1,13 @@
-import mmdm.types;
-import mmdm.persistent;
-#include "core/value_doors.h"
+module;
 
 #include <utility>
 #include <vector>
+
+module mmdm.model;
+
+import mmdm.edit;
+import mmdm.persistent;
+import mmdm.types;
 
 namespace mmdm {
 

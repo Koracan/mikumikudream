@@ -1,3 +1,6 @@
+import mmdm.editor_camera;
+import mmdm.display;
+import mmdm.viewport;
 import mmdm.types;
 import mmdm.math;
 import mmdm.text;

@@ -3,7 +3,6 @@ module;
 #include <cstddef>
 #include <string>
 #include <vector>
-#include "core/evaluation_model_sources.h"
 #include <memory>
 #include <atomic>
 #include <condition_variable>
@@ -11,14 +10,9 @@ module;
 #include <mutex>
 #include <thread>
 #include <cstdint>
-#include "core/physics_stepper.h"
-#include "core/pose_set.h"
-#include "core/gesture_override.h"
 #include <utility>
-#include "core/camera.h"
 #include <iterator>
 #include <string_view>
-#include "core/physics_profile.h"
 
 export module mmdm.eval;
 
@@ -29,6 +23,25 @@ import mmdm.edit;
 import mmdm.model;
 import mmdm.motion;
 import mmdm.cpu_render;
+import mmdm.camera;
+import mmdm.gesture_override;
+import mmdm.physics;
+import mmdm.pose;
+
+export namespace mmdm {
+
+//   One model as an evaluation call reads it, aligned with the model index: the shared asset the skeleton, the
+//   morphs and the vertices come from and the motion value that call samples. A caller builds this table per call
+//   out of what it owns and keeps none of it; nothing here is a copy of a key table or of a pose.
+struct EvaluationModelSource {
+    const ModelAsset *asset = nullptr;
+    const MotionValue *motion = nullptr;
+    //   The number this model carries in the edit data: a candidate pose names the model by that number, not by the
+    //   slot it happens to stand in.
+    int model_identity = 0;
+};
+
+}
 
 export namespace mmdm {
 

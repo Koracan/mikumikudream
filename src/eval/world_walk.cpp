@@ -6,7 +6,6 @@ module;
 #include <string>
 #include <cstddef>
 #include <vector>
-#include "core/evaluation_model_sources.h"
 #include <memory>
 #include <iterator>
 #include <string_view>
@@ -15,18 +14,15 @@ module;
 #include <functional>
 #include <mutex>
 #include <thread>
-#include "core/curve_eval.h"
-#include "core/camera.h"
-#include "core/gesture_override.h"
-#include "core/physics_stepper.h"
-#include "core/pose_set.h"
-#include "core/physics_profile.h"
 
 module mmdm.eval;
 
 import mmdm.types;
 import mmdm.cpu_render;
 import mmdm.motion;
+import mmdm.gesture_override;
+import mmdm.physics;
+import mmdm.pose;
 
 namespace mmdm {
 

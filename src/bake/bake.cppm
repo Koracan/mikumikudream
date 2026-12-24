@@ -1,12 +1,9 @@
 module;
 
-#include "io/vmd_file.h"
 #include <cstddef>
 #include <string>
 #include <vector>
 #include <optional>
-#include "core/physics_profile.h"
-#include "core/switch.h"
 
 export module mmdm.bake;
 
@@ -16,6 +13,8 @@ import mmdm.persistent;
 import mmdm.edit;
 import mmdm.model;
 import mmdm.eval;
+import mmdm.physics;
+import mmdm.vmd;
 
 export namespace mmdm {
 

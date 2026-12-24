@@ -1,7 +1,5 @@
 module;
 
-#include "io/vmd_camera.h"
-#include "io/vmd_file.h"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -13,6 +11,7 @@ module;
 module mmdm.motion;
 
 import mmdm.types;
+import mmdm.vmd;
 
 namespace mmdm {
 

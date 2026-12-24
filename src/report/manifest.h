@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/physics_profile.h"
+import mmdm.physics;
 #include "mmdm_version.h"
 
 #include <map>

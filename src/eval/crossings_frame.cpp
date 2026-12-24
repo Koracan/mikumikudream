@@ -5,7 +5,6 @@ module;
 #include <string>
 #include <cstddef>
 #include <vector>
-#include "core/evaluation_model_sources.h"
 #include <memory>
 #include <span>
 #include <iterator>
@@ -15,12 +14,7 @@ module;
 #include <functional>
 #include <mutex>
 #include <thread>
-#include "core/curve_eval.h"
-#include "core/camera.h"
-#include "core/gesture_override.h"
 #include <utility>
-#include "core/physics_stepper.h"
-#include "core/pose_set.h"
 
 module mmdm.crossings;
 

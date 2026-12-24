@@ -1,4 +1,6 @@
+import mmdm.physics;
 import mmdm.types;
+import mmdm.model;
 #include "physics/physics_feasibility.h"
 
 #include "physics/physics_inputs.h"
