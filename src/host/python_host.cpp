@@ -390,7 +390,31 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
                 Py_DECREF(result);
         }
     } else {
-        rc = PyRun_SimpleFileExFlags(fp, name.c_str(), 0, nullptr);
+        //   PyRun_SimpleFileExFlags prints and clears an uncaught exception before returning, so the observer would
+        //   have no traceback to read; running the file into __main__ directly leaves the failure pending here.
+        PyObject *main_module = PyImport_AddModule("__main__");
+        PyObject *globals = main_module == nullptr ? nullptr : PyModule_GetDict(main_module);
+        if (globals == nullptr) {
+            rc = -1;
+        } else {
+            if (PyDict_GetItemString(globals, "__file__") == nullptr) {
+                PyObject *file_name = PyUnicode_DecodeFSDefault(name.c_str());
+                if (file_name != nullptr) {
+                    if (PyDict_SetItemString(globals, "__file__", file_name) != 0)
+                        PyErr_Clear();
+                    Py_DECREF(file_name);
+                } else {
+                    PyErr_Clear();
+                }
+            }
+            PyObject *result = PyRun_FileExFlags(fp, name.c_str(), Py_file_input, globals, globals, 0, nullptr);
+            if (result == nullptr) {
+                rc = -1;
+            } else {
+                Py_DECREF(result);
+                rc = 0;
+            }
+        }
         std::fclose(fp);
     }
     if (rc == -1) {
