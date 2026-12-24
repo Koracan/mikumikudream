@@ -1,7 +1,6 @@
 #pragma once
 
 #include "core/physics_stepper.h"
-#include "core/log_line.h"
 #include "core/text_builder.h"
 #include "physics/physics_feasibility.h"
 #include "physics/physics_inputs.h"
@@ -326,7 +325,7 @@ struct BulletPhysicsStepper::Impl {
             return;
         TextBuilder line;
         say(line);
-        warnings.push_back(log_line(LogLevel::Warn, line.take()));
+        warnings.push_back(line.take());
     }
 
     void build(const std::vector<PhysicsModelSource> &models, const PoseSet &poses, const PhysicsProfile &profile,
