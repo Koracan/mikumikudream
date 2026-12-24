@@ -48,12 +48,6 @@ def cache_label(build_dir=None, root=common.REPO_ROOT):
         return path
 
 
-def tool_path(build_dir=None, root=common.REPO_ROOT):
-    """构建真正用过的那条 MSVC 工具路径；link.exe 优先，因为 clang-cl 换掉了编译器。"""
-    return (cache_entry("CMAKE_LINKER", build_dir, root)
-            or cache_entry("CMAKE_CXX_COMPILER", build_dir, root))
-
-
 def cache_entry(name, build_dir=None, root=common.REPO_ROOT):
     """读 CMakeCache 里某项的值，不关心它记成哪种 TYPE。"""
     path = build_cache_path(build_dir, root)
@@ -71,21 +65,15 @@ def toolset_version(build_dir=None, root=common.REPO_ROOT):
     """工具集版本取自构建用的工具路径，不用 _MSC_VER（编号不同）。"""
     if not common.IS_WINDOWS:
         return None
-    compiler = tool_path(build_dir, root)
-    if not compiler:
-        return None
-    parts = compiler.replace("\\", "/").split("/")
-    for index, part in enumerate(parts):
-        if part.lower() == "msvc" and index + 1 < len(parts):
-            return parts[index + 1]
-    return None
+    path = cache_entry("MMDM_MSVC_ROOT", build_dir, root)
+    return os.path.basename(os.path.normpath(path)) if path else None
 
 
-def vs_root_from_compiler(build_dir=None, root=common.REPO_ROOT):
-    compiler = tool_path(build_dir, root)
-    if not compiler:
+def vs_root_from_toolset(build_dir=None, root=common.REPO_ROOT):
+    path = cache_entry("MMDM_MSVC_ROOT", build_dir, root)
+    if not path:
         return None
-    parts = compiler.replace("\\", "/").split("/")
+    parts = path.replace("\\", "/").split("/")
     for index, part in enumerate(parts):
         if part.lower() == "vc" and index + 2 < len(parts) and parts[index + 1].lower() == "tools":
             return "/".join(parts[:index])
@@ -98,7 +86,7 @@ def redist_version_dirs(build_dir=None, root=common.REPO_ROOT):
     declared = os.environ.get(REDIST_ENV)
     if declared:
         found.append(("$%s (given explicitly)" % REDIST_ENV, declared))
-    vs_root = vs_root_from_compiler(build_dir, root)
+    vs_root = vs_root_from_toolset(build_dir, root)
     if vs_root:
         base = os.path.join(vs_root.replace("/", os.sep), "VC", "Redist", "MSVC")
         if os.path.isdir(base):
@@ -178,7 +166,7 @@ def check_version_rule(versions, toolset, source=CACHE):
     """运行库不得旧于工具集（主版本相同、次版本不低于）。-> (rc, 行)。"""
     parsed_toolset = parse_version(toolset)
     if not toolset or parsed_toolset is None:
-        return 2, ["[FAIL] cannot read the toolset version (from the CMAKE_CXX_COMPILER of %s): %r -- "
+        return 2, ["[FAIL] cannot read the toolset version (from MMDM_MSVC_ROOT in %s): %r -- "
                    "without it there is no way to judge that the runtime is not older than the toolset" % (source, toolset)]
     lines = ["[INFO] toolset = %s (from %s)" % (toolset, source)]
     bad = []

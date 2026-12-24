@@ -72,8 +72,7 @@ function(mmdm_setup_qt)
                         " shaders: fix the pinned Qt install.")
   endif()
   # Qt 的 Debug 导入库是 /MDd，本仓所有配置都是 /MD，混链报 LNK2038；映射到 Qt 的 RELEASE 变体。
-  # 这条只对 MSVC 有对象：Linux 的 Qt 只发布 Release 一份，没有 /MDd 这一层。
-  if(MSVC)
+  if(WIN32)
     foreach(_mmdm_qt_target Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Quick Qt6::Qml Qt6::QuickControls2)
       set_property(TARGET "${_mmdm_qt_target}" PROPERTY MAP_IMPORTED_CONFIG_DEBUG RELEASE)
       set_property(TARGET "${_mmdm_qt_target}" PROPERTY MAP_IMPORTED_CONFIG_RELWITHDEBINFO RELEASE)

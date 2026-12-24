@@ -21,7 +21,7 @@ static_assert(__cplusplus >= 202002L, "MikuMikuDream is built as C++20; the vers
 std::string compiler_text() {
 #if defined(__clang__)
     return TextBuilder()
-        .literal("clang-cl ")
+        .literal("clang++ ")
         .integer(__clang_major__)
         .literal(".")
         .integer(__clang_minor__)

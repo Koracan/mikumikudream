@@ -130,25 +130,6 @@ def _write(path, text):
         handle.write(text)
 
 
-FAKE_MSVC_VERSION = "14.99.99999"
-FAKE_SDK_VERSION = "10.0.99999.0"
-
-
-def make_fake_toolchain(repo):
-    """一份假的 MSVC 工具目录与一份假的 SDK：五个值各自能在这两棵树里被找到。"""
-    msvc_root = os.path.join(repo, "toolchain", "msvc")
-    msvc_bin = os.path.join(msvc_root, "VC", "Tools", "MSVC", FAKE_MSVC_VERSION, "bin", "Hostx64",
-                            "x64")
-    for dummy in ("link.exe", "lib.exe"):
-        fake_program.not_a_program(os.path.join(msvc_bin, dummy))
-    sdk_root = os.path.join(repo, "toolchain", "sdk")
-    sdk_bin = os.path.join(sdk_root, "bin", FAKE_SDK_VERSION, "x64")
-    for dummy in ("rc.exe", "mt.exe"):
-        fake_program.not_a_program(os.path.join(sdk_bin, dummy))
-    os.makedirs(os.path.join(sdk_root, "Include", FAKE_SDK_VERSION), exist_ok=True)
-    return msvc_root, sdk_root
-
-
 def make_fake_repo(name, build_rc="0", configure_rc="0", with_exe=True):
     repo = os.path.join(TMP, name)
     shutil.rmtree(repo, ignore_errors=True)
@@ -168,17 +149,13 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", with_exe=True):
         shutil.copyfile(os.path.join(TESTS, name_), os.path.join(repo, "tests", name_))
     harness.write_runner_tools(repo)
     fake_cmake(repo, build_rc, configure_rc)
-    # The five MSVC / SDK values are Win32 facts (cmake_driver.toolchain() resolves cmake and ninja only on
-    # POSIX), so the toolchain tree and the compiler dummies belong to the Windows branch. The ninja stand-in
-    # stays deliberately unstartable on Windows; on POSIX lookup is by the exec bit alone, so there it has to be a program.
     if IS_WINDOWS:
         fake_program.not_a_program(os.path.join(repo, "bin", FAKE_NINJA_NAME))
-        fake_program.not_a_program(os.path.join(repo, "bin", "clang-cl.exe"))
-        make_fake_toolchain(repo)
     else:
         fake_program.write(os.path.join(repo, "bin"), FAKE_NINJA_NAME,
                            "import sys\nsys.stderr.write(\"fake ninja: this fake tree has no build graph\\n\")\n"
                            "sys.exit(1)\n")
+    fake_program.install_toolchain(repo)
     runner = os.path.join(repo, "tests", "run_all.py")
     with open(runner, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(STUB_RUN_ALL)
@@ -203,6 +180,7 @@ def entry_env(repo, extra_env=None):
         env["MMDM_WINSDK_ROOT"] = os.path.join(repo, "toolchain", "sdk")
     env["MMDM_PYTHON_ROOT"] = PYTHON_PREFIX
     env["MMDM_MACHINE_CACHE"] = os.path.join(repo, "machine-cache")
+    env["MMDM_COMPILER_CACHE"] = "off"
     env["MISE_TRUSTED_CONFIG_PATHS"] = repo
     env["MISE_TASK_OUTPUT"] = "interleave"
     for key, value in (extra_env or {}).items():

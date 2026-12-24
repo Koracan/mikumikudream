@@ -14,9 +14,13 @@ env:
 jobs:
   lint:
     runs-on: ubuntu-latest
+    env:
+      MISE_AUTO_INSTALL: "0"
     steps:
       - uses: actions/checkout@v4
       - uses: jdx/mise-action@v5
+        with:
+          install_args: python
       - run: mise trust
       - run: mise run lint
       - run: mise exec -- python tools/audit/check_recorded_bytes_eol.py
@@ -27,8 +31,6 @@ jobs:
     timeout-minutes: 90
     env:
       MISE_WINDOWS_SHIM_MODE: exe
-      CCACHE_MAXSIZE: 3G
-      CCACHE_COMPRESS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: jdx/mise-action@v5
@@ -46,26 +48,19 @@ jobs:
             Copy-Item (Join-Path $env:RUNNER_TEMP 'mise-zip\mise\bin\mise-shim.exe') $dir
           }
           mise reshim
-          $shims = if ($env:MISE_DATA_DIR) { Join-Path $env:MISE_DATA_DIR 'shims' } else { Join-Path $env:LOCALAPPDATA 'mise\shims' }
-          Get-ChildItem $shims -Filter 'clang-cl*' | Select-Object Name, Length | Format-Table -AutoSize | Out-String | Write-Host
-      - name: put the Windows SDK tools on PATH
-        shell: pwsh
-        run: |
-          $rc = (mise exec -- python -c "from tools.toolchain import cmake_driver as d; print(d.toolchain().values['rc'])" | Select-Object -Last 1).Trim()
-          Split-Path $rc | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
-          Write-Host "sdk tools: $(Split-Path $rc)"
-      - name: restore ccache
-        id: ccache
+          mise exec -- clang++ --version
+      - name: restore sccache
+        id: sccache
         uses: actions/cache/restore@v4
         with:
-          path: ~/AppData/Local/mikumikudream/ccache
-          key: ccache-${{ runner.os }}-${{ hashFiles('mise.toml', 'cmake/**') }}-${{ github.run_id }}
+          path: ~/AppData/Local/mikumikudream/sccache
+          key: sccache-${{ runner.os }}-${{ hashFiles('mise.toml', 'cmake/**') }}-${{ github.run_id }}
           restore-keys: |
-            ccache-${{ runner.os }}-${{ hashFiles('mise.toml', 'cmake/**') }}-
-            ccache-${{ runner.os }}-
-      - name: make the ccache directory
+            sccache-${{ runner.os }}-${{ hashFiles('mise.toml', 'cmake/**') }}-
+            sccache-${{ runner.os }}-
+      - name: make the sccache directory
         shell: pwsh
-        run: New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\mikumikudream\ccache" | Out-Null
+        run: New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\mikumikudream\sccache" | Out-Null
       - run: mise run setup
       - run: mise run build
       - run: mise run test --tier fast --no-build
@@ -78,10 +73,14 @@ jobs:
           name: test-results
           path: build/test-results/
           if-no-files-found: warn
-      - name: save ccache
+      - name: stop the sccache server
+        if: always()
+        continue-on-error: true
+        run: mise exec -- sccache --stop-server
+      - name: save sccache
         if: always()
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
-          path: ~/AppData/Local/mikumikudream/ccache
-          key: ccache-${{ runner.os }}-${{ hashFiles('mise.toml', 'cmake/**') }}-${{ github.run_id }}
+          path: ~/AppData/Local/mikumikudream/sccache
+          key: sccache-${{ runner.os }}-${{ hashFiles('mise.toml', 'cmake/**') }}-${{ github.run_id }}

@@ -1,12 +1,12 @@
 r"""编译缓存的唯一实现：开关怎么读、启动器在哪、给哪个环境、读数怎么取。
 
-跨工作树命中要两条同时成立：CCACHE_NOHASHDIR=true（键里不带构建目录）和
-CCACHE_BASEDIR=<树根>（树内绝对路径抹成相对 cwd，两棵树的命令行字面才相同）。
-启动器就是 ccache 本体；两个变量每次调用都在环境里给，不靠守护进程。
+跨工作树命中靠 SCCACHE_BASEDIRS_GIT_ROOT=true：sccache 把命令行里的工作树根抹掉再算键。
+启动器就是 sccache 本体；变量每次调用都在环境里给。
 
 点名却用不上（工具不在盘上或构建不许用共享缓存）抛 CompilerCacheRefused；auto 而工具不在则响亮 skip。
 """
 import ctypes
+import json
 import os
 import shutil
 import subprocess
@@ -18,18 +18,13 @@ if __package__ in (None, ""):
 from tools.toolchain import machine_cache
 
 MODE_ENV = "MMDM_COMPILER_CACHE"
-DIR_ENV = "MMDM_CCACHE_DIR"
-TOOL_ENV = "MMDM_CCACHE"
+DIR_ENV = "MMDM_SCCACHE_DIR"
+TOOL_ENV = "MMDM_SCCACHE"
 
 OFF = "off"
 AUTO = "auto"
-CCACHE = "ccache"
-MODES = (OFF, AUTO, CCACHE)
-
-#: 版本只写这一处，取回命令由它拼。
-PIN = "4.14.2"
-FETCH = "mise use -g ccache@" + PIN
-KNOWN_GOOD = "ccache %s / clang-cl on PATH (mise [tools])" % PIN
+SCCACHE = "sccache"
+MODES = (OFF, AUTO, SCCACHE)
 
 DEFAULT_MAX_SIZE = "10G"
 
@@ -54,42 +49,24 @@ class CompilerCacheRefused(Exception):
 
 
 def default_dir(environ=None):
-    return machine_cache.path("ccache", environ=environ)
+    return machine_cache.path("sccache", environ=environ)
+
+
+def _count(entry):
+    counts = entry.get("counts") if isinstance(entry, dict) else None
+    if not isinstance(counts, dict):
+        return 0
+    return sum(value for value in counts.values() if isinstance(value, int))
 
 
 def parse_stats(text):
-    """制表符表 -> 三个数；取不到当 0，不猜。"""
-    values = {}
-    for line in (text or "").splitlines():
-        name, _, value = line.partition("\t")
-        try:
-            values[name.strip()] = int(value.strip())
-        except ValueError:
-            continue
-    hits = values.get("direct_cache_hit", 0) + values.get("preprocessed_cache_hit", 0)
-    misses = values.get("cache_miss", 0)
-    return {"requests": hits + misses, "hits": hits, "misses": misses,
-            "size_bytes": values.get("cache_size_kibibyte", 0) * 1024}
-
-
-SNAPSHOT_NAME = "ccache-stats.json"
-
-
-def snapshot_path():
-    """上一次读数落在哪；空构建一次都不用问 ccache。"""
-    return machine_cache.path(SNAPSHOT_NAME)
-
-
-def read_snapshot():
-    data = machine_cache.read_json(snapshot_path())
-    if not data or not isinstance(data.get("stats"), dict):
+    try:
+        stats = json.loads(text)["stats"]
+        return {"requests": int(stats["compile_requests"]),
+                "hits": _count(stats.get("cache_hits")),
+                "misses": _count(stats.get("cache_misses"))}
+    except (KeyError, TypeError, ValueError):
         return None
-    return data["stats"]
-
-
-def write_snapshot(stats):
-    if stats is not None:
-        machine_cache.write_json(snapshot_path(), {"stats": stats})
 
 
 def delta(before, after):
@@ -97,18 +74,20 @@ def delta(before, after):
     if before is None or after is None:
         return None
     out = {key: after.get(key, 0) - before.get(key, 0) for key in ("requests", "hits", "misses")}
+    if any(value < 0 for value in out.values()):
+        return None
     out["rate"] = (100.0 * out["hits"] / out["requests"]) if out["requests"] else None
     return out
 
 
 def format_delta(readings):
     if readings is None:
-        return "no reading (ccache --print-stats could not be read)"
+        return "no reading (sccache statistics unavailable or reset)"
     if not readings["requests"]:
-        return "no compile request this run (nothing was rebuilt)"
-    rate = "-" if readings["rate"] is None else "%.1f%%" % readings["rate"]
-    return "%d requests: %d hit / %d miss (%s)" % (
-        readings["requests"], readings["hits"], readings["misses"], rate)
+        return "no compile requests"
+    other = readings["requests"] - readings["hits"] - readings["misses"]
+    return "%d requests: %d hit / %d miss / %d other (%.1f%%)" % (
+        readings["requests"], readings["hits"], readings["misses"], other, readings["rate"])
 
 
 class Selection(object):
@@ -124,15 +103,14 @@ class Selection(object):
         self.variables = {}
         if launcher:
             self.variables = {
-                "CCACHE_DIR": cache_dir,
-                "CCACHE_BASEDIR": root,
-                "CCACHE_NOHASHDIR": "true",
-                "CCACHE_MAXSIZE": DEFAULT_MAX_SIZE,
+                "SCCACHE_DIR": cache_dir,
+                "SCCACHE_BASEDIRS_GIT_ROOT": "true",
+                "SCCACHE_CACHE_SIZE": DEFAULT_MAX_SIZE,
             }
 
     @property
     def environ(self):
-        """整份环境给 ccache 自己起的进程用；构建那一步只要 variables。"""
+        """整份环境给 sccache 自己起的进程用；构建那一步只要 variables。"""
         env = dict(self.base_environ)
         env.update(self.variables)
         return env
@@ -151,17 +129,17 @@ class Selection(object):
         if not self.enabled:
             return "%s (%s)" % (OFF, self.note)
         return "%s %s -> %s | basedir %s | max %s" % (
-            CCACHE, self.version, self.cache_dir, self.root, DEFAULT_MAX_SIZE)
+            SCCACHE, self.version, self.cache_dir, self.root, DEFAULT_MAX_SIZE)
 
     def read_stats(self):
         if not self.enabled:
             return None
         try:
-            proc = _run([self.launcher, "--print-stats"], self.environ)
+            proc = _run([self.launcher, "--show-stats", "--stats-format=json"], self.environ)
         except OSError:
             return None
         if proc.returncode != 0:
-            sys.stderr.write("[WARN] ccache --print-stats failed (rc=%d): %s\n" % (
+            sys.stderr.write("[WARN] sccache --show-stats failed (rc=%d): %s\n" % (
                 proc.returncode, (proc.stderr or "").strip().splitlines()[:1] or "no message"))
             return None
         return parse_stats(proc.stdout)
@@ -174,7 +152,7 @@ def _version(launcher, environ):
     except OSError:
         return "?"
     stamp = [stat.st_mtime_ns, stat.st_size]
-    cache_file = machine_cache.path("ccache-version.json")
+    cache_file = machine_cache.path("sccache-version.json")
     cached = machine_cache.read_json(cache_file)
     if (cached and cached.get("launcher") == launcher and cached.get("stamp") == stamp
             and isinstance(cached.get("version"), str)):
@@ -198,23 +176,23 @@ def resolve(mode, root, cache_dir="", tool="", portable=False, environ=None):
             "%s=%r is not one of %s" % (MODE_ENV, mode, " / ".join(MODES)))
     if portable:
         reason = ("a portable build never takes objects from a shared cache: the shipped bytes must not"
-                  " depend on who compiled first)")
-        if chosen == CCACHE:
+                  " depend on who compiled first")
+        if chosen == SCCACHE:
             raise CompilerCacheRefused(
                 "%s says %s but %s; build the normal configuration, or say %s=%s"
-                % (MODE_ENV, CCACHE, reason, MODE_ENV, OFF))
+                % (MODE_ENV, SCCACHE, reason, MODE_ENV, OFF))
         return Selection(OFF, note=reason)
     if chosen == OFF:
         return Selection(OFF, note="%s=%s" % (MODE_ENV, OFF))
 
-    launcher = tool or shutil.which(CCACHE, path=env.get("PATH", "")) or ""
+    launcher = tool or shutil.which(SCCACHE, path=env.get("PATH", "")) or ""
     if not launcher:
-        message = ("ccache is not on disk: %s is empty and nothing named ccache is on PATH"
-                   " (KNOWN_GOOD: %s). Fetch one with: %s" % (TOOL_ENV, KNOWN_GOOD, FETCH))
-        if chosen == CCACHE:
-            raise CompilerCacheRefused("%s=%s but %s" % (MODE_ENV, CCACHE, message))
-        return Selection(OFF, note="no ccache on PATH (%s), so this build compiles without one"
-                        % FETCH)
+        message = ("sccache is not on disk: %s is empty and nothing named sccache is on PATH"
+                   " (mise [tools]; run mise install)" % TOOL_ENV)
+        if chosen == SCCACHE:
+            raise CompilerCacheRefused("%s=%s but %s" % (MODE_ENV, SCCACHE, message))
+        return Selection(OFF, note="no sccache on PATH (run mise install), so this build"
+                        " compiles without one")
     if not os.path.isfile(launcher):
         raise CompilerCacheRefused("%s=%s is not a file" % (TOOL_ENV, launcher))
 

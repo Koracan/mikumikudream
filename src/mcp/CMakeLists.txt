@@ -11,12 +11,12 @@ mmdm_apply_common_settings(mmdm_mcp)
 
 # mcp 在 mcp/ 子目录里运行，Windows 加载器不会去上一级找包根的 vcruntime/msvcp；
 # 这个 target 只编 std 子集并静态链接 CRT，包里因此只有包根那一份运行库。
-if(MSVC)
-  set_property(TARGET mmdm_mcp PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded")
+if(WIN32)
+  set_property(TARGET mmdm_mcp PROPERTY MSVC_RUNTIME_LIBRARY "")
+  target_compile_options(mmdm_mcp PRIVATE -fms-runtime-lib=static)
 endif()
 
 target_include_directories(mmdm_mcp PRIVATE "${CMAKE_SOURCE_DIR}/src")
 if(WIN32)
   target_link_libraries(mmdm_mcp PRIVATE ws2_32)
 endif()
-

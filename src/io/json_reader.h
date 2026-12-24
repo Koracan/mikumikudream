@@ -10,6 +10,8 @@ namespace mmdm {
 namespace json {
 
 struct Value {
+    Value() noexcept;
+
     enum class Kind { Null, Bool, Number, String, Array, Object };
 
     Kind kind = Kind::Null;
@@ -32,6 +34,8 @@ struct Value {
     std::size_t size() const { return kind == Kind::Array ? array.size() : object.size(); }
     const Value *at(std::size_t index) const;
 };
+
+inline Value::Value() noexcept = default;
 
 bool parse(const std::string &text, Value *out, std::string *err);
 

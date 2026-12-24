@@ -3,9 +3,8 @@
 # 测试入口按档决定建什么：fast / self-test 只建开发版；full 额外建便携版；--no-build 不 configure。
 
 [tools]
-ccache = "4.14.2"
-clang = { version = "23.1.4", os = ["windows"] }
-clang-format = "23.1.3"
+"github:llvm/llvm-project" = "llvmorg-23.1.7"
+sccache = "0.23.0"
 cmake = "4.3.1"
 ninja = "1.13.2"
 # file task 的宿主解释器，必须与 pin 认的系列一致。
@@ -23,10 +22,10 @@ MMDM_WINSDK_ROOT = "${MMDM_WINSDK_ROOT:-}"
 # 嵌入 CPython 的前缀；tools = true 让这个值在工具解析之后才求值，否则模板只看到启动前的环境。
 MMDM_PYTHON_ROOT = { value = "${MMDM_PYTHON_ROOT:-{{ tools.python.path }}}", tools = true }
 
-# 编译缓存：auto = 有 ccache 就用、没有就跳过；ccache = 点名，缺工具就失败；off = 不用。
 MMDM_COMPILER_CACHE = "${MMDM_COMPILER_CACHE:-auto}"
-MMDM_CCACHE_DIR = "${MMDM_CCACHE_DIR:-}"
-MMDM_CCACHE = "${MMDM_CCACHE:-}"
+MMDM_SCCACHE_DIR = "${MMDM_SCCACHE_DIR:-}"
+MMDM_SCCACHE = "${MMDM_SCCACHE:-}"
+SCCACHE_SERVER_PORT = "${SCCACHE_SERVER_PORT:-{% if os() == 'windows' %}4236{% else %}4237{% endif %}}"
 
 # 构建开关：相对路径按项目根解析（任务的 cwd 就在配置目录）。
 MMDM_BUILD_DIR = "${MMDM_BUILD_DIR:-build}"
@@ -50,7 +49,7 @@ description = "Source hygiene and qml backend call check."
 run = "python scripts/lint/source_hygiene.py --all && python scripts/lint/qml_calls.py --all"
 
 [tasks.portable-build]
-description = "Build the portable version：MMDM_BUILD_DIR=${MMDM_PACK_EXE_DIR}, MMDM_PORTABLE_BUILD=ON, ccache disabled."
+description = "Build the portable version without a compiler cache."
 env = { MMDM_BUILD_DIR = "{{ env.MMDM_PACK_EXE_DIR }}", MMDM_PORTABLE_BUILD = "ON" }
 run = "mise run build"
 

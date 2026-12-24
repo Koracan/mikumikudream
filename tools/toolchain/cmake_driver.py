@@ -1,7 +1,8 @@
-"""工具链路径的唯一实现：cmake / ninja / clang-cl，以及 MSVC 与 SDK 的五个值，每次 configure 当场解析。
+"""工具链路径的唯一实现：cmake / ninja / clang / clang++，以及 Windows 的 MSVC 与 SDK 根，每次 configure 当场解析。
 
-没有捕获下来的编译器环境：clang-cl 自己从 VCToolsInstallDir 派生 MSVC 头与库，SDK 从注册表认，
-CMake 的 clang-cl 链接规则直接起 link.exe。configure 前把五个值解析出来，缺一个就点名失败。
+两个平台都用 GNU 前端的 clang/clang++；Windows 从 VCToolsInstallDir、LIB 与补进 PATH 的工具目录找 MSVC
+头文件与工具，SDK 从注册表认；CMake 由 PATH 上的 lld-link 与 llvm-ar 链接和归档。
+configure 前把根与工具解析出来，缺一个就点名失败。
 
 解析顺序：PATH、显式覆盖、VS 自带兜底。configure 与 build 仍是两个进程、两个退出码。
 """
@@ -33,12 +34,8 @@ ENV_NAMES = {
 VSWHERE = r"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe"
 VSWHERE_COMPONENT = "Microsoft.VisualStudio.Component.VC.Tools.x86.x64"
 
-#: 显式钉死，不认 PATH 上的 cc。
-POSIX_C_COMPILER = "gcc"
-POSIX_CXX_COMPILER = "g++"
-
-#: mise 的 clang 包同时给 shim，谁先在 PATH 上由 PATH 决定。
-CLANG_CL = "clang-cl"
+CLANG = "clang"
+CLANGXX = "clang++"
 
 
 class ToolchainMissing(Exception):
@@ -243,7 +240,6 @@ class Toolchain:
         if msvc_root:
             self.values["msvc_root"] = msvc_root
             self.values["link"] = os.path.join(msvc_root, "bin", "Hostx64", "x64", "link.exe")
-            self.values["lib"] = os.path.join(msvc_root, "bin", "Hostx64", "x64", "lib.exe")
         if winsdk_root and winsdk_version:
             arch = os.path.join(winsdk_root, "bin", winsdk_version, "x64")
             self.values["rc"] = os.path.join(arch, "rc.exe")
@@ -252,13 +248,18 @@ class Toolchain:
 
 
     def environment(self):
-        """VCToolsInstallDir 让 clang-cl 派生 MSVC 头与库；LIB 给直接起 link.exe 的那条规则。"""
+        """VCToolsInstallDir 与 LIB 让 clang 找 MSVC 头、库；PATH 补上 link 与 rc 所在目录。"""
         if os.name != "nt":
             return None
         if self._environment is None:
             environment = dict(os.environ)
             environment["VCToolsInstallDir"] = self.msvc_root + os.sep
             environment["LIB"] = ";".join(self.lib_dirs())
+            tool_dirs = [os.path.dirname(path) for path in
+                         (self.values.get("link", ""), self.values.get("rc", "")) if path]
+            existing = environment.get("PATH", "")
+            environment["PATH"] = os.pathsep.join(
+                tool_dirs + ([existing] if existing else []))
             self._environment = environment
         return self._environment
 
@@ -270,18 +271,18 @@ class Toolchain:
                 os.path.join(self.winsdk_root, "Lib", self.winsdk_version, "um", "x64")]
 
     def compiler_args(self):
-        """clang-cl 与四个工具交给 configure 的 -D。
+        """clang/clang++ 与 Windows 的根、SDK 工具交给 configure 的 -D。
 
         路径用 / 拼：CMake 写 set() 不转义反斜杠，反斜杠在它生成的 .cmake 里是非法转义。
         """
+        args = [
+            "-DCMAKE_C_COMPILER=" + CLANG,
+            "-DCMAKE_CXX_COMPILER=" + CLANGXX,
+        ]
         if os.name != "nt":
-            return ["-DCMAKE_C_COMPILER=" + POSIX_C_COMPILER,
-                    "-DCMAKE_CXX_COMPILER=" + POSIX_CXX_COMPILER]
-        return [
-            "-DCMAKE_C_COMPILER=" + CLANG_CL,
-            "-DCMAKE_CXX_COMPILER=" + CLANG_CL,
-            _wrap_arg("-DCMAKE_LINKER=" + _cmake_path(self.values["link"])),
-            _wrap_arg("-DCMAKE_AR=" + _cmake_path(self.values["lib"])),
+            return args
+        return args + [
+            _wrap_arg("-DMMDM_MSVC_ROOT=" + _cmake_path(self.values["msvc_root"])),
             _wrap_arg("-DCMAKE_RC_COMPILER=" + _cmake_path(self.values["rc"])),
             _wrap_arg("-DCMAKE_MT=" + _cmake_path(self.values["mt"])),
         ]
@@ -318,20 +319,15 @@ class Toolchain:
         return proc
 
     def compiler_present(self):
-        """-> (在不在, 判词)；Windows 看 clang-cl，POSIX 看 g++。"""
-        if os.name != "nt":
-            found = shutil.which(POSIX_CXX_COMPILER, path=os.environ.get("PATH", "")) or ""
-            if not found:
-                return False, ("no %s on PATH (the POSIX pair is %s / %s)"
-                               % (POSIX_CXX_COMPILER, POSIX_C_COMPILER, POSIX_CXX_COMPILER))
-            self.compiler = found
-            return True, found
-        found = shutil.which(CLANG_CL, path=os.environ.get("PATH", "")) or ""
-        if not found:
-            return False, ("no %s on PATH (mise installs it as the clang in mise.toml [tools])"
-                           % CLANG_CL)
-        self.compiler = found
-        return True, found
+        """-> (在不在, 判词)；两个平台都看 PATH 上的 clang 与 clang++。"""
+        path = os.environ.get("PATH", "")
+        found = {name: shutil.which(name, path=path) for name in (CLANG, CLANGXX)}
+        for name in (CLANG, CLANGXX):
+            if not found[name]:
+                return False, ("no %s on PATH (the compiler pair is %s / %s)"
+                               % (name, CLANG, CLANGXX))
+        self.compiler = found[CLANGXX]
+        return True, self.compiler
 
 
 def _assert_value(toolchain, key, label, hint):
@@ -357,7 +353,6 @@ def toolchain(env=None):
     sdk_hint = ("the Windows SDK came from %s; set %s to the Windows Kits 10 root"
                 % (winsdk_source, ENV_NAMES["winsdk_root"]))
     _assert_value(parsed, "link", "MSVC link.exe", msvc_hint)
-    _assert_value(parsed, "lib", "MSVC lib.exe", msvc_hint)
     _assert_value(parsed, "rc", "Windows SDK rc.exe", sdk_hint)
     _assert_value(parsed, "mt", "Windows SDK mt.exe", sdk_hint)
     return parsed

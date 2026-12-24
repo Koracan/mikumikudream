@@ -75,6 +75,26 @@ def not_a_program(file_path, note=NOT_A_PROGRAM):
     return file_path
 
 
+FAKE_MSVC_VERSION = "14.99.99999"
+
+
+def install_toolchain(repo):
+    for name in ("clang", "clang++"):
+        if WINDOWS:
+            not_a_program(os.path.join(repo, "bin", name + ".exe"))
+        else:
+            write(os.path.join(repo, "bin"), name, "import sys\nsys.exit(0)\n")
+    if not WINDOWS:
+        return
+    msvc = os.path.join(repo, "toolchain", "msvc", "VC", "Tools", "MSVC", FAKE_MSVC_VERSION)
+    not_a_program(os.path.join(msvc, "bin", "Hostx64", "x64", "link.exe"))
+    sdk = os.path.join(repo, "toolchain", "sdk")
+    version = "10.0.99999.0"
+    for name in ("rc.exe", "mt.exe"):
+        not_a_program(os.path.join(sdk, "bin", version, "x64", name))
+    os.makedirs(os.path.join(sdk, "Include", version), exist_ok=True)
+
+
 def system_program(role=ANSWERS):
     """A genuine program of this machine which plays `role` (ANSWERS or WAITS)."""
     try:

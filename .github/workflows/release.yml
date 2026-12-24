@@ -16,9 +16,13 @@ env:
 jobs:
   tag-check:
     runs-on: ubuntu-latest
+    env:
+      MISE_AUTO_INSTALL: "0"
     steps:
       - uses: actions/checkout@v4
       - uses: jdx/mise-action@v5
+        with:
+          install_args: python
       - run: mise trust
       - name: the tag names the version the archives are named after
         env:
@@ -36,17 +40,15 @@ jobs:
         include:
           - os: windows-latest
             name: windows
-            ccache: ~/AppData/Local/mikumikudream/ccache
+            sccache: ~/AppData/Local/mikumikudream/sccache
           # the Linux archive promises glibc 2.39 and ICU 74; ubuntu-latest is past both, so it is not the image to build on
           - os: ubuntu-24.04
             name: linux
-            ccache: ~/.cache/mikumikudream/ccache
+            sccache: ~/.cache/mikumikudream/sccache
     runs-on: ${{ matrix.os }}
     timeout-minutes: 240
     env:
       MISE_WINDOWS_SHIM_MODE: exe
-      CCACHE_MAXSIZE: 3G
-      CCACHE_COMPRESS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: jdx/mise-action@v5
@@ -65,15 +67,7 @@ jobs:
             Copy-Item (Join-Path $env:RUNNER_TEMP 'mise-zip\mise\bin\mise-shim.exe') $dir
           }
           mise reshim
-          $shims = if ($env:MISE_DATA_DIR) { Join-Path $env:MISE_DATA_DIR 'shims' } else { Join-Path $env:LOCALAPPDATA 'mise\shims' }
-          Get-ChildItem $shims -Filter 'clang-cl*' | Select-Object Name, Length | Format-Table -AutoSize | Out-String | Write-Host
-      - name: put the Windows SDK tools on PATH
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $rc = (mise exec -- python -c "from tools.toolchain import cmake_driver as d; print(d.toolchain().values['rc'])" | Select-Object -Last 1).Trim()
-          Split-Path $rc | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
-          Write-Host "sdk tools: $(Split-Path $rc)"
+          mise exec -- clang++ --version
       - name: install the development files the Qt CMake config asks for, and the libraries its plugins load
         if: runner.os == 'Linux'
         run: |
@@ -84,18 +78,18 @@ jobs:
             libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxcb-xfixes0 \
             libxcb-sync1 libxcb-glx0 libxkbcommon-x11-0 libgl1 libegl1 libfontconfig1 \
             libfreetype6 libdbus-1-3
-      - name: restore ccache
-        id: ccache
+      - name: restore sccache
+        id: sccache
         uses: actions/cache/restore@v4
         with:
-          path: ${{ matrix.ccache }}
-          key: ccache-${{ runner.os }}-${{ hashFiles('mise.toml', 'cmake/**') }}-${{ github.run_id }}
+          path: ${{ matrix.sccache }}
+          key: sccache-${{ runner.os }}-${{ hashFiles('mise.toml', 'cmake/**') }}-${{ github.run_id }}
           restore-keys: |
-            ccache-${{ runner.os }}-${{ hashFiles('mise.toml', 'cmake/**') }}-
-            ccache-${{ runner.os }}-
-      - name: make the ccache directory
+            sccache-${{ runner.os }}-${{ hashFiles('mise.toml', 'cmake/**') }}-
+            sccache-${{ runner.os }}-
+      - name: make the sccache directory
         shell: bash
-        run: mkdir -p ${{ matrix.ccache }}
+        run: mkdir -p ${{ matrix.sccache }}
       - run: mise run setup
       - run: mise run pack
       - run: mise run test --tier full
@@ -114,13 +108,17 @@ jobs:
           name: test-results-${{ matrix.name }}
           path: build/test-results/
           if-no-files-found: warn
-      - name: save ccache
+      - name: stop the sccache server
+        if: always()
+        continue-on-error: true
+        run: mise exec -- sccache --stop-server
+      - name: save sccache
         if: always()
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
-          path: ${{ matrix.ccache }}
-          key: ccache-${{ runner.os }}-${{ hashFiles('mise.toml', 'cmake/**') }}-${{ github.run_id }}
+          path: ${{ matrix.sccache }}
+          key: sccache-${{ runner.os }}-${{ hashFiles('mise.toml', 'cmake/**') }}-${{ github.run_id }}
 
   publish:
     needs: package

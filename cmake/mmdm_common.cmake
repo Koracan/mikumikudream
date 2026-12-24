@@ -2,47 +2,31 @@ include_guard(GLOBAL)
 
 # 每个 target 都显式声明 /MD，不依赖 cl 默认的 /MT；混链报 LNK2038。
 function(mmdm_set_runtime_library target)
-  if(MSVC)
+  if(WIN32)
     set_property(TARGET ${target} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
   endif()
 endfunction()
 
-# 自己 target 的公共设置：运行时库、UTF-8 源码。
-# cl 默认按 GBK 解释源码里的中文常量，所以加 /utf-8。
 function(mmdm_apply_common_settings target)
   mmdm_set_runtime_library(${target})
-  if(MSVC)
-    target_compile_options(${target} PRIVATE /utf-8)
-  endif()
   # 进程的活动代码页由清单定成 UTF-8：命令行、argv 与内嵌解释器的 sys.argv 都按它解码，机器上原本是哪一页都不改变
   # 到达的字节。Linux 没有清单这一件，故只在 WIN32 下映进链接输入。
-  if(WIN32 AND MSVC)
+  if(WIN32)
     get_target_property(_mmdm_kind ${target} TYPE)
     if(_mmdm_kind STREQUAL "EXECUTABLE")
       set(_mmdm_utf8_manifest "${CMAKE_SOURCE_DIR}/cmake/windows-utf8.manifest")
       target_link_options(${target} PRIVATE
-        "/MANIFEST:EMBED"
-        "/MANIFESTINPUT:${_mmdm_utf8_manifest}")
+        "LINKER:/MANIFEST:EMBED"
+        "LINKER:/MANIFESTINPUT:${_mmdm_utf8_manifest}")
       set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${_mmdm_utf8_manifest}")
     endif()
   endif()
-  # clang 与 gcc 默认把 a*b+c 合成 FMA，与 cl 的 /fp:precise 算出不同字节；-Xclang 是 clang-cl 接受的形式。
-  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    target_compile_options(${target} PRIVATE -Xclang -ffp-contract=off)
-  elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    target_compile_options(${target} PRIVATE -ffp-contract=off)
-  endif()
-  # 一个闭集加一个取值，没答的 switch 必须编不过，而不能只是一句警告：闭集靠编译器守着，不靠记得改。
-  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    target_compile_options(${target} PRIVATE -Werror=switch)
-  elseif(MSVC)
-    target_compile_options(${target} PRIVATE /we4062)
-  endif()
+  target_compile_options(${target} PRIVATE -ffp-contract=off -Werror=switch)
 endfunction()
 
 # /MD（MultiThreadedDLL）是 Qt 与 CPython 官方二进制用的 CRT；其它值在链接期报 LNK2038，configure 阶段就拦。
 function(mmdm_assert_md_runtime_library)
-  if(NOT MSVC)
+  if(NOT WIN32)
     return()
   endif()
   if(NOT CMAKE_MSVC_RUNTIME_LIBRARY STREQUAL "MultiThreadedDLL")
@@ -71,7 +55,7 @@ endif()
 # 只在便携构建挂：构建树里没有那些目录，而声明了依赖却找不到目录时，exe 在启动那一刻就红（实测 14001），
 # 所以便携构建的 exe 只在打好的包里成立。
 function(mmdm_attach_package_dependencies target)
-  if(NOT (WIN32 AND MSVC AND MMDM_PORTABLE_BUILD))
+  if(NOT (WIN32 AND MMDM_PORTABLE_BUILD))
     return()
   endif()
   get_target_property(_mmdm_kind ${target} TYPE)
@@ -99,6 +83,6 @@ function(mmdm_attach_package_dependencies target)
   set(MMDM_MANIFEST_DEPENDENCIES "${_mmdm_dependencies}")
   set(_mmdm_manifest "${MMDM_GENERATED_DIR}/${target}_package.manifest")
   configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/mmdm_package_dependencies.manifest.in" "${_mmdm_manifest}" @ONLY)
-  target_link_options(${target} PRIVATE "/MANIFESTINPUT:${_mmdm_manifest}")
+  target_link_options(${target} PRIVATE "LINKER:/MANIFESTINPUT:${_mmdm_manifest}")
   set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${_mmdm_manifest}")
 endfunction()

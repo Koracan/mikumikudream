@@ -1,11 +1,10 @@
 cmake_minimum_required(VERSION 3.20)
 
-# 依赖通道的注入挂在 project() 最后一步，故在 project() 之前设置；guard 确认那一步跑过。
-set(CMAKE_PROJECT_INCLUDE "${CMAKE_CURRENT_SOURCE_DIR}/cmake/mmdm_dep_channel.cmake")
-
-# C 与 CXX 都在顶层 project() 里第一次 enable；注入只挂在这一次调用。
 project(MikuMikuDream VERSION 0.2.4 LANGUAGES C CXX)
-include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/mmdm_dep_channel_guard.cmake")
+
+if(WIN32)
+  set(MMDM_MSVC_ROOT "$ENV{VCToolsInstallDir}" CACHE PATH "MSVC toolset used for runtime deployment")
+endif()
 
 # 算子表的形状号是唯一的对外承诺，它的唯一来源就是这一个数；其余都是它的读者。
 set(MMDM_API_VERSION 3)

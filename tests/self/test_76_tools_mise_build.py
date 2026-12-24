@@ -29,7 +29,6 @@ EXE_NAME = "mmdm.exe" if IS_WINDOWS else "mmdm"
 #: The fake ninja is the one stand-in that is deliberately not a program: nothing in this module starts it,
 #: and on Windows that is what keeps it out of the loader's hands (a .cmd there would be a program).
 FAKE_NINJA_NAME = "ninja.exe" if IS_WINDOWS else "ninja"
-CCACHE_NAME = "ccache.exe" if IS_WINDOWS else "ccache"
 
 #: The fake cmake: the same body on both platforms, one answer for configure (-S) and one for --build.
 CMAKE_BODY = """import os
@@ -41,7 +40,7 @@ if argv[:1] == ["--build"]:
     sys.stdout.write("[fake cmake] build\\n")
 __DELETE__
     sys.exit(__BUILD_RC__)
-if argv[:1] == ["-S"]:
+if "-S" in argv:
     sys.stdout.write("[fake cmake] configure\\n")
     sys.stdout.write("[fake cmake] args=" + raw + "\\n")
     sys.exit(__CONFIGURE_RC__)
@@ -87,25 +86,6 @@ def _write(path, text):
         handle.write(text)
 
 
-FAKE_MSVC_VERSION = "14.99.99999"
-FAKE_SDK_VERSION = "10.0.99999.0"
-
-
-def make_fake_toolchain(repo):
-    """一份假的 MSVC 工具目录与一份假的 SDK：五个值各自能在这两棵树里被找到。"""
-    msvc_root = os.path.join(repo, "toolchain", "msvc")
-    msvc_bin = os.path.join(msvc_root, "VC", "Tools", "MSVC", FAKE_MSVC_VERSION, "bin", "Hostx64",
-                            "x64")
-    for dummy in ("link.exe", "lib.exe"):
-        fake_program.not_a_program(os.path.join(msvc_bin, dummy))
-    sdk_root = os.path.join(repo, "toolchain", "sdk")
-    sdk_bin = os.path.join(sdk_root, "bin", FAKE_SDK_VERSION, "x64")
-    for dummy in ("rc.exe", "mt.exe"):
-        fake_program.not_a_program(os.path.join(sdk_bin, dummy))
-    os.makedirs(os.path.join(sdk_root, "Include", FAKE_SDK_VERSION), exist_ok=True)
-    return msvc_root, sdk_root
-
-
 def make_fake_repo(name, build_rc="0", configure_rc="0", delete_exe_on_build=False,
                    stale_exe=True, build_exit_style=None, base=None):
     repo = os.path.join(base or TMP, name)
@@ -122,15 +102,11 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", delete_exe_on_build=Fal
 
     exit_code = build_exit_style if build_exit_style is not None else build_rc
     fake_cmake(repo, exit_code, configure_rc, delete_exe_on_build)
-    # The five MSVC / SDK values are Win32 facts (on POSIX cmake_driver.toolchain() resolves cmake and ninja
-    # only), so the toolchain tree and the compiler dummies belong to the Windows branch. The ninja stand-in
-    # is needed on both: on POSIX it is looked up by the exec bit alone, so there it has to be a program.
     if IS_WINDOWS:
         fake_program.not_a_program(os.path.join(repo, "bin", FAKE_NINJA_NAME))
-        fake_program.not_a_program(os.path.join(repo, "bin", "clang-cl.exe"))
-        make_fake_toolchain(repo)
     else:
         fake_program.write(os.path.join(repo, "bin"), FAKE_NINJA_NAME, "import sys\nsys.exit(1)\n")
+    fake_program.install_toolchain(repo)
     return repo
 
 
@@ -151,6 +127,7 @@ def build_env(repo, extra_env=None):
     # 假树在仓外，mise 会当未信任配置，要指名信任，别让提示挂住。
     # 机器缓存的落点指进假树：假树的读数不该写进这台机器真正的那份缓存里。
     env["MMDM_MACHINE_CACHE"] = os.path.join(repo, "machine-cache")
+    env["MMDM_COMPILER_CACHE"] = "off"
     env["MISE_TRUSTED_CONFIG_PATHS"] = repo
     env["MISE_TASK_OUTPUT"] = "interleave"
     for key, value in (extra_env or {}).items():
@@ -357,10 +334,10 @@ class BuildEntryPointAutoQtTest(unittest.TestCase):
 
 @unittest.skipUnless(
     os.name == "nt",
-    "the value these cases leave out of the five is an MSVC tool directory / a Windows SDK path: on POSIX"
-    " cmake_driver.toolchain() resolves cmake and ninja only, so there is no such value to be missing")
+    "the roots and tools these cases leave out are Win32 facts: on POSIX cmake_driver.toolchain() resolves"
+    " cmake and ninja only, so there is no such value to be missing")
 class ToolchainValueMissingTest(unittest.TestCase):
-    """五个值里缺一个：在 configure 之前点名失败，退出码是工具链那个码。"""
+    """Windows 工具链的根或工具缺一个：在 configure 之前点名失败，退出码是工具链那个码。"""
 
     def test_a_value_that_is_not_on_disk_is_named_before_configure(self):
         absent_msvc = os.path.join(TMP, "no-such-msvc-root")
@@ -378,12 +355,12 @@ class ToolchainValueMissingTest(unittest.TestCase):
         self.assertNotIn("[fake cmake] configure", out, "the value was already missing, so configure must not run")
 
         #   一份工具目录在、只是少一个工具的现场：点名的必须是那一个值，不是「整份 VS 不在」。
-        repo = make_fake_repo("toolchain-missing-lib")
-        partial = os.path.join(repo, "toolchain", "msvc-without-lib")
-        fake_program.not_a_program(os.path.join(partial, "VC", "Tools", "MSVC", FAKE_MSVC_VERSION,
-                                                "bin", "Hostx64", "x64", "link.exe"))
+        repo = make_fake_repo("toolchain-missing-link")
+        partial = os.path.join(repo, "toolchain", "msvc-without-link")
+        os.makedirs(os.path.join(partial, "VC", "Tools", "MSVC", fake_program.FAKE_MSVC_VERSION,
+                                 "bin", "Hostx64", "x64"))
         rc, out = run_build(repo, extra_env={"MMDM_MSVC_ROOT": partial})
-        self.assertNotEqual(rc, 0, "a missing lib.exe has to take the toolchain path:\n%s" % out)
+        self.assertNotEqual(rc, 0, "a missing link.exe has to take the toolchain path:\n%s" % out)
         self.assertNotIn("[fake cmake] configure", out, "the value was already missing, so configure must not run")
 
 
@@ -399,6 +376,16 @@ class ConfigureSkipTest(unittest.TestCase):
                          "every -D of this run is already in CMakeCache.txt, so configure has to be"
                          " skipped instead of run again:\n%s" % out)
         self.assertIn("[fake cmake] build", out)
+
+    def test_compiler_change_reconfigures_with_current_options(self):
+        repo = make_fake_repo("configure-new-compiler")
+        write_cache(repo, ["CMAKE_CXX_COMPILER:FILEPATH=/other/compiler"])
+        rc, out = run_build(repo, extra_env={"MMDM_COMPILER_CACHE": "sccache"})
+        self.assertEqual(rc, 0, out)
+        self.assertIn("--fresh", out)
+        self.assertIn("-DCMAKE_CXX_COMPILER=clang++", out)
+        self.assertIn("-DCMAKE_CXX_COMPILER_LAUNCHER=", out)
+        self.assertIn("sccache", out)
 
     def test_an_argument_the_shortcut_does_not_judge_forces_configure(self):
         repo = make_fake_repo("configure-extra")

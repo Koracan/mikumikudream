@@ -395,18 +395,14 @@ SYSTEM_DLLS = frozenset(name.lower() for name in (
 
 
 def _cache_tool_dir(cache):
-    """优先看 CMAKE_LINKER：clang-cl 下编译器可能只是 PATH 上的 shim，dumpbin 却在 link.exe 旁边。"""
-    found = {}
     if not os.path.isfile(cache):
         return ""
     with io.open(cache, encoding="utf-8", errors="replace") as handle:
         for line in handle:
-            for key in ("CMAKE_LINKER:", "CMAKE_CXX_COMPILER:"):
-                if line.startswith(key):
-                    found.setdefault(key, line.split("=", 1)[1].strip())
-    for key in ("CMAKE_LINKER:", "CMAKE_CXX_COMPILER:"):
-        if found.get(key):
-            return os.path.dirname(found[key])
+            if line.startswith("MMDM_MSVC_ROOT:"):
+                root = line.partition("=")[2].strip()
+                if root:
+                    return os.path.join(root, "bin", "Hostx64", "x64")
     return ""
 
 

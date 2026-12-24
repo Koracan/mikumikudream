@@ -51,7 +51,6 @@ EXIT_CACHE_REFUSED = 10
 EXIT_PORTABLE_CACHE = 11
 
 #: 它变了就说明这一次真的跑过边。
-NINJA_LOG = ".ninja_log"
 
 #: CMake 会把这两个 -D 的程序名换成绝对路径再写进缓存。
 COMPILER_DEFINES = ("CMAKE_C_COMPILER", "CMAKE_CXX_COMPILER")
@@ -89,15 +88,6 @@ def run_tool(argv):
         return 1
 
 
-def file_stamp(path):
-    """(mtime_ns, 大小)；没变就说明 ninja 没跑过边。"""
-    try:
-        stat = os.stat(path)
-    except OSError:
-        return None
-    return (stat.st_mtime_ns, stat.st_size)
-
-
 def cmake_cache_values(path):
     """CMakeCache.txt 的 NAME:TYPE=VALUE 行 -> {NAME: VALUE}；读不成就给空。"""
     values = {}
@@ -123,7 +113,7 @@ def normalise_value(value):
 def cached_equals(name, stored, requested):
     """缓存值是不是这次请求的那一个；编译器按「名字此刻指向哪个文件」比。
 
-    先试 .exe：PATH 上 mise 的 .cmd shim 排在真的 clang-cl.exe 前面，按默认顺序会把同一个编译器认成两个。
+    先试 .exe：PATH 上 mise 的 shim 排在真的 clang.exe / clang++.exe 前面，按默认顺序会把同一个编译器认成两个。
     """
     if normalise_value(stored) == normalise_value(requested):
         return True
@@ -170,6 +160,21 @@ def detection_moved(build_dir, argv):
     detected = detected_values(build_dir)
     return [name for name, value in requested_defines(argv)
             if name in detected and not cached_equals(name, detected[name], value)]
+
+
+def old_compilers(build_dir, argv):
+    """-> [NAME]：盘上旧的 C/CXX 编译器与这次不同；CMake 换编译器会清掉整份缓存和 -D。"""
+    detected = detected_values(build_dir)
+    stored = cmake_cache_values(os.path.join(build_dir, "CMakeCache.txt"))
+    changed = []
+    for name, value in requested_defines(argv):
+        if name not in COMPILER_DEFINES:
+            continue
+        if any(not cached_equals(name, recorded, value)
+               for recorded in (detected.get(name), stored.get(name))
+               if recorded is not None):
+            changed.append(name)
+    return changed
 
 
 def portable_cache_conflict(build_dir, portable):
@@ -261,14 +266,15 @@ def declared_clang_version(root):
     """读不到就给空串（那时没有可比的一边）。"""
     try:
         with open(os.path.join(root, "mise.toml"), "rb") as handle:
-            declared = (tomllib.load(handle).get("tools") or {}).get("clang", "")
+            tools = tomllib.load(handle).get("tools") or {}
     except (OSError, tomllib.TOMLDecodeError):
         return ""
+    declared = tools.get("github:llvm/llvm-project", "")
     return declared if isinstance(declared, str) else ""
 
 
 def maj_min(text):
-    match = re.match(r"(\d+)\.(\d+)", (text or "").strip())
+    match = re.search(r"(\d+)\.(\d+)", (text or "").strip())
     return "%s.%s" % match.groups() if match else ""
 
 
@@ -297,7 +303,7 @@ def compiler_version_note(compiler, declared):
             found = maj_min(match.group(1))
             if found == wanted:
                 return None
-            return ("%s reports clang %s but mise.toml [tools] declares clang = %r; this run goes on"
+            return ("%s reports clang %s but mise.toml [tools] declares LLVM = %r; this run goes on"
                     % (compiler, match.group(1), declared))
     return None
 
@@ -364,21 +370,14 @@ def repair_logs(toolchain, build_dir):
 def build_and_report(toolchain, cache, build_dir, root, python, targets=()):
     repair_logs(toolchain, build_dir)
     print("[INFO] build")
-    readings = compiler_cache.read_snapshot() if cache.enabled else None
-    log_path = os.path.join(build_dir, NINJA_LOG)
-    log_before = file_stamp(log_path)
+    readings = cache.read_stats()
     argv = [toolchain.cmake, "--build", build_dir]
     if targets:
         argv += ["--target"] + list(targets)
     built = toolchain.run(argv, cwd=root, extra_env=cache.variables)
     if cache.enabled:
-        if file_stamp(log_path) == log_before:
-            print("[INFO] compiler cache: no compile request this run (nothing was rebuilt)")
-        else:
-            after = cache.read_stats()
-            compiler_cache.write_snapshot(after)
-            print("[INFO] compiler cache: %s" % compiler_cache.format_delta(
-                compiler_cache.delta(readings, after)))
+        counts = compiler_cache.delta(readings, cache.read_stats())
+        print("[INFO] compiler cache: %s" % compiler_cache.format_delta(counts))
     if built.returncode != 0:
         fail("build failed (cmake --build rc=%d); %s was NOT rebuilt, do not trust a stale exe"
              % (built.returncode, product_exe(build_dir)))
@@ -475,7 +474,12 @@ def main(argv):
         return EXIT_GUARD_FAILED
 
     moved = detection_moved(build_dir, configure)
-    if moved:
+    changed_compilers = old_compilers(build_dir, configure)
+    if changed_compilers:
+        print("[INFO] CMake holds another C/C++ compiler (%s): configuring from a fresh cache, so "
+              "every -D of this run is applied" % ", ".join(changed_compilers))
+        configure = [configure[0], "--fresh"] + configure[1:]
+    elif moved:
         print("[INFO] CMake's compiler detection holds other tools (%s): dropping it, so this "
               "configure detects them again" % ", ".join(moved))
         if not drop_detection(build_dir):
