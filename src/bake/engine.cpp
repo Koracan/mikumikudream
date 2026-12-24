@@ -4,9 +4,6 @@ module;
 #include "core/path_text.h"
 #include "core/progress.h"
 #include "mmdm_version.h"
-#include "physics/master_bone.h"
-#include "physics/physics_profile_load.h"
-#include "physics/physics_stepper_factory.h"
 #include <LinearMath/btScalar.h>
 #include <algorithm>
 #include <cmath>
@@ -41,6 +38,7 @@ import mmdm.cpu_render;
 import mmdm.motion;
 import mmdm.gesture_override;
 import mmdm.physics;
+import mmdm.physics_bullet;
 import mmdm.pmx;
 import mmdm.pose;
 import mmdm.project;

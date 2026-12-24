@@ -1,6 +1,5 @@
 module;
 
-#include "physics/physics_driver.h"
 #include <utility>
 #include <cstdint>
 #include <string>
@@ -22,6 +21,7 @@ import mmdm.cpu_render;
 import mmdm.motion;
 import mmdm.gesture_override;
 import mmdm.physics;
+import mmdm.physics_bullet;
 import mmdm.pose;
 
 namespace mmdm {

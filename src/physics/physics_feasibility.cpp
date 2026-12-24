@@ -1,13 +1,16 @@
-import mmdm.physics;
-import mmdm.types;
-import mmdm.model;
-#include "physics/physics_feasibility.h"
-
-#include "physics/physics_inputs.h"
+module;
 
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <string>
+#include <vector>
+
+module mmdm.physics_bullet;
+
+import mmdm.model;
+import mmdm.physics;
+import mmdm.types;
 
 namespace mmdm {
 namespace {

@@ -1,6 +1,5 @@
 module;
 
-#include "physics/master_bone.h"
 #include <algorithm>
 #include <vector>
 #include "io/data_sink.h"
@@ -28,6 +27,7 @@ import mmdm.session;
 import mmdm.text;
 import mmdm.types;
 import mmdm.physics;
+import mmdm.physics_bullet;
 import mmdm.pose;
 
 namespace mmdm {

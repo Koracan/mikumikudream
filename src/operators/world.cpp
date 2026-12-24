@@ -1,7 +1,5 @@
 module;
 
-#include "physics/physics_driver.h"
-#include "physics/physics_stepper_factory.h"
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -31,6 +29,7 @@ import mmdm.persistent;
 import mmdm.session;
 import mmdm.types;
 import mmdm.physics;
+import mmdm.physics_bullet;
 import mmdm.pose;
 
 namespace mmdm {

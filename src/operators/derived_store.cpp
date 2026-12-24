@@ -1,7 +1,6 @@
 module;
 #include <optional>
 
-#include "physics/physics_profile_load.h"
 #include <array>
 #include <initializer_list>
 #include <utility>
@@ -31,6 +30,7 @@ import mmdm.persistent;
 import mmdm.session;
 import mmdm.types;
 import mmdm.physics;
+import mmdm.physics_bullet;
 import mmdm.pmx;
 
 namespace mmdm {

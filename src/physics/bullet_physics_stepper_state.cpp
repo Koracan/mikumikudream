@@ -1,14 +1,16 @@
-import mmdm.physics;
-import mmdm.types;
-#include "physics/physics_stepper_impl.h"
+module;
 
-#include "physics/math.h"
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <vector>
 
 #include <btBulletDynamicsCommon.h>
 
-#include <cstddef>
+module mmdm.physics_bullet;
 
-#include "physics/bullet_physics_stepper_internal.h"
+import mmdm.physics;
+import mmdm.types;
 
 namespace mmdm {
 

@@ -1,8 +1,5 @@
-import mmdm.physics;
-import mmdm.types;
-import mmdm.text;
-import mmdm.json;
-#include "physics/physics_profile_load.h"
+module;
+
 #include "core/env.h"
 
 #include <charconv>
@@ -16,6 +13,13 @@ import mmdm.json;
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #endif
+
+module mmdm.physics_bullet;
+
+import mmdm.json;
+import mmdm.physics;
+import mmdm.text;
+import mmdm.types;
 
 namespace mmdm {
 

@@ -2,7 +2,6 @@ module;
 #include "operators/bind.inc"
 
 #include "io/nanoem_support.h"
-#include "physics/physics_profile_load.h"
 #include <cstdint>
 #include <string>
 #include <utility>
@@ -41,6 +40,7 @@ import mmdm.operator_values;
 import mmdm.session;
 import mmdm.text;
 import mmdm.types;
+import mmdm.physics_bullet;
 import mmdm.project;
 
 namespace mmdm {

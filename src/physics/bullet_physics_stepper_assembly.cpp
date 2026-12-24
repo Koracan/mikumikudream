@@ -1,28 +1,30 @@
-import mmdm.pose;
-import mmdm.physics;
-import mmdm.text;
-#include "physics/physics_stepper_impl.h"
+module;
 
 #include "core/sorted_lookup.h"
-#include "physics/math.h"
-#include "physics/physics_feasibility.h"
-#include "physics/physics_inputs.h"
-#include "physics/physics_stepper_factory.h"
-#include "physics/physics_warning.h"
-
-#include <btBulletDynamicsCommon.h>
-#include <BulletCollision/NarrowPhaseCollision/btVoronoiSimplexSolver.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <vector>
 
-#include "physics/bullet_physics_stepper_internal.h"
+#include <btBulletDynamicsCommon.h>
+#include <BulletCollision/NarrowPhaseCollision/btVoronoiSimplexSolver.h>
+
+module mmdm.physics_bullet;
+
+import mmdm.model;
+import mmdm.physics;
+import mmdm.pose;
+import mmdm.text;
+import mmdm.types;
 
 namespace mmdm {
 

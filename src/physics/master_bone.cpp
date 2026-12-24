@@ -1,9 +1,14 @@
-import mmdm.types;
-#include "physics/master_bone.h"
+module;
 
 #include "mmd/names.h"
 
 #include <cstddef>
+#include <string>
+
+module mmdm.physics_bullet;
+
+import mmdm.model;
+import mmdm.types;
 
 namespace mmdm {
 

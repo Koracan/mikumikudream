@@ -1,7 +1,6 @@
 module;
 #include "operators/bind.inc"
 
-#include "physics/physics_profile_load.h"
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -41,6 +40,7 @@ import mmdm.session;
 import mmdm.text;
 import mmdm.types;
 import mmdm.physics;
+import mmdm.physics_bullet;
 import mmdm.project;
 
 namespace mmdm {

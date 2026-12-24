@@ -1,8 +1,6 @@
 module;
 
 #include "core/env.h"
-#include "physics/physics_driver.h"
-#include "physics/physics_stepper_factory.h"
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
@@ -40,6 +38,7 @@ import mmdm.text;
 import mmdm.types;
 import mmdm.gesture_override;
 import mmdm.physics;
+import mmdm.physics_bullet;
 import mmdm.pose;
 
 namespace mmdm {

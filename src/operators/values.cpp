@@ -1,7 +1,6 @@
 module;
 #include <optional>
 
-#include "physics/master_bone.h"
 #include <algorithm>
 #include <utility>
 #include <cstddef>
@@ -34,6 +33,7 @@ import mmdm.types;
 import mmdm.editor_camera;
 import mmdm.gesture_override;
 import mmdm.physics;
+import mmdm.physics_bullet;
 
 namespace mmdm {
 namespace operators {
