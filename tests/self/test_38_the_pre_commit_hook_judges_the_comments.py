@@ -185,6 +185,15 @@ class TheHookJudgesTheCjkLiteralsOfThisCommitTest(unittest.TestCase):
         rc, out = commit(repo, "clean: the comment is Chinese, which is the convention here", "src/plain.cpp")
         self.assertEqual(rc, 0, "a Chinese comment was read as a string literal:\n%s" % out)
 
+    def test_a_module_interface_is_formatted_and_judged(self):
+        repo = make_repo("cppm", hook=hook_text())
+        write(repo, "src/plain.cppm", "export module plain;\n\n" + POINTER + "export int answer(){return 2;}\n")
+        rc, out = commit(repo, "violating: a module interface carries a pointer", "src/plain.cppm")
+        self.assertNotEqual(rc, 0, "a module interface was let through:\n%s" % out)
+        self.assertIn("src/plain.cppm:3: comment: docs/", out)
+        self.assertIn("export int answer() { return 2; }", read(repo, "src/plain.cppm"),
+                      "the module interface was not formatted before the commit was judged")
+
     def test_a_cjk_literal_in_a_file_this_commit_does_not_touch_is_not_read(self):
         repo = make_repo("cjk-legacy", hook=hook_text())
         write(repo, "src/plain.cpp", "int plain(void) { return 2; }\n\nint second(void) { return 3; }\n")
