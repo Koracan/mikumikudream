@@ -54,7 +54,8 @@ session::Session a_session_born_here(bool a_real_window) {
 
 }
 
-SessionHost::SessionHost(bool a_real_window) : session_(a_session_born_here(a_real_window)), checkpoint_(*this) {}
+SessionHost::SessionHost(bool a_real_window)
+    : session_(a_session_born_here(a_real_window)), checkpoint_(*this), observer_() {}
 
 std::unique_ptr<operators::Scope> SessionHost::open_a_scope() {
     if (operators::OperatorDoor::instance().a_scope_is_open())
@@ -67,8 +68,8 @@ NoWindowFront::NoWindowFront(SessionHost &host) : host_(host) {}
 std::unique_ptr<operators::Scope> NoWindowFront::open_a_scope() { return host_.open_a_scope(); }
 
 void NoWindowFront::command_failed(const std::string &line) {
-    std::fprintf(stderr, "%s\n", line.c_str());
-    std::fflush(stderr);
+    //   The failure is already in the process log, whose terminal mirror is where a run with no window says it.
+    (void)line;
 }
 
 }

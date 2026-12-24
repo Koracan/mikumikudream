@@ -11,6 +11,7 @@
 
 #include "core/text_builder.h"
 #include "operators/scope.h"
+#include "runtime/process_log.h"
 
 #include <Python.h>
 
@@ -94,11 +95,9 @@ PyObject *py_report_a_command_failure(PyObject *, PyObject *failure) {
         std::fwrite(said.traceback.data(), 1, said.traceback.size(), stderr);
         std::fflush(stderr);
     }
+    ProcessLog::instance().note_script_command_failed(said.line);
     if (CommandFront *front = the_command_front()) {
         front->command_failed(said.line);
-    } else {
-        std::fprintf(stderr, "%s\n", said.line.c_str());
-        std::fflush(stderr);
     }
     Py_RETURN_NONE;
 }

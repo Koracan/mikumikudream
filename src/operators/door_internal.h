@@ -22,8 +22,10 @@ class OperatorDoor::Frame {
 template <class Run>
 CallStatus OperatorDoor::dispatch(Target target, const std::string &name, Writes writes, Error &out, Run run) {
     auto *session = context(target, name, out);
-    if (!session)
+    if (!session) {
+        complete(name, writes, CallStatus::ContextRefused, out);
         return CallStatus::ContextRefused;
+    }
     Frame frame(*this, *session);
     try {
         const CallStatus status = run(*session);

@@ -30,6 +30,7 @@ DataDirs resolve_data_dirs();
 DataDirs resolve_data_dirs_beside(const std::string &exe_dir);
 
 std::string packages_dir(const DataDirs &dirs);
+std::string logs_dir(const DataDirs &dirs);
 
 bool ensure_data_dirs(const DataDirs &dirs, std::string *error);
 

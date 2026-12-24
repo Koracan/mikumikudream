@@ -45,8 +45,13 @@ class OperatorCallListener {
 
     //   Whether this listener reads this call at all: the door builds the event with the whole answer only for a call
     //   one listener says it reads, and a listener that reads none of them never sees one, so such a listener leaves
-    //   note_call out.
+    //   note_call out; a listener that reads failures too is told a failed call through reads_failures.
     virtual bool reads_call(const std::string &, const Writes &, CallStatus, int) const { return false; }
+
+    //   Whether this listener wants a call that failed even when reads_call said no: the door builds an event for a
+    //   failed call when any listener reads failures, so a listener that only watches failures leaves ordinary success
+    //   calls without an event.
+    virtual bool reads_failures() const { return false; }
 
     virtual void note_call(const OperatorCallEvent &) {}
     virtual void note_scope_closed(const OperatorScopeReport &scope) {}

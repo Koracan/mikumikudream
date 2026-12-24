@@ -1,5 +1,6 @@
 #pragma once
 
+#include "host/host_log.h"
 #include "host/python_script.h"
 
 #include "io/data_sink.h"
@@ -73,6 +74,7 @@ class SessionHost {
   private:
     session::Session session_;
     CheckpointOnClose checkpoint_;
+    HostObserver observer_;
 };
 
 //   The front end of a run with no window: a command's door opens on the host it stands on, and what a command failed

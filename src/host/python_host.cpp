@@ -13,6 +13,7 @@
 #include "core/text_builder.h"
 #include "operators/answer.h"
 #include "runtime/data_dirs.h"
+#include "runtime/process_log.h"
 #include "runtime/runtime_home.h"
 
 #ifdef _WIN32
@@ -55,6 +56,10 @@ bool script_comes_from_stdin(const std::string &script_path) { return script_pat
 //   A run that never got as far as executing anything is refused, and its report says so in the very words its stderr
 //   line carries: what a caller that owns the layer reads is one fact, not a second spelling of it.
 void refuse_the_run(ScriptReport *report, const std::string &why) { *report = refused_script(why); }
+
+void note_embedded_python(const PythonRuntime &runtime) {
+    ProcessLog::instance().note_python_started(Py_GetVersion(), runtime.home);
+}
 
 bool read_standard_input(std::string *out) {
     if (out == nullptr)
@@ -260,12 +265,13 @@ void set_script_arguments(const std::vector<std::string> &words) {
 
 int run_python_script(const std::string &script_path, const std::vector<std::string> &script_args,
                       ScriptReport *report) {
+    report->name = script_path == "-" ? kTheStandardInputTracebackName : script_path;
     const bool joins_an_interpreter = an_interpreter_is_already_up();
     PythonRuntime runtime;
     if (!joins_an_interpreter) {
         runtime = resolve_python_runtime();
         if (!runtime.error.empty()) {
-            std::fprintf(stderr, "%s\n", runtime.error.c_str());
+            ProcessLog::instance().note_python_problem(runtime.error);
             refuse_the_run(report, runtime.error);
             return operators::kRefused;
         }
@@ -274,9 +280,8 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
         // DLL 也就能从同一个目录里解析。
 
         register_python_runtime_dll_dir(runtime);
-        if (!runtime.fallback_note.empty()) {
-            std::fprintf(stderr, "[WARN] %s\n", runtime.fallback_note.c_str());
-        }
+        if (!runtime.fallback_note.empty())
+            ProcessLog::instance().note_python_fallback(runtime.fallback_note);
     }
 
     const bool from_stdin = script_comes_from_stdin(script_path);
@@ -290,7 +295,6 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
                                         .literal(script_path)
                                         .literal(" from the standard input")
                                         .take();
-            std::fprintf(stderr, "[FAIL] %s\n", why.c_str());
             refuse_the_run(report, why);
             return operators::kRefused;
         }
@@ -298,7 +302,6 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
         fp = open_script(script_path);
         if (fp == nullptr) {
             const std::string why = TextBuilder().literal("cannot open python script: ").literal(script_path).take();
-            std::fprintf(stderr, "[FAIL] %s\n", why.c_str());
             refuse_the_run(report, why);
             return operators::kRefused;
         }
@@ -321,7 +324,7 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
         PyConfig_InitPythonConfig(&config);
         config.parse_argv = 0;
         if (const std::string problem = prepare_python_config(&config, runtime); !problem.empty()) {
-            std::fprintf(stderr, "[FAIL] %s\n", problem.c_str());
+            ProcessLog::instance().note_python_problem(problem);
             refuse_the_run(report, problem);
             if (fp != nullptr)
                 std::fclose(fp);
@@ -337,7 +340,7 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
         }
 
         if (const std::string register_problem = register_python_modules(); !register_problem.empty()) {
-            std::fprintf(stderr, "[FAIL] %s\n", register_problem.c_str());
+            ProcessLog::instance().note_python_problem(register_problem);
             refuse_the_run(report, register_problem);
             if (fp != nullptr)
                 std::fclose(fp);
@@ -355,10 +358,9 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
 
         // Where the interpreter came from is a note for the person reading the terminal, not the script's output:
         // a script's stdout belongs to the script (an agent front end speaks JSON on it).
-        std::fprintf(stderr, "[INFO] embedded CPython %s (home=%s)\n", Py_GetVersion(), runtime.home.c_str());
-        std::fflush(stderr);
+        note_embedded_python(runtime);
         if (const std::string problem = load_python_package(runtime); !problem.empty()) {
-            std::fprintf(stderr, "[FAIL] %s\n", problem.c_str());
+            ProcessLog::instance().note_python_problem(problem);
             refuse_the_run(report, problem);
             if (fp != nullptr)
                 std::fclose(fp);
@@ -398,8 +400,6 @@ int run_python_script(const std::string &script_path, const std::vector<std::str
         }
         rc = operators::kJudgedNo;
     }
-    if (rc != 0)
-        std::fprintf(stderr, "[FAIL] python script failed: %s (exit %d)\n", name.c_str(), rc);
 
     if (leave_the_interpreter() && Py_FinalizeEx() < 0 && rc == 0)
         rc = 1;
@@ -426,27 +426,26 @@ PythonHost::PythonHost() {
     }
     const PythonRuntime runtime = resolve_python_runtime();
     if (!runtime.error.empty()) {
-        std::fprintf(stderr, "%s\n", runtime.error.c_str());
+        ProcessLog::instance().note_python_problem(runtime.error);
         problem_ = runtime.error;
         return;
     }
     register_python_runtime_dll_dir(runtime);
-    if (!runtime.fallback_note.empty()) {
-        std::fprintf(stderr, "[WARN] %s\n", runtime.fallback_note.c_str());
-    }
+    if (!runtime.fallback_note.empty())
+        ProcessLog::instance().note_python_fallback(runtime.fallback_note);
 
     PyConfig config;
     PyConfig_InitPythonConfig(&config);
     config.parse_argv = 0;
     const std::string config_problem = prepare_python_config(&config, runtime);
     if (!config_problem.empty()) {
-        std::fprintf(stderr, "[FAIL] %s\n", config_problem.c_str());
+        ProcessLog::instance().note_python_problem(config_problem);
         PyConfig_Clear(&config);
         problem_ = config_problem;
         return;
     }
     if (const std::string why = register_python_modules(); !why.empty()) {
-        std::fprintf(stderr, "[FAIL] %s\n", why.c_str());
+        ProcessLog::instance().note_python_problem(why);
         PyConfig_Clear(&config);
         problem_ = why;
         return;
@@ -459,11 +458,12 @@ PythonHost::PythonHost() {
                                              : std::string("cannot initialize the embedded interpreter");
         return;
     }
-    std::fprintf(stderr, "[INFO] embedded CPython %s (home=%s)\n", Py_GetVersion(), runtime.home.c_str());
-    std::fflush(stderr);
+    note_embedded_python(runtime);
     problem_ = load_python_package(runtime);
-    if (!problem_.empty())
+    if (!problem_.empty()) {
+        ProcessLog::instance().note_python_problem(problem_);
         return;
+    }
     join_the_interpreter();
     main_module_ = g_main_module;
 }
@@ -473,9 +473,8 @@ PythonHost::~PythonHost() {
         return;
     if (!leave_the_interpreter())
         return;
-    if (Py_FinalizeEx() < 0) {
-        std::fprintf(stderr, "[WARN] the embedded interpreter did not finalize cleanly\n");
-    }
+    if (Py_FinalizeEx() < 0)
+        ProcessLog::instance().note_python_finalize_warning();
 }
 
 PyObject *PythonHost::fresh_globals() const {
@@ -555,7 +554,7 @@ std::string prepare_python_config(PyConfig *config, const PythonRuntime &runtime
 
 int run_pip(const std::vector<std::string> &args, const PythonRuntime &runtime) {
     const auto refuse = [](const std::string &reason) {
-        std::fprintf(stderr, "%s\n", reason.c_str());
+        ProcessLog::instance().note_python_problem(reason);
         return operators::kRefused;
     };
     const std::string vendor = bundled_pip_directory();

@@ -45,6 +45,14 @@ bool a_listener_reads_call(const std::vector<OperatorCallListener *> &listeners,
     return false;
 }
 
+bool a_listener_reads_failures(const std::vector<OperatorCallListener *> &listeners) {
+    for (const OperatorCallListener *listener : listeners) {
+        if (listener->reads_failures())
+            return true;
+    }
+    return false;
+}
+
 class ListenerIsRunning {
   public:
     explicit ListenerIsRunning(int &running) : running_(running) { ++running_; }
@@ -167,8 +175,10 @@ void OperatorDoor::say_scope_closed(const OperatorScopeReport &scope) {
 
 void OperatorDoor::say_call(const OperatorCallEvent &call) {
     ListenerIsRunning a_listener_is_running{a_listener_is_running_};
+    const bool failed = call.status != CallStatus::Ran || call.error.has_value();
     for (OperatorCallListener *listener : listeners_) {
-        if (!listener->reads_call(call.name, call.writes, call.status, call.depth))
+        if (!listener->reads_call(call.name, call.writes, call.status, call.depth) &&
+            !(failed && listener->reads_failures()))
             continue;
         listener->note_call(call);
     }
@@ -214,8 +224,11 @@ session::Session *OperatorDoor::context(Target target, const std::string &name, 
 void OperatorDoor::complete(const std::string &name, Writes writes, CallStatus status, const Error &out) {
     if (status == CallStatus::Ran && !out && writes.edit_data)
         scope_->report_.last_write = name;
-    if (a_listener_reads_call(listeners_, name, writes, status, call_depth_))
-        say_call({name, writes, call_depth_, status, out});
+    const bool failed = status != CallStatus::Ran || out.has_value();
+    if (!a_listener_reads_call(listeners_, name, writes, status, call_depth_) &&
+        !(failed && a_listener_reads_failures(listeners_)))
+        return;
+    say_call({name, writes, call_depth_, status, out});
 }
 
 void OperatorDoor::poison() {

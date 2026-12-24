@@ -3,6 +3,8 @@
 
 #include "host/python_script.h"
 
+#include "runtime/process_log.h"
+
 #include <string>
 #include <vector>
 
@@ -14,8 +16,17 @@ bool import_python_package();
 template <class Run> ScriptReport in_script_scope(CommandFront &front, Run run) {
     const auto scope = front.open_a_scope();
     ScriptReport report = run();
-    if (scope && !report.more && !the_run_completed(report))
-        scope->it_failed(why_the_run_did_not_complete(report));
+    if (!report.more && !the_run_completed(report)) {
+        const std::string why = why_the_run_did_not_complete(report);
+        if (scope)
+            scope->it_failed(why);
+        if (report.refused)
+            ProcessLog::instance().note_script_refused(report.name, why);
+        else if (!report.traceback.empty())
+            ProcessLog::instance().note_script_failed(report.name, why);
+        else
+            ProcessLog::instance().note_script_exited(report.name, report.exit_code, why);
+    }
     return report;
 }
 

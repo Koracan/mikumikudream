@@ -559,6 +559,7 @@ ScriptReport ScriptInterpreter::console(ConsoleInput input, const std::string &s
         if (!console)
             return refused_script(problem);
         ScriptReport report;
+        report.name = "<console>";
         const ScriptStreams streams;
         frame()->merge_errors = input == ConsoleInput::Block;
         PyObject *more = nullptr;
@@ -617,6 +618,7 @@ ScriptReport ScriptInterpreter::run_fresh(const std::string &code, PortScript *r
 ScriptReport ScriptInterpreter::evaluate(const std::string &code, PyObject *globals) {
     constexpr const char *filename = "<console>";
     ScriptReport report;
+    report.name = filename;
     {
         const ScriptStreams streams;
 

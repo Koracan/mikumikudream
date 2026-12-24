@@ -50,7 +50,7 @@ std::string env_value(const char *name) {
     return (value != nullptr && *value != 0) ? std::string(value) : std::string();
 }
 
-const char *const kDataSubdirs[] = {"config", "projects", "cache"};
+const char *const kDataSubdirs[] = {"config", "projects", "cache", "logs"};
 
 std::string join_path(const std::string &dir, const std::string &name) {
     if (dir.empty())
@@ -306,6 +306,8 @@ DataDirs resolve_data_dirs_beside(const std::string &exe_dir) {
 std::string packages_dir(const DataDirs &dirs) {
     return dirs.error.empty() ? join_path(dirs.root, "packages") : std::string();
 }
+
+std::string logs_dir(const DataDirs &dirs) { return dirs.error.empty() ? join_path(dirs.root, "logs") : std::string(); }
 
 bool ensure_data_dirs(const DataDirs &dirs, std::string *error) {
     if (!dirs.error.empty()) {

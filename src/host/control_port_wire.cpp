@@ -2,6 +2,7 @@
 
 #include "host/control_port_declaration.h"
 #include "core/text_builder.h"
+#include "runtime/process_log.h"
 
 #include <atomic>
 #include <chrono>
@@ -411,20 +412,14 @@ void ControlPort::Impl::write_clients() {
                 const int failure = WSAGetLastError();
                 if (failure == WSAEWOULDBLOCK)
                     break;
-                std::fprintf(stderr,
-                             "[WARN] control_port: a response could not be written (%lld of %lld bytes "
-                             "were on the wire, %s %d); the connection was dropped\n",
-                             static_cast<long long>(client.sent), static_cast<long long>(client.outgoing.size()),
-                             kSocketErrorName, failure);
-                std::fflush(stderr);
+                ProcessLog::instance().note_control_port_write_failed(static_cast<long long>(client.sent),
+                                                                      static_cast<long long>(client.outgoing.size()),
+                                                                      kSocketErrorName, failure);
                 client.dead = true;
                 break;
             }
-            std::fprintf(stderr,
-                         "[WARN] control_port: a response stopped at a zero-byte send (%lld of %lld "
-                         "bytes were on the wire); the connection was dropped\n",
-                         static_cast<long long>(client.sent), static_cast<long long>(client.outgoing.size()));
-            std::fflush(stderr);
+            ProcessLog::instance().note_control_port_zero_send(static_cast<long long>(client.sent),
+                                                               static_cast<long long>(client.outgoing.size()));
             client.dead = true;
             break;
         }
@@ -450,11 +445,8 @@ void ControlPort::Impl::apply_send_timeout() {
             continue;
         if (clock - client.queued_ms <= control_port_send_timeout_ms())
             continue;
-        std::fprintf(stderr,
-                     "[WARN] control_port: a response was still unsent %lld ms after it was "
-                     "queued (%s); the connection was dropped\n",
-                     static_cast<long long>(clock - client.queued_ms), control_port_limits_text().c_str());
-        std::fflush(stderr);
+        ProcessLog::instance().note_control_port_timeout(static_cast<long long>(clock - client.queued_ms),
+                                                         control_port_limits_text());
         client.dead = true;
     }
 }

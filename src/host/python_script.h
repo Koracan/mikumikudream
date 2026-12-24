@@ -59,6 +59,7 @@ struct ScriptReport {
     bool ran = false;
     bool refused = false;
     int exit_code = 0;
+    std::string name;
     std::string text;
     std::string traceback;
     std::string refusal;
