@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import json
 import os
 import shutil
 import subprocess
@@ -135,4 +136,26 @@ class BuildGraph(object):
             elif line.strip():
                 current = ninja_node_path(self.build_dir, line.split(":", 1)[0].strip())
                 table.setdefault(current, set())
+        return table
+
+    def module_map(self, object_paths):
+        table = {}
+        for object_path in object_paths:
+            record_path = object_path + ".ddi"
+            if not os.path.isfile(record_path):
+                continue
+            try:
+                with open(record_path, encoding="utf-8", errors="replace") as handle:
+                    data = json.load(handle)
+            except (OSError, ValueError) as exc:
+                raise AssertionError("%s is not readable: %s" % (record_path, exc))
+            requires, provides = set(), set()
+            for rule in data.get("rules", []):
+                for item in rule.get("requires", []):
+                    requires.add(item.get("logical-name", ""))
+                for item in rule.get("provides", []):
+                    provides.add(item.get("logical-name", ""))
+            requires.discard("")
+            provides.discard("")
+            table[object_path] = {"requires": requires, "provides": provides}
         return table

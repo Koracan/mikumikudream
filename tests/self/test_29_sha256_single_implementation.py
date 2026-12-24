@@ -21,13 +21,10 @@ PY = sys.executable
 
 BARE = "hashlib." + "sha256("
 
-IMPLEMENTATION_UNIT = "src/core/sha256.cpp"
-IMPLEMENTATION_HEADER = "src/core/sha256.h"
+IMPLEMENTATION_UNITS = ("src/core/sha256.cpp", "src/core/sha256.cppm")
+IMPLEMENTATION_MODULE = "mmdm.sha256"
 IMPLEMENTATION_HOME = "mmdm_core"
 IMPLEMENTATION_LIBRARY = build_link_set.library_file(IMPLEMENTATION_HOME)
-
-MIN_UNITS = 150
-MIN_TARGETS = 10
 
 
 def load_guard():
@@ -43,22 +40,25 @@ def run_guard(root):
     return proc.returncode, proc.stdout.decode("utf-8", "replace")
 
 
-def home_problems(links, unit=IMPLEMENTATION_UNIT, home=IMPLEMENTATION_HOME):
-    carriers = links.compilers_of(unit)
-    if carriers == [home]:
-        return []
-    return ["%s is compiled by %s; the one hand-written implementation is %s's own, and a second target compiling"
-            " it keeps a copy that can drift (the linker stops a second copy of the same symbols, not a second"
-            " copy of the algorithm)" % (unit, carriers or "no target at all", home)]
+def home_problems(links, units=IMPLEMENTATION_UNITS, home=IMPLEMENTATION_HOME):
+    problems = []
+    for unit in units:
+        carriers = links.compilers_of(unit)
+        if carriers != [home]:
+            problems.append("%s is compiled by %s; the one hand-written implementation is %s's own, and a second"
+                            " target compiling it keeps a copy that can drift (the linker stops a second copy of the"
+                            " same symbols, not a second copy of the algorithm)"
+                            % (unit, carriers or "no target at all", home))
+    return problems
 
 
-def link_problems(links, header=IMPLEMENTATION_HEADER, home=IMPLEMENTATION_HOME,
+def link_problems(links, module=IMPLEMENTATION_MODULE, home=IMPLEMENTATION_HOME,
                   library=IMPLEMENTATION_LIBRARY):
     problems = []
-    readers = links.header_dependents(header)
+    readers = links.module_dependents(module)
     if not readers:
-        problems.append("no target compiles against %s: the one implementation has no reader, and this criterion"
-                        " would judge nothing" % header)
+        problems.append("no target imports %s: the one implementation has no reader, and this criterion"
+                        " would judge nothing" % module)
     for target in readers:
         if target == home:
             continue
@@ -66,9 +66,9 @@ def link_problems(links, header=IMPLEMENTATION_HEADER, home=IMPLEMENTATION_HOME,
         linked = [os.path.basename(item).lower() for item in links.libraries_linked_by(target)]
         if library.lower() not in linked and library.lower() not in [
                 os.path.basename(item).lower() for item in links.library_closure(target)]:
-            problems.append("%s compiles against %s and its link line is %s: hashing reaches the one implementation"
+            problems.append("%s imports %s and its link line is %s: hashing reaches the one implementation"
                             " by linking %s, so that edge belongs on that line"
-                            % (target, header, links.libraries_linked_by(target) or "(empty)", library))
+                            % (target, module, links.libraries_linked_by(target) or "(empty)", library))
     return problems
 
 
@@ -128,9 +128,10 @@ class TheOneImplementationHasOneCompiledHomeTest(unittest.TestCase):
     def test_the_implementation_is_compiled_into_exactly_one_target(self):
         problems = home_problems(self.links)
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[T60] the one implementation: %s -> %s; readers of %s: %s"
-              % (IMPLEMENTATION_UNIT, self.links.compilers_of(IMPLEMENTATION_UNIT), IMPLEMENTATION_HEADER,
-                 self.links.header_dependents(IMPLEMENTATION_HEADER)))
+        print("[T60] the one implementation: %s -> %s; importers of %s: %s"
+              % (", ".join(IMPLEMENTATION_UNITS),
+                 [self.links.compilers_of(unit) for unit in IMPLEMENTATION_UNITS], IMPLEMENTATION_MODULE,
+                 self.links.module_dependents(IMPLEMENTATION_MODULE)))
 
     def test_every_target_that_hashes_links_the_one_library(self):
         problems = link_problems(self.links)

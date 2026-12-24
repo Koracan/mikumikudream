@@ -18,7 +18,7 @@ import build_graph  # noqa: E402
 BUILD_DIR = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 GRAPH = os.path.join(BUILD_DIR, "build.ninja")
 
-SOURCE_SUFFIXES = (".cpp", ".c", ".cc")
+SOURCE_SUFFIXES = (".cpp", ".cppm", ".c", ".cc")
 IS_WINDOWS = os.name == "nt"
 #  器物与静态库的后缀是平台的事实：MSVC 出 .obj / name.lib，ELF 出 .o / libname.a。
 OBJECT_SUFFIX = ".obj" if IS_WINDOWS else ".o"
@@ -120,16 +120,17 @@ def split_rule_line(line):
 class LinkSet(object):
     """一次构建的链接集合：目标 -> 它编译的器物 / 它链的库，器物 -> 它由哪份源码编出来。"""
 
-    def __init__(self, text, build_dir, objects, targets, executables, dependencies=None):
+    def __init__(self, text, build_dir, objects, targets, executables, dependencies=None, modules=None):
         self.text = text
         self.build_dir = build_dir
         self.objects = objects
         self.targets = targets
         self.executables = executables
         self._dependencies = dependencies
+        self._modules = modules
 
     @classmethod
-    def parse(cls, text, build_dir=None, dependencies=None):
+    def parse(cls, text, build_dir=None, dependencies=None, modules=None):
         build_dir = build_dir or BUILD_DIR
         objects = {}
         targets = {}
@@ -164,7 +165,7 @@ class LinkSet(object):
             entry["objects"] |= members
             if libraries:
                 entry["libraries"] = libraries
-        return cls(text, build_dir, objects, targets, executables, dependencies)
+        return cls(text, build_dir, objects, targets, executables, dependencies, modules)
 
     @classmethod
     def read(cls, build_dir=None):
@@ -176,7 +177,7 @@ class LinkSet(object):
         with open(path, encoding="utf-8", errors="replace") as handle:
             return cls.parse(handle.read(), build_dir or BUILD_DIR)
 
-    def copy(self, text=None, objects=None, targets=None, executables=None, dependencies=None):
+    def copy(self, text=None, objects=None, targets=None, executables=None, dependencies=None, modules=None):
         def cloned(table):
             return {name: dict(entry, objects=set(entry["objects"]), libraries=list(entry["libraries"]))
                     for name, entry in (table or {}).items()}
@@ -188,11 +189,12 @@ class LinkSet(object):
                        cloned_objects(objects if objects is not None else self.objects),
                        cloned(targets if targets is not None else self.targets),
                        cloned(executables if executables is not None else self.executables),
-                       dependencies if dependencies is not None else self._dependencies)
+                       dependencies if dependencies is not None else self._dependencies,
+                       modules if modules is not None else self._modules)
 
     def with_extra_lines(self, lines):
         extra = "\n" + "\n".join(["# injected by a counter-proof"] + list(lines)) + "\n"
-        return LinkSet.parse(self.text + extra, self.build_dir, self._dependencies)
+        return LinkSet.parse(self.text + extra, self.build_dir, self._dependencies, self._modules)
 
     def with_extra_unit(self, source, target):
         unit = source if os.path.isabs(source) else os.path.join(ROOT, source.replace("/", os.sep))
@@ -290,6 +292,22 @@ class LinkSet(object):
             if wanted not in {key(item) for item in headers}:
                 continue
             entry = self.objects.get(key(object_path))
+            if entry:
+                found.add(entry["target"])
+        return sorted(found)
+
+    def module_dependencies(self):
+        if self._modules is None:
+            graph = build_graph.BuildGraph(self.build_dir)
+            self._modules = graph.module_map(self.objects.keys())
+        return self._modules
+
+    def module_dependents(self, module):
+        found = set()
+        for object_path, record in self.module_dependencies().items():
+            if module not in record["requires"]:
+                continue
+            entry = self.objects.get(object_path)
             if entry:
                 found.add(entry["target"])
         return sorted(found)
