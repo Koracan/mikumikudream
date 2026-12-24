@@ -1,8 +1,5 @@
 module;
 
-#include <string>
-#include <vector>
-
 module mmdm.motion;
 
 namespace mmdm {

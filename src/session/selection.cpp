@@ -3,12 +3,10 @@ module;
 #include "core/env.h"
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
-#include <cstring>
 #include <cstddef>
 #include <string>
 #include <vector>
-#include <array>
+#include <utility>
 
 module mmdm.gizmo;
 

@@ -2,6 +2,7 @@ module;
 
 #include <string>
 #include <vector>
+#include <cstddef>
 
 module mmdm.host;
 

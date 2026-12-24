@@ -16,32 +16,19 @@ module;
 #include <thread>
 #include <utility>
 #include <vector>
-#include <optional>
-#include <array>
 #include <cstddef>
 #include <string_view>
-#include <concepts>
-#include <type_traits>
-#include <atomic>
-#include <condition_variable>
-#include <functional>
 #include <mutex>
-#include <span>
 
 module mmdm.operators;
 
 import mmdm.bake;
-import mmdm.crossings;
 import mmdm.data_sink;
 import mmdm.digest;
 import mmdm.edit;
-import mmdm.eval;
-import mmdm.gizmo;
 import mmdm.math;
 import mmdm.manifest;
-import mmdm.merkle;
 import mmdm.model;
-import mmdm.motion;
 import mmdm.operator_base;
 import mmdm.operator_values;
 import mmdm.session;

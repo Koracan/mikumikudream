@@ -6,10 +6,12 @@ module;
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
-#include <filesystem>
 #include <fstream>
 #include <string>
 #include <vector>
+#include <cmath>
+#include <ios>
+#include <iterator>
 
 module mmdm.vmd;
 

@@ -10,29 +10,15 @@ module;
 #include <string_view>
 #include <utility>
 #include <vector>
-#include <optional>
-#include <concepts>
-#include <type_traits>
-#include <atomic>
-#include <condition_variable>
-#include <functional>
-#include <memory>
-#include <mutex>
-#include <thread>
-#include <span>
 
 module mmdm.operators;
 
-import mmdm.crossings;
-import mmdm.edit;
 import mmdm.eval;
 import mmdm.gizmo;
 import mmdm.math;
-import mmdm.merkle;
 import mmdm.model;
 import mmdm.motion;
 import mmdm.operator_base;
-import mmdm.operator_gizmo;
 import mmdm.operator_values;
 import mmdm.session;
 import mmdm.text;

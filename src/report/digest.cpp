@@ -7,8 +7,6 @@ module;
 
 module mmdm.digest;
 
-import mmdm.sha256;
-
 namespace mmdm {
 
 DigestBuilder &DigestBuilder::text(const std::string &text) {

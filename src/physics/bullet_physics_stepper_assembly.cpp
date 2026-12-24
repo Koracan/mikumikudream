@@ -5,15 +5,11 @@ module;
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <cstdint>
-#include <cstdlib>
-#include <cstring>
 #include <memory>
-#include <set>
 #include <stdexcept>
-#include <string>
 #include <string_view>
 #include <vector>
+#include <utility>
 
 #include <btBulletDynamicsCommon.h>
 #include <BulletCollision/NarrowPhaseCollision/btVoronoiSimplexSolver.h>

@@ -10,7 +10,6 @@ module mmdm.crossings;
 
 import mmdm.types;
 import mmdm.math;
-import mmdm.cpu_render;
 import mmdm.eval;
 import mmdm.model;
 

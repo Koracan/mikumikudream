@@ -4,13 +4,18 @@ module;
 #include "core/env.h"
 #include "core/path_text.h"
 
-#include <cstdlib>
-
 #ifdef _WIN32
 #include <windows.h>
 #else
 #include <filesystem>
 #include <fstream>
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <ios>
+#include <string>
+#include <system_error>
+#include <vector>
 #include <unistd.h>
 #endif
 

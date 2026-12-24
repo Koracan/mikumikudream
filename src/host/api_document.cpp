@@ -10,10 +10,8 @@ module;
 
 module mmdm.host;
 
-import mmdm.gizmo;
 import mmdm.data_sink;
 import mmdm.operator_base;
-import mmdm.operator_values;
 import mmdm.operators;
 import mmdm.session;
 import mmdm.text;

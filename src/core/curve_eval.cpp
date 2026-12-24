@@ -1,7 +1,7 @@
 module;
 
-#include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 module mmdm.curve;
 

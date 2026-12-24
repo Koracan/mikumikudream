@@ -1,43 +1,15 @@
 module;
 
 #include <algorithm>
-#include <iterator>
 #include <stdexcept>
-#include <utility>
-#include <optional>
-#include <string>
 #include <vector>
-#include <array>
 #include <cstddef>
-#include <cstdint>
 #include <string_view>
-#include <concepts>
-#include <type_traits>
-#include <atomic>
-#include <condition_variable>
-#include <functional>
-#include <memory>
-#include <mutex>
-#include <thread>
-#include <span>
 
 module mmdm.operators;
 
-import mmdm.crossings;
-import mmdm.data_sink;
-import mmdm.edit;
-import mmdm.eval;
-import mmdm.gizmo;
-import mmdm.math;
-import mmdm.merkle;
-import mmdm.model;
-import mmdm.motion;
 import mmdm.operator_base;
-import mmdm.operator_values;
-import mmdm.session;
 import mmdm.text;
-import mmdm.types;
-import mmdm.physics;
 
 namespace mmdm {
 namespace operators {

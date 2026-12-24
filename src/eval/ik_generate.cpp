@@ -6,14 +6,13 @@ module;
 #include <vector>
 #include <cstddef>
 #include <iterator>
-#include <string_view>
+#include <utility>
 
 module mmdm.motion;
 
 import mmdm.text;
 import mmdm.types;
 import mmdm.math;
-import mmdm.eval;
 import mmdm.model;
 
 namespace mmdm {

@@ -1,29 +1,14 @@
 module;
 
 #include <utility>
-#include <cstddef>
-#include <cstdint>
 #include <string>
 #include <vector>
-#include <memory>
-#include <type_traits>
-#include <string_view>
-#include <chrono>
-#include <optional>
-#include <unordered_map>
-#include <tuple>
 
 module mmdm.session;
 
-import mmdm.cpu_render;
-import mmdm.data_sink;
-import mmdm.edit;
 import mmdm.gizmo;
 import mmdm.merkle;
-import mmdm.model;
 import mmdm.motion;
-import mmdm.persistent;
-import mmdm.text;
 import mmdm.types;
 import mmdm.display;
 import mmdm.editor_camera;

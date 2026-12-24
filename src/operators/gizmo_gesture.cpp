@@ -4,25 +4,10 @@ module;
 #include <string>
 #include <utility>
 #include <vector>
-#include <algorithm>
-#include <optional>
-#include <array>
-#include <cstdint>
-#include <string_view>
-#include <concepts>
-#include <type_traits>
-#include <atomic>
-#include <condition_variable>
-#include <functional>
-#include <memory>
-#include <mutex>
-#include <thread>
-#include <span>
+#include <cmath>
 
 module mmdm.operators;
 
-import mmdm.crossings;
-import mmdm.edit;
 import mmdm.eval;
 import mmdm.gizmo;
 import mmdm.math;
@@ -37,7 +22,6 @@ import mmdm.sha256;
 import mmdm.text;
 import mmdm.types;
 import mmdm.camera;
-import mmdm.data_sink;
 import mmdm.gesture_override;
 import mmdm.viewport;
 

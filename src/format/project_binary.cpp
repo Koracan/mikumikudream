@@ -8,6 +8,7 @@ module;
 #include <string_view>
 #include <utility>
 #include <vector>
+#include <cstddef>
 
 module mmdm.format;
 

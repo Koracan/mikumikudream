@@ -1,26 +1,14 @@
 module;
 
 #include <cstring>
-#include <cstdint>
-#include <string>
 #include <cstddef>
 #include <vector>
-#include <memory>
-#include <iterator>
-#include <string_view>
-#include <atomic>
-#include <condition_variable>
-#include <functional>
-#include <mutex>
-#include <thread>
-#include <utility>
 
 module mmdm.eval;
 
 import mmdm.types;
 import mmdm.math;
 import mmdm.cpu_render;
-import mmdm.motion;
 import mmdm.pose;
 
 namespace mmdm {

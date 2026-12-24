@@ -7,28 +7,12 @@ module;
 #include <string_view>
 #include <utility>
 #include <vector>
-#include <algorithm>
-#include <optional>
-#include <array>
-#include <concepts>
-#include <type_traits>
-#include <atomic>
-#include <condition_variable>
-#include <functional>
-#include <memory>
-#include <mutex>
-#include <thread>
-#include <span>
 
 module mmdm.operators;
 
-import mmdm.crossings;
 import mmdm.data_sink;
 import mmdm.digest;
 import mmdm.edit;
-import mmdm.eval;
-import mmdm.gizmo;
-import mmdm.math;
 import mmdm.merkle;
 import mmdm.model;
 import mmdm.motion;

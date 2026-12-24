@@ -2,29 +2,17 @@ module;
 
 #include "core/env.h"
 #include <algorithm>
-#include <cmath>
-#include <cstring>
 #include <memory>
-#include <optional>
 #include <utility>
-#include <cstdint>
 #include <string>
 #include <cstddef>
 #include <vector>
-#include <iterator>
-#include <string_view>
-#include <atomic>
-#include <condition_variable>
-#include <functional>
-#include <mutex>
-#include <thread>
 
 module mmdm.eval;
 
 import mmdm.types;
 import mmdm.math;
 import mmdm.text;
-import mmdm.cpu_render;
 import mmdm.motion;
 import mmdm.gesture_override;
 import mmdm.model;

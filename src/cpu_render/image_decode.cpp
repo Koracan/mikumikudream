@@ -1,12 +1,14 @@
 module;
 
 #include "core/path_text.h"
-#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <cstdint>
 #include <string>
 #include <vector>
+#include <cstddef>
+#include <initializer_list>
+#include <ios>
 
 module mmdm.cpu_render;
 

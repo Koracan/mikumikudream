@@ -4,8 +4,7 @@ module;
 #include <cstddef>
 #include <cstdint>
 #include <vector>
-#include <string>
-#include <functional>
+#include <utility>
 
 module mmdm.cpu_render;
 

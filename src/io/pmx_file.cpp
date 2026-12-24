@@ -3,11 +3,11 @@ module;
 #include "core/path_text.h"
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
-#include <filesystem>
 #include <fstream>
 #include <string>
 #include <vector>
+#include <cmath>
+#include <ios>
 
 module mmdm.pmx;
 

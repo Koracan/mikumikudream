@@ -1,13 +1,7 @@
 module;
 
-#include <charconv>
-#include <cmath>
 #include <cstddef>
-#include <cstdint>
-#include <cstring>
-#include <memory>
 #include <string>
-#include <string_view>
 
 module mmdm.text;
 

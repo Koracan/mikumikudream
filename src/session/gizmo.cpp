@@ -4,8 +4,6 @@ module;
 #include <algorithm>
 #include <limits>
 #include <cmath>
-#include <cstdlib>
-#include <cstring>
 #include <vector>
 #include <cstddef>
 #include <string>
@@ -13,12 +11,7 @@ module;
 
 module mmdm.gizmo;
 
-import mmdm.cpu_render;
-import mmdm.digest;
-import mmdm.edit;
-import mmdm.eval;
 import mmdm.math;
-import mmdm.model;
 import mmdm.motion;
 import mmdm.text;
 import mmdm.types;

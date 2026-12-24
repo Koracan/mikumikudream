@@ -8,28 +8,15 @@ module;
 #include <string>
 #include <utility>
 #include <vector>
-#include <optional>
-#include <array>
 #include <cstdint>
 #include <string_view>
-#include <concepts>
-#include <type_traits>
-#include <atomic>
-#include <condition_variable>
-#include <functional>
 #include <memory>
-#include <mutex>
-#include <thread>
 
 module mmdm.operators;
 
 import mmdm.crossings;
 import mmdm.data_sink;
-import mmdm.edit;
 import mmdm.eval;
-import mmdm.gizmo;
-import mmdm.math;
-import mmdm.merkle;
 import mmdm.model;
 import mmdm.motion;
 import mmdm.operator_base;

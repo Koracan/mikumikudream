@@ -1,11 +1,7 @@
 module;
 
-#include <cstdint>
 #include <string>
 #include <vector>
-#include <cstddef>
-#include <functional>
-#include <map>
 
 module mmdm.cpu_render;
 
