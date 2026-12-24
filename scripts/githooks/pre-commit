@@ -14,19 +14,13 @@ for state in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD; do
     if git rev-parse -q --verify "$state" >/dev/null 2>&1; then exit 0; fi
 done
 
-# 宿主工具问两处：先 PATH（终端里的 PATH 已被 mise 激活），再 mise 自己（从界面起的 git 拿到的是机器环境，
-# 那份 PATH 里 Windows 的 python.exe 应用执行别名会顶在真解释器前面，只会打印"找不到"并退出非零）。
+# 宿主工具只从 mise 解析出的真可执行文件里找（PATH 上的 mise shim 每次启动要多付半秒）。
 # 判据是答得出 --version：能执行、能报版本才算这个工具在。
 resolves() {
     [ -n "$1" ] && "$1" --version >/dev/null 2>&1
 }
 
 host_tool() {
-    candidate=$(command -v "$1" 2>/dev/null || true)
-    if resolves "$candidate"; then
-        printf '%s\n' "$candidate"
-        return 0
-    fi
     candidate=$(mise which "$1" 2>/dev/null || true)
     if resolves "$candidate"; then
         printf '%s\n' "$candidate"
@@ -37,16 +31,14 @@ host_tool() {
 
 format_tool=$(host_tool clang-format || true)
 if [ -z "$format_tool" ]; then
-    echo "[pre-commit] no clang-format answers --version; PATH gives '$(command -v clang-format 2>/dev/null || echo nothing)'," >&2
-    echo "[pre-commit] mise gives '$(mise which clang-format 2>/dev/null || echo nothing)' (this repository takes it from mise)." >&2
+    echo "[pre-commit] no clang-format answers --version; mise gives '$(mise which clang-format 2>/dev/null || echo nothing)' (this repository takes it from mise)." >&2
     echo "[pre-commit] refusing the commit: skipping formatting silently would let unformatted code through (git commit --no-verify bypasses this hook)." >&2
     exit 1
 fi
 
 lint_python=$(host_tool python || host_tool python3 || true)
 if [ -z "$lint_python" ]; then
-    echo "[pre-commit] no python answers --version; PATH gives '$(command -v python 2>/dev/null || echo nothing)'," >&2
-    echo "[pre-commit] mise gives '$(mise which python 2>/dev/null || echo nothing)' (this repository takes it from mise)." >&2
+    echo "[pre-commit] no python answers --version; mise gives '$(mise which python 2>/dev/null || echo nothing)' (this repository takes it from mise)." >&2
     echo "[pre-commit] refusing the commit: a missing rule-runner would pass every source silently (git commit --no-verify bypasses this hook)." >&2
     exit 1
 fi
@@ -64,25 +56,29 @@ for path in $paths; do
     esac
 done
 
-for path in $scope; do
-    [ -z "$path" ] && continue
-    if [ -n "$(git diff --name-only -- "$path")" ]; then
-        echo "[pre-commit] $path has unstaged changes; commit or stash them first." >&2
-        echo "[pre-commit] formatting it now would stage that other work too, and this hook only touches what the commit contains." >&2
+nl='
+'
+old_ifs=$IFS
+IFS=$nl
+set -- $scope
+IFS=$old_ifs
+
+if [ "$#" -gt 0 ]; then
+    unstaged=$(git diff --name-only -- "$@") || exit 1
+    if [ -n "$unstaged" ]; then
+        echo "[pre-commit] these staged files have unstaged changes; commit or stash them first:" >&2
+        printf '%s\n' "$unstaged" >&2
+        echo "[pre-commit] formatting them now would stage that other work too, and this hook only touches what the commit contains." >&2
         exit 1
     fi
-done
+fi
 
 changed=""
-for path in $scope; do
-    [ -z "$path" ] && continue
-    [ -f "$path" ] || continue
-    before=$(git hash-object -- "$path") || exit 1
-    "$format_tool" -i --style="file:$top/.clang-format" "$path" || exit 1
-    after=$(git hash-object -- "$path") || exit 1
-    [ "$before" != "$after" ] && changed="$changed $path"
-    git add --renormalize -- "$path" || exit 1
-done
+if [ "$#" -gt 0 ]; then
+    "$format_tool" -i --style="file:$top/.clang-format" "$@" || exit 1
+    changed=$(git diff --name-only -- "$@") || exit 1
+    git add --renormalize -- "$@" || exit 1
+fi
 
 # 两条源码卫生只有一份实现（scripts/lint/source_hygiene.py）：它自己挑文件，它跑不起来是红，不是跳过。
 # 它的 1 是"有命中"，别的非零是"判不了"：两句话一起说，等于把规则没跑说成源码违规。
@@ -103,5 +99,5 @@ if [ "$status" -ne 0 ]; then
     exit 1
 fi
 
-[ -n "$changed" ] && echo "[pre-commit] formatted and re-staged:$changed"
+[ -n "$changed" ] && echo "[pre-commit] formatted and re-staged: $(printf '%s' "$changed" | tr '\n' ' ')"
 exit 0
