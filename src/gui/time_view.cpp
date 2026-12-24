@@ -1,8 +1,7 @@
+import mmdm.text;
 #include "gui/time_view.h"
 
 #include "gui/language.h"
-
-#include "core/text_builder.h"
 
 #include <QtCore/QTimer>
 
@@ -770,3 +769,4 @@ std::string TimeView::time_text() const {
 
 }
 }
+#include "moc_time_view.cpp"

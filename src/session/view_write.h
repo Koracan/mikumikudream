@@ -1,5 +1,6 @@
 #pragma once
 
+import mmdm.types;
 #include "session/gizmo.h"
 #include "session/view.h"
 

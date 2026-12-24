@@ -1,8 +1,9 @@
 #pragma once
 
+import mmdm.types;
+import mmdm.math;
 #include "core/model_asset.h"
 #include "core/camera.h"
-#include "core/math.h"
 
 #include <cstddef>
 #include <iterator>

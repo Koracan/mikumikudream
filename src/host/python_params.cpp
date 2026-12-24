@@ -1,6 +1,6 @@
+import mmdm.text;
 #include "host/python_params.h"
 
-#include "core/text_builder.h"
 #include "operators/operator.h"
 #include "operators/text_lists.h"
 

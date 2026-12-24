@@ -1,3 +1,5 @@
+import mmdm.types;
+import mmdm.text;
 #include "core/project_value.h"
 #include "operators/answer.h"
 #include "operators/door_internal.h"

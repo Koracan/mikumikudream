@@ -1,3 +1,4 @@
+import mmdm.text;
 #include "gui/window.h"
 
 #include "gui/keymap.h"
@@ -5,7 +6,6 @@
 #include "gui/variant_sink.h"
 
 #include "core/editor_camera.h"
-#include "core/text_builder.h"
 #include "operators/operator.h"
 #include "operators/text_lists.h"
 

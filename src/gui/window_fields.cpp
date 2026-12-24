@@ -1,9 +1,9 @@
+import mmdm.text;
 #include "gui/window.h"
 
 #include "gui/curve_section.h"
 #include "gui/panel_fields.h"
 
-#include "core/text_builder.h"
 #include "io/data_sink.h"
 #include "operators/calls.h"
 

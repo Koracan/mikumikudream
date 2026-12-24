@@ -1,7 +1,8 @@
 #pragma once
 
+import mmdm.types;
+import mmdm.math;
 #include "cpu_render/vertex_format.h"
-#include "core/math.h"
 
 #include <cstddef>
 #include <cstdint>

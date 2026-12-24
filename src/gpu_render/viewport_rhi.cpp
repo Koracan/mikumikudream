@@ -1,6 +1,6 @@
+import mmdm.text;
 #include "gpu_render/viewport_rhi.h"
 #include "core/env.h"
-#include "core/text_builder.h"
 
 #include <QtGui/QVulkanInstance>
 

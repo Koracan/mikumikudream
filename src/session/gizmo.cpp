@@ -1,8 +1,10 @@
+import mmdm.types;
+import mmdm.math;
+import mmdm.text;
 #include "session/gizmo.h"
 #include "core/env.h"
 
 #include "core/camera.h"
-#include "core/text_builder.h"
 #include "report/digest.h"
 
 #include <algorithm>

@@ -1,8 +1,8 @@
 #pragma once
 
+import mmdm.math;
 #include "core/display_options.h"
 #include "cpu_render/renderer.h"
-#include "core/math.h"
 
 #include <vector>
 

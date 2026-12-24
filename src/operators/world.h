@@ -1,5 +1,6 @@
 #pragma once
 
+import mmdm.types;
 #include "core/physics_report.h"
 #include "eval/world_walk.h"
 #include "session/edit_data.h"

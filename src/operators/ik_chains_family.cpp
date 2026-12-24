@@ -1,3 +1,5 @@
+import mmdm.types;
+import mmdm.text;
 #include "core/edit_values.h"
 #include "core/gesture_override.h"
 #include "core/model_asset.h"

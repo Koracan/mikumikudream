@@ -1,3 +1,4 @@
+import mmdm.text;
 #include "host/python_script.h"
 #include "host/python_script_internal.h"
 
@@ -10,7 +11,6 @@
 
 #include "core/app_paths.h"
 #include "core/path_text.h"
-#include "core/text_builder.h"
 #include "operators/answer.h"
 #include "runtime/data_dirs.h"
 #include "runtime/process_log.h"

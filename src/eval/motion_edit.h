@@ -2,6 +2,7 @@
 
 #pragma once
 
+import mmdm.types;
 #include "core/model_asset.h"
 #include "eval/ik_chains.h"
 

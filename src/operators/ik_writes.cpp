@@ -1,3 +1,5 @@
+import mmdm.types;
+import mmdm.text;
 #include "eval/ik_chains.h"
 #include "eval/motion_edit.h"
 #include "operators/answer.h"

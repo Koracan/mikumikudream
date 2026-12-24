@@ -1,8 +1,10 @@
-#pragma once
+module;
 
 #include <cstdint>
 
-namespace mmdm {
+export module mmdm.types;
+
+export namespace mmdm {
 
 struct Vec2 {
     float x = 0.0f, y = 0.0f;

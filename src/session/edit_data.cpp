@@ -1,3 +1,4 @@
+import mmdm.types;
 #include "session/edit_data.h"
 
 #include <utility>

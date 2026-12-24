@@ -1,3 +1,4 @@
+import mmdm.types;
 #include "gui/projection_readings.h"
 
 namespace mmdm {

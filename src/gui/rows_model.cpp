@@ -1,3 +1,4 @@
+import mmdm.types;
 #include "gui/rows_model.h"
 
 #include "gui/language.h"
@@ -312,3 +313,4 @@ void RowsModel::set_expanded(const values::RowIdentity &identity, bool on) {
 
 }
 }
+#include "moc_rows_model.cpp"

@@ -1,5 +1,6 @@
+import mmdm.types;
+import mmdm.text;
 #include "core/model_asset.h"
-#include "core/text_builder.h"
 
 namespace mmdm {
 

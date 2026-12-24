@@ -1,9 +1,9 @@
+import mmdm.text;
 #include "gui/viewport.h"
 
 #include "gui/window.h"
 
 #include "gui/variant_sink.h"
-#include "core/text_builder.h"
 #include "operators/operator.h"
 
 #include <QtQuick/QQuickWindow>

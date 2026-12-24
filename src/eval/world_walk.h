@@ -1,5 +1,6 @@
 #pragma once
 
+import mmdm.types;
 #include "core/evaluation_model_sources.h"
 #include "core/gesture_override.h"
 #include "core/physics_profile.h"

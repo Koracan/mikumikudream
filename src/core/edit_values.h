@@ -1,9 +1,9 @@
 #pragma once
 
+import mmdm.types;
 #include "core/external_parent.h"
 #include "core/persistent_key_map.h"
 #include "core/persistent_vector.h"
-#include "core/key_types.h"
 
 #include <cstddef>
 #include <cstdint>

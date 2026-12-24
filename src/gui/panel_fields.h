@@ -1,9 +1,9 @@
 #pragma once
 
+import mmdm.text;
 #include "eval/camera_components.h"
 #include "eval/pose_components.h"
 
-#include "core/text_builder.h"
 #include "operators/text_lists.h"
 
 #include <cstddef>

@@ -1,3 +1,4 @@
+import mmdm.types;
 #include "physics/master_bone.h"
 
 #include "mmd/names.h"

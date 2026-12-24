@@ -1,6 +1,7 @@
+import mmdm.types;
+import mmdm.text;
 #include "eval/ik_chains.h"
 
-#include "core/text_builder.h"
 #include "eval/ik_cli_text.h"
 #include "eval/ik_derive.h"
 #include "eval/motion_edit.h"

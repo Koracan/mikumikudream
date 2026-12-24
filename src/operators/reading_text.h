@@ -1,5 +1,7 @@
 #pragma once
 
+import mmdm.types;
+import mmdm.math;
 #include "core/merkle.h"
 #include "session/app_state.h"
 #include "session/gizmo.h"

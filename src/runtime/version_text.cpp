@@ -1,5 +1,5 @@
+import mmdm.text;
 #include "runtime/version_text.h"
-#include "core/text_builder.h"
 #include "mmdm_version.h"
 
 #include <string>

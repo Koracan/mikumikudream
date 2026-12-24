@@ -1,3 +1,4 @@
+import mmdm.text;
 #include "gui/platform.h"
 
 #include <QtCore/QByteArray>
@@ -12,7 +13,6 @@
 #include <vector>
 
 #include "core/app_paths.h"
-#include "core/text_builder.h"
 #include "runtime/process_log.h"
 
 namespace mmdm {

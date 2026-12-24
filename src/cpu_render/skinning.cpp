@@ -1,3 +1,5 @@
+import mmdm.types;
+import mmdm.math;
 #include "cpu_render/skinning.h"
 #include "cpu_render/vertex_format.h"
 

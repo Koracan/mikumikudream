@@ -1,9 +1,10 @@
 #pragma once
 
+import mmdm.types;
+import mmdm.math;
 #include "core/model_asset.h"
 #include "core/camera.h"
 #include "core/gesture_override.h"
-#include "core/math.h"
 #include "eval/ik_apply.h"
 #include "eval/ik_chains.h"
 #include "eval/skeleton_evaluator.h"

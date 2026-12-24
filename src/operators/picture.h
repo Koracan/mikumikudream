@@ -1,7 +1,8 @@
 #pragma once
 
+import mmdm.types;
+import mmdm.text;
 #include "session/edit_data.h"
-#include "core/text_builder.h"
 #include "core/viewport_site.h"
 #include "operators/operator.h"
 

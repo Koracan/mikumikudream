@@ -1,5 +1,6 @@
 #pragma once
 
+import mmdm.types;
 #include "gui/curve_reading.h"
 #include "gui/properties_panel.h"
 #include "gui/rows_model.h"

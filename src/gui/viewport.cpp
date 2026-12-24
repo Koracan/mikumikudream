@@ -1,11 +1,12 @@
+import mmdm.types;
+import mmdm.math;
+import mmdm.text;
 #include "gui/viewport.h"
 #include "gui/gizmo_layer.h"
 
 #include "gui/window.h"
 
 #include "cpu_render/raster.h"
-#include "core/math.h"
-#include "core/text_builder.h"
 #include "operators/text_lists.h"
 #include "session/phase_ledger.h"
 
@@ -523,3 +524,4 @@ void ViewportRenderer::render(QRhiCommandBuffer *cb) {
 
 }
 }
+#include "moc_viewport.cpp"

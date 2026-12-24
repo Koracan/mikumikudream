@@ -1,5 +1,6 @@
 #pragma once
 
+import mmdm.types;
 #include "session/edit_data.h"
 #include "session/external_parent.h"
 

@@ -1,3 +1,4 @@
+import mmdm.types;
 #include "physics/physics_stepper_impl.h"
 
 #include "core/curve_eval.h"

@@ -1,3 +1,5 @@
+import mmdm.types;
+import mmdm.text;
 #include "session/edit_data_write.h"
 #include "core/model_asset.h"
 #include "operators/answer.h"
@@ -6,8 +8,6 @@
 #include "operators/operator.h"
 #include "operators/values.h"
 #include "operators/write_gates.h"
-#include "core/text_builder.h"
-#include "io/text_spelling.h"
 #include "session/selection.h"
 #include "session/view_write.h"
 

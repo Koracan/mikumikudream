@@ -1,6 +1,6 @@
+import mmdm.types;
+import mmdm.text;
 #include "session/view.h"
-
-#include "core/text_builder.h"
 
 #include <utility>
 

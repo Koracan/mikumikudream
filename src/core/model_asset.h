@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/key_types.h"
+import mmdm.types;
 #include "core/edit_values.h"
 
 #include <array>

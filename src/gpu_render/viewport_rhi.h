@@ -1,7 +1,6 @@
 #pragma once
 
-#include "core/text_builder.h"
-
+import mmdm.text;
 #include <rhi/qrhi.h>
 
 #include <memory>

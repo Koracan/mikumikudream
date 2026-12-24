@@ -1,7 +1,8 @@
+import mmdm.types;
+import mmdm.math;
+import mmdm.text;
 #include "core/gesture_override.h"
-#include "core/math.h"
 #include "core/model_asset.h"
-#include "core/text_builder.h"
 #include "eval/motion_edit.h"
 #include "operators/answer.h"
 #include "operators/edit_writes_internal.h"

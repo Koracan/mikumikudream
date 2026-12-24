@@ -1,7 +1,8 @@
+import mmdm.types;
+import mmdm.text;
 #include "io/pmx_reader.h"
 
 #include "core/path_text.h"
-#include "core/text_builder.h"
 #include "io/nanoem_support.h"
 
 #include <atomic>

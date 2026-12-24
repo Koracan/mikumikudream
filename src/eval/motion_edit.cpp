@@ -1,10 +1,11 @@
+import mmdm.types;
+import mmdm.math;
 #include "eval/motion_edit.h"
 
 #include "core/value_doors.h"
 #include "eval/vmd_draft.h"
 
 #include "eval/ik_pose.h"
-#include "core/math.h"
 #include "eval/motion_sampler.h"
 
 #include <algorithm>

@@ -1,4 +1,10 @@
-#include "core/math.h"
+module;
+
+#include <cmath>
+
+module mmdm.math;
+
+import mmdm.types;
 
 namespace mmdm {
 

@@ -1,3 +1,4 @@
+import mmdm.text;
 #include "gui/window_gesture.h"
 
 #include "gui/platform.h"
@@ -8,7 +9,6 @@
 
 #include "host/control_port.h"
 #include "host/control_port_declaration.h"
-#include "core/text_builder.h"
 #include "mmdm_version.h"
 #include "operators/answer.h"
 #include "runtime/data_dirs.h"

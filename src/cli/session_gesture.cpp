@@ -1,11 +1,10 @@
+import mmdm.text;
 #include "cli/session_gesture.h"
 
 #include "core/env.h"
 #include "host/control_port.h"
 #include "host/control_port_declaration.h"
 #include "host/session_host.h"
-#include "core/json_writer.h"
-#include "core/text_builder.h"
 #include "io/json_reader.h"
 #include "operators/answer.h"
 #include "runtime/data_dirs.h"

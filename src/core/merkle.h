@@ -1,7 +1,6 @@
 #pragma once
 
-#include "core/key_types.h"
-
+import mmdm.types;
 #include <array>
 #include <cstddef>
 #include <cstdint>

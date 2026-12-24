@@ -1,5 +1,7 @@
 #pragma once
 
+import mmdm.types;
+import mmdm.math;
 #include "core/gesture_override.h"
 #include "core/pose_set.h"
 #include "eval/binding_chain.h"

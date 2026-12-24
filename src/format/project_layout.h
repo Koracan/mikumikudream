@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/key_types.h"
+import mmdm.types;
 #include "core/model_asset.h"
 #include "core/project_value.h"
 #include "format/project_codec.h"

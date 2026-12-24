@@ -1,7 +1,7 @@
 #pragma once
 
+import mmdm.types;
 #include "core/edit_values.h"
-#include "core/key_types.h"
 #include "core/merkle.h"
 #include "core/persistent_key_map.h"
 #include "core/persistent_vector.h"

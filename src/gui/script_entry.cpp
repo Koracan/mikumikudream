@@ -1,9 +1,9 @@
+import mmdm.text;
 #include "gui/script_entry.h"
 
 #include "gui/platform.h"
 #include "gui/window.h"
 
-#include "core/text_builder.h"
 #include "gpu_render/viewport_rhi.h"
 #include "host/python_script.h"
 #include "operators/answer.h"

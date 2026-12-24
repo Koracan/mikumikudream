@@ -1,7 +1,5 @@
 # clangd 只认编译数据库：它由 CMake configure 写在仓库根的 build/。
 CompileFlags:
   CompilationDatabase: build
-  # 数据库里的 argv[0] 是 cl.exe；按 clang-cl 解释 MSVC 风格 flag。
-  Compiler: clang-cl
-  Add:
-    - --target=x86_64-pc-windows-msvc
+  # 数据库里的 argv[0] 是 clang++；按 GNU 风格 flag 解释。
+  Compiler: clang++

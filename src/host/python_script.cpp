@@ -1,3 +1,4 @@
+import mmdm.text;
 #include "host/python_script.h"
 #include "host/python_script_internal.h"
 #include "host/python_script_result.h"
@@ -8,7 +9,6 @@
 #include <vector>
 
 #include "core/app_paths.h"
-#include "core/text_builder.h"
 #include "operators/answer.h"
 
 #include <Python.h>

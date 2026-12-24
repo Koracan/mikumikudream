@@ -1,5 +1,6 @@
 #pragma once
 
+import mmdm.types;
 #include "core/edit_values.h"
 #include "core/physics_profile.h"
 #include "core/switch.h"

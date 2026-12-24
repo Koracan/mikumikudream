@@ -1,3 +1,5 @@
+import mmdm.text;
+import mmdm.types;
 #include "bake/engine.h"
 #include "session/edit_data.h"
 #include "core/export_report.h"
@@ -17,8 +19,6 @@
 #include "operators/values.h"
 #include "report/digest.h"
 #include "report/manifest.h"
-#include "core/text_builder.h"
-#include "io/text_spelling.h"
 
 #include <algorithm>
 #include <cstdint>

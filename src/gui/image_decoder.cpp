@@ -1,6 +1,5 @@
+import mmdm.text;
 #include "gui/image_decoder.h"
-
-#include "core/text_builder.h"
 
 #include <QtCore/QString>
 #include <QtGui/QImage>

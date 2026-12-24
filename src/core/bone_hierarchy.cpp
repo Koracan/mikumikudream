@@ -1,3 +1,5 @@
+import mmdm.types;
+import mmdm.math;
 #include "core/bone_hierarchy.h"
 
 namespace mmdm {

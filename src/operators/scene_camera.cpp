@@ -1,3 +1,5 @@
+import mmdm.types;
+import mmdm.math;
 #include "operators/scene_camera.h"
 
 #include "eval/motion_sampler.h"

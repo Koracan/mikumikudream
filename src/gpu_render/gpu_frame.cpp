@@ -1,6 +1,6 @@
+import mmdm.text;
 #include "gpu_render/gpu_frame.h"
 
-#include "core/text_builder.h"
 #include "gpu_render/offscreen_frame.h"
 
 #include <string>

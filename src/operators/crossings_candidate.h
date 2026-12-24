@@ -1,5 +1,7 @@
 #pragma once
 
+import mmdm.types;
+import mmdm.math;
 #include "core/model_asset.h"
 #include "eval/crossings_frame.h"
 #include "eval/crossings_kernel.h"

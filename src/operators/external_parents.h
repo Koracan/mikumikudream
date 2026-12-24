@@ -1,5 +1,6 @@
 #pragma once
 
+import mmdm.types;
 #include "operators/reading_text.h"
 
 #include <cstddef>

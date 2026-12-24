@@ -1,6 +1,6 @@
+import mmdm.types;
+import mmdm.math;
 #include "bake/bake_keys.h"
-
-#include "core/math.h"
 
 #include <algorithm>
 #include <cmath>

@@ -1,5 +1,5 @@
+import mmdm.text;
 #include "io/json_reader.h"
-#include "core/text_builder.h"
 #include "operators/answer.h"
 #include "operators/door_internal.h"
 #include "operators/operator.h"

@@ -1,9 +1,10 @@
+import mmdm.types;
+import mmdm.text;
 #include "operators/edit_writes_internal.h"
 
 #include "session/edit_data_write.h"
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
-#include "core/text_builder.h"
 #include "operators/scene_camera.h"
 #include "operators/door_internal.h"
 #include "operators/values.h"

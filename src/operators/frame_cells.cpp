@@ -1,6 +1,5 @@
+import mmdm.text;
 #include "operators/frame_cells.h"
-
-#include "core/text_builder.h"
 
 #include <string>
 

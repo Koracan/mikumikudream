@@ -1,11 +1,12 @@
+import mmdm.text;
+import mmdm.types;
+import mmdm.math;
 #include "bake/engine.h"
 
 #include "bake/bake_keys.h"
 #include "bake/bake_plan.h"
 #include "core/evaluation_model_sources.h"
 #include "core/file_ops.h"
-#include "core/json_writer.h"
-#include "core/math.h"
 #include "core/model_asset.h"
 #include "core/path_text.h"
 #include "core/progress.h"
@@ -13,7 +14,6 @@
 #include "eval/motion_sampler.h"
 #include "eval/world_walk.h"
 #include "io/pmx_reader.h"
-#include "io/text_spelling.h"
 #include "io/vmd_file.h"
 #include "mmdm_version.h"
 #include "physics/master_bone.h"
@@ -160,7 +160,7 @@ std::string non_finite_eval_error(const EvalOutput &out, const char *pass) {
         .integer(out.non_finite_values)
         .literal(" non-finite value(s) in this pass. The bake STOPS here and writes NO product: a non-finite pose "
                  "must not be laundered into one (the baked VMD would carry NaN float bytes, and every JSON number "
-                 "printer turns a non-finite value into a silent 0 -- see src/core/json_writer.cpp). Fix the input "
+                 "printer turns a non-finite value into a silent 0 -- see src/core/text.cppm). Fix the input "
                  "asset (or the model/motion/profile) and bake again");
     return text.take();
 }

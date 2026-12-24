@@ -1,10 +1,10 @@
+import mmdm.types;
 #include "gui/window.h"
 
 #include "gui/curve_section.h"
 #include "gui/language.h"
 #include "gui/properties_panel.h"
 
-#include "core/key_types.h"
 #include "eval/motion_edit.h"
 #include "io/data_sink.h"
 #include "operators/answer.h"

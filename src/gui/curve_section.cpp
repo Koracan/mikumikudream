@@ -1,10 +1,10 @@
+import mmdm.text;
 #include "gui/curve_section.h"
 
 #include "gui/language.h"
 
 #include "core/curve_eval.h"
 #include "core/curve_geometry.h"
-#include "core/text_builder.h"
 #include "eval/motion_sampler.h"
 
 #include <QtCore/QString>
@@ -559,3 +559,4 @@ void CurveSection::release_at(double x, double y) {
 
 }
 }
+#include "moc_curve_section.cpp"

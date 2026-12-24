@@ -1,8 +1,8 @@
+import mmdm.text;
 #include "operators/bytes_on_disk.h"
 
 #include "core/file_ops.h"
 #include "core/path_text.h"
-#include "core/text_builder.h"
 #include "io/text_encoding.h"
 
 #include <filesystem>

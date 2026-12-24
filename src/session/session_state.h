@@ -1,5 +1,6 @@
 #pragma once
 
+import mmdm.types;
 #include "core/model_asset.h"
 #include "io/data_sink.h"
 

@@ -1,7 +1,6 @@
 #pragma once
 
-#include "core/key_types.h"
-
+import mmdm.types;
 namespace mmdm {
 
 //   The one cubic the keys and the pre-roll curve share: (0,0), the curve's two control points and (1,1), each quantised

@@ -1,6 +1,6 @@
+import mmdm.types;
+import mmdm.math;
 #include "io/vmd_camera.h"
-
-#include "core/math.h"
 
 namespace mmdm {
 namespace io {

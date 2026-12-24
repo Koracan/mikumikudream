@@ -1,6 +1,6 @@
+import mmdm.text;
 #include "cli/script_entry.h"
 
-#include "core/text_builder.h"
 #include "host/python_script.h"
 #include "host/session_host.h"
 #include "operators/answer.h"

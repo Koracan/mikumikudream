@@ -1,3 +1,5 @@
+import mmdm.text;
+import mmdm.types;
 #include "core/app_paths.h"
 #include "session/edit_data.h"
 #include "core/export_report.h"
@@ -22,8 +24,6 @@
 #include "format/project_format.h"
 #include "operators/project_file.h"
 #include "operators/text_lists.h"
-#include "core/text_builder.h"
-#include "io/text_spelling.h"
 
 #include <algorithm>
 #include <cstddef>

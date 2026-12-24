@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/key_types.h"
+import mmdm.types;
 #include "core/merkle.h"
 #include "core/physics_report.h"
 

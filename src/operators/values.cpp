@@ -1,6 +1,5 @@
+import mmdm.text;
 #include "operators/values.h"
-
-#include "core/text_builder.h"
 
 #include "operators/derived_store.h"
 #include "operators/text_lists.h"

@@ -360,3 +360,4 @@ void ToastStack::forget(int id) {
 
 }
 }
+#include "moc_toasts.cpp"

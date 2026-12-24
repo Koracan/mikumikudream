@@ -1,8 +1,7 @@
+import mmdm.text;
 #include "cpu_render/renderer_registry.h"
 
 #include "cpu_render/raster.h"
-
-#include "core/text_builder.h"
 
 namespace mmdm {
 namespace cpu_render {

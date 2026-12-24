@@ -1,8 +1,8 @@
+import mmdm.text;
 #include "operators/crossings_candidate.h"
 
 #include "core/bone_hierarchy.h"
 #include "core/gesture_override.h"
-#include "core/text_builder.h"
 #include "eval/append_source.h"
 #include "eval/skinning.h"
 #include "operators/derived_store.h"

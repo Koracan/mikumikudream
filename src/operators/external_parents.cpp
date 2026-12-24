@@ -1,3 +1,5 @@
+import mmdm.types;
+import mmdm.text;
 #include "operators/external_parents.h"
 #include "core/edit_values.h"
 #include "core/external_parent.h"

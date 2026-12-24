@@ -1,3 +1,4 @@
+import mmdm.text;
 #include "host/control_port_declaration.h"
 
 #include <string>

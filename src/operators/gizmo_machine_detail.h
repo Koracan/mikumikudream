@@ -1,5 +1,7 @@
 #pragma once
 
+import mmdm.types;
+import mmdm.math;
 #include "session/edit_data.h"
 #include "core/model_asset.h"
 #include "core/viewport_site.h"

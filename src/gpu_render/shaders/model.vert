@@ -54,7 +54,7 @@ mat4 bone_matrix(int bone) {
                 vec4(r0.w, r1.w, r2.w, r3.w));
 }
 
-//   core/math.h 那几个四元数运算的同一份算式：矩阵转四元数（按迹分四支）、单位化、slerp、绕四元数转。
+//   core/math.cppm 那几个四元数运算的同一份算式：矩阵转四元数（按迹分四支）、单位化、slerp、绕四元数转。
 vec4 quat_from_matrix(mat4 m) {
     const float trace = m[0][0] + m[1][1] + m[2][2];
     vec4 q;

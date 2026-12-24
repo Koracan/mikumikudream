@@ -1,11 +1,10 @@
+import mmdm.text;
 #include "host/control_port.h"
 #include "core/env.h"
 #include "core/stop_request.h"
 
 #include "host/control_port_declaration.h"
 #include "host/python_script.h"
-#include "core/json_writer.h"
-#include "core/text_builder.h"
 #include "io/json_reader.h"
 #include "operators/answer.h"
 

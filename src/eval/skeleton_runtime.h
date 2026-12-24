@@ -1,8 +1,9 @@
 #pragma once
 
+import mmdm.types;
+import mmdm.math;
 #include "core/evaluation_model_sources.h"
 #include "core/gesture_override.h"
-#include "core/math.h"
 #include "core/model_asset.h"
 #include "core/pose_set.h"
 #include "cpu_render/material_segment.h"

@@ -1,8 +1,7 @@
+import mmdm.text;
 #include "gui/window.h"
 
 #include "core/app_paths.h"
-#include "core/json_writer.h"
-#include "core/text_builder.h"
 
 #include <cstdio>
 

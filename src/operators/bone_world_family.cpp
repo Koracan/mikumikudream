@@ -1,6 +1,7 @@
+import mmdm.types;
+import mmdm.math;
+import mmdm.text;
 #include "core/edit_values.h"
-#include "core/math.h"
-#include "core/text_builder.h"
 #include "operators/answer.h"
 #include "operators/gesture_writes.h"
 #include "operators/door_internal.h"

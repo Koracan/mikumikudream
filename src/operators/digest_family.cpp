@@ -1,5 +1,5 @@
+import mmdm.text;
 #include "core/switch.h"
-#include "core/text_builder.h"
 #include "operators/answer.h"
 #include "operators/door_internal.h"
 #include "operators/text_lists.h"

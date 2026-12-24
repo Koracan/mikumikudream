@@ -1,6 +1,5 @@
+import mmdm.text;
 #include "gui/language.h"
-
-#include "core/text_builder.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDir>

@@ -1,6 +1,6 @@
+import mmdm.text;
 #include "io/text_encoding.h"
 
-#include "core/text_builder.h"
 #include "io/byte_sink.h"
 
 #include <cstring>

@@ -1,3 +1,6 @@
+import mmdm.types;
+import mmdm.math;
+import mmdm.text;
 #include "core/gesture_override.h"
 #include "eval/ik_apply.h"
 #include "eval/ik_chains.h"

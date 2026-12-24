@@ -1,3 +1,4 @@
+import mmdm.types;
 #include "operators/reading_text.h"
 
 namespace mmdm {

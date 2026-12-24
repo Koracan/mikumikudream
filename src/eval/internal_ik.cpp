@@ -1,8 +1,10 @@
+import mmdm.types;
+import mmdm.math;
+import mmdm.text;
 #include "eval/internal_ik.h"
 
 #include "core/bone_hierarchy.h"
 #include "core/env.h"
-#include "core/text_builder.h"
 
 #include <algorithm>
 #include <atomic>

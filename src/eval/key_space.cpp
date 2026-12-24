@@ -1,3 +1,5 @@
+import mmdm.types;
+import mmdm.math;
 #include "eval/key_space.h"
 
 namespace mmdm {

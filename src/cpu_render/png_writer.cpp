@@ -1,7 +1,7 @@
+import mmdm.text;
 #include "cpu_render/png_writer.h"
 
 #include "core/path_text.h"
-#include "core/text_builder.h"
 
 #include <array>
 #include <cstddef>

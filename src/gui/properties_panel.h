@@ -1,5 +1,6 @@
 #pragma once
 
+import mmdm.types;
 #include "gui/curve_reading.h"
 #include "gui/panel_fields.h"
 #include "gui/projection_readings.h"

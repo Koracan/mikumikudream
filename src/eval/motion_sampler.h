@@ -1,10 +1,11 @@
 #pragma once
 
+import mmdm.types;
+import mmdm.math;
 #include "core/curve_eval.h"
 #include "core/model_asset.h"
 #include "core/camera.h"
 #include "core/gesture_override.h"
-#include "core/math.h"
 
 #include <cstddef>
 #include <cstdint>

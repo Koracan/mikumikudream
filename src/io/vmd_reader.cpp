@@ -1,6 +1,6 @@
+import mmdm.text;
 #include "io/vmd_reader.h"
 
-#include "core/text_builder.h"
 #include "io/vmd_camera.h"
 
 #include "io/nanoem_support.h"

@@ -1,7 +1,7 @@
+import mmdm.text;
 #include "eval/skeleton_runtime.h"
 
 #include "core/bone_hierarchy.h"
-#include "core/text_builder.h"
 #include "eval/append_source.h"
 #include "eval/evaluation_cells.h"
 #include "eval/material_morph.h"

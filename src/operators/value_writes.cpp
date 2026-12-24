@@ -1,3 +1,5 @@
+import mmdm.types;
+import mmdm.text;
 #include "operators/edit_writes_internal.h"
 #include "operators/door_internal.h"
 
@@ -9,7 +11,6 @@
 #include "operators/text_lists.h"
 #include "operators/values.h"
 #include "physics/physics_profile_load.h"
-#include "io/text_spelling.h"
 
 #include <array>
 #include <cmath>

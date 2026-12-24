@@ -1,3 +1,4 @@
+import mmdm.types;
 #include "core/external_parent.h"
 
 namespace mmdm {

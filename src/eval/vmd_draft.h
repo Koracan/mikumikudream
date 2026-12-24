@@ -1,5 +1,6 @@
 #pragma once
 
+import mmdm.types;
 #include "core/edit_values.h"
 #include "io/vmd_file.h"
 

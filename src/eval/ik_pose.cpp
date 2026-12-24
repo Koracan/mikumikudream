@@ -1,7 +1,8 @@
+import mmdm.types;
+import mmdm.text;
 #include "eval/ik_pose.h"
 
 #include "core/bone_hierarchy.h"
-#include "core/text_builder.h"
 #include "eval/ik_cli_text.h"
 
 #include <algorithm>

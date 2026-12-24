@@ -1,8 +1,7 @@
+import mmdm.text;
 #include "format/project_format.h"
 
 #include "format/project_layout.h"
-#include "core/json_writer.h"
-#include "core/text_builder.h"
 
 #include <charconv>
 #include <cmath>

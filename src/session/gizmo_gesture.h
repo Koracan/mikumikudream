@@ -1,5 +1,7 @@
 #pragma once
 
+import mmdm.types;
+import mmdm.math;
 #include "core/camera.h"
 #include "core/gesture_override.h"
 #include "session/gizmo.h"

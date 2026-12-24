@@ -1,8 +1,8 @@
+import mmdm.text;
 #include "gui/keymap.h"
 
 #include "gui/window.h"
 
-#include "core/text_builder.h"
 #include "operators/calls.h"
 
 #include <QtCore/QKeyCombination>

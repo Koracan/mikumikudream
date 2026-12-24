@@ -1,3 +1,4 @@
+import mmdm.types;
 #include "core/curve_eval.h"
 
 #include <algorithm>
