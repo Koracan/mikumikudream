@@ -254,7 +254,7 @@ QVariantMap MainWindow::press_key(const QString &key, bool ctrl, bool shift, boo
     if (alt)
         modifiers |= Qt::AltModifier;
     const std::string focus_before = focus_name();
-    const std::string command_before = last_answer_command();
+    const std::optional<operators::OperatorId> command_before = last_answer_command_id();
     //   The press goes to the window, not to the item that holds the keyboard: the window's own delivery (the focused
     //   item first, then up the item chain) is the one a real key takes, so a call is a stand-in for a press.
     QKeyEvent press(QEvent::KeyPress, code, modifiers, typed_text_of(code, shift));
@@ -262,15 +262,17 @@ QVariantMap MainWindow::press_key(const QString &key, bool ctrl, bool shift, boo
     //   The two cells below read the window's one key table, not what this press happened to do: a combination the
     //   table names is bound whether or not the item that holds the keyboard took the press for itself.
     const KeyRow *row = find_a_key_row(code, ctrl, shift, alt);
-    const std::string command_after = last_answer_command();
+    const std::optional<operators::OperatorId> command_after = last_answer_command_id();
     facts.insert(QStringLiteral("key"), key);
     facts.insert(QStringLiteral("focus_before"), QString::fromStdString(focus_before));
     facts.insert(QStringLiteral("focus_after"), QString::fromStdString(focus_name()));
     facts.insert(QStringLiteral("bound"), row != nullptr);
     facts.insert(QStringLiteral("lands_on"),
                  QString::fromStdString(row != nullptr ? landing_name(*row) : std::string()));
-    facts.insert(QStringLiteral("landed"),
-                 QString::fromStdString(command_before == command_after ? std::string() : command_after));
+    const std::string landed = command_before != command_after && command_after
+                                   ? std::string(operators::name_of(*command_after))
+                                   : std::string();
+    facts.insert(QStringLiteral("landed"), QString::fromStdString(landed));
     facts.insert(QStringLiteral("accepted"), press.isAccepted());
     return facts;
 }

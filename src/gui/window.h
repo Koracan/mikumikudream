@@ -232,6 +232,7 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   What this window has to say: one row of its own stack, with the kind the place that says it knows it by. A
     //   failure is a failure wherever it was said, so no row here works a kind out of the words.
     void say(const std::string &text, ToastKind kind);
+    const std::optional<operators::OperatorId> &last_answer_command_id() const { return last_answer_command_; }
     std::string last_answer_command() const {
         return last_answer_command_ ? std::string(operators::name_of(*last_answer_command_)) : std::string();
     }
