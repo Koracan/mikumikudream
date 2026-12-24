@@ -868,7 +868,7 @@ Verdict cost_of_each_model(const op::_model_usage &, OperatorData data, const Ed
         identities.push_back(held == nullptr ? Identity() : held->identity());
     }
     std::vector<std::string> notes;
-    const std::vector<values::ModelUsageRow> rows = values::model_usage_rows(machine, identities, &notes);
+    const std::vector<values::ModelUsageRow> rows = values::model_usage_rows(machine, identities);
     const values::ModelUsageTotals totals = values::model_usage_totals(machine);
     write_model_usage_data(data, rows, totals, notes);
     return Verdict();

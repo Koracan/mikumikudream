@@ -32,7 +32,7 @@ struct OperatorScopeReport {
     //   Whether the whole session really went back: a layer that never landed has nothing to put back, and an empty
     //   rollback is not a rollback.
     bool it_was_rolled_back = false;
-    //   Why this layer failed: for the report and the log, never parsed.
+    //   Why this layer failed: for the report, never parsed.
     std::string failure;
 };
 
