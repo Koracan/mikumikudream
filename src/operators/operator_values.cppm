@@ -878,24 +878,6 @@ struct DerivedStore {
     //   The bytes the cells hold: the account's own sum, so a cell is counted in one place only.
     long long held_bytes() const { return account().total(); }
 
-    //   One cell a cap may drop: the one door that lets a unit of it go, and the counter a drop is counted on. A slot
-    //   that holds one answer answers true once and false after that; a notebook lets one entry go per call. So the
-    //   ladder a settle used to be is a loop over one table.
-    struct ADroppedCell {
-        bool (*let_one_go)(DerivedStore &);
-        long long DroppedCells::*dropped;
-    };
-    //   The order a cap drops cells in, the cheapest to rebuild first. This table is the only place that order is
-    //   written: a gesture step is one drag and one candidate, a name resolves in one lookup, a leaf's last key
-    //   frame is one last-frame query per track, the chains of one asset are one derive pass plus one arm plan over
-    //   the same skeleton, a row model is one pass over the value and the files its records name, a frame notebook entry
-    //   and the pose of one frame are one evaluation each, and a product is an encode of a motion. The assembly goes before that pose
-    //   because letting it go costs one write of each instance's vertex stream and the hash of this beat's bone rows -
-    //   the pose it is spelled from is a cell of its own and outlives it - and after the evidence because the widget in
-    //   hand holds the batch it took until the next beat replaces it. The pose of one frame goes next because letting it
-    //   go lets go of the answer and not of the machine that gave it.
-    static const std::array<ADroppedCell, kDroppableCellCount> &order_a_cap_drops_them();
-
     //   Settle the store to its budget: while it holds more than budget_bytes, walk that table and let cells go.
     void settle();
 
@@ -1165,22 +1147,6 @@ inline DerivedStore::Account DerivedStore::account() const {
              CellAccount{kDerivedCellNames[10], state.bytes(), 0},
              CellAccount{kDerivedCellNames[11], world.bytes() + history.bytes(), dropped.world},
              CellAccount{kDerivedCellNames[12], beat_batch.bytes(), 0}}};
-}
-
-inline const std::array<DerivedStore::ADroppedCell, kDroppableCellCount> &DerivedStore::order_a_cap_drops_them() {
-    static const std::array<ADroppedCell, kDroppableCellCount> table = {{
-        {[](DerivedStore &store) { return store.gesture.let_it_go(); }, &DroppedCells::gesture},
-        {[](DerivedStore &store) { return store.profile.let_it_go(); }, &DroppedCells::profile},
-        {[](DerivedStore &store) { return store.let_a_max_key_frame_go(); }, &DroppedCells::max_key_frame},
-        {[](DerivedStore &store) { return store.let_a_chain_plan_go(); }, &DroppedCells::chain_plans},
-        {[](DerivedStore &store) { return store.row_model.let_it_go(); }, &DroppedCells::row_model},
-        {[](DerivedStore &store) { return store.let_a_frame_go(); }, &DroppedCells::frames},
-        {[](DerivedStore &store) { return store.let_an_evidence_go(); }, &DroppedCells::product_evidence},
-        {[](DerivedStore &store) { return store.assembly.let_it_go(); }, &DroppedCells::assembly},
-        {[](DerivedStore &store) { return store.rig.let_it_go(); }, &DroppedCells::rig},
-        {[](DerivedStore &store) { return store.let_a_crossings_geometry_go(); }, &DroppedCells::crossings_geometry},
-    }};
-    return table;
 }
 
 //   The one instance: the store lives in this layer, one per process, and an implementation takes it here instead of
