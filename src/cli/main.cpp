@@ -2,6 +2,7 @@
 #include "cli/session_gesture.h"
 
 #include "core/path_text.h"
+#include "core/log_line.h"
 #include "core/text_builder.h"
 #include "format/project_format.h"
 #include "host/api_document.h"

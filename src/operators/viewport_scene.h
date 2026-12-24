@@ -203,7 +203,6 @@ struct ViewportScene {
     std::size_t morph_weight_bytes = 0;
     //   这一拍算版本读了多少行骨矩阵：逐实例的版本只读姿态动过的那几份，其余沿用上一批那一个串。
     std::size_t version_bone_matrix_rows = 0;
-    std::vector<std::string> log;
     //   这一批蒙了几次（装配那一半数出来的那一格）：姿态没变时它是 0。合计是逐模型那几格的和。
     std::size_t skin_count = 0;
     std::vector<std::size_t> skin_by_model;

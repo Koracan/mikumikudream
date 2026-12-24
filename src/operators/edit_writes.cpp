@@ -2,7 +2,6 @@
 
 #include "session/edit_data_write.h"
 #include "core/edit_values.h"
-#include "core/log_line.h"
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
 #include "eval/vmd_draft.h"

@@ -3,7 +3,6 @@
 #include "io/data_sink.h"
 #include "core/text_builder.h"
 #include "session/edit_data.h"
-#include "core/log_line.h"
 #include "session/undo.h"
 #include "session/view.h"
 #include "session/landing.h"

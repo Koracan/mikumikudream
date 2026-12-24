@@ -8,9 +8,7 @@
 #include "eval/skeleton_evaluator.h"
 
 #include <cstddef>
-#include <functional>
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace mmdm {
@@ -25,9 +23,6 @@ struct LocalPose {
     Vec3 append_translate;
     Quat append_rotate;
 };
-
-//   One line of the bake's own log, said by the model that knows it: the batch adds which model it was.
-using BakeLog = std::function<void(std::string_view)>;
 
 //   One binding a product's keys were folded from: the row of the world's own table the node hung on and the bone of it.
 //   The fold reads the world and needs neither, so these are kept only to say what the product no longer depends on.
@@ -51,10 +46,8 @@ template <class T> bool a_key_lies_outside_window(const PersistentKeyMap<T> &key
 //   kept, never how often the world is walked.
 class BakeKeyPlan {
   public:
-    //   Reads the model, the motion and the window once, and says what the layout costs (the bones that need a key on
-    //   every frame, the ones that keep the source motion's sparse keys, and the controller chains that drive either).
-    void prepare(const ModelAsset &model, const MotionValue &motion, long long seed, long long from, long long to,
-                 const BakeLog &info, const BakeLog &warn);
+    //   Reads the model, the motion and the window once, and lays out the keys each bone takes.
+    void prepare(const ModelAsset &model, const MotionValue &motion, long long seed, long long from, long long to);
 
     //   The keys one frame of the write window contributes, in the space the product carries them in. The bindings are
     //   the frame's own, read by the world this frame walked: a node listed as hanging there is folded into the space its

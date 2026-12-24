@@ -58,7 +58,7 @@ EditorCameraStep editor_camera_orbit(EditorCamera *editor, float dx, float dy) {
     step.dy = dy;
     if (editor == nullptr) {
         step.ok = false;
-        step.problem = "[FAIL] view navigation (orbit): no editor camera to orbit";
+        step.problem = "view navigation (orbit): no editor camera to orbit";
         return step;
     }
     const EditorCamera before = *editor;
@@ -75,14 +75,14 @@ EditorCameraStep editor_camera_pan(EditorCamera *editor, float dx, float dy, int
     step.dy = dy;
     if (editor == nullptr) {
         step.ok = false;
-        step.problem = "[FAIL] view navigation (pan): no editor camera to pan";
+        step.problem = "view navigation (pan): no editor camera to pan";
         return step;
     }
     if (height <= 0) {
         step.ok = false;
         step.problem =
             TextBuilder()
-                .literal("[FAIL] view navigation (pan) refused: the real widget height of the viewport is ")
+                .literal("view navigation (pan) refused: the real widget height of the viewport is ")
                 .integer(height)
                 .literal(" (<= 0) - the pan scale is how long one pixel is in the world"
                          " (2*tan(fov/2)*|distance|/height), without pixels there is no such scale (the same"
@@ -111,7 +111,7 @@ EditorCameraStep editor_camera_zoom(EditorCamera *editor, int steps) {
     step.steps = steps;
     if (editor == nullptr) {
         step.ok = false;
-        step.problem = "[FAIL] view navigation (zoom): no editor camera to dolly";
+        step.problem = "view navigation (zoom): no editor camera to dolly";
         return step;
     }
     const EditorCamera before = *editor;

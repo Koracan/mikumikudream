@@ -120,7 +120,7 @@ bool pixel_ray(const EditData &edit, const session::View &view, const ViewportSi
                float py, session::Ray *out, std::string *error) {
     if (!site.known())
         return refuse(error, TextBuilder()
-                                 .literal("[FAIL] gizmo: the pixels used for picking are ")
+                                 .literal("gizmo: the pixels used for picking are ")
                                  .integer(site.width)
                                  .literal("x")
                                  .integer(site.height)
@@ -130,7 +130,7 @@ bool pixel_ray(const EditData &edit, const session::View &view, const ViewportSi
     const CameraParameters camera = camera_viewport_looks_through(edit, view, frame).camera;
     if (!viewport_pixel_ray(camera, aspect, site.width, site.height, px, py, out, error))
         return refuse(error, TextBuilder()
-                                 .literal("[FAIL] gizmo: no ray for pixel (")
+                                 .literal("gizmo: no ray for pixel (")
                                  .number(px)
                                  .literal(", ")
                                  .number(py)
@@ -177,7 +177,7 @@ bool hit_request_of(const EditData &edit, const session::View &view, FrameIndex 
                     values::GizmoHitRequest *out, std::string *error) {
     if (!site.known())
         return refuse(error, TextBuilder()
-                                 .literal("[FAIL] gizmo: the pixels used for the handles are ")
+                                 .literal("gizmo: the pixels used for the handles are ")
                                  .integer(site.width)
                                  .literal("x")
                                  .integer(site.height)
@@ -185,7 +185,7 @@ bool hit_request_of(const EditData &edit, const session::View &view, FrameIndex 
                                           " screen geometry"));
     if (view.selection().empty())
         return refuse(error,
-                      TextBuilder().literal("[FAIL] gizmo hit: no bone is selected yet - the origin of the handle is"
+                      TextBuilder().literal("gizmo hit: no bone is selected yet - the origin of the handle is"
                                             " the world position of that bone, pick/select a bone first and only then"
                                             " read the handles"));
     const std::size_t model = model_selection_stands_on(edit, view);
@@ -208,7 +208,7 @@ bool hit_request_of(const EditData &edit, const session::View &view, FrameIndex 
                                        rows[model], frame, view.candidate(), view.selection().controller, &pivot,
                                        nullptr, &hanging)) {
             return refuse(error, TextBuilder()
-                                     .literal("[FAIL] gizmo hit: the selected controller '")
+                                     .literal("gizmo hit: the selected controller '")
                                      .literal(view.selection().controller)
                                      .literal("' has no position on this frame"));
         }
@@ -220,7 +220,7 @@ bool hit_request_of(const EditData &edit, const session::View &view, FrameIndex 
     }
     if (asset == nullptr || model >= rows.size())
         return refuse(error, TextBuilder()
-                                 .literal("[FAIL] gizmo: the current model index ")
+                                 .literal("gizmo: the current model index ")
                                  .integer(static_cast<long long>(model))
                                  .literal(" is out of range: the scene has ")
                                  .integer(static_cast<long long>(edit.models()))
@@ -229,10 +229,9 @@ bool hit_request_of(const EditData &edit, const session::View &view, FrameIndex 
     const Skeleton &skeleton = asset->skeleton;
     if (selected < 0 || static_cast<std::size_t>(selected) >= rows[model].bones.size() ||
         static_cast<std::size_t>(selected) >= skeleton.bones.size())
-        return refuse(error, TextBuilder()
-                                 .literal("[FAIL] gizmo hit: the selected bone index ")
-                                 .integer(selected)
-                                 .literal(" is out of range"));
+        return refuse(
+            error,
+            TextBuilder().literal("gizmo hit: the selected bone index ").integer(selected).literal(" is out of range"));
     const Vec3 fixed = session::fixed_axis_of(skeleton.bones[static_cast<std::size_t>(selected)]);
     if (length(fixed) > 0.0f)
         request.fixed_axis = values::gizmo_world_axis(fixed, parent_world_rotation(edit, view, frame, selected));

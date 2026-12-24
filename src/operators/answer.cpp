@@ -1,7 +1,5 @@
 #include "operators/answer.h"
 
-#include "core/log_line.h"
-
 #include <cstddef>
 
 namespace mmdm {

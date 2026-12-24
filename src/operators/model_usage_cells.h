@@ -39,8 +39,7 @@ struct ModelUsageTotals {
 //   per model is the defect these rows exist to refuse. The edit versions are the session's own per-model
 //   numbers, in scene order.
 std::vector<ModelUsageRow> model_usage_rows(const SkeletonEvaluator &evaluator,
-                                            const std::vector<Identity> &model_identities,
-                                            std::vector<std::string> *log);
+                                            const std::vector<Identity> &model_identities);
 
 //   The batch counts, each the sum of the rows above (there is no second count of the same thing).
 ModelUsageTotals model_usage_totals(const SkeletonEvaluator &evaluator);

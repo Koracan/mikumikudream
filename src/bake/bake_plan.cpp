@@ -1,14 +1,12 @@
 #include "bake/bake_plan.h"
 
 #include "core/bone_hierarchy.h"
-#include "core/text_builder.h"
 #include "eval/append_source.h"
 #include "eval/ik_chains.h"
 #include "eval/internal_ik.h"
 #include "eval/key_space.h"
 #include "eval/motion_sampler.h"
 #include "eval/vmd_draft.h"
-#include "io/text_encoding.h"
 
 #include <algorithm>
 #include <numeric>
@@ -16,7 +14,7 @@
 namespace mmdm {
 
 void BakeKeyPlan::prepare(const ModelAsset &model, const MotionValue &motion, long long seed, long long from,
-                          long long to, const BakeLog &info, const BakeLog &warn) {
+                          long long to) {
     model_ = &model;
     seed_ = seed;
     const Skeleton &skeleton = model.skeleton;
@@ -69,7 +67,6 @@ void BakeKeyPlan::prepare(const ModelAsset &model, const MotionValue &motion, lo
     //   The chains a controller drives, bone by bone, from the one plan the evaluator solves the same chains from: a
     //   chain whose goal carries no value on any frame drives nothing, so it adds no bone here -- which is what keeps a
     //   motion without a controller key baking to the bytes it baked to before the controller half existed.
-    std::size_t controller_chains = 0;
     {
         IkChainPlan chain_plan;
         std::string chain_plan_problem;
@@ -84,7 +81,6 @@ void BakeKeyPlan::prepare(const ModelAsset &model, const MotionValue &motion, lo
                 const ControllerTrackValue *track = find_controller_track(motion, arm.goal_controller);
                 if (track == nullptr || !track->keyframes.last_frame().has_value())
                     continue;
-                controller_chains++;
                 mark(arm.arm);
                 mark(arm.elbow);
                 for (const std::string &twist : arm.twist_names)
@@ -106,106 +102,45 @@ void BakeKeyPlan::prepare(const ModelAsset &model, const MotionValue &motion, lo
     //   A bone the action hangs on a bone of another model at some frame carries an answer no source key holds: where it
     //   stands is another skeleton's. It is sampled like every other dense bone, and which frame hangs it on what is the
     //   world's own binding read, not this layout.
-    std::size_t count_external_parent = 0;
-    motion.external_parent_tracks().for_each(
-        [this, &skeleton, &count_external_parent](const ExternalParentTrackValue &track) {
-            const BoneIndex bone = skeleton.find(track.node_name);
-            if (bone < 0 || static_cast<std::size_t>(bone) >= dense_.size())
-                return;
-            bool hangs_somewhere = false;
-            track.keyframes.for_each([&hangs_somewhere](const ExternalParentKeyframe &record) {
-                hangs_somewhere = hangs_somewhere || record.has_a_target();
-            });
-            DenseReasons &reason = dense_[static_cast<std::size_t>(bone)];
-            if (!hangs_somewhere || reason.external_parent)
-                return;
-            reason.external_parent = true;
-            count_external_parent++;
+    motion.external_parent_tracks().for_each([this, &skeleton](const ExternalParentTrackValue &track) {
+        const BoneIndex bone = skeleton.find(track.node_name);
+        if (bone < 0 || static_cast<std::size_t>(bone) >= dense_.size())
+            return;
+        bool hangs_somewhere = false;
+        track.keyframes.for_each([&hangs_somewhere](const ExternalParentKeyframe &record) {
+            hangs_somewhere = hangs_somewhere || record.has_a_target();
         });
-    for (const std::string &name : ik_bone_names) {
-        const std::size_t bytes = io::utf8_to_ansi(name).size();
-        if (bytes > 15) {
-            warn(TextBuilder()
-                     .literal("bake.ik_bone_name_too_long: the IK bone '")
-                     .literal(name)
-                     .literal("' needs ")
-                     .integer(static_cast<long long>(bytes))
-                     .literal(" CP932 bytes but the VMD IK name field keeps only 15, so the frame-0 IK-off key "
-                              "cannot name it: a consumer that matches IK bones by name will keep solving that "
-                              "chain, and the baked bone values are already the solved ones, so the chain would be "
-                              "solved twice")
-                     .take());
-        }
-    }
+        DenseReasons &reason = dense_[static_cast<std::size_t>(bone)];
+        if (!hangs_somewhere || reason.external_parent)
+            return;
+        reason.external_parent = true;
+    });
     ik_bone_names_ = std::move(ik_bone_names);
 
     source_track_.assign(bone_count, -1);
-    std::size_t unmatched_tracks = 0;
     std::size_t track_at = 0;
     motion.bone_tracks().for_each([&](const BoneTrackValue &track) {
         const std::size_t t = track_at++;
         const BoneIndex bone = skeleton.find(track.bone_name);
-        if (bone < 0) {
-            unmatched_tracks++;
+        if (bone < 0)
             return;
-        }
         if (source_track_[static_cast<std::size_t>(bone)] < 0) {
             source_track_[static_cast<std::size_t>(bone)] = static_cast<int>(t);
         }
     });
-    if (unmatched_tracks > 0) {
-        warn(TextBuilder()
-                 .literal("bake.motion_tracks_dropped: ")
-                 .integer(static_cast<long long>(unmatched_tracks))
-                 .literal(" of ")
-                 .integer(static_cast<long long>(motion.bone_tracks().size()))
-                 .literal(" bone tracks in the source motion name a bone this model does not have; they are inert "
-                          "for this instance and are not copied into the baked file")
-                 .take());
-    }
-
-    std::size_t count_physics_driver = 0;
-    std::size_t count_physics_child = 0;
-    std::size_t count_ik_link = 0;
-    std::size_t count_after_physics = 0;
-    std::size_t count_append = 0;
-    std::size_t count_controller_chain = 0;
-    for (std::size_t i = 0; i < bone_count; i++) {
-        if (dense_[i].physics_driver)
-            count_physics_driver++;
-        if (dense_[i].physics_child)
-            count_physics_child++;
-        if (dense_[i].ik_link)
-            count_ik_link++;
-        if (dense_[i].after_physics)
-            count_after_physics++;
-        if (dense_[i].append)
-            count_append++;
-        if (dense_[i].controller_chain)
-            count_controller_chain++;
-    }
-
     baked_.assign(bone_count, std::vector<BakedKey>{});
-    std::size_t sparse_bones = 0;
-    std::size_t empty_bones = 0;
-    std::size_t sparse_keys_out = 0;
-    std::size_t outside_bones = 0;
     for (std::size_t i = 0; i < bone_count; i++) {
         std::vector<BakedKey> &keys = baked_[i];
         if (dense_[i].any())
             continue;
         const int track = source_track_[i];
-        if (track < 0 || motion.bone_tracks().at(static_cast<std::size_t>(track)).keyframes.empty()) {
-            empty_bones++;
+        if (track < 0 || motion.bone_tracks().at(static_cast<std::size_t>(track)).keyframes.empty())
             continue;
-        }
         const BoneTrackValue &source = motion.bone_tracks().at(static_cast<std::size_t>(track));
         if (a_key_lies_outside_window(source.keyframes, from, to)) {
             dense_[i].source_outside_window = true;
-            outside_bones++;
             continue;
         }
-        sparse_bones++;
         source.keyframes.for_each([&keys](const BoneKeyframe &keyframe) {
             BakedKey key;
             key.frame = keyframe.frame;
@@ -218,13 +153,6 @@ void BakeKeyPlan::prepare(const ModelAsset &model, const MotionValue &motion, lo
             key.curve[io::kVmdChannelRotation] = to_vmd_curve(keyframe.irotation);
             keys.push_back(key);
         });
-        sparse_keys_out += keys.size();
-    }
-
-    std::size_t dense_bones = 0;
-    for (std::size_t i = 0; i < bone_count; i++) {
-        if (dense_[i].any())
-            dense_bones++;
     }
 
     write_order_.resize(bone_count);
@@ -239,48 +167,6 @@ void BakeKeyPlan::prepare(const ModelAsset &model, const MotionValue &motion, lo
         const std::size_t i = static_cast<std::size_t>(ordered);
         if (dense_[i].any() && eats_append(skeleton, i))
             written_append_[i].resize(walk_count);
-    }
-
-    info(TextBuilder()
-             .literal("bake: key layout: ")
-             .integer(static_cast<long long>(dense_bones))
-             .literal(" of ")
-             .integer(static_cast<long long>(bone_count))
-             .literal(" bones need per-frame keys (physics driver ")
-             .integer(static_cast<long long>(count_physics_driver))
-             .literal(", physics child ")
-             .integer(static_cast<long long>(count_physics_child))
-             .literal(", ik link ")
-             .integer(static_cast<long long>(count_ik_link))
-             .literal(", deform-after-physics ")
-             .integer(static_cast<long long>(count_after_physics))
-             .literal(", append ")
-             .integer(static_cast<long long>(count_append))
-             .literal(", controller chain ")
-             .integer(static_cast<long long>(count_controller_chain))
-             .literal(" of ")
-             .integer(static_cast<long long>(controller_chains))
-             .literal(" chain(s), external parent ")
-             .integer(static_cast<long long>(count_external_parent))
-             .literal(", source keys outside the write window ")
-             .integer(static_cast<long long>(outside_bones))
-             .literal("; categories overlap) | ")
-             .integer(static_cast<long long>(sparse_bones))
-             .literal(" FK bones keep the source motion's own ")
-             .integer(static_cast<long long>(sparse_keys_out))
-             .literal(" sparse keys | ")
-             .integer(static_cast<long long>(empty_bones))
-             .literal(" bones have no keys at all (rest pose)")
-             .take());
-    if (!motion.ik_tracks().empty()) {
-        warn(TextBuilder()
-                 .literal("bake.ik_keys_replaced: the source motion carries ")
-                 .integer(static_cast<long long>(motion.ik_tracks().size()))
-                 .literal(" IK on/off tracks; the bake does not copy them -- it writes a single IK-off key at frame ")
-                 .integer(from)
-                 .literal(", the first frame the product carries, for every IK bone, because the baked bone values "
-                          "are already the solved ones")
-                 .take());
     }
 }
 

@@ -5,6 +5,38 @@
 namespace mmdm {
 namespace operators {
 
+namespace {
+
+std::mutex &terminal_sink_mutex() {
+    static std::mutex mutex;
+    return mutex;
+}
+
+ExportTerminalSink &terminal_sink() {
+    static ExportTerminalSink sink;
+    return sink;
+}
+
+}
+
+void set_export_terminal_sink(ExportTerminalSink sink) {
+    std::lock_guard<std::mutex> lock(terminal_sink_mutex());
+    terminal_sink() = std::move(sink);
+}
+
+void note_export_terminal(const ExportProgress &report) {
+    try {
+        ExportTerminalSink sink;
+        {
+            std::lock_guard<std::mutex> lock(terminal_sink_mutex());
+            sink = terminal_sink();
+        }
+        if (sink)
+            sink(report);
+    } catch (...) {
+    }
+}
+
 ExportTable::~ExportTable() {
     std::vector<std::shared_ptr<ExportFlight>> flights;
     {

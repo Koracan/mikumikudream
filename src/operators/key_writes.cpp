@@ -2,7 +2,6 @@
 #include "operators/door_internal.h"
 
 #include "core/gesture_override.h"
-#include "core/log_line.h"
 #include "eval/key_space.h"
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
