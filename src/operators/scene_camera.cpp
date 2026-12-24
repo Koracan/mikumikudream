@@ -1,13 +1,42 @@
-import mmdm.types;
-import mmdm.math;
-#include "operators/scene_camera.h"
+module;
+#include "core/display_options.h"
 
-import mmdm.motion;
 #include "core/view_orbit.h"
 #include "report/digest.h"
-#include "session/bone_overlay.h"
-
 #include <cmath>
+#include "io/data_sink.h"
+#include <concepts>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <tuple>
+#include <utility>
+#include <vector>
+#include <cstdint>
+#include <cstddef>
+#include "core/gesture_override.h"
+#include "core/camera.h"
+#include "core/editor_camera.h"
+#include <iterator>
+#include "core/evaluation_model_sources.h"
+#include "core/physics_profile.h"
+#include "core/pose_set.h"
+#include "core/project_value.h"
+
+module mmdm.operator_base;
+
+import mmdm.cpu_render;
+import mmdm.eval;
+import mmdm.gizmo;
+import mmdm.math;
+import mmdm.merkle;
+import mmdm.model;
+import mmdm.motion;
+import mmdm.persistent;
+import mmdm.session;
+import mmdm.text;
+import mmdm.types;
 
 namespace mmdm {
 namespace values {

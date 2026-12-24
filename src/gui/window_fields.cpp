@@ -1,3 +1,8 @@
+import mmdm.gizmo;
+import mmdm.operator_base;
+import mmdm.operator_values;
+import mmdm.session;
+
 import mmdm.text;
 #include "gui/window.h"
 
@@ -5,7 +10,7 @@ import mmdm.text;
 #include "gui/panel_fields.h"
 
 #include "io/data_sink.h"
-#include "operators/calls.h"
+import mmdm.operators;
 
 #include <algorithm>
 #include <array>

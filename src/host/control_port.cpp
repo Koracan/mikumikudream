@@ -1,10 +1,14 @@
+import mmdm.gizmo;
+import mmdm.operators;
+import mmdm.session;
+
 #include "host/control_port.h"
 #include "core/env.h"
 #include "core/stop_request.h"
 
 #include "host/control_port_declaration.h"
 #include "host/python_script.h"
-#include "operators/answer.h"
+import mmdm.operator_base;
 
 #include <atomic>
 #include <chrono>

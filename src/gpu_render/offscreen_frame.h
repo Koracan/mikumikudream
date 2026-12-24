@@ -4,7 +4,7 @@ import mmdm.cpu_render;
 #include "gpu_render/offscreen_session.h"
 #include "gpu_render/render_core.h"
 #include "gpu_render/viewport_rhi.h"
-#include "session/bone_overlay.h"
+import mmdm.gizmo;
 
 #include <QtCore/QSize>
 #include <rhi/qrhi.h>

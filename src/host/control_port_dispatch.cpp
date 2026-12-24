@@ -1,3 +1,7 @@
+import mmdm.gizmo;
+import mmdm.operators;
+import mmdm.session;
+
 import mmdm.text;
 #include "host/control_port.h"
 #include "core/env.h"
@@ -6,7 +10,7 @@ import mmdm.text;
 #include "host/control_port_declaration.h"
 #include "host/python_script.h"
 #include "io/json_reader.h"
-#include "operators/answer.h"
+import mmdm.operator_base;
 
 #include <atomic>
 #include <chrono>

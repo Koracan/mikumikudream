@@ -1,7 +1,10 @@
 #pragma once
 
-#include "session/row_model.h"
-#include "session/view.h"
+import mmdm.model;
+import mmdm.gizmo;
+import mmdm.operator_base;
+
+import mmdm.session;
 
 #include <QtCore/QAbstractListModel>
 #include <QtCore/QString>

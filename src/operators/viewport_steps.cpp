@@ -1,31 +1,52 @@
-import mmdm.math;
-import mmdm.text;
-#include "operators/viewport_steps.h"
+module;
+#include "core/project_value.h"
+#include "core/evaluation_model_sources.h"
+#include "core/display_options.h"
+#include "core/pose_set.h"
+#include "operators/bind.inc"
+
 #include "core/editor_camera.h"
 #include "core/gesture_override.h"
-#include "operators/answer.h"
-#include "operators/door_internal.h"
-#include "operators/gizmo_machine.h"
-#include "operators/gizmo_machine_detail.h"
-#include "operators/operator.h"
-#include "operators/picture.h"
-#include "operators/reading_text.h"
-#include "operators/rig_family.h"
-#include "operators/scene_camera.h"
-#include "operators/text_lists.h"
-#include "operators/values.h"
-#include "operators/viewport_scene.h"
-#include "operators/world.h"
-#include "session/phase_ledger.h"
-#include "session/selection.h"
-#include "session/view_write.h"
-
 #include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
+#include <algorithm>
+#include "io/data_sink_declaring.h"
+#include "core/camera.h"
+#include <array>
+#include <cstdint>
+#include "core/physics_profile.h"
+#include "io/declared_shape.h"
+#include <concepts>
+#include <type_traits>
+#include "core/viewport_site.h"
+#include <atomic>
+#include <condition_variable>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <thread>
+#include <span>
+
+module mmdm.operators;
+
+import mmdm.crossings;
+import mmdm.edit;
+import mmdm.eval;
+import mmdm.gizmo;
+import mmdm.math;
+import mmdm.merkle;
+import mmdm.model;
+import mmdm.motion;
+import mmdm.operator_base;
+import mmdm.operator_gizmo;
+import mmdm.operator_values;
+import mmdm.session;
+import mmdm.text;
+import mmdm.types;
 
 namespace mmdm {
 namespace operators {

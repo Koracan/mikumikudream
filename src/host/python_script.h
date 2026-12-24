@@ -1,5 +1,10 @@
 #pragma once
 
+import mmdm.gizmo;
+import mmdm.operator_base;
+import mmdm.operator_values;
+import mmdm.session;
+
 struct PyConfig;
 typedef struct PyConfig PyConfig;
 struct _object;
@@ -11,7 +16,7 @@ typedef struct _object PyObject;
 #include <utility>
 #include <vector>
 
-#include "operators/scope.h"
+import mmdm.operators;
 #include "runtime/runtime_home.h"
 
 namespace mmdm {

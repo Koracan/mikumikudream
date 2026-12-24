@@ -1,17 +1,10 @@
-import mmdm.text;
-#include "operators/world_history.h"
+module;
+#include "core/editor_camera.h"
 
 #include "core/env.h"
 #include "core/evaluation_model_sources.h"
-#include "operators/derived_store.h"
-#include "operators/values.h"
-#include "operators/world.h"
-#include "operators/world_key.h"
 #include "physics/physics_driver.h"
 #include "physics/physics_stepper_factory.h"
-#include "session/model_assets.h"
-#include "session/view_write.h"
-
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
@@ -25,6 +18,38 @@ import mmdm.text;
 #include <unordered_map>
 #include <utility>
 #include <vector>
+#include "core/project_value.h"
+#include "core/physics_profile.h"
+#include "core/physics_stepper.h"
+#include "core/pose_set.h"
+#include "core/display_options.h"
+#include "core/viewport_site.h"
+#include <array>
+#include <map>
+#include "core/camera.h"
+#include <deque>
+#include "core/physics_report.h"
+#include <functional>
+#include <span>
+#include "core/physics_snapshot.h"
+#include "core/gesture_override.h"
+
+module mmdm.operator_values;
+
+import mmdm.cpu_render;
+import mmdm.crossings;
+import mmdm.edit;
+import mmdm.eval;
+import mmdm.gizmo;
+import mmdm.math;
+import mmdm.merkle;
+import mmdm.model;
+import mmdm.motion;
+import mmdm.operator_base;
+import mmdm.persistent;
+import mmdm.session;
+import mmdm.text;
+import mmdm.types;
 
 namespace mmdm {
 namespace operators {

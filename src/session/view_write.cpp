@@ -1,8 +1,38 @@
-import mmdm.types;
-#include "session/view_write.h"
+module;
 
 #include <algorithm>
 #include <utility>
+#include "core/project_value.h"
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+#include "core/pose_set.h"
+#include "io/pmx_reader.h"
+#include <memory>
+#include "core/evaluation_model_sources.h"
+#include "core/physics_model_sources.h"
+#include <type_traits>
+#include "io/data_sink.h"
+#include <string_view>
+#include <chrono>
+#include "core/display_options.h"
+#include "core/gesture_override.h"
+#include "core/editor_camera.h"
+#include <optional>
+#include <unordered_map>
+#include <tuple>
+
+module mmdm.session;
+
+import mmdm.cpu_render;
+import mmdm.edit;
+import mmdm.gizmo;
+import mmdm.merkle;
+import mmdm.model;
+import mmdm.motion;
+import mmdm.persistent;
+import mmdm.types;
 
 namespace mmdm {
 namespace session {

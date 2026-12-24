@@ -1,8 +1,13 @@
+import mmdm.gizmo;
+import mmdm.operator_base;
+import mmdm.operator_values;
+import mmdm.session;
+
 #include "gui/operator_table.h"
 
 #include "gui/image_decoder.h"
 #include "cpu_render/interface_layer_renderers.h"
-#include "operators/table.h"
+import mmdm.operators;
 
 namespace mmdm {
 namespace gui {

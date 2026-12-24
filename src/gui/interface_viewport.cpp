@@ -1,10 +1,15 @@
+import mmdm.gizmo;
+import mmdm.operator_base;
+import mmdm.operator_values;
+import mmdm.session;
+
 import mmdm.text;
 #include "gui/viewport.h"
 
 #include "gui/window.h"
 
 #include "gui/variant_sink.h"
-#include "operators/operator.h"
+import mmdm.operators;
 
 #include <QtQuick/QQuickWindow>
 

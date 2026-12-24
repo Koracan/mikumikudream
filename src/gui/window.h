@@ -1,5 +1,9 @@
 #pragma once
 
+import mmdm.gizmo;
+import mmdm.operator_values;
+import mmdm.session;
+
 import mmdm.types;
 #include "gui/curve_reading.h"
 #include "gui/properties_panel.h"
@@ -18,8 +22,8 @@ import mmdm.types;
 #include "host/python_script.h"
 #include "host/session_host.h"
 #include "io/data_sink.h"
-#include "operators/door.h"
-#include "operators/operator_id.h"
+import mmdm.operators;
+import mmdm.operator_base;
 
 #include <QtCore/QHash>
 #include <QtCore/QObject>

@@ -1,9 +1,14 @@
+import mmdm.gizmo;
+import mmdm.operator_base;
+import mmdm.operator_values;
+import mmdm.session;
+
 import mmdm.text;
 #include "gui/keymap.h"
 
 #include "gui/window.h"
 
-#include "operators/calls.h"
+import mmdm.operators;
 
 #include <QtCore/QKeyCombination>
 #include <QtCore/QObject>

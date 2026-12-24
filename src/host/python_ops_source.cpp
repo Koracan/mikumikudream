@@ -1,10 +1,14 @@
+import mmdm.gizmo;
+import mmdm.operator_base;
+import mmdm.operator_values;
+import mmdm.session;
+
 import mmdm.text;
 #include "host/python_ops_source.h"
 
 #include "io/data_sink_declaring.h"
 #include "io/declared_shape.h"
-#include "operators/operator.h"
-#include "operators/table.h"
+import mmdm.operators;
 
 #include <cstddef>
 #include <string>

@@ -1,6 +1,10 @@
 #pragma once
 
-#include "operators/answer.h"
+import mmdm.gizmo;
+import mmdm.operators;
+import mmdm.session;
+
+import mmdm.operator_base;
 
 #include <string>
 #include <vector>

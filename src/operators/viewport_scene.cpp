@@ -1,22 +1,51 @@
-import mmdm.text;
-#include "operators/viewport_scene.h"
+module;
+#include "core/editor_camera.h"
+
 #include "core/evaluation_model_sources.h"
-
-#include "operators/derived_store.h"
-#include "operators/values.h"
-#include "operators/world.h"
 #include "report/digest.h"
-#include "session/model_assets.h"
-#include "session/phase_ledger.h"
-#include "session/selection.h"
-#include "session/view_write.h"
-
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <exception>
+#include "core/project_value.h"
+#include <cstddef>
+#include <string>
+#include <vector>
+#include "core/physics_profile.h"
+#include "core/physics_stepper.h"
+#include "core/pose_set.h"
+#include "core/display_options.h"
+#include "core/viewport_site.h"
+#include <array>
+#include <map>
+#include <memory>
+#include "core/camera.h"
+#include <cstdint>
+#include <deque>
+#include "core/physics_report.h"
+#include <functional>
+#include <span>
+#include "core/physics_snapshot.h"
+#include "core/gesture_override.h"
+
+module mmdm.operator_values;
+
+import mmdm.cpu_render;
+import mmdm.crossings;
+import mmdm.edit;
+import mmdm.eval;
+import mmdm.gizmo;
+import mmdm.math;
+import mmdm.merkle;
+import mmdm.model;
+import mmdm.motion;
+import mmdm.operator_base;
+import mmdm.persistent;
+import mmdm.session;
+import mmdm.text;
+import mmdm.types;
 
 namespace mmdm {
 namespace session {

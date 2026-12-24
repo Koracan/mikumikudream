@@ -1,23 +1,15 @@
-import mmdm.types;
-import mmdm.text;
+module;
+#include "core/project_value.h"
+#include "core/gesture_override.h"
+#include "core/evaluation_model_sources.h"
+#include "core/editor_camera.h"
+#include "core/display_options.h"
+#include "core/pose_set.h"
+#include "operators/bind.inc"
+
 #include "core/camera.h"
 #include "core/path_text.h"
-import mmdm.cpu_render;
-#include "operators/answer.h"
-#include "operators/door_internal.h"
-#include "operators/derived_store.h"
-#include "operators/operator.h"
-#include "operators/picture.h"
-#include "operators/values.h"
-#include "operators/viewport_scene.h"
-#include "operators/world.h"
-import mmdm.eval;
 #include "report/manifest.h"
-#include "session/bone_overlay.h"
-#include "operators/screenshot_limits.h"
-#include "session/selection.h"
-#include "session/view_write.h"
-
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -27,6 +19,38 @@ import mmdm.eval;
 #include <system_error>
 #include <utility>
 #include <vector>
+#include <algorithm>
+#include "io/data_sink_declaring.h"
+#include <array>
+#include "core/physics_profile.h"
+#include "io/declared_shape.h"
+#include <concepts>
+#include <type_traits>
+#include "core/viewport_site.h"
+#include <atomic>
+#include <condition_variable>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <thread>
+#include <span>
+
+module mmdm.operators;
+
+import mmdm.cpu_render;
+import mmdm.crossings;
+import mmdm.edit;
+import mmdm.eval;
+import mmdm.gizmo;
+import mmdm.math;
+import mmdm.merkle;
+import mmdm.model;
+import mmdm.motion;
+import mmdm.operator_base;
+import mmdm.operator_values;
+import mmdm.session;
+import mmdm.text;
+import mmdm.types;
 
 namespace mmdm {
 namespace operators {

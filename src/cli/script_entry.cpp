@@ -1,9 +1,13 @@
+import mmdm.gizmo;
+import mmdm.operators;
+import mmdm.session;
+
 import mmdm.text;
 #include "cli/script_entry.h"
 
 #include "host/python_script.h"
 #include "host/session_host.h"
-#include "operators/answer.h"
+import mmdm.operator_base;
 #include "runtime/process_log.h"
 
 #include <string>

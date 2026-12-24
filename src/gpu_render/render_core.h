@@ -6,8 +6,8 @@ import mmdm.cpu_render;
 #include "gpu_render/bone_overlay_layer.h"
 #include "gpu_render/texture_table.h"
 #include "gpu_render/wire_lines.h"
-#include "operators/upload_facts.h"
-#include "session/bone_overlay.h"
+import mmdm.operator_base;
+import mmdm.gizmo;
 
 #include <QtCore/QSize>
 #include <QtGui/QColor>

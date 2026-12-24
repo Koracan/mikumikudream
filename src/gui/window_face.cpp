@@ -1,3 +1,7 @@
+import mmdm.gizmo;
+import mmdm.operator_values;
+import mmdm.session;
+
 import mmdm.text;
 #include "gui/window.h"
 
@@ -8,8 +12,8 @@ import mmdm.text;
 #include "gui/scene_graph_backend.h"
 #include "gui/variant_sink.h"
 
-#include "operators/answer.h"
-#include "operators/calls.h"
+import mmdm.operator_base;
+import mmdm.operators;
 
 #include <QtCore/QStringList>
 #include <QtCore/QVariantMap>

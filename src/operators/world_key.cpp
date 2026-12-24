@@ -1,10 +1,40 @@
-import mmdm.types;
-#include "operators/world_key.h"
+module;
+#include "core/display_options.h"
 
 #include "physics/master_bone.h"
-
 #include <algorithm>
 #include <vector>
+#include "io/data_sink.h"
+#include <concepts>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <tuple>
+#include <utility>
+#include <cstdint>
+#include <cstddef>
+#include "core/gesture_override.h"
+#include "core/camera.h"
+#include "core/editor_camera.h"
+#include <iterator>
+#include "core/evaluation_model_sources.h"
+#include "core/physics_profile.h"
+#include "core/pose_set.h"
+#include "core/project_value.h"
+
+module mmdm.operator_base;
+
+import mmdm.cpu_render;
+import mmdm.eval;
+import mmdm.gizmo;
+import mmdm.math;
+import mmdm.merkle;
+import mmdm.model;
+import mmdm.persistent;
+import mmdm.session;
+import mmdm.text;
+import mmdm.types;
 
 namespace mmdm {
 namespace values {

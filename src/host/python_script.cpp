@@ -1,3 +1,7 @@
+import mmdm.gizmo;
+import mmdm.operators;
+import mmdm.session;
+
 import mmdm.text;
 #include "host/python_script.h"
 #include "host/python_script_internal.h"
@@ -9,7 +13,7 @@ import mmdm.text;
 #include <vector>
 
 #include "core/app_paths.h"
-#include "operators/answer.h"
+import mmdm.operator_base;
 
 #include <Python.h>
 

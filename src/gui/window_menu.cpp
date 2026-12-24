@@ -1,3 +1,7 @@
+import mmdm.gizmo;
+import mmdm.operator_base;
+import mmdm.session;
+
 import mmdm.types;
 import mmdm.text;
 import mmdm.model;
@@ -6,8 +10,8 @@ import mmdm.model;
 #include "gui/keymap.h"
 #include "gui/language.h"
 
-#include "operators/calls.h"
-#include "operators/values.h"
+import mmdm.operators;
+import mmdm.operator_values;
 #include "runtime/process_log.h"
 
 #include <string>

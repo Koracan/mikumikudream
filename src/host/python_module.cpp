@@ -1,3 +1,8 @@
+import mmdm.gizmo;
+import mmdm.operator_base;
+import mmdm.operator_values;
+import mmdm.session;
+
 import mmdm.text;
 #include "host/python_module.h"
 
@@ -10,7 +15,7 @@ import mmdm.text;
 #include <string>
 #include <vector>
 
-#include "operators/scope.h"
+import mmdm.operators;
 #include "runtime/process_log.h"
 
 #include <Python.h>

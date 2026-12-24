@@ -1,7 +1,11 @@
 #pragma once
 
-#include "operators/door.h"
-#include "operators/export_table.h"
+import mmdm.gizmo;
+import mmdm.operator_base;
+import mmdm.operator_values;
+import mmdm.session;
+
+import mmdm.operators;
 
 #include <string_view>
 

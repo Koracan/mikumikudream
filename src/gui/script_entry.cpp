@@ -1,3 +1,7 @@
+import mmdm.gizmo;
+import mmdm.operators;
+import mmdm.session;
+
 import mmdm.text;
 #include "gui/script_entry.h"
 
@@ -6,7 +10,7 @@ import mmdm.text;
 
 #include "gpu_render/viewport_rhi.h"
 #include "host/python_script.h"
-#include "operators/answer.h"
+import mmdm.operator_base;
 #include "runtime/process_log.h"
 
 #include <QtWidgets/QApplication>

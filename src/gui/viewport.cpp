@@ -7,8 +7,8 @@ import mmdm.text;
 #include "gui/window.h"
 
 import mmdm.cpu_render;
-#include "operators/text_lists.h"
-#include "session/phase_ledger.h"
+import mmdm.operator_base;
+import mmdm.session;
 
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QMetaObject>

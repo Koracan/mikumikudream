@@ -1,10 +1,10 @@
+
 module;
 
 #include <cstdint>
 #include <string>
 #include <cstddef>
 #include <vector>
-#include "session/bone_overlay_facts_forward.h"
 #include "core/display_options.h"
 #include <functional>
 #include <map>
@@ -181,6 +181,76 @@ inline SkinSource skin_source_of(const RenderInstanceView &instance) {
     source.morph_weight_count = instance.morph_weight_count;
     return source;
 }
+
+}
+}
+
+export namespace mmdm {
+namespace values {
+
+//   一个非骨控制器在这一层上的那一份：名字是它的身份（0029），位置是它这一帧的世界位置。
+struct BoneOverlayControllerFacts {
+    std::string name;
+    Vec3 position;
+};
+
+//   一根骨交给绘制处的那几格：头位置、朝子骨的那一点（没有子骨时只有轴）、能不能平移、IK 两档。
+struct BoneOverlayBoneFacts {
+    //   骨架里的号：拾取、选中组与"主选中是哪一根"读的都是这同一个号。
+    int bone = -1;
+    Vec3 head;
+    Vec3 child_head;
+    bool has_child = false;
+    Vec3 axis;
+    //   资产写下的那一根轴（PMX 的固定轴位）：它只换中间那块记号，形状仍只读能不能平移。
+    bool fixed_axis = false;
+    bool movable = false;
+    bool ik_bone = false;
+    bool ik_link = false;
+};
+
+//   相机图形里那个圆点：屏幕常数大小（与标记同一处声明），画在场景相机的注视点上。它住在这一层，
+//   因为这一层就是"屏幕常数、画在最上面"的那一层；视锥不是它的一部分（见下面那一格 frustum）。
+struct BoneOverlayCameraGaze {
+    bool drawn = false;
+    bool selected = false;
+    Vec3 look_at;
+};
+
+//   一层的事实：每根骨的那几格，加上整组的一份（哪几根标成选中、主选中是哪一根）与本拍自己数出来的那几格。
+struct BoneOverlayFacts {
+    std::vector<BoneOverlayBoneFacts> bones;
+    //   这一层上的非骨控制器：每一条控制器轨道一个标记，形状与能平移的骨相同。
+    std::vector<BoneOverlayControllerFacts> controllers;
+    //   整组选中里被画出来的那几个号：被滤掉的骨不在这一层，也不算标成选中。
+    std::vector<int> selected;
+    //   选中的那一个控制器（名字；空 = 没有控制器被选中）。
+    std::string selected_controller;
+    //   场景相机的注视点圆点（drawn=false = 这一帧不画它）。
+    BoneOverlayCameraGaze gaze;
+    //   场景相机的视锥：世界里的线段，带深度、会被模型挡住——这一层里唯一过深度的那一半。空 = 这一帧不画它。
+    std::vector<cpu_render::LineSegment> frustum;
+    int main = -1;
+    int drawn = 0;
+    int filtered = 0;
+    int circles = 0;
+    int squares = 0;
+    //   画了叉的那几根（固定轴的骨）：它们没有中间那块实心，于是 crosses 与 solids 加起来才是画出来的标记数。
+    int crosses = 0;
+    int solids = 0;
+    int cone_lines = 0;
+    int ik_fills = 0;
+    int ik_bones = 0;
+    int ik_links = 0;
+    //   非空 = 这一层被拒了（只有那条荒唐值上界会写这一格）。
+    std::string refusal;
+};
+
+}
+}
+
+export namespace mmdm {
+namespace cpu_render {
 
 struct RenderRequest {
     int width = 0;

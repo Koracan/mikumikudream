@@ -1,3 +1,8 @@
+#include "core/project_value.h"
+import mmdm.gizmo;
+import mmdm.operator_base;
+import mmdm.session;
+
 import mmdm.types;
 #include "gui/window.h"
 
@@ -5,9 +10,8 @@ import mmdm.types;
 #include "gui/language.h"
 #include "gui/projection_readings.h"
 
-#include "operators/calls.h"
-#include "operators/row_model.h"
-#include "operators/values.h"
+import mmdm.operators;
+import mmdm.operator_values;
 
 #include <algorithm>
 #include <chrono>

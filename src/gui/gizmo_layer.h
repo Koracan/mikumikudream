@@ -1,7 +1,10 @@
 #pragma once
 
+import mmdm.gizmo;
+import mmdm.session;
+
 import mmdm.types;
-#include "operators/reading_text.h"
+import mmdm.operator_base;
 #include <QtQuick/QQuickPaintedItem>
 #include <optional>
 

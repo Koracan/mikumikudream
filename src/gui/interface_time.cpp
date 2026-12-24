@@ -1,7 +1,12 @@
+import mmdm.gizmo;
+import mmdm.operator_base;
+import mmdm.operator_values;
+import mmdm.session;
+
 #include "gui/time_view.h"
 
 #include "gui/variant_sink.h"
-#include "operators/operator.h"
+import mmdm.operators;
 
 #include <QtCore/QRect>
 

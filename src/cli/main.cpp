@@ -1,3 +1,7 @@
+import mmdm.gizmo;
+import mmdm.operator_values;
+import mmdm.session;
+
 import mmdm.text;
 #include "cli/script_entry.h"
 #include "cli/session_gesture.h"
@@ -8,8 +12,8 @@ import mmdm.text;
 #include "host/python_ops_source.h"
 #include "host/python_script.h"
 #include "mmdm_version.h"
-#include "operators/answer.h"
-#include "operators/table.h"
+import mmdm.operator_base;
+import mmdm.operators;
 #include "runtime/data_dirs.h"
 #include "runtime/process_log.h"
 #include "runtime/version_text.h"

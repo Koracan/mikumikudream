@@ -1,35 +1,480 @@
-#pragma once
+module;
 
-import mmdm.types;
-import mmdm.merkle;
-import mmdm.persistent;
-import mmdm.edit;
 #include "core/physics_profile.h"
+#include "core/physics_snapshot.h"
+#include "core/physics_report.h"
+#include "core/gesture_override.h"
+#include <cstddef>
+#include <memory>
+#include <string>
+#include <vector>
+#include "core/camera.h"
+#include <cstdint>
+#include <deque>
+#include <map>
+#include "core/project_value.h"
 #include "core/physics_stepper.h"
 #include "core/pose_set.h"
 #include "core/display_options.h"
 #include "core/viewport_site.h"
-import mmdm.crossings;
-import mmdm.eval;
-import mmdm.motion;
-#include "session/app_state.h"
-#include "session/asset_cache.h"
-#include "operators/frame_cells.h"
-#include "operators/world_history.h"
-#include "session/row_model.h"
-#include "session/view.h"
-#include "operators/reading_text.h"
-#include "operators/viewport_scene.h"
-#include "operators/world_key.h"
-
 #include <array>
-#include <cstddef>
-#include <map>
-#include <memory>
-#include <string>
-#include <vector>
+#include <functional>
+#include <span>
 
-namespace mmdm {
+export module mmdm.operator_values;
+
+import mmdm.cpu_render;
+import mmdm.crossings;
+import mmdm.edit;
+import mmdm.eval;
+import mmdm.gizmo;
+import mmdm.math;
+import mmdm.merkle;
+import mmdm.model;
+import mmdm.motion;
+import mmdm.operator_base;
+import mmdm.persistent;
+import mmdm.session;
+import mmdm.types;
+
+export namespace mmdm {
+namespace operators {
+
+struct WorldFrameOutput {
+    bool advanced = false;
+    std::vector<WorldWrittenRow> written_back;
+
+    long long bytes() const {
+        return static_cast<long long>(sizeof(*this) + written_back.size() * sizeof(WorldWrittenRow));
+    }
+};
+
+struct SettledFramePose {
+    const std::vector<ModelEvaluation> *poses = nullptr;
+    std::shared_ptr<const WorldFrameOutput> output;
+    std::string refusal;
+};
+
+std::string the_export_rule_refusal(OperatorId op, const session::View &view);
+SettledFramePose the_settled_pose_of_a_frame(const EditData &edit, const session::View &view, long long asked);
+
+struct ExportWorldRead {
+    std::shared_ptr<const WorldFrameOutput> output;
+    bool hit = false;
+    FrameIndex walked_from = -1;
+};
+
+struct ExportWorldSummary {
+    long long world_builds = 0;
+    long long snapshot_restores = 0;
+    long long replayed_frames = 0;
+    bool hit = false;
+    long long substeps = 0;
+    long long steps = 0;
+    long long moves = 0;
+    double elapsed_ms = 0.0;
+    bool has_world = false;
+    PhysicsSettlingReport preroll;
+};
+
+struct ExportWorldIdentity {
+    bool answered = false;
+    FrameIndex frame = -1;
+    Identity prefix;
+    Identity state;
+    bool has_state = false;
+};
+
+Identity identity_of_world_configuration(const EditData &edit, const PhysicsPrerollSettings &preroll);
+ExportWorldRead export_world_frame(const EditData &edit, const GestureOverride &candidate, FrameIndex frame);
+ExportWorldSummary export_world_summary();
+ExportWorldIdentity export_world_identity();
+
+struct WorldHistorySlot {
+    struct Impl;
+    std::unique_ptr<Impl> impl;
+
+    WorldHistorySlot();
+    ~WorldHistorySlot();
+    WorldHistorySlot(const WorldHistorySlot &) = delete;
+    WorldHistorySlot &operator=(const WorldHistorySlot &) = delete;
+
+    long long bytes() const;
+    bool let_it_go();
+};
+
+}
+}
+
+export namespace mmdm {
+namespace session {
+
+//   顶点流：这一批自有的那一半。它住在共享的那块缓冲上——会话侧常驻一份，尺寸不变就原地覆写。
+class VertexStream {
+  public:
+    VertexStream() = default;
+    explicit VertexStream(std::shared_ptr<std::vector<float>> bytes) : bytes_(std::move(bytes)) {}
+    const float *data() const { return bytes_ ? bytes_->data() : nullptr; }
+    std::size_t size() const { return bytes_ ? bytes_->size() : 0; }
+    bool empty() const { return size() == 0; }
+
+  private:
+    std::shared_ptr<std::vector<float>> bytes_;
+};
+
+//   索引流：住在资产几何里，这一格是它的视图（不拥有那些字节）。
+class IndexStream {
+  public:
+    IndexStream() = default;
+    IndexStream(const std::uint32_t *bytes, std::size_t count) : bytes_(bytes), count_(count) {}
+    const std::uint32_t *data() const { return bytes_; }
+    std::size_t size() const { return count_; }
+    bool empty() const { return count_ == 0; }
+    const std::uint32_t &operator[](std::size_t at) const { return bytes_[at]; }
+
+  private:
+    const std::uint32_t *bytes_ = nullptr;
+    std::size_t count_ = 0;
+};
+
+//   材质段：住在资产几何里，这一格是它的视图（不拥有那些字节）。
+class MaterialSegments {
+  public:
+    MaterialSegments() = default;
+    MaterialSegments(const cpu_render::MaterialSegment *bytes, std::size_t count) : bytes_(bytes), count_(count) {}
+    const cpu_render::MaterialSegment *data() const { return bytes_; }
+    std::size_t size() const { return count_; }
+    bool empty() const { return count_ == 0; }
+    const cpu_render::MaterialSegment &operator[](std::size_t at) const { return bytes_[at]; }
+
+  private:
+    const cpu_render::MaterialSegment *bytes_ = nullptr;
+    std::size_t count_ = 0;
+};
+
+//   资产几何：一个资产版本的静置网格（位置 / 法线 / uv）、它的蒙皮属性、形态的顶点偏移表、索引流与材质段。
+//   不可变，按共享所有权持有，每个资产版本一份：同一份资产放两份实例时，那一半一个字节也只有一份。
+struct AssetGeometry {
+    SkinMesh still;
+    std::vector<std::uint32_t> indices;
+    std::vector<cpu_render::MaterialSegment> materials;
+    std::size_t id = 0;
+};
+
+using AssetGeometryRef = std::shared_ptr<const AssetGeometry>;
+
+//   资产身份：这一份资产几何是为哪一份资产建的（它不进批次身份文本）。
+//   同一份资产重新读进来（换动作会把模型重读一遍）仍然是同一个身份。
+struct AssetIdentity {
+    std::string source_path;
+    std::size_t source_bytes = 0;
+    //   盘上那一版是几时写的：同一个路径、同样的字节数、内容换了，是另一份资产。
+    long long source_written = 0;
+    std::size_t vertices = 0;
+    std::size_t indices = 0;
+    std::size_t materials = 0;
+    bool same_as(const AssetIdentity &other) const;
+};
+
+//   资产几何的常驻缓存：按资产身份各留一份。同一个资产身份（哪怕重新读进来一遍）仍是同一份，
+//   另一份资产是另一份 —— 而两份模型同处一个场景时谁也不会把谁挤掉。
+class AssetGeometryCache {
+  public:
+    //   这一份模型的资产几何；reused = 这个身份已经在缓存里（上一批拿的就是它）。
+    AssetGeometryRef geometry_for(const ModelAsset &model, bool *reused);
+    std::size_t slot_count() const { return geometry_slots_.size(); }
+    //   每一份资产几何的静置网格、索引与材质段占的字节。
+    std::size_t resident_bytes() const;
+
+  private:
+    struct GeometrySlot {
+        AssetIdentity identity;
+        AssetGeometryRef geometry;
+    };
+    std::vector<GeometrySlot> geometry_slots_;
+    //   这一份缓存发出的号：从 1 起，只增不减。它跟着缓存走，不跟着进程走（缓存只活一次会话）。
+    std::size_t id_cursor_ = 0;
+};
+
+//   这一批里的不变的那一半：静置网格（顶点流）、它的蒙皮属性与形态偏移表（在资产几何里）、索引流与材质段。
+//   它只在资产换的那一刻写一次，之后每拍一个字节都不动。
+struct ViewportStillHalf {
+    VertexStream vertices;
+    AssetGeometryRef geometry;
+    IndexStream indices;
+    MaterialSegments materials;
+};
+
+//   这一批里每拍变的那一半：这一拍的骨矩阵流（每骨一行，最后一行是单位矩阵）与形态权重，以及它的版本号。
+//   版本号没变 = 这一份已经在设备上；变了就是另一份骨矩阵流。
+struct ViewportBeatHalf {
+    std::vector<Mat4> bone_matrices;
+    std::vector<float> morph_weights;
+    //   这一拍每个材质的颜色那几格：材质形态改写的就是它们，于是它们与形态权重同一拍变。
+    std::vector<cpu_render::MaterialValues> material_values;
+    std::string version;
+};
+
+//   一份实例的姿态身份：模型自己的号（0 = 这一份还没有号）与这一份模型此刻是第几份姿态。
+//   号来自求值器给那一份模型的姿态号，不是从整批那个合并号硬凑的：拿合并号当逐实例身份，
+//   改一份模型会让所有实例一起变，装配就退回整批一个号的样子而看不出来。
+//   它是这台机器自己的号（"这些字节动过没有"的便宜那一半），不是这一批内容的名字：同一批字节在两种
+//   机器走法下会得到两个号，所以它不进批身份。
+struct InstancePoseIdentity {
+    int model = 0;
+    long long pose = 0;
+    bool same_as(const InstancePoseIdentity &other) const { return model == other.model && pose == other.pose; }
+};
+
+//   这一拍一条实例的顶点流落在哪儿：写了一遍，还是上一批那一份还在设备上。why 说的是凭什么这么判
+//   （哪一个条件还成立、哪一个已经动了），于是"哪一份命中、为什么重传"在一行里答完。
+struct InstanceStreamStanding {
+    int model = 0;
+    bool written = false;
+    std::string why;
+};
+
+struct ViewportInstanceData {
+    std::size_t index = 0;
+    std::string name;
+    //   这一份交出去的字节是哪一份姿态的：命中时它仍是这一批字节自己的号（字节没动，号就不动）。
+    InstancePoseIdentity pose;
+    Mat4 model_matrix;
+    ViewportStillHalf still;
+    ViewportBeatHalf beat;
+    std::size_t vertex_count = 0;
+    std::size_t triangle_count = 0;
+    //   这一份实例的资产几何是不是缓存里已经有的那一份（同一批里第二份资产不算命中）。
+    bool asset_geometry_reused = false;
+    std::string model_path;
+    std::vector<std::string> textures;
+};
+
+//   这一批的名字：哪一帧、哪一份编辑数据、哪一份视图，加上交给设备的顶点与索引有多少。它答的是"现在窗口
+//   里这一批就是刚装出来的那一批吗"，不是"这些字节是什么" —— 后者是这一批自己的摘要（每份实例的
+//   beat.version、camera_matrix_sha256），读数里各自有格。所以这里没有一个计数器：机器走过几帧、
+//   先走过哪些帧，都不是这一批的事实，同一份值在两种走法下必须给出同一个名字。
+struct ViewportBatchIdentity {
+    int frame = 0;
+    int start_frame = 0;
+    std::string preview;
+    //   \u8fd9\u4e00\u6279\u5b57\u8282\u662f\u54ea\u4e00\u4efd\u7f16\u8f91\u6570\u636e\u7684\uff1a\u90a3\u4efd\u503c\u7684\u8eab\u4efd\u3002
+    std::string edit_version;
+    std::size_t instances = 0;
+    std::size_t vertices = 0;
+    std::size_t indices = 0;
+    std::string text() const;
+};
+
+struct ViewportScene {
+    bool ok = false;
+    std::string error;
+    int start_frame = 0;
+    int frame = 0;
+    float aspect = 1.6f;
+    CameraParameters camera;
+    std::string camera_source;
+    bool camera_from_track = false;
+    CameraViewProjection matrices;
+    std::string camera_matrix_sha256;
+    std::vector<ViewportInstanceData> instances;
+    std::string identity;
+    //   不变的那一半的字节（整条静置顶点流与索引流）：每拍上传的账读的是它们与下面那两格的和。
+    std::size_t vertex_bytes = 0;
+    std::size_t index_bytes = 0;
+    //   每拍变的那一半的字节：骨矩阵流与形态权重。这一批的实际负载就是它们，量级是骨数而不是顶点数。
+    std::size_t bone_matrix_bytes = 0;
+    std::size_t bone_matrix_rows = 0;
+    std::size_t morph_weight_bytes = 0;
+    //   这一拍算版本读了多少行骨矩阵：逐实例的版本只读姿态动过的那几份，其余沿用上一批那一个串。
+    std::size_t version_bone_matrix_rows = 0;
+    //   这一批蒙了几次（装配那一半数出来的那一格）：姿态没变时它是 0。合计是逐模型那几格的和。
+    std::size_t skin_count = 0;
+    std::vector<std::size_t> skin_by_model;
+    //   这一拍写了哪几份实例的顶点流（模型号，一次写入一个）：装配那一处记录交到这一格，
+    //   "这拍写了几个实例"就是它的长度。
+    std::vector<int> written_instances;
+    //   同一件事的逐实例说明，按场景次序：写了的与命中的各一行，连同它凭什么（written_instances 是它的读者）。
+    std::vector<InstanceStreamStanding> stream_standings;
+    //   这一批有几条实例的资产几何命中了（装配侧 asset_geometry_reused 那几格数出来的）。
+    std::size_t asset_geometry_hits = 0;
+    //   叠加层的事实：骨标记那几格、场景相机的注视点圆点与视锥（世界里的线段）。开关关着时它们都是空的
+    //   （这一层一个像素也不画），画的与点得中的读的都是它。
+    values::BoneOverlayFacts bone_overlay;
+};
+
+//   一份实例自己占的字节：共享的顶点缓冲与资产几何不在里面（它们算在持有它们的那一处）。
+std::size_t viewport_instance_bytes(const ViewportInstanceData &instance);
+
+struct SessionSceneRequest {
+    int width = 1280;
+    int height = 800;
+    //   这一份装配要世界按哪一套走到 frame：寻常那一条是会话此刻预览的那一套；渲染帧那一条永远点名 StartFrame
+    //   （它给的是可复现的那张图，世界被它拉走是接受的代价）。
+    values::WorldStartPoint world_start = values::WorldStartPoint::CurrentState;
+    //   叠加层：开关、画哪一个模型、整组选中与主选中（后两者是骨架里的号）。
+    bool overlay = false;
+    std::size_t selected_model = 0;
+    std::vector<int> selected_bones;
+    //   选择站在场景相机上：相机图形换那一档颜色（画多大不随它变）。
+    bool camera_selected = false;
+    //   选中的那一个非骨控制器（名字即身份；骨型控制器在 selected_bones 里）。
+    std::string selected_controller;
+    int main_bone = -1;
+};
+
+//   顶点流缓冲的池子：一小池。每一块在被交出去之前只有池子自己拿着，于是覆写它不会改到
+//   任何人手里的字节 —— 视口放下上一批之后，那一块回到池子里，可以原地覆写。
+class VertexStreamPool {
+  public:
+    //   这一拍要写的那一块：挑一块没有别人拿着的；都有人拿着就新分配一块。
+    std::shared_ptr<std::vector<float>> &take();
+    //   池子自己那几块缓冲占的字节（账的尺子见 session/derived_bytes.h）。
+    std::size_t resident_bytes() const;
+    std::size_t writes = 0;
+    std::size_t allocations = 0;
+    //   写进了别人还拿着的那一块的次数：不变量说它永远是 0（这一格就是量它的那把尺）。
+    std::size_t writes_on_a_held_buffer = 0;
+
+  private:
+    std::deque<std::shared_ptr<std::vector<float>>> buffers_;
+};
+
+//   会话侧常驻的装配输出：顶点流的缓冲与资产几何都在这里，批次只是指向它们。
+struct ViewportAssembly {
+    //   一份实例一池，按模型的号索引：位置会被 move_model 换掉，号不会。
+    std::map<int, VertexStreamPool> vertex_pools;
+    AssetGeometryCache assets;
+    //   上一批装配交出去的那些实例。一份实例的身份是它的姿态身份（模型号 + 姿态号）与它指向的那份资产几何的号，
+    //   不是它手里那块缓冲的地址 —— 池子下一拍可能把另一块空闲缓冲交给同一份实例（字节同、指针变）。
+    std::vector<ViewportInstanceData> resident_instances;
+    //   这一拍写了哪几份实例的顶点流（模型号，一次写入一个）。合计、逐模型那几行与"这拍写了几个实例"这一格
+    //   都是它的读者：同一次写入只记在这一处。
+    std::vector<int> stream_writes;
+    //   上面那条记录的读数（只在装配那一处填）。
+    std::size_t skin_count = 0;
+    std::vector<std::size_t> skin_by_model;
+    //   上一拍算版本读了多少行骨矩阵（一拍一个数，装配那一处写）：上传账读它。
+    std::size_t version_bone_matrix_rows = 0;
+
+    //   换一份会话：上一批那一份姿态不再属于谁，交出去的那几份实例、姿态身份与顶点流池一起作废 ——
+    //   模型的号是一份工程自己的，另一份工程里的 #1 不是这里的 #1。资产几何留着：它按资产说话，不按会话。
+    void forget_batch();
+
+    //   装配这一半常驻的字节：资产几何、逐池的顶点流、上一批那几份实例自己的那半。
+    std::size_t resident_bytes() const;
+    //   What this cell of the store costs: the same resident bytes, counted as the account's own number.
+    long long bytes() const;
+    //   Letting the batch go, and only the batch: the instances it handed out and the pools they came from. The asset
+    //   geometry stays, because the batch in the widget's hand points at those same objects - the store's reference is
+    //   not the memory, so taking it away would free nothing. True when there was a batch to let go of.
+    bool let_it_go();
+};
+
+//   The batch one value at one view assembles, into the one assembly this layer keeps: the vertex streams are
+//   written where they already stand and the asset geometry is carried by shared ownership, so two frames of one
+//   asset wear one mesh. It computes nothing of its own - the frame, the world, the pose and the camera are asked of
+//   the cells that answer them, and this function only spells the batch out of the answers.
+ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, const EditData &edit, const View &view);
+
+//   视口作用域那一份字节的版本：作用域从"装配蒙完的顶点流"变成"静置网格 + 当拍骨矩阵流"，
+//   于是它的值换了前缀（换名、换号，或者一个能说出"这是哪一版"的字段，至少要有一样）。
+extern const char *const kViewportSceneDigestVersion;
+
+}
+}
+
+export namespace mmdm {
+
+namespace operators {
+
+//   The arithmetic the three values carry and the readouts read the same way: where the keys reach, which frame the
+//   session stands on, which model is current, and the names a selection or a candidate holds.
+//   The last frame the camera track and every motion carry, and never earlier than the start frame: it is derived
+//   from the keys and remembered per leaf, so reading it costs one comparison per model and one last-frame query per
+//   track it recomputes.
+//   The pre-roll this value stands on: the edit data's own four cells when it declares them, and the profile's segment
+//   otherwise. The resolution happens here and nowhere else; the source it answers with is what the readings and the
+//   manifest record.
+ResolvedPreroll resolved_preroll(const EditData &edit);
+//   The pre-roll the world is seeded with: the resolved value, with the curve a gesture holds in the place of the one it
+//   resolved. A draft curve changes what the seed is and nothing else, so the digest and the key are taken from this
+//   same value - a candidate that slipped past them would leave a world addressed as the one without it.
+PhysicsPrerollSettings preroll_in_effect(const EditData &edit, const session::View &view);
+FrameIndex max_key_frame(const EditData &edit);
+//   The camera track's span: how many keys it holds, and the frame its last one stands on (0 for a track that holds
+//   none).
+std::size_t camera_keys(const EditData &edit);
+FrameIndex camera_track_end(const EditData &edit);
+int display_frame(const EditData &edit, const session::View &view);
+//   One beat of the playback: the cursor walks one frame on, and a playback that has reached the last frame the keys
+//   reach stops there instead of wrapping to the start. The command that starts the playback and the window's beat
+//   share this one rule.
+session::View playback_beat(const EditData &edit, const session::View &view);
+//   The scene camera's framing at one frame: the camera track, with the candidate a gesture is holding laid over it.
+//   The handles reading, the picture and the assembly are all laid out by this one camera, so the frame that is drawn,
+//   the frame that is picked and the frame that is assembled cannot part company over a camera gesture in flight.
+values::SceneCamera scene_camera_at(const EditData &edit, const session::View &view, FrameIndex frame);
+//   The camera this viewport looks through: the scene camera while the view is attached to it or while the editor
+//   camera is not the one in use, the editor camera otherwise. Three cells - the track, the attachment and the editor
+//   camera - which are the same three the view writes read.
+values::SceneCamera camera_viewport_looks_through(const EditData &edit, const session::View &view, FrameIndex frame);
+//   The frame this session stands on: the cursor pulled into the timeline's own range, or the start frame when there is
+//   no frame to stand on at all.
+FrameIndex frame_this_session_stands_on(const EditData &edit, const session::View &view);
+std::size_t index_of_model(const EditData &edit, int identity);
+//   The identity the model at one position carries - the number the readings write down as #3 - and 0 for a position
+//   the scene does not hold.
+int model_identity_at(const EditData &edit, std::size_t index);
+std::string model_identity_cell(const EditData &edit, std::size_t index);
+std::string model_reference(const EditData &edit, std::size_t index);
+std::vector<std::string> model_order(const EditData &edit);
+//   The scene's models as the state carries them: one row per instance, in the order the scene stands in, with the
+//   position it stands at, the identity the readings write down and the name its asset carries.
+std::vector<session::ModelRow> model_rows(const EditData &edit);
+//   The model the selection stands on: the identity in the view, resolved against this value's own order.
+session::CurrentModel current_model(const EditData &edit, const session::View &view);
+//   The view an edit-data write hands back: while the edit data still carries the model the selection stands on, the view
+//   is the one it was handed, because that model is still there. When it does not, the selection stands on the
+//   edit data's first model with none of the marks that belonged to the model it left, and edit data that carries no
+//   model leaves a selection that names none. A scene that holds a model always stands on one, and this is the one
+//   place a write that can land a different set of models puts the selection back on one.
+session::View view_on_the_edit_data(const EditData &edit, const session::View &view);
+
+//   The names a selection holds. The asset is the one the standing model's record names; a session that stands on no
+//   model holds no selection, and a bone index the skeleton does not carry is not a name.
+//   Which model a call names: named says whether it named one at all, and text is then the identity written the way
+//   the readings write it down (#3); a call that named none stands on the model the selection stands on. A position is
+//   not an identity, so nothing here reads one as another.
+bool model_a_call_names(const EditData &edit, const session::View &view, bool named, std::string_view text,
+                        std::size_t *index, std::string *refusal);
+//   The number an identity is written as ('#3'): a bare number is a position, and a position is not an identity, so it
+//   reads as no number here.
+bool model_identity_in_text(std::string_view text, int *identity);
+//   The sentence a text that names no model identity is refused with, this scene's identities spelled inside it: the one
+//   place that sentence is written, so every cell that names a model refuses a bad one the same way.
+std::string not_a_model_identity(const EditData &edit, std::string_view text);
+//   The answer's cell for "which model this is": the position, the identity and the name, all of one model.
+std::string model_cell(const EditData &edit, const ModelAsset *asset, std::size_t index);
+
+std::string main_bone_name(const session::View &view, const ModelAsset *standing);
+std::vector<std::string> selected_bone_names(const session::View &view, const ModelAsset *standing);
+std::vector<int> selected_morph_indices(const session::View &view, const ModelAsset *standing);
+std::vector<std::string> morph_names_of(const std::vector<int> &indices, const ModelAsset *standing);
+//   The candidate a gesture is holding: it belongs to one model, so another model's candidate is not this model's.
+std::vector<std::string> candidate_bone_names(const session::View &view, const ModelAsset *standing);
+std::vector<std::string> candidate_morph_names(const session::View &view);
+
+//   The chain one selection carries the IK switch cell of: the chain whose goal the selection names, and no other
+//   chain. A bone is its own controller, so a chain the model derives answers to the IK bone itself and a chain this
+//   tool planned answers to its goal controller. A pole and the bone a chain's switch record lives on are not goals,
+//   so a cell standing there would be the same fact in a second place.
+const IkChain *chain_of_the_switch_cell(const session::View &view, const ModelAsset &asset, const IkChainList &chains);
+
+}
+}
+
+export namespace mmdm {
 namespace operators {
 
 //   The product one model's motion encodes to right now: the bytes, their digest, and how many keys of each kind the
@@ -776,6 +1221,77 @@ const PhysicsProfile &resolved_profile(const EditData &edit);
 //   Where the keys of one model reach: read off that model's own motion identity through the store's cell, so a
 //   write into one model recomputes that model alone and a read is one comparison per model.
 FrameIndex max_key_frame_of_model(const EditData &edit, std::size_t model);
+
+}
+}
+
+export namespace mmdm {
+namespace operators {
+
+//   The world's own account, read now: builds over this slot's life, retained-state restarts and the frames replayed
+//   after one on the export rule, whether the last read was a hit and the substeps it took, the steps and pre-roll of
+//   the world that answered it, moves (substeps plus builds) over the slot's life, and how long the last read took.
+//   None of it is a cell of any of the three values.
+struct WorldAccount {
+    long long world_builds = 0;
+    long long snapshot_restores = 0;
+    long long replayed_frames = 0;
+    bool hit = false;
+    long long substeps = 0;
+    long long steps = 0;
+    //   The substeps the world has taken plus the worlds it has built, over this store's whole life: it never goes back,
+    //   so a reader asking "did the world move" can compare it across a build.
+    long long moves = 0;
+    double elapsed_ms = 0.0;
+    //   What the pre-roll of the world in hand ran, and whether there was a world to ask: the two lengths it was seeded
+    //   with, the dynamic bodies it moved, the steps it took and the residuals it settled to.
+    bool has_preroll = false;
+    PhysicsSettlingReport preroll;
+};
+
+//   What one read of the world did: whether it was a hit (the world took no substep) and the first frame it walked
+//   (-1: it walked none).
+struct WorldRead {
+    bool hit = false;
+    FrameIndex walked_from = -1;
+};
+
+//   What one beat did to the world: whether the world had to be carried to the cursor first (that beat takes no
+//   substep of its own) and whether it advanced a frame from there.
+struct WorldBeat {
+    bool carried = false;
+    bool advanced = false;
+};
+
+//   One beat of the real-time preview: the world in hand takes one frame's worth of substeps where it stands. Edit data
+//   whose physics cell is off, and a view that is not the real-time preview, advance nothing: the export preview walks
+//   its world inside the read that needs it. The world is a cache here as everywhere, so no cell of the three values
+//   moves; a world that is not on the cursor is carried there by the read door and this beat takes no substep.
+WorldBeat world_advances_one_beat(const EditData &edit, const session::View &view);
+
+//   Bring the world the store holds to this frame: the one place a frame moves the world. The real-time rule carries
+//   the world it has to that frame and steps once there, however far the jump; the export rule answers from the
+//   shared history, stepping from the nearest retained state or from a fresh seed. The world is a cache, so
+//   this call is invisible to every answer of the three values - it changes what the next read costs and nothing that
+//   any of them holds. Edit data whose physics cell is off runs no world; the frame's own pose is computed and nothing
+//   is built. The frame is in the value's own [start, end] segment: the calls that move the cursor refuse the ones that
+//   are not, so this door never has to clamp one.
+WorldRead world_stands_on_frame(const EditData &edit, const session::View &view, FrameIndex frame);
+
+//   The rows one frame's write-back wrote, folded into the pose this store hands out for that frame: the rows go into the
+//   channel, the trip that runs after a write-back derives the pose from them, and the frame's own rows come back
+//   afterwards. True when the fold ran; the pose it leaves is not solved, so the caller's next read of the pose runs the
+//   controller half on it exactly as a reader of a walked frame does.
+bool write_back_folded_into_the_pose(const EditData &edit, const session::View &view, FrameIndex frame,
+                                     std::span<const WorldWrittenRow> rows);
+
+//   The world the store holds, thrown away: every body, every snapshot and the key it was built on. False when the
+//   store holds no world to throw away. The next read builds one again.
+bool reset_world();
+
+//   The world's account, read now. Parsing it fills nothing, drops nothing and moves no frame.
+WorldAccount world_account();
+WorldAccount world_account_for_view(const session::View &view);
 
 }
 }

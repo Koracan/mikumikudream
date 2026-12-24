@@ -1,3 +1,8 @@
+import mmdm.gizmo;
+#include "core/gesture_override.h"
+import mmdm.operator_base;
+import mmdm.session;
+
 import mmdm.types;
 import mmdm.text;
 #include "gui/window.h"
@@ -11,8 +16,8 @@ import mmdm.text;
 
 #include "gpu_render/gpu_frame.h"
 #include "host/host_log.h"
-#include "operators/values.h"
-#include "operators/calls.h"
+import mmdm.operator_values;
+import mmdm.operators;
 #include "runtime/process_log.h"
 
 #include <QtCore/QCoreApplication>

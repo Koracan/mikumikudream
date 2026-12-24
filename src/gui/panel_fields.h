@@ -3,7 +3,7 @@
 import mmdm.text;
 import mmdm.eval;
 
-#include "operators/text_lists.h"
+import mmdm.operator_base;
 
 #include <cstddef>
 #include <iterator>

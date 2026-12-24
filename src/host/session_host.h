@@ -1,12 +1,15 @@
 #pragma once
 
+import mmdm.gizmo;
+import mmdm.operator_base;
+import mmdm.operator_values;
+
 #include "host/host_log.h"
 #include "host/python_script.h"
 
 #include "io/data_sink.h"
-#include "operators/door.h"
-#include "operators/scope.h"
-#include "session/session.h"
+import mmdm.operators;
+import mmdm.session;
 
 #include <memory>
 #include <string>

@@ -1,10 +1,14 @@
+import mmdm.gizmo;
+import mmdm.operator_base;
+import mmdm.operator_values;
+import mmdm.session;
+
 import mmdm.model;
 #include "gui/window.h"
 
 #include "gui/curve_section.h"
 
-#include "operators/calls.h"
-#include "operators/viewport_steps.h"
+import mmdm.operators;
 
 #include <QtCore/QTimer>
 

@@ -1,11 +1,14 @@
 #pragma once
 
+import mmdm.gizmo;
+import mmdm.session;
+
 #include "core/display_options.h"
 #include "core/editor_camera.h"
 #include "core/viewport_site.h"
 #include "gpu_render/render_core.h"
-#include "operators/reading_text.h"
-#include "operators/viewport_scene.h"
+import mmdm.operator_base;
+import mmdm.operator_values;
 
 #include <QtCore/QSize>
 #include <QtCore/QString>

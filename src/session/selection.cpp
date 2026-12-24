@@ -1,16 +1,27 @@
-import mmdm.math;
-import mmdm.text;
-#include "session/selection.h"
+module;
+
 #include "core/env.h"
-
-import mmdm.eval;
-import mmdm.motion;
-#include "session/bone_overlay.h"
-
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <cstddef>
+#include <string>
+#include <vector>
+#include "core/camera.h"
+#include "core/gesture_override.h"
+#include <array>
+
+module mmdm.gizmo;
+
+import mmdm.cpu_render;
+import mmdm.edit;
+import mmdm.eval;
+import mmdm.math;
+import mmdm.model;
+import mmdm.motion;
+import mmdm.text;
+import mmdm.types;
 
 namespace mmdm {
 namespace session {

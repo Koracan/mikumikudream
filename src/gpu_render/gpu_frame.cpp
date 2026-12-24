@@ -1,3 +1,4 @@
+import mmdm.cpu_render;
 import mmdm.text;
 #include "gpu_render/gpu_frame.h"
 

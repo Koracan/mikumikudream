@@ -1,19 +1,51 @@
-import mmdm.types;
-import mmdm.math;
-import mmdm.text;
-import mmdm.edit;
-#include "operators/answer.h"
-#include "operators/gesture_writes.h"
-#include "operators/door_internal.h"
-#include "operators/world_history.h"
-#include "operators/values.h"
-#include "session/model_assets.h"
-#include "session/view.h"
+module;
+#include "core/project_value.h"
+#include "core/gesture_override.h"
+#include "core/evaluation_model_sources.h"
+#include "core/editor_camera.h"
+#include "core/display_options.h"
+#include "core/pose_set.h"
+#include "operators/bind.inc"
 
 #include <cstddef>
 #include <span>
 #include <string>
 #include <vector>
+#include <algorithm>
+#include <optional>
+#include "io/data_sink_declaring.h"
+#include "core/camera.h"
+#include <array>
+#include <cstdint>
+#include <string_view>
+#include "core/physics_profile.h"
+#include "io/declared_shape.h"
+#include <concepts>
+#include <type_traits>
+#include <utility>
+#include "core/viewport_site.h"
+#include <atomic>
+#include <condition_variable>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <thread>
+
+module mmdm.operators;
+
+import mmdm.crossings;
+import mmdm.edit;
+import mmdm.eval;
+import mmdm.gizmo;
+import mmdm.math;
+import mmdm.merkle;
+import mmdm.model;
+import mmdm.motion;
+import mmdm.operator_base;
+import mmdm.operator_values;
+import mmdm.session;
+import mmdm.text;
+import mmdm.types;
 
 namespace mmdm {
 namespace operators {

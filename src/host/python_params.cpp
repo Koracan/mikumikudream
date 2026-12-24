@@ -1,8 +1,12 @@
+import mmdm.gizmo;
+import mmdm.operator_values;
+import mmdm.session;
+
 import mmdm.text;
 #include "host/python_params.h"
 
-#include "operators/operator.h"
-#include "operators/text_lists.h"
+import mmdm.operators;
+import mmdm.operator_base;
 
 #include <algorithm>
 #include <string>

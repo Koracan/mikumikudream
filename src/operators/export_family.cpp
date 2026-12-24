@@ -1,7 +1,12 @@
-import mmdm.text;
-import mmdm.types;
-import mmdm.bake;
-#include "session/edit_data.h"
+module;
+#include "core/gesture_override.h"
+#include "core/evaluation_model_sources.h"
+#include "core/editor_camera.h"
+#include "core/display_options.h"
+#include "core/pose_set.h"
+#include "core/project_value.h"
+#include "operators/bind.inc"
+
 #include "core/export_report.h"
 #include "core/file_ops.h"
 #include "core/path_text.h"
@@ -9,17 +14,8 @@ import mmdm.bake;
 #include "core/progress.h"
 #include "core/switch.h"
 #include "io/nanoem_support.h"
-#include "operators/derived_store.h"
-#include "operators/operator.h"
-#include "operators/answer.h"
-#include "operators/bytes_on_disk.h"
-#include "operators/door_internal.h"
-#include "operators/export_table.h"
-#include "operators/state.h"
-#include "operators/values.h"
 #include "report/digest.h"
 #include "report/manifest.h"
-
 #include <algorithm>
 #include <cstdint>
 #include <exception>
@@ -30,6 +26,38 @@ import mmdm.bake;
 #include <thread>
 #include <utility>
 #include <vector>
+#include <optional>
+#include "io/data_sink_declaring.h"
+#include "core/camera.h"
+#include <array>
+#include <cstddef>
+#include <string_view>
+#include "io/declared_shape.h"
+#include <concepts>
+#include <type_traits>
+#include "core/viewport_site.h"
+#include <atomic>
+#include <condition_variable>
+#include <functional>
+#include <mutex>
+#include <span>
+
+module mmdm.operators;
+
+import mmdm.bake;
+import mmdm.crossings;
+import mmdm.edit;
+import mmdm.eval;
+import mmdm.gizmo;
+import mmdm.math;
+import mmdm.merkle;
+import mmdm.model;
+import mmdm.motion;
+import mmdm.operator_base;
+import mmdm.operator_values;
+import mmdm.session;
+import mmdm.text;
+import mmdm.types;
 
 namespace mmdm {
 namespace operators {

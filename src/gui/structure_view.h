@@ -1,10 +1,12 @@
 #pragma once
 
+import mmdm.operator_base;
+
 #include "gui/rows_model.h"
 #include "gui/selection_paint.h"
-#include "operators/row_model.h"
-#include "session/gizmo.h"
-#include "session/view_write.h"
+import mmdm.operators;
+import mmdm.gizmo;
+import mmdm.session;
 
 #include <QtCore/QAbstractListModel>
 #include <QtCore/QObject>

@@ -1,7 +1,7 @@
 #pragma once
 
 import mmdm.types;
-#include "session/row_identity.h"
+import mmdm.session;
 
 #include <array>
 #include <cstddef>

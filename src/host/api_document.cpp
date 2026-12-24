@@ -1,3 +1,8 @@
+import mmdm.gizmo;
+import mmdm.operator_base;
+import mmdm.operator_values;
+import mmdm.session;
+
 import mmdm.text;
 #include "host/api_document.h"
 
@@ -7,8 +12,7 @@ import mmdm.text;
 #include "io/declared_shape.h"
 #include "io/data_sink_declaring.h"
 #include "mmdm_version.h"
-#include "operators/operator.h"
-#include "operators/table.h"
+import mmdm.operators;
 
 #include <cstddef>
 #include <string>

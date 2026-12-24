@@ -1,9 +1,14 @@
+import mmdm.gizmo;
+import mmdm.operator_base;
+import mmdm.operator_values;
+import mmdm.session;
+
 #include "gui/structure_view.h"
 
 #include "gui/window.h"
 
 #include "gui/variant_sink.h"
-#include "operators/operator.h"
+import mmdm.operators;
 
 #include <string>
 #include <vector>

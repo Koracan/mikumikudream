@@ -1,18 +1,29 @@
-import mmdm.types;
-import mmdm.math;
-import mmdm.text;
-#include "session/gizmo.h"
-#include "core/env.h"
+module;
 
+#include "core/env.h"
 #include "core/camera.h"
 #include "report/digest.h"
-
 #include <algorithm>
 #include <limits>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <vector>
+#include <cstddef>
+#include <string>
+#include "core/gesture_override.h"
+#include <array>
+
+module mmdm.gizmo;
+
+import mmdm.cpu_render;
+import mmdm.edit;
+import mmdm.eval;
+import mmdm.math;
+import mmdm.model;
+import mmdm.motion;
+import mmdm.text;
+import mmdm.types;
 
 namespace mmdm {
 namespace values {

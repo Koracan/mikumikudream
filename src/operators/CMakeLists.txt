@@ -1,6 +1,9 @@
 file(GLOB MMDM_OPERATORS_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+file(GLOB MMDM_OPERATORS_MODULES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cppm")
 
 add_library(mmdm_operators STATIC ${MMDM_OPERATORS_SOURCES})
+
+mmdm_add_modules(mmdm_operators PUBLIC ${MMDM_OPERATORS_MODULES})
 
 mmdm_apply_common_settings(mmdm_operators)
 

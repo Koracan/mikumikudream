@@ -1,3 +1,8 @@
+import mmdm.gizmo;
+import mmdm.operator_base;
+import mmdm.operator_values;
+import mmdm.session;
+
 import mmdm.types;
 import mmdm.text;
 #include "host/python_ops_module.h"
@@ -7,9 +12,7 @@ import mmdm.text;
 #include "host/python_ops_source.h"
 #include "host/python_params.h"
 
-#include "operators/calls.h"
-#include "operators/operator.h"
-#include "operators/table.h"
+import mmdm.operators;
 
 #include <exception>
 #include <string>

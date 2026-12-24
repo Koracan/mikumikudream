@@ -1,3 +1,7 @@
+import mmdm.gizmo;
+import mmdm.operator_values;
+import mmdm.session;
+
 import mmdm.text;
 #include "gui/window.h"
 
@@ -6,8 +10,8 @@ import mmdm.text;
 #include "gui/variant_sink.h"
 
 #include "core/editor_camera.h"
-#include "operators/operator.h"
-#include "operators/text_lists.h"
+import mmdm.operators;
+import mmdm.operator_base;
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QMetaEnum>

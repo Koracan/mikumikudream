@@ -1,30 +1,24 @@
-import mmdm.text;
-import mmdm.types;
-import mmdm.model;
+module;
+#include "core/gesture_override.h"
+#include "core/evaluation_model_sources.h"
+#include "core/editor_camera.h"
+#include "core/display_options.h"
+#include "core/pose_set.h"
+#include "operators/bind.inc"
+
 #include "core/app_paths.h"
-#include "session/edit_data.h"
 #include "core/export_report.h"
 #include "core/file_ops.h"
 #include "core/path_text.h"
 #include "core/project_value.h"
 #include "core/value_doors.h"
-import mmdm.motion;
 #include "fixtures/dsl/spec_language.h"
 #include "io/nanoem_support.h"
 #include "io/pmx_file.h"
 #include "io/text_encoding.h"
 #include "io/vmd_file.h"
-#include "operators/operator.h"
-#include "operators/answer.h"
-#include "operators/bytes_on_disk.h"
-#include "operators/door_internal.h"
-#include "operators/state.h"
-#include "operators/values.h"
 #include "report/digest.h"
 #include "format/project_format.h"
-#include "operators/project_file.h"
-#include "operators/text_lists.h"
-
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -34,6 +28,39 @@ import mmdm.motion;
 #include <system_error>
 #include <utility>
 #include <vector>
+#include <optional>
+#include "io/data_sink_declaring.h"
+#include "core/camera.h"
+#include <array>
+#include <string_view>
+#include "core/physics_profile.h"
+#include "io/declared_shape.h"
+#include <concepts>
+#include <type_traits>
+#include "core/viewport_site.h"
+#include <atomic>
+#include <condition_variable>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <thread>
+#include <span>
+
+module mmdm.operators;
+
+import mmdm.crossings;
+import mmdm.edit;
+import mmdm.eval;
+import mmdm.gizmo;
+import mmdm.math;
+import mmdm.merkle;
+import mmdm.model;
+import mmdm.motion;
+import mmdm.operator_base;
+import mmdm.operator_values;
+import mmdm.session;
+import mmdm.text;
+import mmdm.types;
 
 namespace mmdm {
 namespace operators {

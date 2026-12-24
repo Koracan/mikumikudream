@@ -1,9 +1,14 @@
+import mmdm.gizmo;
+import mmdm.operator_base;
+import mmdm.operator_values;
+import mmdm.session;
+
 #include "gui/window.h"
 
 #include "gui/language.h"
 
 #include "io/data_sink.h"
-#include "operators/calls.h"
+import mmdm.operators;
 
 #include <QtCore/QString>
 #include <QtCore/QTimer>

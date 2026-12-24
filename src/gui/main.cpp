@@ -1,3 +1,7 @@
+import mmdm.gizmo;
+import mmdm.operators;
+import mmdm.session;
+
 import mmdm.text;
 #include "gui/window.h"
 
@@ -6,7 +10,7 @@ import mmdm.text;
 
 #include "host/api_document.h"
 #include "mmdm_version.h"
-#include "operators/answer.h"
+import mmdm.operator_base;
 #include "runtime/process_log.h"
 
 #include <cstdio>

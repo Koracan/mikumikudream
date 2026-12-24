@@ -1,9 +1,11 @@
+import mmdm.gizmo;
+import mmdm.operator_base;
+import mmdm.operator_values;
+
 #include "host/session_host.h"
 
-#include "operators/door.h"
-#include "operators/scope.h"
-#include "operators/state.h"
-#include "session/view_write.h"
+import mmdm.operators;
+import mmdm.session;
 
 #include <cstdio>
 #include <utility>

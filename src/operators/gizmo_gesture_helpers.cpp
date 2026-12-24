@@ -1,12 +1,32 @@
-import mmdm.types;
-import mmdm.math;
-#include "operators/gizmo_gesture_helpers.h"
-
-#include "operators/scene_camera.h"
-#include "operators/values.h"
+module;
+#include "core/project_value.h"
+#include "core/gesture_override.h"
+#include "core/evaluation_model_sources.h"
+#include "core/editor_camera.h"
+#include "core/display_options.h"
+#include "core/pose_set.h"
+#include "core/camera.h"
 
 #include <cmath>
 #include <utility>
+#include "core/viewport_site.h"
+#include <cstddef>
+#include <string>
+#include <vector>
+#include <memory>
+
+module mmdm.operator_gizmo;
+
+import mmdm.edit;
+import mmdm.eval;
+import mmdm.gizmo;
+import mmdm.math;
+import mmdm.merkle;
+import mmdm.model;
+import mmdm.operator_base;
+import mmdm.operator_values;
+import mmdm.session;
+import mmdm.types;
 
 namespace mmdm {
 namespace operators {

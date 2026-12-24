@@ -1,7 +1,11 @@
 #pragma once
 
+import mmdm.gizmo;
+import mmdm.operator_base;
+import mmdm.session;
+
 import mmdm.merkle;
-#include "operators/viewport_scene.h"
+import mmdm.operator_values;
 
 #include <string>
 

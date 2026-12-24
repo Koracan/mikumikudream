@@ -1,7 +1,8 @@
 #pragma once
+import mmdm.cpu_render;
 
 import mmdm.math;
-#include "session/bone_overlay.h"
+import mmdm.gizmo;
 
 #include <QtCore/QSize>
 #include <rhi/qrhi.h>
