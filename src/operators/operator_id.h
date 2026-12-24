@@ -9,8 +9,6 @@ namespace operators {
 #ifdef Q_MOC_RUN
 
 enum class OperatorId;
-inline constexpr std::size_t kOperatorCount = 0;
-constexpr std::string_view name_of(OperatorId id);
 
 #else
 
