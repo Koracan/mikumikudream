@@ -58,7 +58,7 @@ paths=$(git diff --cached --name-only --diff-filter=ACMR)
 scope=""
 for path in $paths; do
     case "$path" in
-        src/*.c|src/*.cpp|src/*.h|src/*.hpp)
+        src/*.c|src/*.cpp|src/*.cppm|src/*.h|src/*.hpp)
             scope="$scope$path
 " ;;
     esac

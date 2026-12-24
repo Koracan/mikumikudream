@@ -33,7 +33,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 
 #: 参与规则的后缀：.c 与 .hpp 也算。着色器源（.vert / .frag）按文件扫，不靠 C++ 的 raw string 把它们藏起来：
 #: 两条规则对它们都成立，而它们的注释是中文——中文注释合法，纳入不花任何代价。
-SOURCE_SUFFIXES = (".c", ".cpp", ".h", ".hpp", ".vert", ".frag")
+SOURCE_SUFFIXES = (".c", ".cpp", ".cppm", ".h", ".hpp", ".vert", ".frag")
 
 #: 唯一允许写 CJK 字面量的文件；表里多一行就是又开了一个洞。
 ALLOWED_FILES = ("src/mmd/names.h",)

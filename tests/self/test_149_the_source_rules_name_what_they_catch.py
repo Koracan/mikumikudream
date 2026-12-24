@@ -83,6 +83,13 @@ class ThePlusRuleNamesWhatItCatchesTest(unittest.TestCase):
         rc, out, err = scan(repo, UNJUDGED)
         self.assertEqual(0, rc, "a directory outside the rule's table was judged anyway:\n%s" % (out + err))
 
+    def test_a_module_interface_is_judged_like_any_other_source(self):
+        repo = a_repo("cppm")
+        path = "src/operators/made-up.cppm"
+        write(repo, path, PLUS)
+        rc, out, err = scan(repo, path)
+        self.assertEqual(1, rc, "a module interface escaped the source rules:\n%s" % (out + err))
+
     def test_what_is_not_code_or_not_a_plus_is_left_alone(self):
         repo = a_repo("harmless")
         write(repo, JUDGED, HARMLESS)
