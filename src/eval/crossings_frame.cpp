@@ -1,3 +1,5 @@
+import mmdm.types;
+import mmdm.math;
 #include "eval/crossings_frame.h"
 
 #include <algorithm>

@@ -1,9 +1,9 @@
+import mmdm.text;
 #include "cpu_render/texture_cache.h"
 
 #include "cpu_render/image_decode.h"
 
 #include "core/path_text.h"
-#include "core/text_builder.h"
 
 #include <filesystem>
 #include <utility>

@@ -1,12 +1,14 @@
 // 四元数顺序 (x,y,z,w)，w 是标量，与 VMD/PMX 文件一致。
 
-#pragma once
-
-#include "core/key_types.h"
+module;
 
 #include <cmath>
 
-namespace mmdm {
+export module mmdm.math;
+
+import mmdm.types;
+
+export namespace mmdm {
 
 struct Quat {
     float x = 0.0f, y = 0.0f, z = 0.0f, w = 1.0f;

@@ -1,5 +1,6 @@
 #pragma once
 
+import mmdm.types;
 #include "core/merkle.h"
 
 #include "session/session_state.h"

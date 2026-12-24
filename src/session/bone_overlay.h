@@ -1,8 +1,9 @@
 #pragma once
 
+import mmdm.types;
+import mmdm.math;
+import mmdm.text;
 #include "cpu_render/renderer.h"
-#include "core/math.h"
-#include "core/text_builder.h"
 
 #include <cstddef>
 #include <string>

@@ -1,3 +1,5 @@
+import mmdm.types;
+import mmdm.math;
 #include "gui/gizmo_layer.h"
 
 #include <QtCore/QLineF>

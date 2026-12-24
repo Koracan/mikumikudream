@@ -1,3 +1,4 @@
+import mmdm.types;
 #include "eval/world_walk.h"
 
 #include "physics/physics_driver.h"

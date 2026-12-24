@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.28)
 
 project(MikuMikuDream VERSION 0.2.4 LANGUAGES C CXX)
 
@@ -34,9 +34,11 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 
 message(STATUS "MikuMikuDream ${PROJECT_VERSION} | mmdm.api/${MMDM_API_VERSION} | ${CMAKE_BUILD_TYPE} | runtime=${CMAKE_MSVC_RUNTIME_LIBRARY}")
 
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 add_subdirectory(third_party/bullet-2.76)
 add_subdirectory(third_party/xxhash)
 add_subdirectory(third_party/zlib)
+set(CMAKE_CXX_SCAN_FOR_MODULES ON)
 
 foreach(module core runtime io eval physics bake report fixtures cpu_render format)
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/${module}/CMakeLists.txt")

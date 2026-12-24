@@ -1,8 +1,9 @@
+import mmdm.types;
+import mmdm.text;
 #include "report/manifest.h"
 
 #include "core/file_ops.h"
 #include "core/path_text.h"
-#include "core/text_builder.h"
 #include "core/sha256.h"
 #include "report/digest.h"
 

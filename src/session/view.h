@@ -1,5 +1,6 @@
 #pragma once
 
+import mmdm.types;
 #include "core/model_asset.h"
 #include "core/display_options.h"
 #include "cpu_render/renderer.h"

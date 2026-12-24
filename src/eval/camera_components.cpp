@@ -1,6 +1,5 @@
+import mmdm.text;
 #include "eval/camera_components.h"
-
-#include "core/text_builder.h"
 
 #include <cmath>
 

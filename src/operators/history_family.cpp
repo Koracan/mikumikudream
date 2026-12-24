@@ -1,3 +1,4 @@
+import mmdm.text;
 #include "operators/history_family.h"
 #include "operators/answer.h"
 #include "operators/operator.h"

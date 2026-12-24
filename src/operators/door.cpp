@@ -1,6 +1,6 @@
+import mmdm.text;
 #include "operators/door_internal.h"
 
-#include "core/text_builder.h"
 #include "operators/derived_store.h"
 #include "operators/scope.h"
 #include "session/landing.h"

@@ -1,8 +1,8 @@
+import mmdm.text;
 #include "cli/script_entry.h"
 #include "cli/session_gesture.h"
 
 #include "core/path_text.h"
-#include "core/text_builder.h"
 #include "format/project_format.h"
 #include "host/api_document.h"
 #include "host/python_ops_source.h"

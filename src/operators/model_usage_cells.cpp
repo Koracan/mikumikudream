@@ -1,6 +1,5 @@
+import mmdm.text;
 #include "operators/model_usage_cells.h"
-
-#include "core/text_builder.h"
 
 namespace mmdm {
 namespace values {

@@ -1,5 +1,6 @@
 #pragma once
 
+import mmdm.types;
 #include "session/edit_data.h"
 #include "core/model_asset.h"
 #include "core/project_value.h"

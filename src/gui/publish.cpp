@@ -1,3 +1,4 @@
+import mmdm.types;
 #include "gui/window.h"
 
 #include "gui/curve_section.h"

@@ -1,7 +1,17 @@
-#include "core/json_writer.h"
+module;
 
+#include <charconv>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <memory>
 #include <string>
+#include <string_view>
+
+module mmdm.text;
+
+import mmdm.types;
 
 namespace mmdm {
 namespace json {
@@ -39,6 +49,24 @@ std::string integer(long long value) {
     append_integer(sink, value);
     return out;
 }
+
+}
+
+namespace io {
+
+std::string number_text(double value) { return json::number(value); }
+
+std::string vec3_text(const Vec3 &value) {
+    TextBuilder out;
+    out.number(value.x);
+    out.literal(", ");
+    out.number(value.y);
+    out.literal(", ");
+    out.number(value.z);
+    return out.take();
+}
+
+std::string quote(const std::string &text) { return TextBuilder().literal("'").literal(text).literal("'").take(); }
 
 }
 }

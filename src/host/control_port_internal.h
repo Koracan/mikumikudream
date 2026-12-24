@@ -1,12 +1,12 @@
 #ifndef MMDM_CONTROL_CONTROL_PORT_INTERNAL_H
 #define MMDM_CONTROL_CONTROL_PORT_INTERNAL_H
 
+import mmdm.text;
 #include "host/control_port.h"
 
 #include "host/control_port_declaration.h"
 #include "host/python_script_result.h"
 #include "host/python_script.h"
-#include "core/json_writer.h"
 
 #include <atomic>
 #include <chrono>

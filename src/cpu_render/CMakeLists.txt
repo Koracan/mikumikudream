@@ -5,3 +5,5 @@ add_library(mmdm_cpu_render STATIC ${MMDM_CPU_RENDER_SOURCES})
 mmdm_apply_common_settings(mmdm_cpu_render)
 
 target_include_directories(mmdm_cpu_render PUBLIC "${CMAKE_SOURCE_DIR}/src")
+
+target_link_libraries(mmdm_cpu_render PUBLIC mmdm_core)

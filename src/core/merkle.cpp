@@ -1,3 +1,4 @@
+import mmdm.types;
 #include "core/merkle.h"
 
 #include <xxhash.h>

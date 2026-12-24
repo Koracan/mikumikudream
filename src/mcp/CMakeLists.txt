@@ -2,8 +2,13 @@ add_executable(mmdm_mcp
   "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp"
   "${CMAKE_SOURCE_DIR}/src/runtime/data_dirs.cpp"
   "${CMAKE_SOURCE_DIR}/src/io/json_reader.cpp"
-  "${CMAKE_SOURCE_DIR}/src/core/json_writer.cpp"
+  "${CMAKE_SOURCE_DIR}/src/core/text.cpp"
   "${CMAKE_SOURCE_DIR}/src/core/app_paths.cpp")
+target_sources(mmdm_mcp PRIVATE FILE_SET CXX_MODULES
+  BASE_DIRS "${CMAKE_SOURCE_DIR}/src"
+  FILES
+  "${CMAKE_SOURCE_DIR}/src/core/types.cppm"
+  "${CMAKE_SOURCE_DIR}/src/core/text.cppm")
 set_target_properties(mmdm_mcp PROPERTIES
   OUTPUT_NAME "mmdm-mcp"
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/mcp")

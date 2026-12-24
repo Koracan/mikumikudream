@@ -1,10 +1,11 @@
+import mmdm.text;
+import mmdm.types;
+import mmdm.math;
 #include "eval/ik_generate.h"
 
 #include "core/bone_hierarchy.h"
-#include "core/text_builder.h"
 #include "eval/internal_ik.h"
 #include "eval/ik_pose.h"
-#include "core/math.h"
 #include "mmd/names.h"
 
 #include <algorithm>

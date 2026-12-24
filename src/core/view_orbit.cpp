@@ -1,3 +1,5 @@
+import mmdm.math;
+import mmdm.types;
 #include "core/view_orbit.h"
 
 #include <cmath>

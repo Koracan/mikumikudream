@@ -1,6 +1,7 @@
 #pragma once
 
-#include "core/math.h"
+import mmdm.types;
+import mmdm.math;
 #include "core/model_asset.h"
 #include "eval/crossings_lanes.h"
 #include "eval/skinning.h"

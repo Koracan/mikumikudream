@@ -1,3 +1,5 @@
+import mmdm.types;
+import mmdm.text;
 #include "gui/window.h"
 
 #include "gui/curve_section.h"
@@ -6,7 +8,6 @@
 #include "gui/panel_fields.h"
 
 #include "core/editor_camera.h"
-#include "core/text_builder.h"
 
 #include "gpu_render/gpu_frame.h"
 #include "host/host_log.h"
@@ -471,3 +472,4 @@ void MainWindow::progress_cancel_pressed() { (void)call(operators::op::cancel_ex
 
 }
 }
+#include "moc_window.cpp"

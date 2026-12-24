@@ -1,11 +1,12 @@
 #pragma once
 
+import mmdm.types;
+import mmdm.math;
 #include "core/evaluation_model_sources.h"
 #include "core/physics_stepper.h"
 #include "core/pose_set.h"
 #include "core/model_asset.h"
 #include "core/gesture_override.h"
-#include "core/math.h"
 #include "eval/binding_chain.h"
 #include "eval/ik_readings.h"
 #include "eval/ik_trial.h"

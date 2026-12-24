@@ -1,12 +1,13 @@
 #pragma once
 
+import mmdm.math;
+import mmdm.types;
+import mmdm.text;
 #include "session/edit_data.h"
 #include "core/camera.h"
 #include "core/edit_payloads.h"
 #include "core/edit_values.h"
-#include "core/key_types.h"
 #include "eval/motion_edit.h"
-#include "core/text_builder.h"
 #include "operators/answer.h"
 #include "operators/calls.h"
 #include "operators/write_gates.h"

@@ -1,3 +1,4 @@
+import mmdm.text;
 #include "host/python_module.h"
 
 #include "host/python_ops_module.h"
@@ -9,7 +10,6 @@
 #include <string>
 #include <vector>
 
-#include "core/text_builder.h"
 #include "operators/scope.h"
 #include "runtime/process_log.h"
 

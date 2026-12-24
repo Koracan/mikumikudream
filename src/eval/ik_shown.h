@@ -1,5 +1,7 @@
 #pragma once
 
+import mmdm.types;
+import mmdm.math;
 #include "core/gesture_override.h"
 #include "core/model_asset.h"
 #include "eval/ik_apply.h"

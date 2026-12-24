@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/key_types.h"
+import mmdm.types;
 #include "io/data_sink.h"
 
 #include <string>

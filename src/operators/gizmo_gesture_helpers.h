@@ -1,5 +1,6 @@
 #pragma once
 
+import mmdm.types;
 #include "core/viewport_site.h"
 #include "session/edit_data.h"
 #include "session/gizmo.h"

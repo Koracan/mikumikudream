@@ -1,6 +1,8 @@
+import mmdm.types;
+import mmdm.math;
+import mmdm.text;
 #include "eval/ik_shown.h"
 
-#include "core/text_builder.h"
 #include "eval/ik_apply.h"
 
 #include <cstddef>

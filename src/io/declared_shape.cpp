@@ -1,6 +1,6 @@
+import mmdm.text;
 #include "io/declared_shape.h"
 
-#include "core/text_builder.h"
 #include "io/data_sink_declaring.h"
 
 #include <cstddef>

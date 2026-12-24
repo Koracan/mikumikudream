@@ -1,9 +1,9 @@
 #pragma once
 
+import mmdm.types;
+import mmdm.math;
 #include "bake/bake_keys.h"
 #include "core/edit_values.h"
-#include "core/key_types.h"
-#include "core/math.h"
 #include "core/model_asset.h"
 #include "eval/skeleton_evaluator.h"
 

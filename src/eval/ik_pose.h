@@ -1,9 +1,10 @@
 #pragma once
 
+import mmdm.text;
+import mmdm.types;
+import mmdm.math;
 #include "core/model_asset.h"
-#include "core/text_builder.h"
 #include "eval/internal_ik.h"
-#include "core/math.h"
 #include "eval/skeleton_evaluator.h"
 
 #include <string>

@@ -1,9 +1,10 @@
+import mmdm.types;
+import mmdm.math;
+import mmdm.text;
 #include "operators/gizmo_machine.h"
 
-#include "core/math.h"
 #include "core/sha256.h"
 #include "eval/ik_apply.h"
-#include "core/text_builder.h"
 #include "eval/key_space.h"
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"

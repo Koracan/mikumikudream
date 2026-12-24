@@ -1,8 +1,8 @@
+import mmdm.text;
 #include "operators/gizmo_machine.h"
 
 #include "core/merkle.h"
 #include "eval/ik_apply.h"
-#include "core/text_builder.h"
 #include "operators/derived_store.h"
 #include "operators/gizmo_machine_detail.h"
 #include "operators/values.h"

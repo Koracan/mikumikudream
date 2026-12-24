@@ -1,6 +1,6 @@
+import mmdm.text;
 #include "physics/physics_stepper_impl.h"
 
-#include "core/text_builder.h"
 #include "physics/math.h"
 #include "physics/physics_feasibility.h"
 #include "physics/physics_inputs.h"

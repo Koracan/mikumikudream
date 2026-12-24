@@ -1,3 +1,4 @@
+import mmdm.types;
 #include "operators/world_key.h"
 
 #include "physics/master_bone.h"

@@ -1,3 +1,5 @@
+import mmdm.text;
+import mmdm.types;
 #include "operators/rig_family.h"
 #include "core/editor_camera.h"
 #include "core/path_text.h"
@@ -5,8 +7,6 @@
 #include "eval/ik_chains.h"
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
-#include "core/text_builder.h"
-#include "io/text_spelling.h"
 #include "operators/derived_store.h"
 #include "operators/door_internal.h"
 #include "operators/external_parents.h"

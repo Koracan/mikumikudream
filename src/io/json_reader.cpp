@@ -1,6 +1,5 @@
+import mmdm.text;
 #include "io/json_reader.h"
-
-#include "core/text_builder.h"
 
 #include <cerrno>
 #include <charconv>

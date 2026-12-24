@@ -1,7 +1,6 @@
 #pragma once
 
-#include "core/math.h"
-
+import mmdm.math;
 #include <QtCore/QSize>
 
 namespace mmdm {

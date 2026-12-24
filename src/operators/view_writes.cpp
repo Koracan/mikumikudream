@@ -1,3 +1,5 @@
+import mmdm.types;
+import mmdm.text;
 #include "core/display_options.h"
 #include "core/editor_camera.h"
 #include "core/gesture_override.h"
@@ -17,7 +19,6 @@
 #include "session/gizmo_gesture.h"
 #include "session/row_model.h"
 #include "operators/scene_camera.h"
-#include "core/text_builder.h"
 #include "session/view.h"
 #include "session/view_write.h"
 

@@ -1,7 +1,6 @@
 #pragma once
 
-#include "core/text_builder.h"
-
+import mmdm.text;
 #include <cstddef>
 #include <string>
 #include <vector>

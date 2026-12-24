@@ -1,6 +1,6 @@
+import mmdm.text;
 #include "fixtures/dsl/spec_language.h"
 
-#include "core/json_writer.h"
 #include "fixtures/dsl/spec_sections.h"
 #include "mmd/names.h"
 

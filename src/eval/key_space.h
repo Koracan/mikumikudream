@@ -2,7 +2,8 @@
 
 #pragma once
 
-#include "core/math.h"
+import mmdm.types;
+import mmdm.math;
 #include "eval/skeleton_evaluator.h"
 
 namespace mmdm {

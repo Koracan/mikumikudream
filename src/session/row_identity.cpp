@@ -1,6 +1,5 @@
+import mmdm.text;
 #include "session/row_identity.h"
-
-#include "core/text_builder.h"
 
 #include <string>
 

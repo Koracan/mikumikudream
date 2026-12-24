@@ -1,6 +1,5 @@
+import mmdm.text;
 #include "gui/interface_help.h"
-
-#include "core/text_builder.h"
 
 #include <QtCore/QString>
 #include <QtCore/qglobal.h>

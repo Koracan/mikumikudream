@@ -1,3 +1,5 @@
+import mmdm.types;
+import mmdm.math;
 #include "operators/gizmo_gesture_helpers.h"
 
 #include "operators/scene_camera.h"

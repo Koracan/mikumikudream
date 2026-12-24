@@ -1,3 +1,4 @@
+import mmdm.types;
 #include "eval/vmd_draft.h"
 
 #include "io/vmd_camera.h"

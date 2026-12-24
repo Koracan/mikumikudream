@@ -1,7 +1,6 @@
 #pragma once
 
-#include "core/key_types.h"
-
+import mmdm.types;
 #include <LinearMath/btMatrix3x3.h>
 #include <LinearMath/btQuaternion.h>
 #include <LinearMath/btTransform.h>

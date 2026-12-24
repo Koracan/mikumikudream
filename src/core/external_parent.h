@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/key_types.h"
+import mmdm.types;
 #include "core/persistent_key_map.h"
 
 #include <string>

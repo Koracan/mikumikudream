@@ -1,9 +1,10 @@
 #pragma once
 
+import mmdm.types;
+import mmdm.math;
 #include "core/display_options.h"
 #include "cpu_render/material_segment.h"
 #include "cpu_render/skinning.h"
-#include "core/math.h"
 
 #include <cstddef>
 #include <cstdint>

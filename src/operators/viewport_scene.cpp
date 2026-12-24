@@ -1,7 +1,7 @@
+import mmdm.text;
 #include "operators/viewport_scene.h"
 #include "core/evaluation_model_sources.h"
 
-#include "core/text_builder.h"
 #include "operators/derived_store.h"
 #include "operators/values.h"
 #include "operators/world.h"

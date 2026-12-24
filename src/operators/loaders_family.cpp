@@ -1,3 +1,5 @@
+import mmdm.text;
+import mmdm.types;
 #include "session/edit_data_write.h"
 #include "session/view_write.h"
 #include "core/model_asset.h"
@@ -17,8 +19,6 @@
 #include "format/project_format.h"
 #include "operators/project_file.h"
 #include "operators/text_lists.h"
-#include "core/text_builder.h"
-#include "io/text_spelling.h"
 
 #include <cstdint>
 #include <string>

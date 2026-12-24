@@ -1,6 +1,6 @@
+import mmdm.types;
+import mmdm.text;
 #include "session/row_model.h"
-
-#include "core/text_builder.h"
 
 #include <map>
 #include <string>

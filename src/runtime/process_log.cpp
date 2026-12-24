@@ -1,7 +1,7 @@
+import mmdm.text;
 #include "runtime/process_log.h"
 
 #include "core/path_text.h"
-#include "core/text_builder.h"
 #include "mmdm_version.h"
 #include "runtime/data_dirs.h"
 

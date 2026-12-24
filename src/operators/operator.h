@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/key_types.h"
+import mmdm.types;
 #include "io/declared_shape.h"
 #include "operators/answer.h"
 #include "operators/derived_store.h"

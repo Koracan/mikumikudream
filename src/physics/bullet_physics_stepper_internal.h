@@ -1,7 +1,8 @@
 #pragma once
 
+import mmdm.types;
+import mmdm.text;
 #include "core/physics_stepper.h"
-#include "core/text_builder.h"
 #include "physics/physics_feasibility.h"
 #include "physics/physics_inputs.h"
 #include "physics/physics_warning.h"

@@ -1,9 +1,9 @@
+import mmdm.text;
 #include "gui/window.h"
 
 #include "gui/operator_table.h"
 #include "gui/script_entry.h"
 
-#include "core/text_builder.h"
 #include "host/api_document.h"
 #include "mmdm_version.h"
 #include "operators/answer.h"

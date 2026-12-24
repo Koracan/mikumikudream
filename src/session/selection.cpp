@@ -1,9 +1,10 @@
+import mmdm.math;
+import mmdm.text;
 #include "session/selection.h"
 #include "core/env.h"
 
 #include "eval/ik_apply.h"
 #include "eval/motion_edit.h"
-#include "core/text_builder.h"
 #include "session/bone_overlay.h"
 
 #include <algorithm>

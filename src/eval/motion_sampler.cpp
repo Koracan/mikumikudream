@@ -1,3 +1,5 @@
+import mmdm.types;
+import mmdm.math;
 #include "eval/motion_sampler.h"
 
 #include "eval/motion_edit.h"

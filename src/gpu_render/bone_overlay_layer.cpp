@@ -1,7 +1,7 @@
+import mmdm.text;
 #include "gpu_render/bone_overlay_layer.h"
 
 #include "core/env.h"
-#include "core/text_builder.h"
 #include "gpu_render/shader_source.h"
 #include "gpu_render/viewport_rhi.h"
 #include "gpu_render/wire_lines.h"

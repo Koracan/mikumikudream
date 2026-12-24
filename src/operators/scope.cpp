@@ -1,6 +1,5 @@
+import mmdm.text;
 #include "operators/scope.h"
-
-#include "core/text_builder.h"
 
 #include <exception>
 #include <utility>

@@ -1,6 +1,6 @@
+import mmdm.text;
 #include "operators/row_model.h"
 #include "eval/motion_edit.h"
-#include "core/text_builder.h"
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/door_internal.h"

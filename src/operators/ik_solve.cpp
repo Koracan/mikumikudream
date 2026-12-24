@@ -1,6 +1,6 @@
+import mmdm.text;
 #include "core/bone_hierarchy.h"
 #include "core/gesture_override.h"
-#include "core/text_builder.h"
 #include "eval/append_source.h"
 #include "eval/ik_apply.h"
 #include "eval/ik_chains.h"

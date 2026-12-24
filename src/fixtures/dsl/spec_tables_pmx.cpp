@@ -1,6 +1,5 @@
+import mmdm.text;
 #include "fixtures/dsl/spec_sections.h"
-
-#include "core/json_writer.h"
 
 namespace mmdm {
 namespace fixtures {

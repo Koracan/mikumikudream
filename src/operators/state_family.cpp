@@ -1,3 +1,5 @@
+import mmdm.types;
+import mmdm.text;
 #include "eval/vmd_draft.h"
 #include "io/vmd_file.h"
 #include "operators/answer.h"

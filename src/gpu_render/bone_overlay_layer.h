@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/math.h"
+import mmdm.math;
 #include "session/bone_overlay.h"
 
 #include <QtCore/QSize>

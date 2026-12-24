@@ -1,7 +1,8 @@
+import mmdm.math;
+import mmdm.text;
 #include "operators/viewport_steps.h"
 #include "core/editor_camera.h"
 #include "core/gesture_override.h"
-#include "core/text_builder.h"
 #include "operators/answer.h"
 #include "operators/door_internal.h"
 #include "operators/gizmo_machine.h"

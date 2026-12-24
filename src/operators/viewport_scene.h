@@ -1,8 +1,8 @@
 #pragma once
 
+import mmdm.math;
 #include "core/camera.h"
 #include "session/edit_data.h"
-#include "core/math.h"
 #include "core/model_asset.h"
 #include "cpu_render/material_segment.h"
 #include "cpu_render/renderer.h"

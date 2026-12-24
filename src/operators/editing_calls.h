@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/key_types.h"
+import mmdm.types;
 #include "core/physics_profile.h"
 #include "eval/camera_components.h"
 #include "eval/motion_edit.h"

@@ -1,3 +1,6 @@
+import mmdm.types;
+import mmdm.math;
+import mmdm.text;
 #include "operators/edit_writes_internal.h"
 
 #include "session/edit_data_write.h"
@@ -9,7 +12,6 @@
 #include "operators/derived_store.h"
 #include "operators/operator.h"
 #include "operators/values.h"
-#include "core/text_builder.h"
 
 #include <cmath>
 #include <cstddef>

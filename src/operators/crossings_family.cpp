@@ -1,4 +1,4 @@
-#include "core/text_builder.h"
+import mmdm.text;
 #include "eval/crossings_frame.h"
 #include "eval/crossings_kernel.h"
 #include "eval/skinning.h"

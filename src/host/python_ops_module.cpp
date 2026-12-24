@@ -1,3 +1,5 @@
+import mmdm.types;
+import mmdm.text;
 #include "host/python_ops_module.h"
 
 #include "host/data_sink_python.h"
@@ -5,7 +7,6 @@
 #include "host/python_ops_source.h"
 #include "host/python_params.h"
 
-#include "core/text_builder.h"
 #include "operators/calls.h"
 #include "operators/operator.h"
 #include "operators/table.h"

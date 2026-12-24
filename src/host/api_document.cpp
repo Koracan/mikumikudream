@@ -1,3 +1,4 @@
+import mmdm.text;
 #include "host/api_document.h"
 
 #include "host/control_port_declaration.h"
@@ -5,7 +6,6 @@
 #include "host/python_script.h"
 #include "io/declared_shape.h"
 #include "io/data_sink_declaring.h"
-#include "core/text_builder.h"
 #include "mmdm_version.h"
 #include "operators/operator.h"
 #include "operators/table.h"

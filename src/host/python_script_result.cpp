@@ -1,6 +1,5 @@
+import mmdm.text;
 #include "host/python_script_result.h"
-
-#include "core/text_builder.h"
 
 #include <cmath>
 #include <string_view>

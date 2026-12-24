@@ -1,7 +1,6 @@
+import mmdm.text;
 #include "operators/table.h"
 #include "operators/calls.h"
-
-#include "core/text_builder.h"
 
 #include <algorithm>
 #include <iterator>

@@ -1,7 +1,7 @@
 #pragma once
 
-#include "core/math.h"
-
+import mmdm.types;
+import mmdm.math;
 #include <rhi/qrhi.h>
 
 #include <vector>

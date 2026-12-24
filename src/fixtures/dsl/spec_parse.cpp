@@ -1,6 +1,6 @@
+import mmdm.text;
 #include "fixtures/dsl/spec_language.h"
 
-#include "core/json_writer.h"
 #include "fixtures/number_spelling.h"
 #include "fixtures/probe.h"
 

@@ -1,3 +1,5 @@
+import mmdm.types;
+import mmdm.text;
 #include "eval/ik_chains.h"
 #include "operators/answer.h"
 #include "operators/derived_store.h"

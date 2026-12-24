@@ -1,6 +1,5 @@
+import mmdm.text;
 #include "core/physics_profile.h"
-
-#include "core/text_builder.h"
 
 #include <iterator>
 

@@ -1,3 +1,4 @@
+import mmdm.text;
 #include "operators/door_internal.h"
 #include "operators/edit_writes_internal.h"
 

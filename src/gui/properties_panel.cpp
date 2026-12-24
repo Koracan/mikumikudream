@@ -1,10 +1,10 @@
+import mmdm.types;
+import mmdm.math;
+import mmdm.text;
 #include "gui/properties_panel.h"
 
 #include "gui/curve_section.h"
 #include "gui/language.h"
-
-#include "core/math.h"
-#include "core/text_builder.h"
 
 #include <QtCore/QString>
 #include <QtCore/QStringList>
@@ -734,3 +734,4 @@ void PropertiesPanel::cancel(const std::string &component) {
 
 }
 }
+#include "moc_properties_panel.cpp"

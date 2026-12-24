@@ -1,5 +1,6 @@
 #pragma once
 
+import mmdm.types;
 #include "core/physics_profile.h"
 
 #include <string>

@@ -1,7 +1,7 @@
+import mmdm.text;
 #include "host/control_port.h"
 
 #include "host/control_port_declaration.h"
-#include "core/text_builder.h"
 #include "runtime/process_log.h"
 
 #include <atomic>

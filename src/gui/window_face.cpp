@@ -1,3 +1,4 @@
+import mmdm.text;
 #include "gui/window.h"
 
 #include "gui/interface_help.h"
@@ -7,7 +8,6 @@
 #include "gui/scene_graph_backend.h"
 #include "gui/variant_sink.h"
 
-#include "core/text_builder.h"
 #include "operators/answer.h"
 #include "operators/calls.h"
 

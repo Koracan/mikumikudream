@@ -1,6 +1,6 @@
+import mmdm.text;
 #include "gpu_render/texture_table.h"
 
-#include "core/text_builder.h"
 #include "cpu_render/texture_cache.h"
 
 #include <QtGui/QColor>

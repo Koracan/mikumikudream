@@ -1,5 +1,6 @@
 #pragma once
 
+import mmdm.types;
 #include "session/edit_data.h"
 #include "core/merkle.h"
 #include "core/evaluation_model_sources.h"

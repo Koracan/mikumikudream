@@ -1,3 +1,5 @@
+import mmdm.types;
+import mmdm.math;
 #include "bake/bake_plan.h"
 
 #include "core/bone_hierarchy.h"

@@ -1,3 +1,5 @@
+import mmdm.types;
+import mmdm.math;
 #include "eval/skeleton_evaluator.h"
 
 #include "eval/skinning.h"

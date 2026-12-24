@@ -1,3 +1,5 @@
+import mmdm.types;
+import mmdm.text;
 #include "operators/edit_writes_internal.h"
 #include "operators/door_internal.h"
 
@@ -6,7 +8,6 @@
 #include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
 #include "eval/vmd_draft.h"
-#include "core/text_builder.h"
 #include "operators/derived_store.h"
 #include "operators/gizmo_machine_detail.h"
 #include "operators/row_model.h"

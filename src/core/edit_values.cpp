@@ -1,3 +1,4 @@
+import mmdm.types;
 #include "core/edit_values.h"
 
 #include <algorithm>

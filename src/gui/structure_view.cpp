@@ -599,3 +599,4 @@ QString StructureView::keys_column_label() const { return mmdm::gui::tr("structu
 
 }
 }
+#include "moc_structure_view.cpp"

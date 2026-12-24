@@ -1,7 +1,7 @@
 #pragma once
 
+import mmdm.types;
 #include "core/gesture_override.h"
-#include "core/key_types.h"
 #include "core/model_asset.h"
 #include "core/persistent_key_map.h"
 #include "cpu_render/renderer.h"

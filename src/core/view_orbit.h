@@ -1,7 +1,6 @@
 #pragma once
 
-#include "core/math.h"
-
+import mmdm.math;
 namespace mmdm {
 
 constexpr float kViewOrbitRadiansPerPixel = 0.01f;

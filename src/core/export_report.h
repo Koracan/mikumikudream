@@ -1,8 +1,8 @@
 #pragma once
 
+import mmdm.text;
 #include "core/env.h"
 #include "core/path_text.h"
-#include "core/text_builder.h"
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>

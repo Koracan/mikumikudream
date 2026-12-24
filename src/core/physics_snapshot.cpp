@@ -1,3 +1,4 @@
+import mmdm.types;
 #include "core/physics_snapshot.h"
 
 #include <cstring>

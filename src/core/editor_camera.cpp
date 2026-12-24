@@ -1,6 +1,7 @@
+import mmdm.types;
+import mmdm.text;
 #include "core/editor_camera.h"
 
-#include "core/text_builder.h"
 #include "core/view_orbit.h"
 
 #include <cmath>

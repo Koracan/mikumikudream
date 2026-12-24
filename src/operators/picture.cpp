@@ -1,3 +1,5 @@
+import mmdm.types;
+import mmdm.text;
 #include "core/camera.h"
 #include "core/path_text.h"
 #include "cpu_render/part_colours.h"

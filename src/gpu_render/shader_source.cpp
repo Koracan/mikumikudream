@@ -1,6 +1,5 @@
+import mmdm.text;
 #include "gpu_render/shader_source.h"
-
-#include "core/text_builder.h"
 
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>

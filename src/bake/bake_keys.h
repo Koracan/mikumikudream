@@ -1,7 +1,7 @@
 #pragma once
 
-#include "core/key_types.h"
-#include "core/math.h"
+import mmdm.types;
+import mmdm.math;
 #include "io/vmd_file.h"
 
 #include <cstddef>

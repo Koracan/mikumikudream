@@ -1,7 +1,7 @@
 #pragma once
 
+import mmdm.text;
 #include "io/data_sink.h"
-#include "core/text_builder.h"
 #include "session/edit_data.h"
 #include "session/undo.h"
 #include "session/view.h"

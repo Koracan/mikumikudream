@@ -1,6 +1,6 @@
+import mmdm.text;
 #include "fixtures/probe.h"
 
-#include "core/json_writer.h"
 #include "core/path_text.h"
 #include "fixtures/number_spelling.h"
 #include "io/text_encoding.h"

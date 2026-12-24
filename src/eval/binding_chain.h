@@ -1,7 +1,7 @@
 #pragma once
 
+import mmdm.types;
 #include "core/evaluation_model_sources.h"
-#include "core/key_types.h"
 #include "core/merkle.h"
 #include "core/model_asset.h"
 #include "eval/ik_chains.h"

@@ -1,6 +1,6 @@
+import mmdm.types;
+import mmdm.text;
 #include "session/edit_data_write.h"
-
-#include "core/text_builder.h"
 
 #include <algorithm>
 #include <limits>

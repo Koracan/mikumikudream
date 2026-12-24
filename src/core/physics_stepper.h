@@ -2,7 +2,7 @@
 
 #pragma once
 
-#include "core/key_types.h"
+import mmdm.types;
 #include "core/physics_profile.h"
 #include "core/physics_report.h"
 #include "core/physics_snapshot.h"

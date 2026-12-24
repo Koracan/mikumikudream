@@ -1,7 +1,7 @@
+import mmdm.text;
 #include "io/vmd_file.h"
 
 #include "core/path_text.h"
-#include "core/text_builder.h"
 #include "io/byte_sink.h"
 #include "io/text_encoding.h"
 

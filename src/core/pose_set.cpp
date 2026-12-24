@@ -1,3 +1,4 @@
+import mmdm.types;
 #include "core/pose_set.h"
 
 #include <utility>

@@ -1,9 +1,9 @@
+import mmdm.text;
 #include "runtime/data_dirs.h"
 #include "core/env.h"
 
 #include "core/app_paths.h"
 #include "core/path_text.h"
-#include "core/text_builder.h"
 
 #include <cstdlib>
 

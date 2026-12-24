@@ -1,6 +1,5 @@
+import mmdm.text;
 #include "gui/window.h"
-
-#include "core/text_builder.h"
 
 #include "session/view.h"
 #include "session/view_write.h"

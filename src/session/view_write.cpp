@@ -1,3 +1,4 @@
+import mmdm.types;
 #include "session/view_write.h"
 
 #include <algorithm>

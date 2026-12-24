@@ -1,8 +1,9 @@
+import mmdm.types;
+import mmdm.text;
 #include "io/nanoem_support.h"
 
 #include "core/model_asset.h"
 #include "core/path_text.h"
-#include "core/text_builder.h"
 
 #include <cstring>
 #include <filesystem>
