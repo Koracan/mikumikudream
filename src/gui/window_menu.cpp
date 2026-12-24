@@ -8,8 +8,8 @@
 
 #include "operators/calls.h"
 #include "operators/values.h"
+#include "runtime/process_log.h"
 
-#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -35,8 +35,7 @@ std::string MainWindow::run_menu_row(const std::string &name, std::string *probl
                                                       .literal(name)
                                                       .literal("'; nothing was done")
                                                       .take();
-        std::fprintf(stderr, "[FAIL] mmdm_gui: %s\n", said.c_str());
-        std::fflush(stderr);
+        ProcessLog::instance().note_front_problem(said);
         if (problem != nullptr)
             *problem = said;
         say(key != nullptr

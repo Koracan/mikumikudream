@@ -5,7 +5,6 @@
 #include "operators/answer.h"
 #include "operators/scope.h"
 
-#include <cstdio>
 #include <memory>
 #include <string>
 
@@ -14,10 +13,7 @@ namespace gui {
 
 void MainWindow::remember_call(const std::string &name, const operators::Error &error) {
     last_answer_command_ = name;
-    if (error && !error->empty()) {
-        std::fprintf(stderr, "[FAIL] %s\n", error->c_str());
-        std::fflush(stderr);
-    }
+    (void)error;
 }
 
 std::unique_ptr<operators::Scope> MainWindow::open_a_scope() { return host_.open_a_scope(); }

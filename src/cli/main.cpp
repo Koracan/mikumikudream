@@ -2,7 +2,6 @@
 #include "cli/session_gesture.h"
 
 #include "core/path_text.h"
-#include "core/log_line.h"
 #include "core/text_builder.h"
 #include "format/project_format.h"
 #include "host/api_document.h"
@@ -12,6 +11,7 @@
 #include "operators/answer.h"
 #include "operators/table.h"
 #include "runtime/data_dirs.h"
+#include "runtime/process_log.h"
 #include "runtime/version_text.h"
 
 #include <algorithm>
@@ -80,14 +80,14 @@ int run_data_dir_gesture() {
     if (!dirs.error.empty()) {
         mmdm::TextBuilder why;
         why.literal("data dirs: ").literal(dirs.error);
-        std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, why.value()) << "\n";
+        mmdm::ProcessLog::instance().note_front_problem(why.value());
         return mmdm::operators::kRefused;
     }
     std::string error;
     if (!mmdm::ensure_data_dirs(dirs, &error)) {
         mmdm::TextBuilder why;
         why.literal("data dirs: ").literal(error);
-        std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, why.value()) << "\n";
+        mmdm::ProcessLog::instance().note_front_problem(why.value());
         return mmdm::operators::kRefused;
     }
     std::cout << "[OK] data dirs are usable: " << dirs.root << "\n";
@@ -100,14 +100,14 @@ int old_script_spelling(const std::string &first) {
     const std::string gone = first == "--python" ? std::string("'--python <script.py>'") : "'-b --python <script.py>'";
     mmdm::TextBuilder why;
     why.literal(gone).literal(" is gone: a script runs as 'python <script.py> [-- args...]'");
-    std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, why.value()) << "\n";
+    mmdm::ProcessLog::instance().note_front_problem(why.value());
     return mmdm::operators::kRefused;
 }
 
 int no_such_command(const std::string &first) {
     mmdm::TextBuilder why;
     why.literal("there is no command named '").literal(first).literal("', and no operator with that name either");
-    std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, why.value()) << "\n";
+    mmdm::ProcessLog::instance().note_front_problem(why.value());
     return mmdm::operators::kRefused;
 }
 
@@ -117,14 +117,14 @@ int an_operator_is_not_a_command(const std::string &name) {
     why.literal("'").literal(name).literal(
         "' is an operator, not one of this command line's gestures: run it in a script ('python "
         "<script.py>', where mmdm.ops reaches it)");
-    std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, why.value()) << "\n";
+    mmdm::ProcessLog::instance().note_front_problem(why.value());
     return mmdm::operators::kNoSuchName;
 }
 
 int a_flag_that_takes_nothing_else(const std::string &flag, const std::string &surplus) {
     mmdm::TextBuilder why;
     why.literal(flag).literal(" takes no argument, and this one was given: ").literal(surplus);
-    std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, why.value()) << "\n";
+    mmdm::ProcessLog::instance().note_front_problem(why.value());
     return mmdm::operators::kRefused;
 }
 
@@ -177,7 +177,7 @@ int run_command_line(const std::vector<std::string> &args) {
         if (!mmdm::format::project_schema(&schema, &error)) {
             mmdm::TextBuilder why;
             why.literal("project schema: ").literal(error);
-            std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, why.value()) << "\n";
+            mmdm::ProcessLog::instance().note_front_problem(why.value());
             return mmdm::operators::kRefused;
         }
         std::cout << schema;
@@ -201,12 +201,37 @@ int run_command_line(const std::vector<std::string> &args) {
     if (!first.empty() && first[0] == '-') {
         mmdm::TextBuilder why;
         why.literal("unknown global option: ").literal(first);
-        std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, why.value()) << "\n";
+        mmdm::ProcessLog::instance().note_front_problem(why.value());
         return mmdm::operators::kRefused;
     }
     if (mmdm::operators::OperatorTable::instance().find(first) != nullptr)
         return an_operator_is_not_a_command(first);
     return no_such_command(first);
+}
+
+int mmdm_main(const std::vector<std::string> &args) {
+    using mmdm::ProcessLog;
+    const bool script = !args.empty() && args.front() == "python";
+    const bool served_host = mmdm::cli::this_process_is_the_served_host();
+    const bool lifecycle = script || served_host;
+    if (lifecycle) {
+        ProcessLog &log = ProcessLog::instance();
+        log.set_terminal(mmdm::LogTerminal::Stderr);
+        log.begin();
+        log.note_process_started("mmdm", MMDM_VERSION);
+    }
+    (void)mmdm::operators::OperatorTable::instance();
+    int code = mmdm::operators::kJudgedYes;
+    if (const std::optional<int> served = mmdm::cli::serve_the_port_the_environment_hands_over(); served.has_value())
+        code = *served;
+    else
+        code = run_command_line(args);
+    if (lifecycle) {
+        ProcessLog &log = ProcessLog::instance();
+        log.note_process_ended("mmdm", code);
+        log.end();
+    }
+    return code;
 }
 
 }
@@ -217,12 +242,11 @@ int wmain(int argc, wchar_t **argv) {
     args.reserve(argc - 1);
     for (int i = 1; i < argc; ++i)
         args.push_back(mmdm::to_utf8(argv[i]));
+    return mmdm_main(args);
+}
 #else
 int main(int argc, char **argv) {
     const std::vector<std::string> args(argv + 1, argv + argc);
-#endif
-    (void)mmdm::operators::OperatorTable::instance();
-    if (const std::optional<int> served = mmdm::cli::serve_the_port_the_environment_hands_over(); served.has_value())
-        return *served;
-    return run_command_line(args);
+    return mmdm_main(args);
 }
+#endif

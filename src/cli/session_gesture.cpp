@@ -1,7 +1,6 @@
 #include "cli/session_gesture.h"
 
 #include "core/env.h"
-#include "core/log_line.h"
 #include "host/control_port.h"
 #include "host/control_port_declaration.h"
 #include "host/session_host.h"
@@ -10,6 +9,7 @@
 #include "io/json_reader.h"
 #include "operators/answer.h"
 #include "runtime/data_dirs.h"
+#include "runtime/process_log.h"
 
 #include <atomic>
 #include <chrono>
@@ -70,10 +70,7 @@ void say(const std::string &line) {
     std::fflush(stdout);
 }
 
-void refuse(std::string_view why) {
-    std::fprintf(stderr, "%s\n", mmdm::log_line(mmdm::LogLevel::Fail, why).c_str());
-    std::fflush(stderr);
-}
+void refuse(std::string_view why) { ProcessLog::instance().note_front_problem(why); }
 
 std::string joined_path(const std::string &dir, const std::string &name) {
     if (dir.empty())
@@ -520,7 +517,7 @@ int run_host(int wanted_port) {
                 .literal(" named nothing that answers (")
                 .literal(problem)
                 .literal("); it was removed instead of being trusted");
-            std::fprintf(stderr, "%s\n", mmdm::log_line(mmdm::LogLevel::Warn, line.value()).c_str());
+            ProcessLog::instance().note_front_warning(line.value());
         }
     }
 
@@ -531,7 +528,11 @@ int run_host(int wanted_port) {
     ControlPort port(front);
     const PortWireStart wire = port.start_wire(wanted_port);
     if (wire.refused) {
-        say(wire.message);
+        std::string message = wire.message;
+        constexpr std::string_view kFailTag = "[FAIL] ";
+        if (message.compare(0, kFailTag.size(), kFailTag) == 0)
+            message.erase(0, kFailTag.size());
+        refuse(message);
         let_go_of_socket_library();
         return wire.exit_code;
     }
@@ -1139,6 +1140,8 @@ std::optional<int> serve_the_port_the_environment_hands_over() {
     }
     return run_host(static_cast<int>(number));
 }
+
+bool this_process_is_the_served_host() { return mmdm::environment(kServedPortVariable) != nullptr; }
 
 }
 }

@@ -233,7 +233,6 @@ class TimeView : public QObject {
     Q_INVOKABLE void slide_to_frame(double position);
     Q_INVOKABLE void set_grid_extent(int width, int height);
     Q_INVOKABLE void note_a_row_node(bool built);
-    void report_row_nodes();
 
     QString filter_name_q() const;
     QString range_text_q() const { return QString::fromStdString(range_text()); }
@@ -272,7 +271,6 @@ class TimeView : public QObject {
         int grid_height = 0;
         int grid_width = 0;
         std::size_t drawn_rows = 0;
-        std::size_t drawn_keys = 0;
     };
 
     TimeBefore before() const;
@@ -304,7 +302,6 @@ class TimeView : public QObject {
     void choose_rows();
     void follow_cursor();
     void land_a_frame(int frame);
-    std::size_t keys_of_drawn_rows() const;
 
     TimeRowsFilter *filter_model_ = nullptr;
     RowsModel *rows_model_ = nullptr;
@@ -329,10 +326,6 @@ class TimeView : public QObject {
     int line_x_ = 0;
     int last_followed_frame_ = -1;
     int row_nodes_ = 0;
-    int reported_row_nodes_ = 0;
-    int reported_rows_ = 0;
-    int reported_keys_ = 0;
-    QTimer *node_report_ = nullptr;
     Gesture gesture_;
     bool band_active_ = false;
     std::function<void(int)> frame_move_;

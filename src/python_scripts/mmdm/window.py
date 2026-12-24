@@ -50,10 +50,11 @@ def toast(text, kind='info'):
 
 
 def message(key, english, *values):
-    print(english)
     template = i18n.tr(key)
-    if _window() is not None:
-        toast(english if template == key else template % values)
+    if _window() is None:
+        print(english)
+        return
+    toast(english if template == key else template % values)
 
 
 @cache

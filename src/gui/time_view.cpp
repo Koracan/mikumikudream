@@ -2,14 +2,12 @@
 
 #include "gui/language.h"
 
-#include "core/log_line.h"
 #include "core/text_builder.h"
 
 #include <QtCore/QTimer>
 
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 
 namespace mmdm {
 namespace gui {
@@ -167,13 +165,7 @@ bool TimeRowsFilter::filterAcceptsRow(int row, const QModelIndex &parent) const 
     return view_->row_is_drawn(row);
 }
 
-TimeView::TimeView(QObject *parent) : QObject(parent) {
-    filter_model_ = new TimeRowsFilter(this);
-    node_report_ = new QTimer(this);
-    node_report_->setSingleShot(true);
-    node_report_->setInterval(50);
-    QObject::connect(node_report_, &QTimer::timeout, this, [this] { report_row_nodes(); });
-}
+TimeView::TimeView(QObject *parent) : QObject(parent) { filter_model_ = new TimeRowsFilter(this); }
 
 TimeView::~TimeView() = default;
 
@@ -391,7 +383,6 @@ TimeView::TimeBefore TimeView::before() const {
     was.grid_height = grid_height_;
     was.grid_width = grid_width_;
     was.drawn_rows = drawn_.size();
-    was.drawn_keys = keys_of_drawn_rows();
     return was;
 }
 
@@ -425,11 +416,8 @@ void TimeView::announce(const TimeBefore &was) {
         emit display_changed();
     //   The two readings answer with cells that enter from three sides: a range or an fps that moved while the frame
     //   stood still still changes them.
-    const bool rows_moved = was.drawn_rows != drawn_.size() || was.drawn_keys != keys_of_drawn_rows();
     if (frame_moved || range_moved)
         emit labels_changed();
-    if (rows_moved && node_report_ != nullptr)
-        node_report_->start();
 }
 
 void TimeView::show_rows(int start_frame, int max_key_frame, int cursor_frame, bool playing, int fps) {
@@ -747,44 +735,6 @@ void TimeView::note_a_row_node(bool built) {
     if (row_nodes_ < 0)
         row_nodes_ = 0;
     emit row_nodes_changed();
-    //   The scene builds and drops a delegate one at a time, so the line is said once the scene has settled: the wait
-    //   restarts on every change, so a whole rebuild is one line and a scene that stopped moving says nothing.
-    if (node_report_ != nullptr)
-        node_report_->start();
-}
-
-void TimeView::report_row_nodes() {
-    const int rows = static_cast<int>(drawn_.size());
-    const int keys = static_cast<int>(keys_of_drawn_rows());
-    if (row_nodes_ == reported_row_nodes_ && rows == reported_rows_ && keys == reported_keys_)
-        return;
-    reported_row_nodes_ = row_nodes_;
-    reported_rows_ = rows;
-    reported_keys_ = keys;
-    const std::string said = TextBuilder()
-                                 .literal("time view: ")
-                                 .integer(row_nodes_)
-                                 .literal(" row delegate(s) carry ")
-                                 .integer(static_cast<long long>(drawn_.size()))
-                                 .literal(" row(s) and ")
-                                 .integer(static_cast<long long>(keys_of_drawn_rows()))
-                                 .literal(" key(s)")
-                                 .take();
-    std::printf("%s\n", mmdm::log_line(mmdm::LogLevel::Ok, said).c_str());
-    std::fflush(stdout);
-}
-
-std::size_t TimeView::keys_of_drawn_rows() const {
-    std::size_t keys = 0;
-    if (rows_model_ == nullptr)
-        return keys;
-    for (const int source : drawn_) {
-        for (const int frame : rows_model_->key_frames_of(source)) {
-            if (frame >= start_)
-                ++keys;
-        }
-    }
-    return keys;
 }
 
 void TimeView::set_frame_move_callback(std::function<void(int frame)> callback) { frame_move_ = std::move(callback); }

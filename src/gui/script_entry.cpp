@@ -3,13 +3,14 @@
 #include "gui/platform.h"
 #include "gui/window.h"
 
+#include "core/text_builder.h"
 #include "gpu_render/viewport_rhi.h"
 #include "host/python_script.h"
 #include "operators/answer.h"
+#include "runtime/process_log.h"
 
 #include <QtWidgets/QApplication>
 
-#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -19,8 +20,8 @@ namespace gui {
 int run_a_script(int argc, char **argv, const std::vector<std::string> &args) {
     const ScriptArguments named = script_this_line_names(args);
     if (!named.problem.empty()) {
-        std::fprintf(stderr, "[FAIL] %s; nothing was done\n", named.problem.c_str());
-        std::fflush(stderr);
+        ProcessLog::instance().note_front_problem(
+            TextBuilder().literal(named.problem).literal("; nothing was done").take());
         return operators::kRefused;
     }
     RhiRequest backend;
@@ -28,8 +29,7 @@ int run_a_script(int argc, char **argv, const std::vector<std::string> &args) {
     const bool backend_is_known = backend_this_run_asks_for(&backend, &backend_problem);
     start_on_offscreen_platform_unless_one_was_named(backend_is_known && backend.backend == RhiBackend::Vulkan);
     if (const std::string refusal = platform_refusal(); !refusal.empty()) {
-        std::fprintf(stderr, "%s\n", refusal.c_str());
-        std::fflush(stderr);
+        ProcessLog::instance().note_front_problem(refusal);
         return operators::kRefused;
     }
     QApplication app(argc, argv);
