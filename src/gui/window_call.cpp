@@ -11,8 +11,8 @@
 namespace mmdm {
 namespace gui {
 
-void MainWindow::remember_call(const std::string &name, const operators::Error &error) {
-    last_answer_command_ = name;
+void MainWindow::remember_call(operators::OperatorId id, const operators::Error &error) {
+    last_answer_command_ = id;
     (void)error;
 }
 

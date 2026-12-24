@@ -94,9 +94,11 @@ void write_operators(TextBuilder &out) {
     for (std::size_t i = 0; i < table.size(); ++i) {
         const operators::Operator &op = table[i];
         out.literal("    {\n");
-        out.literal("      \"name\": ").text(op.name).literal(",\n");
+        out.literal("      \"name\": ").text(operators::name_of(op.id)).literal(",\n");
         out.literal("      \"summary\": ").text(op.summary).literal(",\n");
-        out.literal("      \"visible\": ").truth(operators::is_a_promised_name(op.name)).literal(",\n");
+        out.literal("      \"visible\": ")
+            .truth(operators::is_a_promised_name(operators::name_of(op.id)))
+            .literal(",\n");
         out.literal("      \"writes\": ");
         write_writes(out, op.writes());
         out.literal(",\n");

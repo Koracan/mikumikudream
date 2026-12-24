@@ -133,8 +133,8 @@ void MainWindow::export_popup_pressed() {
     emit export_popup_changed();
 }
 
-bool MainWindow::reads_call(const std::string &name, const operators::Writes &, operators::CallStatus, int) const {
-    return name == operators::op::export_baked_vmd::operator_name;
+bool MainWindow::reads_call(operators::OperatorId id, const operators::Writes &, operators::CallStatus, int) const {
+    return id == operators::OperatorId::export_baked_vmd;
 }
 
 void MainWindow::note_call(const operators::OperatorCallEvent &call) {

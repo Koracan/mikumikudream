@@ -18,6 +18,7 @@
 #include "host/session_host.h"
 #include "io/data_sink.h"
 #include "operators/door.h"
+#include "operators/operator_id.h"
 
 #include <QtCore/QHash>
 #include <QtCore/QObject>
@@ -195,7 +196,7 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   One call of this window: the door runs it and lands what it wrote, then the window catches up.
     template <class Args> auto call_into(io::DataSink &sink, const Args &args) {
         auto result = host_.call(args, sink);
-        remember_call(Args::operator_name, result);
+        remember_call(Args::operator_id, result);
         return result;
     }
     template <class Args> auto call(const Args &args) { return call_into(io::null_sink(), args); }
@@ -231,7 +232,10 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     //   What this window has to say: one row of its own stack, with the kind the place that says it knows it by. A
     //   failure is a failure wherever it was said, so no row here works a kind out of the words.
     void say(const std::string &text, ToastKind kind);
-    const std::string &last_answer_command() const { return last_answer_command_; }
+    const std::optional<operators::OperatorId> &last_answer_command_id() const { return last_answer_command_; }
+    std::string last_answer_command() const {
+        return last_answer_command_ ? std::string(operators::name_of(*last_answer_command_)) : std::string();
+    }
 
     void pointer_arrived(const PointerEvent &event);
 
@@ -267,7 +271,7 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     std::string focus_name() const;
     session::View show_help(const std::string &payload);
 
-    bool reads_call(const std::string &name, const operators::Writes &writes, operators::CallStatus status,
+    bool reads_call(operators::OperatorId id, const operators::Writes &writes, operators::CallStatus status,
                     int depth) const override;
     void note_call(const operators::OperatorCallEvent &call) override;
     void note_scope_closed(const operators::OperatorScopeReport &scope) override;
@@ -438,11 +442,11 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     std::vector<RowMenuItem> menu_of_row(const values::RowIdentity &row) const;
     std::string run_row_menu_item(const std::string &name, const values::RowIdentity &row);
     //   One call landed the way a menu row lands it: what the answer said, and the line the scene shows when it refused.
-    void remember_call(const std::string &name, const operators::Error &error);
-    std::string say_call(const std::string &name, const operators::Error &error);
+    void remember_call(operators::OperatorId id, const operators::Error &error);
+    std::string say_call(operators::OperatorId id, const operators::Error &error);
     template <class Args> std::string land_a_call(const Args &args) {
         auto result = call(args);
-        return say_call(Args::operator_name, result);
+        return say_call(Args::operator_id, result);
     }
     bool land_a_field(const std::string &component, double value, EditPhase phase, std::string *problem);
     //   A step of a cell: how many notches one arrow or one drag pixel went. A pose cell's step is the properties
@@ -524,7 +528,7 @@ class MainWindow : public QObject, public host::HostView, public CommandFront, p
     int beat_lag_ms_ = 0;
     long long beat_drops_ = 0;
 
-    std::string last_answer_command_;
+    std::optional<operators::OperatorId> last_answer_command_;
     //   The one cell this window owns rather than reads: the help text a call handed it, an input of the projection and
     //   not a copy of it.
     std::string help_text_;

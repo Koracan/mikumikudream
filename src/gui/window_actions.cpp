@@ -11,11 +11,11 @@
 
 namespace mmdm {
 namespace gui {
-std::string MainWindow::say_call(const std::string &name, const operators::Error &error) {
+std::string MainWindow::say_call(operators::OperatorId id, const operators::Error &error) {
     if (!error)
         return std::string();
     say(mmdm::gui::tr("toast.problem.call_failed")
-            .arg(QString::fromStdString(name), QString::fromStdString(*error))
+            .arg(QString::fromStdString(std::string(operators::name_of(id))), QString::fromStdString(*error))
             .toStdString(),
         ToastKind::Failure);
     return *error;

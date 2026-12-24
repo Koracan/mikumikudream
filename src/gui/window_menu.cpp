@@ -79,7 +79,7 @@ std::string MainWindow::run_row_menu_item(const std::string &name, const values:
             return std::string();
         const std::string identity = model_identity_text(model->model_identity());
         (void)call(operators::op::delete_model{.model = identity});
-        return last_answer_command_;
+        return last_answer_command();
     }
     return std::string();
 }

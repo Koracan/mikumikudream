@@ -148,7 +148,8 @@ std::string doc_of(const operators::Operator &op, const std::string &answer_text
 //   that hands the values to the entry in the order it declares them.
 void write_definition(TextBuilder &out, const operators::Operator &op, const std::string &answer_type,
                       const std::string &answer_text, bool for_a_stub) {
-    out.literal("def ").literal(op.name).literal("(");
+    const std::string_view name = operators::name_of(op.id);
+    out.literal("def ").literal(name).literal("(");
     bool first = true;
     for (int pass = 0; pass < 2; ++pass) {
         for (const operators::OperatorParam &param : op.params) {
@@ -168,7 +169,7 @@ void write_definition(TextBuilder &out, const operators::Operator &op, const std
         out.literal(kIndent).literal("...\n\n");
         return;
     }
-    out.literal(kIndent).literal("return _invoke_").literal(op.name).literal("(");
+    out.literal(kIndent).literal("return _invoke_").literal(name).literal("(");
     for (std::size_t i = 0; i < op.params.size(); ++i) {
         if (i != 0)
             out.literal(", ");
@@ -178,7 +179,8 @@ void write_definition(TextBuilder &out, const operators::Operator &op, const std
 }
 
 void write_operator(TextBuilder &out, const operators::Operator &op, bool for_a_stub) {
-    const std::string answer_type = TextBuilder().literal("_").literal(camel_of(op.name)).literal("Answer").take();
+    const std::string answer_type =
+        TextBuilder().literal("_").literal(camel_of(operators::name_of(op.id))).literal("Answer").take();
     const auto &root = op.data;
     const std::string answer_text = io::declared_python_expression(root);
     AnswerType answer{answer_type, nullptr};
@@ -201,7 +203,7 @@ void write_the_directory(TextBuilder &out) {
         if (!first)
             out.literal(", ");
         first = false;
-        out.literal("'").literal(op.name).literal("'");
+        out.literal("'").literal(operators::name_of(op.id)).literal("'");
     }
     out.literal("]\n\n");
     out.literal("def __dir__():\n").literal(kIndent).literal("return list(_dir_names)\n\n");

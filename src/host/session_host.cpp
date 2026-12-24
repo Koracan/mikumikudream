@@ -17,7 +17,7 @@ CheckpointOnClose::CheckpointOnClose(SessionHost &host) : host_(host) {
 
 CheckpointOnClose::~CheckpointOnClose() { operators::OperatorDoor::instance().stop_listening(*this); }
 
-void CheckpointOnClose::push(const std::string &label) {
+void CheckpointOnClose::push(std::string_view label) {
     //   The value answers whether this scope is a step: the history compares the edit data the scope landed with the
     //   cell its cursor names and appends nothing when they are one value. Calling it once per scope and letting that
     //   comparison judge keeps the rule in the one place that also holds the cells.
@@ -29,9 +29,9 @@ void CheckpointOnClose::note_scope_closed(const operators::OperatorScopeReport &
     if (scope.it_failed)
         return;
     //   The door names the last call in the scope that wrote the edit data; with none named, nothing could have moved.
-    if (scope.last_write.empty())
+    if (!scope.last_write)
         return;
-    push(scope.last_write);
+    push(operators::name_of(*scope.last_write));
 }
 
 namespace {
