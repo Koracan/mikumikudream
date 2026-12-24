@@ -6,6 +6,12 @@
 namespace mmdm {
 namespace operators {
 
+#ifdef Q_MOC_RUN
+
+enum class OperatorId;
+
+#else
+
 enum class OperatorId {
 #define MMDM_CALL(id, fields) id,
 #include "operators/catalog.inc"
@@ -21,6 +27,8 @@ inline constexpr std::string_view kOperatorNames[] = {
 inline constexpr std::size_t kOperatorCount = sizeof(kOperatorNames) / sizeof(kOperatorNames[0]);
 
 constexpr std::string_view name_of(OperatorId id) { return kOperatorNames[static_cast<std::size_t>(id)]; }
+
+#endif
 
 }
 }
