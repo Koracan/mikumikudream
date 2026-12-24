@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <condition_variable>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -42,6 +43,13 @@ struct ExportProgress {
     std::string problem;
     void write(OperatorData data) const;
 };
+
+using ExportTerminalSink = std::function<void(const ExportProgress &)>;
+
+//   One process-wide reader of an export's own terminal record; it is told once per flight, off every lock, and a
+//   reader that throws changes nothing about the export that already ended.
+void set_export_terminal_sink(ExportTerminalSink sink);
+void note_export_terminal(const ExportProgress &report);
 
 //   One export flight: the record its worker folds events into, the stop it is asked for, and the thread it runs on.
 //   It outlives the call that started it, so the verdict it reached and the product it installed stay readable.

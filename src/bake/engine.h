@@ -61,7 +61,6 @@ struct BakedProduct {
 struct BakedBatch {
     bool ok = false;
     std::string problem;
-    std::vector<std::string> log;
     //   One product per written model, in the same order, and only when the batch is ok: a batch is all or nothing.
     std::vector<BakedProduct> products;
     //   What the world this batch was walked in carried: the models the bake could read out of the slice, and their

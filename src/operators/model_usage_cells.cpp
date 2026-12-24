@@ -16,8 +16,7 @@ ModelUsageTotals model_usage_totals(const SkeletonEvaluator &evaluator) {
 }
 
 std::vector<ModelUsageRow> model_usage_rows(const SkeletonEvaluator &evaluator,
-                                            const std::vector<Identity> &model_identities,
-                                            std::vector<std::string> *log) {
+                                            const std::vector<Identity> &model_identities) {
     const ModelUsageTotals totals = model_usage_totals(evaluator);
     std::vector<ModelUsageRow> rows;
     const std::vector<SkeletonEvaluator::ModelUsage> &usage = evaluator.model_usage();

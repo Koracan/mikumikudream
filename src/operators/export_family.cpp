@@ -856,6 +856,17 @@ Verdict bake_to_vmd(const op::export_baked_vmd &params, OperatorData, const Edit
                 note_flight_failed(flight, scratch,
                                    "an exception was thrown INSIDE THE WORKER THREAD: (not a std::exception)");
             }
+            //   The terminal reader runs before done is raised: a caller waiting on the export may drop it as soon as
+            //   that wait returns.
+            try {
+                ExportProgress terminal;
+                {
+                    std::lock_guard<std::mutex> lock(flight->mutex);
+                    terminal = flight->report;
+                }
+                note_export_terminal(terminal);
+            } catch (...) {
+            }
             flight->done.store(true);
             std::lock_guard<std::mutex> lock(flight->mutex);
             flight->finished_cv.notify_all();

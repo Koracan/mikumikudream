@@ -1,6 +1,5 @@
 #include "physics/physics_profile_load.h"
 #include "core/env.h"
-#include "core/log_line.h"
 #include "core/text_builder.h"
 
 #include "io/json_reader.h"
@@ -254,28 +253,6 @@ const json::Value *require_object(const json::Value &object, const std::string &
     return value;
 }
 
-void report_unknown_keys(const json::Value &object, const std::string &path, const std::vector<std::string> &known,
-                         std::vector<std::string> &log) {
-    for (const auto &member : object.object) {
-        bool is_known = false;
-        for (const auto &key : known) {
-            if (member.first == key) {
-                is_known = true;
-                break;
-            }
-        }
-        if (!is_known) {
-            TextBuilder line;
-            log_line(line, LogLevel::Warn)
-                .literal(path)
-                .literal(".")
-                .literal(member.first)
-                .literal(" is not a known profile field and is ignored (typo?)");
-            log.push_back(line.take());
-        }
-    }
-}
-
 }
 
 namespace {
@@ -382,7 +359,6 @@ PhysicsProfileLoad load_from_text(const std::string &text, const std::string &di
                 }
             }
         }
-        report_unknown_keys(*substeps, "profile.substeps", {"default", "allowed"}, result.log);
     }
 
     if (root.find("gravity") != nullptr) {
@@ -397,8 +373,6 @@ PhysicsProfileLoad load_from_text(const std::string &text, const std::string &di
         if (read_number(*solver, "profile.solver", "split_impulse_penetration_threshold", threshold, result.errors)) {
             p.solver.split_impulse_penetration_threshold = static_cast<float>(threshold);
         }
-        report_unknown_keys(*solver, "profile.solver",
-                            {"iterations", "split_impulse", "split_impulse_penetration_threshold"}, result.log);
     }
 
     double erp = 0.0;
@@ -419,8 +393,6 @@ PhysicsProfileLoad load_from_text(const std::string &text, const std::string &di
         }
         read_bool(*sleeping, "profile.sleeping", "disable_deactivation", p.sleeping.disable_deactivation,
                   result.errors);
-        report_unknown_keys(*sleeping, "profile.sleeping",
-                            {"linear_threshold", "angular_threshold_deg", "disable_deactivation"}, result.log);
     }
 
     if (const json::Value *damping = require_object(root, "profile", "additional_damping", result.errors)) {
@@ -437,14 +409,11 @@ PhysicsProfileLoad load_from_text(const std::string &text, const std::string &di
         if (read_number(*damping, "profile.additional_damping", "angular_threshold_sqr", angular_sqr, result.errors)) {
             p.additional_damping.angular_threshold_sqr = static_cast<float>(angular_sqr);
         }
-        report_unknown_keys(*damping, "profile.additional_damping",
-                            {"enabled", "factor", "linear_threshold_sqr", "angular_threshold_sqr"}, result.log);
     }
 
     if (const json::Value *joints = require_object(root, "profile", "joints", result.errors)) {
         read_bool(*joints, "profile.joints", "disable_collisions_between_linked_bodies",
                   p.joints.disable_collisions_between_linked_bodies, result.errors);
-        report_unknown_keys(*joints, "profile.joints", {"disable_collisions_between_linked_bodies"}, result.log);
     }
 
     if (const json::Value *preroll = require_object(root, "profile", "preroll", result.errors)) {
@@ -452,16 +421,7 @@ PhysicsProfileLoad load_from_text(const std::string &text, const std::string &di
         read_int(*preroll, "profile.preroll", "blend_steps", p.preroll.blend_steps, result.errors);
         read_int(*preroll, "profile.preroll", "hold_steps", p.preroll.hold_steps, result.errors);
         read_curve(*preroll, "profile.preroll", p.preroll.curve, result.errors);
-        std::vector<std::string> known = {"seed", "blend_steps", "hold_steps"};
-        for (const CurveField &field : kPrerollCurveFields)
-            known.push_back(field.name);
-        report_unknown_keys(*preroll, "profile.preroll", known, result.log);
     }
-
-    report_unknown_keys(root, "profile",
-                        {"name", "frame_rate", "substeps", "gravity", "solver", "erp", "erp2", "sleeping",
-                         "additional_damping", "joints", "preroll"},
-                        result.log);
 
     if (result.errors.empty())
         validate_profile(p, result.errors);
@@ -478,20 +438,6 @@ PhysicsProfileLoad load_physics_profile_file(const std::string &path) {
         return result;
     }
     result = load_from_text(text, path, PhysicsProfile::Origin::FilePath);
-    if (result.errors.empty()) {
-        TextBuilder line;
-        log_line(line, LogLevel::Info)
-            .literal("physics profile: ")
-            .literal(path)
-            .literal(" (name '")
-            .literal(result.profile.name)
-            .literal("', substeps default ")
-            .integer(result.profile.substeps)
-            .literal(" allowed ")
-            .literal(result.profile.allowed_substeps_text())
-            .literal(")");
-        result.log.insert(result.log.begin(), line.take());
-    }
     return result;
 }
 
@@ -537,14 +483,6 @@ PhysicsProfileLoad resolve_physics_profile_from(const std::string &name_or_path,
             loaded.profile.origin = PhysicsProfile::Origin::EnvProfilesDir;
             return loaded;
         }
-        TextBuilder line;
-        log_line(line, LogLevel::Warn)
-            .literal("MMDM_PROFILES_DIR is set to '")
-            .literal(env_profiles_dir)
-            .literal("' but ")
-            .literal(candidate)
-            .literal(" does not exist; continuing with the next lookup step");
-        result.log.push_back(line.take());
     }
 
     if (!exe_dir.empty()) {
@@ -558,34 +496,11 @@ PhysicsProfileLoad resolve_physics_profile_from(const std::string &name_or_path,
             loaded.profile.origin = PhysicsProfile::Origin::ExeRelativeProfilesDir;
             return loaded;
         }
-        TextBuilder line;
-        log_line(line, LogLevel::Info)
-            .literal("physics profile '")
-            .literal(name)
-            .literal("': no profiles/")
-            .literal(file_name)
-            .literal(" next to the executable (checked ")
-            .literal(display)
-            .literal(")");
-        result.log.push_back(line.take());
     }
 
     result.profile = builtin_physics_profile();
-    if (is_documented_builtin_profile_name(name_or_path)) {
-        TextBuilder line;
-        log_line(line, LogLevel::Warn)
-            .literal("unknown physics profile '")
-            .literal(name_or_path)
-            .literal("': no ")
-            .literal(file_name)
-            .literal(" found (checked the executable directory's ../profiles/ and MMDM_PROFILES_DIR); using the "
-                     "built-in default, NOT a named profile -- the results are then explained by the binary only, not "
-                     "by a file in the repo. Pass --profile <path/to/profile.json> or put ")
-            .literal(file_name)
-            .literal(" under profiles/.");
-        result.log.push_back(line.take());
+    if (is_documented_builtin_profile_name(name_or_path))
         return result;
-    }
     if (name_or_path == "none") {
         result.errors.push_back(
             "'none' is not a physics profile: it is the spelling for **no physics** in the session "
