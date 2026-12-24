@@ -2,13 +2,11 @@ module;
 
 #include <algorithm>
 #include <bit>
-#include <cmath>
 #include <limits>
 #include <immintrin.h>
 #include <intrin.h>
 #include <cstddef>
 #include <cstdint>
-#include <vector>
 
 module mmdm.crossings;
 

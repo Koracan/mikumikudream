@@ -1,6 +1,5 @@
 module;
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -8,7 +7,7 @@ module;
 #include <span>
 #include <string>
 #include <string_view>
-#include <vector>
+#include <utility>
 #include <xxhash.h>
 
 module mmdm.merkle;

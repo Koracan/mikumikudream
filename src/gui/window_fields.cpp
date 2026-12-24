@@ -9,7 +9,7 @@ import mmdm.text;
 #include "gui/curve_section.h"
 #include "gui/panel_fields.h"
 
-#include "io/data_sink.h"
+import mmdm.data_sink;
 import mmdm.operators;
 
 #include <algorithm>

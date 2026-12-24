@@ -5,11 +5,11 @@ module;
 #include <atomic>
 #include <cmath>
 #include <cstdint>
-#include <cstring>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
+#include <cstddef>
 
 module mmdm.motion;
 

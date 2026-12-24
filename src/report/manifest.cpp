@@ -6,12 +6,15 @@ module;
 
 #include <cerrno>
 #include <cmath>
-#include <cstring>
-#include <ctime>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
 #include <system_error>
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <ios>
+#include <string>
+#include <vector>
 
 module mmdm.manifest;
 

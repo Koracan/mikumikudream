@@ -7,8 +7,7 @@ import mmdm.session;
 import mmdm.text;
 #include "host/python_ops_source.h"
 
-#include "io/data_sink_declaring.h"
-#include "io/declared_shape.h"
+import mmdm.data_sink;
 import mmdm.operators;
 
 #include <cstddef>

@@ -1,22 +1,8 @@
 module;
 
 #include "core/env.h"
-#include <cstring>
-#include <cstddef>
-#include <string>
-#include <vector>
-#include <array>
 
 module mmdm.gizmo;
-
-import mmdm.cpu_render;
-import mmdm.edit;
-import mmdm.eval;
-import mmdm.math;
-import mmdm.model;
-import mmdm.motion;
-import mmdm.text;
-import mmdm.types;
 
 namespace mmdm {
 namespace values {

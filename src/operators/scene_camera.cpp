@@ -1,32 +1,17 @@
 module;
 
 #include <cmath>
-#include "io/data_sink.h"
-#include <concepts>
-#include <optional>
-#include <span>
 #include <string>
-#include <string_view>
-#include <tuple>
-#include <utility>
 #include <vector>
-#include <cstdint>
-#include <cstddef>
-#include <iterator>
 
 module mmdm.operator_base;
 
 import mmdm.cpu_render;
 import mmdm.digest;
-import mmdm.eval;
 import mmdm.gizmo;
 import mmdm.math;
-import mmdm.merkle;
-import mmdm.model;
 import mmdm.motion;
 import mmdm.persistent;
-import mmdm.session;
-import mmdm.text;
 import mmdm.types;
 import mmdm.camera;
 import mmdm.editor_camera;

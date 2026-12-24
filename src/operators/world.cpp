@@ -2,30 +2,17 @@ module;
 
 #include <chrono>
 #include <cstddef>
-#include <cstdint>
 #include <memory>
 #include <span>
-#include <string>
-#include <utility>
 #include <vector>
-#include <array>
-#include <map>
-#include <deque>
-#include <functional>
 
 module mmdm.operator_values;
 
-import mmdm.cpu_render;
-import mmdm.crossings;
-import mmdm.edit;
 import mmdm.eval;
-import mmdm.gizmo;
-import mmdm.math;
 import mmdm.merkle;
 import mmdm.model;
 import mmdm.motion;
 import mmdm.operator_base;
-import mmdm.persistent;
 import mmdm.session;
 import mmdm.types;
 import mmdm.physics;

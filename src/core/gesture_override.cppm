@@ -28,7 +28,7 @@ struct GestureOverrideBone {
 
 //   一条手势在一个非骨控制器上的候选值：与控制器键同义（父骨空间里相对捕获位置 rest 的偏移与它自己的旋转）。
 //   骨型控制器不走这一格 —— 它的值是那根骨的键，候选就是那条骨上的候选（0029：值按名字落一处）。
-//   这一档不参与求值器的 FK 通道：控制器不是骨，读它的是求值之后、蒙皮之前的那一半（eval/ik_apply.h）。
+//   这一档不参与求值器的 FK 通道：控制器不是骨，读它的是求值之后、蒙皮之前的那一半。
 struct GestureOverrideController {
     std::string name;
     bool has_position = false;
@@ -49,7 +49,7 @@ struct GestureOverrideMorph {
 };
 
 //   一条键的候选曲线：窗口在拖动与数值输入期间把草稿放在这里，求值在「上一条键 -> 这条键」这一段里
-//   用给出的通道替换那一条键的曲线，键本身一个字节也不动。槽位就是 eval/motion_edit.h 那份闭集的顺序：
+//   用给出的通道替换那一条键的曲线，键本身一个字节也不动。槽位就是键通道那份闭集的顺序：
 //   骨键四条（平移 x/y/z、旋转），相机键六条（注视点 x/y/z、旋转、距离、视场）。
 constexpr std::size_t kCurveCandidateAtMost = 6;
 

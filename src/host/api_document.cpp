@@ -2,8 +2,6 @@ module;
 
 #include "host/python_module.h"
 #include "host/python_script.h"
-#include "io/declared_shape.h"
-#include "io/data_sink_declaring.h"
 #include "mmdm_version.h"
 
 #include <cstddef>
@@ -12,9 +10,8 @@ module;
 
 module mmdm.host;
 
-import mmdm.gizmo;
+import mmdm.data_sink;
 import mmdm.operator_base;
-import mmdm.operator_values;
 import mmdm.operators;
 import mmdm.session;
 import mmdm.text;

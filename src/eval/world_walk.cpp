@@ -1,23 +1,12 @@
 module;
 
 #include <utility>
-#include <cstdint>
-#include <string>
 #include <cstddef>
 #include <vector>
-#include <memory>
-#include <iterator>
-#include <string_view>
-#include <atomic>
-#include <condition_variable>
-#include <functional>
-#include <mutex>
-#include <thread>
 
 module mmdm.eval;
 
 import mmdm.types;
-import mmdm.cpu_render;
 import mmdm.motion;
 import mmdm.gesture_override;
 import mmdm.physics;

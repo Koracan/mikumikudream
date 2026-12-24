@@ -1,11 +1,11 @@
 module;
 
 #include <cstddef>
-#include <cstdint>
 #include <cmath>
 #include <memory>
 #include <string>
 #include <vector>
+#include <utility>
 
 #include <btBulletDynamicsCommon.h>
 
@@ -13,7 +13,6 @@ module mmdm.physics_bullet;
 
 import mmdm.model;
 import mmdm.physics;
-import mmdm.text;
 
 namespace mmdm {
 

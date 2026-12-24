@@ -19,7 +19,7 @@ namespace {
 
 //   静置顶点流是三组（position.xyz / normal.xyz / uv.xy），蒙皮属性那一条是另外五组（骨下标、权重、
 //   种类与形态那一段的四个数、SDEF 的三组）。两族各自一条顶点缓冲，这个布局读的是两边的每一格：
-//   cpu_render/vertex_format.h 改了格数，这里与着色器要一起改。
+//   cpu_render::kViewportVertexFloats 改了格数，这里与着色器要一起改。
 constexpr int kPositionComponents = 3;
 constexpr int kNormalComponents = 3;
 constexpr int kUvComponents = 2;
@@ -28,7 +28,7 @@ constexpr int kNormalOffset = kPositionComponents * static_cast<int>(sizeof(floa
 constexpr int kUvOffset = (kPositionComponents + kNormalComponents) * static_cast<int>(sizeof(float));
 static_assert(kPositionComponents + kNormalComponents + kUvComponents == cpu_render::kViewportVertexFloats,
               "the interleaved stream is position, normal and uv and this layout reads all three of them;"
-              " change cpu_render/vertex_format.h and this layout together");
+              " change cpu_render::kViewportVertexFloats and this layout together");
 constexpr int kSkinBonesOffset = cpu_render::kSkinAttributeBonesCell * static_cast<int>(sizeof(float));
 constexpr int kSkinWeightsOffset = cpu_render::kSkinAttributeWeightsCell * static_cast<int>(sizeof(float));
 constexpr int kSkinShapeOffset = cpu_render::kSkinAttributeKindCell * static_cast<int>(sizeof(float));

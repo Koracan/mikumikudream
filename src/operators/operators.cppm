@@ -8,7 +8,6 @@ module;
 #include <string>
 #include <thread>
 #include <vector>
-#include "io/declared_shape.h"
 #include <array>
 #include <concepts>
 #include <cstdint>
@@ -18,7 +17,6 @@ module;
 #include <cstddef>
 #include <optional>
 #include <algorithm>
-#include "io/data_sink_declaring.h"
 #include <span>
 
 export module mmdm.operators;
@@ -37,6 +35,7 @@ import mmdm.session;
 import mmdm.text;
 import mmdm.types;
 import mmdm.camera;
+import mmdm.data_sink;
 import mmdm.viewport;
 import mmdm.physics;
 

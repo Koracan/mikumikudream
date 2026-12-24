@@ -1,15 +1,14 @@
 module;
 
 #include <algorithm>
-#include <cmath>
 #include <string>
 #include <vector>
+#include <cstddef>
 
 module mmdm.motion;
 
 import mmdm.types;
 import mmdm.text;
-import mmdm.eval;
 import mmdm.model;
 
 namespace mmdm {

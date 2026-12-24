@@ -2,7 +2,6 @@ module;
 
 #include "host/python_script.h"
 
-#include <cstdio>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -10,9 +9,7 @@ module;
 
 module mmdm.host;
 
-import mmdm.gizmo;
 import mmdm.operator_base;
-import mmdm.operator_values;
 import mmdm.operators;
 import mmdm.session;
 

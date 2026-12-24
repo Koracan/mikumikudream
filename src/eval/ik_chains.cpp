@@ -5,9 +5,6 @@ module;
 #include <string>
 #include <utility>
 #include <vector>
-#include <iterator>
-#include <string_view>
-#include <cstdint>
 
 module mmdm.motion;
 

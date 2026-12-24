@@ -7,10 +7,10 @@ module;
 #include <vector>
 
 #include "host/python_script.h"
-#include "io/data_sink.h"
 
 export module mmdm.host;
 
+import mmdm.data_sink;
 import mmdm.gizmo;
 import mmdm.operator_base;
 import mmdm.operator_values;

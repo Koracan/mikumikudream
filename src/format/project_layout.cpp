@@ -6,9 +6,7 @@ module;
 #include <cstring>
 #include <limits>
 #include <string>
-#include <string_view>
 #include <utility>
-#include <vector>
 
 module mmdm.format;
 

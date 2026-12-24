@@ -10,19 +10,15 @@ module;
 #include <filesystem>
 #include <fstream>
 #include <memory>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 #include <cstddef>
 #include <cstdint>
-#include <iterator>
-#include <atomic>
-#include <condition_variable>
 #include <functional>
-#include <mutex>
-#include <thread>
 #include <utility>
+#include <ios>
+#include <system_error>
 
 module mmdm.bake;
 
@@ -34,7 +30,6 @@ import mmdm.math;
 import mmdm.edit;
 import mmdm.model;
 import mmdm.eval;
-import mmdm.cpu_render;
 import mmdm.motion;
 import mmdm.gesture_override;
 import mmdm.physics;

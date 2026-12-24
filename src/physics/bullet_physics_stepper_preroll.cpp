@@ -1,16 +1,8 @@
 module;
 
-#include <algorithm>
-#include <cmath>
-#include <cstdarg>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
 #include <memory>
-#include <set>
-#include <string>
 #include <vector>
 
 #include <btBulletDynamicsCommon.h>
@@ -21,7 +13,6 @@ import mmdm.curve;
 import mmdm.model;
 import mmdm.physics;
 import mmdm.pose;
-import mmdm.text;
 import mmdm.types;
 
 namespace mmdm {

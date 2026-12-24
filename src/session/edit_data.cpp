@@ -3,25 +3,12 @@ module;
 #include <utility>
 #include <vector>
 #include <cstddef>
-#include <cstdint>
 #include <string>
-#include <memory>
-#include <type_traits>
-#include "io/data_sink.h"
-#include <string_view>
-#include <chrono>
-#include <optional>
-#include <unordered_map>
-#include <tuple>
 
 module mmdm.session;
 
-import mmdm.cpu_render;
 import mmdm.edit;
-import mmdm.gizmo;
 import mmdm.merkle;
-import mmdm.model;
-import mmdm.motion;
 import mmdm.persistent;
 import mmdm.types;
 import mmdm.project;

@@ -2,14 +2,12 @@ module;
 
 #include <cstddef>
 #include <string>
-#include <vector>
 
 #include <iterator>
 
 module mmdm.physics;
 
 import mmdm.text;
-import mmdm.types;
 
 namespace mmdm {
 

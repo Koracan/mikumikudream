@@ -1,12 +1,10 @@
 module;
 
-#include <array>
-#include <cstddef>
-#include <string>
 #include <vector>
 
 #include <cstring>
 #include <utility>
+#include <cstdint>
 
 module mmdm.physics;
 

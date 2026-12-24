@@ -1,27 +1,18 @@
 module;
 #include <optional>
 
-#include <array>
-#include <initializer_list>
 #include <utility>
 #include <cstddef>
 #include <string>
 #include <vector>
-#include <map>
 #include <memory>
-#include <cstdint>
-#include <deque>
-#include <functional>
-#include <span>
 
 module mmdm.operator_values;
 
-import mmdm.cpu_render;
 import mmdm.crossings;
 import mmdm.edit;
 import mmdm.eval;
 import mmdm.gizmo;
-import mmdm.math;
 import mmdm.merkle;
 import mmdm.model;
 import mmdm.motion;

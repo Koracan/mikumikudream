@@ -1,7 +1,6 @@
 module;
 
 #include <cstddef>
-#include <deque>
 #include <utility>
 #include <vector>
 

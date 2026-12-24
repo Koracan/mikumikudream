@@ -1,24 +1,14 @@
 module;
 
-#include <algorithm>
-#include <atomic>
 #include <cmath>
 #include <span>
 #include <string>
 #include <vector>
 #include <cstddef>
-#include <iterator>
-#include <string_view>
-#include <utility>
-#include <cstdint>
-#include <array>
-#include <map>
 
 module mmdm.motion;
 
 import mmdm.types;
-import mmdm.math;
-import mmdm.eval;
 
 namespace mmdm {
 namespace {

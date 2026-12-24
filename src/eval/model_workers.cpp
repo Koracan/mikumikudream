@@ -3,13 +3,10 @@ module;
 #include "core/env.h"
 #include <cstdlib>
 #include <cstring>
-#include <atomic>
-#include <condition_variable>
 #include <cstddef>
 #include <functional>
 #include <mutex>
 #include <thread>
-#include <vector>
 
 module mmdm.eval;
 

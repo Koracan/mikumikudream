@@ -8,6 +8,10 @@ module;
 #include <string>
 #include <cstdint>
 #include <vector>
+#include <algorithm>
+#include <cmath>
+#include <ios>
+#include <system_error>
 
 module mmdm.cpu_render;
 

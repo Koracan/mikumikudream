@@ -264,7 +264,7 @@ struct RenderRequest {
     //   这一帧的骨骼叠加层事实（骨标记、控制器、相机图形）：装配交出来的那一份，gpu 按它画，cpu 一个字段都不读。
     //   空 = 这一帧没有那一层。它是借来的，调用期间有效。
     const mmdm::values::BoneOverlayFacts *bone_overlay = nullptr;
-    //   这一次按部位染色：每一段材质画成它的组自己的颜色（cpu_render/part_colours.h 那唯一一份调色板），
+    //   这一次按部位染色：每一段材质画成它的组自己的颜色（这份接口里那唯一一份调色板），
     //   不采贴图、不打光。它是调用方的选择，不是显示声明的一格，所以窗口那一路每一位都明写 false。
     bool part_colours = false;
 };

@@ -1,13 +1,7 @@
 module;
 
-#include <algorithm>
 #include <string>
-#include <vector>
 #include <cstddef>
-#include <iterator>
-#include <string_view>
-#include <utility>
-#include <cstdint>
 
 module mmdm.motion;
 

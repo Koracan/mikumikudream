@@ -3,9 +3,7 @@ module;
 
 #include <cstddef>
 #include <string>
-#include <utility>
 #include <vector>
-#include <memory>
 
 module mmdm.operators;
 

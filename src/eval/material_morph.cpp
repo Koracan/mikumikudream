@@ -2,8 +2,6 @@ module;
 
 #include <algorithm>
 #include <cstddef>
-#include <cstdint>
-#include <string>
 #include <vector>
 
 module mmdm.eval;

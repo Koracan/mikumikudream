@@ -1,7 +1,6 @@
 module;
 
 #include "core/env.h"
-#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -10,29 +9,17 @@ module;
 #include <list>
 #include <memory>
 #include <string>
-#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
-#include <array>
-#include <map>
-#include <deque>
-#include <functional>
-#include <span>
 
 module mmdm.operator_values;
 
-import mmdm.cpu_render;
-import mmdm.crossings;
-import mmdm.edit;
 import mmdm.eval;
-import mmdm.gizmo;
-import mmdm.math;
 import mmdm.merkle;
 import mmdm.model;
 import mmdm.motion;
 import mmdm.operator_base;
-import mmdm.persistent;
 import mmdm.session;
 import mmdm.text;
 import mmdm.types;

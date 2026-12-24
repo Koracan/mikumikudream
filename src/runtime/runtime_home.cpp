@@ -9,8 +9,11 @@ module;
 #include "core/path_text.h"
 
 #include <algorithm>
-#include <cctype>
 #include <filesystem>
+#include <cstddef>
+#include <string>
+#include <system_error>
+#include <vector>
 
 #ifdef _WIN32
 #include <windows.h>
