@@ -191,7 +191,7 @@ PACK_COMMAND_ENV = "MMDM_TEST_PACK"
 RUN_LOCK_PATH = os.path.join(tmp_root.TEST_TMP, "run-all.lock")
 RUN_LOCK_ENV = "MMDM_TEST_RUN_LOCK"
 
-RESULTS_DIRNAME = os.path.join("build", "test-results")
+RESULTS_DIRNAME = os.path.join(".tmp", "test-results")
 
 SCENE_DIRNAME = "run-all"
 

@@ -20,7 +20,7 @@ mise run bench-analyze show <一份读数>
 - `self-test` 跑 `tests/self/`，判仓库内非产品侧（测试机器、读数机器等）。
 - 每个目录直接放用例模块；文件名里的编号只是顺序，无语义。
 - `--pattern` 是单个文件名 glob，忽略档位，在 `tests/modules/`、`tests/full/`、`tests/self/` 三个目录里匹配；后缀可省，自动补 `.py`；不支持 `|` 联合。`--list` 列出收集到的用例名后退出。
-- 一次整跑只写一份 JSONL 读数：`build/test-results/<UTC>-<档位或pattern>-j<N>.jsonl`，输出末尾以 `[FILE]` 行给出路径。
+- 一次整跑只写一份 JSONL 读数：`.tmp/test-results/<UTC>-<档位或pattern>-j<N>.jsonl`，输出末尾以 `[FILE]` 行给出路径。
 
 ## 退出码
 

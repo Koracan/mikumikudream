@@ -14,7 +14,7 @@ import json
 import os
 import sys
 
-RESULTS_DIRNAME = os.path.join("build", "test-results")
+RESULTS_DIRNAME = os.path.join(".tmp", "test-results")
 COUNT_WORDS = ("passed", "failed", "errored", "skipped", "unknown")
 NOT_PASSING_WORDS = ("failed", "errored", "unknown")
 RED_STATUSES = ("fail", "error")

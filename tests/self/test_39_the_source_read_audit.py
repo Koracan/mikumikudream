@@ -44,7 +44,7 @@ OUTSIDE_FILES = (("tests/a_fixture.txt", "a fixture of the criteria half\n"),
                  ("tools/a_reader.txt", "a tool's own text\n"),
                  ("i18n/catalog.tsv", "key\tlang\ttext\n"),
                  ("vendor/a_source.cpp", "// a vendored source\n"),
-                 ("build/test-results/a_product.txt", "a product of this build\n"))
+                 ("build/screenshots/a_product.txt", "a product of this build\n"))
 
 
 def outside_module():

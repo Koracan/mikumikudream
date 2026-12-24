@@ -119,7 +119,7 @@ def stamp(repo):
 
 
 def result_files(repo):
-    out = os.path.join(repo, "build", "test-results")
+    out = os.path.join(repo, ".tmp", "test-results")
     return sorted(os.listdir(out)) if os.path.isdir(out) else []
 
 

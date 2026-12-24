@@ -43,8 +43,6 @@ KEEP_FILES = (
     "build/projects/saved-by-hand.mmdm",
     "build/cache/blob.bin",
     "build/screenshots/mmdm_gui.png",
-    "build/test-results/20261008T000000Z-fast-j8.txt",
-    "build/bench-results/20261011T035633Z-one_call_cost.jsonl",
     "build/dist/pkg.zip",
     "build/dist/MikuMikuDream-0.1.0-win64-portable/mmdm.exe",
     "build/mmdm.exe",
@@ -68,6 +66,8 @@ SCENE_FILES = (
     ".tmp/scratch/out.txt",
     ".tmp/evidence/t27.log",
     ".tmp/__pycache__/x.pyc",
+    ".tmp/test-results/20261008T000000Z-fast-j8.txt",
+    ".tmp/bench-results/20261011T035633Z-one_call_cost.jsonl",
     "build/_probe_facts/big.jsonl",
     "build/tmp-probe/x.py",
     "build/loose.py",
@@ -199,10 +199,10 @@ class CleanArgumentsTest(unittest.TestCase):
 
     def test_purge_deletes_a_whitelisted_path(self):
         repo = make_fake_repo("purge")
-        rc, out = run_clean(repo, ("--apply", "--purge", "build/test-results"))
+        rc, out = run_clean(repo, ("--apply", "--purge", "build/dist"))
         self.assertEqual(rc, 0, out)
-        self.assertFalse(exists(repo, "build/test-results/20261008T000000Z-fast-j8.txt"), out)
-        self.assertTrue(exists(repo, "build/dist/pkg.zip"), out)
+        self.assertFalse(exists(repo, "build/dist/pkg.zip"), out)
+        self.assertTrue(exists(repo, "build/mmdm.exe"), out)
 
     def test_purge_that_matches_nothing_is_refused_and_deletes_nothing(self):
         repo = make_fake_repo("purge-miss")

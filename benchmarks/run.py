@@ -19,7 +19,7 @@ import record  # noqa: E402
 
 CLI_NAME = "mmdm.exe" if os.name == "nt" else "mmdm"
 GUI_NAME = "mmdm_gui.exe" if os.name == "nt" else "mmdm_gui"
-DEFAULT_RESULTS = os.path.join(ROOT, "build", "bench-results")
+DEFAULT_RESULTS = os.path.join(ROOT, ".tmp", "bench-results")
 ITEM_TIMEOUT_SECONDS = 600
 STDERR_TAIL_LIMIT = 2000
 EXIT_OK = 0
@@ -42,7 +42,7 @@ runner flags (eaten before the item sees them):
   --cpu N           core the cli item is pinned to (default 0; -1 = not pinned)
   --cpu-gui N       core the gui item is pinned to (default -1 = not pinned)
   --label TEXT      label in the result file name (default the item name)
-  --results DIR     result directory (default <repo>/build/bench-results)
+  --results DIR     result directory (default <repo>/.tmp/bench-results)
   --no-build        accepted for the task wrapper; this runner never builds
   --list            list the items, their surface, why and declared parameters, then exit
   -h | --help       this text

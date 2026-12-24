@@ -54,8 +54,8 @@ what is deleted:
   under <repo>/build, everything outside this whitelist:
   build/{CMakeCache.txt,build.ninja,rules.ninja,cmake_install.cmake,CPackConfig.cmake,
          CPackSourceConfig.cmake,compile_commands.json,.ninja_deps,.ninja_log}
-  build/{CMakeFiles,.qt,src,third_party,_deps,i18n,config,projects,cache,dist,screenshots,mcp,
-         test-results,bench-results} and the portable build tree ($MMDM_PACK_EXE_DIR)
+  build/{CMakeFiles,.qt,src,third_party,_deps,i18n,config,projects,cache,dist,screenshots,mcp}
+  and the portable build tree ($MMDM_PACK_EXE_DIR)
   the build's own products at the root of each build tree: *.exe *.dll *.pdb *.lib *.exp *.ilk
   (the layout rules only look at the root of a build tree: a scene directory holding a copy of a
   build/ tree is deleted whole instead of being half kept)
@@ -94,13 +94,6 @@ BUILD_KEEP_DIRS = {
         "one of the dev build's own data roots: runtime caches next to the exe",
     "screenshots":
         "PNGs written by hand into the dev build (the screenshot operator takes the path it is given)",
-    "test-results":
-        "the whole run's result files (the evidence channel of): tickets quote these exact"
-        " paths, so deleting them is a deliberate act (`--purge build/test-results`)",
-    "bench-results":
-        "one bench run's JSONL readings: a bench run leaves its premises and every item's reading"
-        " here, and a report quotes the exact path, so deleting it is a deliberate act"
-        " (`--purge build/bench-results`)",
     "dist":
         "the portable package's product directory (the package directory + archive; `mise run pack`)",
     ".cache":

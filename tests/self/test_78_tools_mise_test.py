@@ -72,7 +72,7 @@ def value_of(*flags):
 with open(os.path.join(REPO, "ran-tests.marker"), "w", encoding="utf-8") as handle:
     handle.write("ran" + chr(10))
 
-results = os.path.join(REPO, "build", "test-results")
+results = os.path.join(REPO, ".tmp", "test-results")
 os.makedirs(results, exist_ok=True)
 with open(os.path.join(results, "stub.txt"), "w", encoding="utf-8") as handle:
     handle.write("tier=%s" % (value_of("--tier") or "fast") + chr(10))
@@ -238,7 +238,7 @@ def configure_args(repo, build_dir):
 
 
 def stub_header(repo, key):
-    for line in read_text(os.path.join(repo, "build", "test-results", STUB_RESULT)).splitlines():
+    for line in read_text(os.path.join(repo, ".tmp", "test-results", STUB_RESULT)).splitlines():
         if line.startswith(key + "="):
             return line.split("=", 1)[1]
     return None
@@ -254,7 +254,7 @@ def result_body(out):
 
 def stub_argv(repo):
     return [line[len("argv="):] for line
-            in read_text(os.path.join(repo, "build", "test-results", STUB_RESULT)).splitlines()
+            in read_text(os.path.join(repo, ".tmp", "test-results", STUB_RESULT)).splitlines()
             if line.startswith("argv=")]
 
 
