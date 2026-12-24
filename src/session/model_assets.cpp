@@ -6,7 +6,6 @@ module;
 #include <vector>
 #include <memory>
 #include <type_traits>
-#include "io/data_sink.h"
 #include <string_view>
 #include <chrono>
 #include <optional>
@@ -17,6 +16,7 @@ module;
 module mmdm.session;
 
 import mmdm.cpu_render;
+import mmdm.data_sink;
 import mmdm.edit;
 import mmdm.gizmo;
 import mmdm.merkle;

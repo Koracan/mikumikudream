@@ -7,12 +7,10 @@ module;
 #include <vector>
 #include <algorithm>
 #include <optional>
-#include "io/data_sink_declaring.h"
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
-#include "io/declared_shape.h"
 #include <concepts>
 #include <type_traits>
 #include <atomic>
@@ -26,6 +24,7 @@ module;
 module mmdm.operators;
 
 import mmdm.crossings;
+import mmdm.data_sink;
 import mmdm.edit;
 import mmdm.eval;
 import mmdm.gizmo;

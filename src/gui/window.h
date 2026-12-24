@@ -22,7 +22,7 @@ import mmdm.types;
 #include "gui/window_gesture.h"
 #include "gpu_render/offscreen_frame.h"
 #include "host/python_script.h"
-#include "io/data_sink.h"
+import mmdm.data_sink;
 import mmdm.operators;
 import mmdm.operator_base;
 

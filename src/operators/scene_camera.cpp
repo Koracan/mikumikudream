@@ -1,7 +1,6 @@
 module;
 
 #include <cmath>
-#include "io/data_sink.h"
 #include <concepts>
 #include <optional>
 #include <span>
@@ -29,6 +28,7 @@ import mmdm.session;
 import mmdm.text;
 import mmdm.types;
 import mmdm.camera;
+import mmdm.data_sink;
 import mmdm.editor_camera;
 import mmdm.gesture_override;
 

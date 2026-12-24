@@ -8,10 +8,8 @@ module;
 #include <string>
 #include <algorithm>
 #include <vector>
-#include "io/data_sink_declaring.h"
 #include <cstdint>
 #include <string_view>
-#include "io/declared_shape.h"
 #include <concepts>
 #include <type_traits>
 #include <utility>
@@ -39,6 +37,7 @@ import mmdm.session;
 import mmdm.text;
 import mmdm.types;
 import mmdm.curve;
+import mmdm.data_sink;
 
 namespace mmdm {
 namespace operators {

@@ -1,7 +1,7 @@
 #pragma once
 
 import mmdm.types;
-#include "io/data_sink.h"
+import mmdm.data_sink;
 
 #include <string>
 #include <string_view>

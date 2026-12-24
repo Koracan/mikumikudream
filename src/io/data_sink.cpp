@@ -1,12 +1,13 @@
-import mmdm.text;
-#include "io/declared_shape.h"
-
-#include "io/data_sink_declaring.h"
+module;
 
 #include <cstddef>
 #include <string>
 #include <string_view>
 #include <vector>
+
+module mmdm.data_sink;
+
+import mmdm.text;
 
 namespace mmdm {
 namespace io {

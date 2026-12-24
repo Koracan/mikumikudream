@@ -9,7 +9,7 @@ import mmdm.types;
 #include "gui/properties_panel.h"
 
 import mmdm.motion;
-#include "io/data_sink.h"
+import mmdm.data_sink;
 import mmdm.operator_base;
 import mmdm.operators;
 import mmdm.operator_values;

@@ -3,7 +3,7 @@ import mmdm.edit;
 import mmdm.model;
 import mmdm.vmd;
 import mmdm.text_encoding;
-#include "io/data_sink_declaring.h"
+import mmdm.data_sink;
 
 #include <algorithm>
 #include <cstdint>

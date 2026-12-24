@@ -7,7 +7,7 @@ import mmdm.session;
 
 #include "gui/language.h"
 
-#include "io/data_sink.h"
+import mmdm.data_sink;
 import mmdm.operators;
 
 #include <QtCore/QString>

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "io/data_sink.h"
+import mmdm.data_sink;
 
 #include <Python.h>
 

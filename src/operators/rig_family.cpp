@@ -11,11 +11,9 @@ module;
 #include <vector>
 #include <algorithm>
 #include <optional>
-#include "io/data_sink_declaring.h"
 #include <array>
 #include <cstdint>
 #include <string_view>
-#include "io/declared_shape.h"
 #include <concepts>
 #include <type_traits>
 #include <atomic>
@@ -43,6 +41,7 @@ import mmdm.session;
 import mmdm.text;
 import mmdm.types;
 import mmdm.camera;
+import mmdm.data_sink;
 import mmdm.gesture_override;
 import mmdm.viewport;
 

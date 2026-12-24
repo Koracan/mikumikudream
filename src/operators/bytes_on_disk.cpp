@@ -5,7 +5,6 @@ module;
 #include <filesystem>
 #include <fstream>
 #include <system_error>
-#include "io/data_sink.h"
 #include <concepts>
 #include <optional>
 #include <span>
@@ -21,6 +20,7 @@ module;
 module mmdm.operator_base;
 
 import mmdm.cpu_render;
+import mmdm.data_sink;
 import mmdm.eval;
 import mmdm.gizmo;
 import mmdm.math;
