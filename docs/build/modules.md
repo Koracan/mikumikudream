@@ -13,4 +13,4 @@
 
 Windows 与 Linux 使用同一套 Clang、CMake 与 Ninja 模块流程；接口和实现单元都进入共享编译缓存。
 
-编辑器使用 clangd 时需启用 `--experimental-modules-support`：`.clangd` 移除 `-fmodules-embed-all-files`，clangd 在 `build/.cache/clangd/modules` 自建不嵌入的本地 PCM，避免与产品 PCM 的内嵌头冲突；产品构建与共享缓存不变。首次需约 100 秒构建模块，之后复用本地 PCM。
+编辑器使用 clangd 时必须启用 `--experimental-modules-support`：`.clangd` 移除 `-fmodule-file=*` 与 `-fmodules-embed-all-files`，clangd 在 `build/.cache/clangd/modules` 自建不嵌入的本地 PCM，避免复用嵌入头的产品 PCM；产品构建与共享缓存不变。
