@@ -2,6 +2,7 @@
 
 #include "core/path_text.h"
 #include "core/text_builder.h"
+#include "mmdm_version.h"
 #include "runtime/data_dirs.h"
 
 #include <algorithm>
@@ -300,21 +301,38 @@ void ProcessLog::record(LogSeverity level, std::string_view source, std::string_
     }
 }
 
-void ProcessLog::note_process_started(std::string_view front) {
+void ProcessLog::note_process_started(std::string_view front) { note_process_started(front, MMDM_VERSION); }
+
+void ProcessLog::note_process_started(std::string_view front, std::string_view version) {
     TextBuilder line;
     line.literal("process started");
     if (!front.empty())
         line.literal(" (").literal(front).literal(")");
+    if (!version.empty())
+        line.literal(" version ").literal(version);
     record(LogSeverity::Info, "process", line.value());
 }
 
-void ProcessLog::note_process_ended(std::string_view front) {
+void ProcessLog::note_process_ended(std::string_view front) { note_process_ended(front, 0); }
+
+void ProcessLog::note_process_ended(std::string_view front, int exit_code) {
     TextBuilder line;
     line.literal("process ended");
     if (!front.empty())
         line.literal(" (").literal(front).literal(")");
+    line.literal(" exit code ").integer(exit_code);
     record(LogSeverity::Info, "process", line.value());
 }
+
+void ProcessLog::note_front_problem(std::string_view problem) { record(LogSeverity::Error, "front", problem); }
+
+void ProcessLog::note_front_warning(std::string_view note) { record(LogSeverity::Warn, "front", note); }
+
+void ProcessLog::note_qt_info(std::string_view line) { record(LogSeverity::Info, "qt", line); }
+
+void ProcessLog::note_qt_warning(std::string_view line) { record(LogSeverity::Warn, "qt", line); }
+
+void ProcessLog::note_qt_problem(std::string_view line) { record(LogSeverity::Error, "qt", line); }
 
 void ProcessLog::note_milestone(std::string_view operator_name) {
     TextBuilder line;

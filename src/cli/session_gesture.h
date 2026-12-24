@@ -12,6 +12,8 @@ namespace cli {
 //   there is exactly one reading of it.
 int run_session_gesture(const std::vector<std::string> &args);
 
+bool this_process_is_the_served_host();
+
 //   The foreground service: a parent that put a port in the environment runs this process as that host, and no word a
 //   person can type does. -> the exit code it ended on, or nothing when the environment handed no port over.
 std::optional<int> serve_the_port_the_environment_hands_over();

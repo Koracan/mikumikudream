@@ -258,6 +258,7 @@ int ToastStack::raise(const std::string &text, ToastKind kind) {
     row.id = ++last_id_;
     row.text = text;
     row.kind = kind;
+    emit toast_raised(QString::fromStdString(text), kind == ToastKind::Failure);
     if (live_rows() < kOnScreen) {
         rows_.push_back(row);
         if (kind == ToastKind::Info)

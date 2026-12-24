@@ -25,7 +25,14 @@ class ProcessLog {
     LogSeverity minimum_level() const;
 
     void note_process_started(std::string_view front);
+    void note_process_started(std::string_view front, std::string_view version);
     void note_process_ended(std::string_view front);
+    void note_process_ended(std::string_view front, int exit_code);
+    void note_front_problem(std::string_view problem);
+    void note_front_warning(std::string_view note);
+    void note_qt_info(std::string_view line);
+    void note_qt_warning(std::string_view line);
+    void note_qt_problem(std::string_view line);
     void note_milestone(std::string_view operator_name);
     void note_operator_failed(std::string_view operator_name, std::string_view problem);
     void note_operator_refused(std::string_view operator_name, OperatorRefusal refusal);

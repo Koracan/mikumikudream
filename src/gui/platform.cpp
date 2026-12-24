@@ -13,6 +13,7 @@
 
 #include "core/app_paths.h"
 #include "core/text_builder.h"
+#include "runtime/process_log.h"
 
 namespace mmdm {
 namespace gui {
@@ -153,7 +154,7 @@ std::string platform_refusal() {
     }
     const std::string source = raw.empty() ? "Qt's default, because QT_QPA_PLATFORM is empty" : "QT_QPA_PLATFORM";
     return TextBuilder()
-        .literal("[FAIL] mmdm_gui cannot start the Qt platform ")
+        .literal("mmdm_gui cannot start the Qt platform ")
         .literal(asked.value())
         .literal(" (")
         .literal(source)
@@ -244,10 +245,9 @@ void use_display_unless_machine_has_none() {
         return;
     if (machine_has_a_display())
         return;
-    std::fprintf(
-        stderr, "[WARN] gui: this machine has no display (neither $DISPLAY nor $WAYLAND_DISPLAY), so this run draws on "
-                "the offscreen platform and shows its window to nobody; set QT_QPA_PLATFORM to name another one\n");
-    std::fflush(stderr);
+    ProcessLog::instance().note_front_warning(
+        "gui: this machine has no display (neither $DISPLAY nor $WAYLAND_DISPLAY), so this run draws on the offscreen "
+        "platform and shows its window to nobody; set QT_QPA_PLATFORM to name another one");
     switch_to_offscreen_platform();
 }
 

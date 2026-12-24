@@ -65,6 +65,7 @@ class ToastStack : public QObject {
 
   signals:
     void items_changed();
+    void toast_raised(const QString &text, bool failure);
 
   private:
     struct Row {

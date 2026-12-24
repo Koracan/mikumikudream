@@ -12,6 +12,7 @@
 #include "mmdm_version.h"
 #include "operators/answer.h"
 #include "runtime/data_dirs.h"
+#include "runtime/process_log.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QTimer>
@@ -29,6 +30,13 @@ namespace mmdm {
 namespace gui {
 
 namespace {
+
+std::string without_fail_tag(std::string text) {
+    constexpr std::string_view kTag = "[FAIL] ";
+    if (text.compare(0, kTag.size(), kTag) == 0)
+        text.erase(0, kTag.size());
+    return text;
+}
 
 struct WindowWish {
     bool given = false;
@@ -173,13 +181,14 @@ std::string port_line(bool listening, const PortWireStart &wire, const std::stri
 int window_runs(int argc, char **argv) {
     const WindowWish wish = wish_this_line_names(argc, argv);
     if (!wish.problem.empty()) {
-        std::fprintf(stderr, "[FAIL] mmdm_gui: %s; nothing was done\n", wish.problem.c_str());
-        std::fflush(stderr);
+        ProcessLog::instance().set_terminal(LogTerminal::Stderr);
+        ProcessLog::instance().note_front_problem(
+            TextBuilder().literal("mmdm_gui: ").literal(wish.problem).literal("; nothing was done").take());
         return operators::kRefused;
     }
     if (const std::string refusal = platform_refusal(); !refusal.empty()) {
-        std::fprintf(stderr, "%s\n", refusal.c_str());
-        std::fflush(stderr);
+        ProcessLog::instance().set_terminal(LogTerminal::Stderr);
+        ProcessLog::instance().note_front_problem(refusal);
         return operators::kRefused;
     }
     use_display_unless_machine_has_none();
@@ -189,8 +198,8 @@ int window_runs(int argc, char **argv) {
     RhiRequest scene_graph;
     std::string scene_graph_failure;
     if (!backend_this_run_asks_for(&scene_graph, &scene_graph_failure)) {
-        std::fprintf(stderr, "%s\n", scene_graph_failure.c_str());
-        std::fflush(stderr);
+        ProcessLog::instance().set_terminal(LogTerminal::Stderr);
+        ProcessLog::instance().note_front_problem(without_fail_tag(scene_graph_failure));
         return operators::kRefused;
     }
     //   A backend the platform named here cannot bring up is not pinned: Qt's scene graph ends the process when it is
@@ -199,10 +208,9 @@ int window_runs(int argc, char **argv) {
     const bool vulkan_stands =
         scene_graph.backend != RhiBackend::Vulkan || the_named_platform_hands_out_a_vulkan_instance();
     if (!vulkan_stands) {
-        std::fprintf(stderr, "[WARN] mmdm_gui: this platform hands out no Vulkan instance, so no graphics device is"
-                             " pinned: the run is born on the cpu raster and every frame that names a device is"
-                             " answered with the reason\n");
-        std::fflush(stderr);
+        ProcessLog::instance().note_front_warning(
+            "mmdm_gui: this platform hands out no Vulkan instance, so no graphics device is pinned: the run is born on"
+            " the cpu raster and every frame that names a device is answered with the reason");
     }
     QQuickWindow::setGraphicsApi(vulkan_stands ? scene_graph_api_of(scene_graph.backend) : QSGRendererInterface::Null);
 
@@ -233,17 +241,19 @@ int window_runs(int argc, char **argv) {
     if (port_on) {
         wire = port.start_wire(wish.given ? wish.port : 0);
         if (wire.refused) {
-            std::fprintf(stderr, "%s\n", wire.message.c_str());
-            std::fflush(stderr);
+            ProcessLog::instance().set_terminal(LogTerminal::Stderr);
+            ProcessLog::instance().note_front_problem(without_fail_tag(wire.message));
             return wire.exit_code;
         }
         file = published_path();
         if (!file.empty() && !write_published_file(file, wire)) {
-            std::fprintf(stderr,
-                         "[WARN] the port file %s could not be written: this window answers on the loopback address,"
-                         " but a later gesture cannot find the number it answers on\n",
-                         file.c_str());
-            std::fflush(stderr);
+            ProcessLog::instance().note_front_warning(
+                TextBuilder()
+                    .literal("the port file ")
+                    .literal(file)
+                    .literal(" could not be written: this window answers on the loopback address, but a later gesture"
+                             " cannot find the number it answers on")
+                    .take());
         }
     }
     window.note_control_port(wire.port);

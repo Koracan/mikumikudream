@@ -3,9 +3,11 @@
 #include "gui/operator_table.h"
 #include "gui/script_entry.h"
 
+#include "core/text_builder.h"
 #include "host/api_document.h"
 #include "mmdm_version.h"
 #include "operators/answer.h"
+#include "runtime/process_log.h"
 
 #include <cstdio>
 #include <string>
@@ -16,20 +18,24 @@ namespace {
 //   This front end has no option by that name: it is opened, asked for its table, run as a script, or refused. The
 //   sentence names the options this run does take, so a word from an older command line is not mistaken for a feature.
 int no_such_option(const std::string &name) {
-    std::fprintf(stderr,
-                 "[FAIL] mmdm_gui: there is no option '%s' in this front end; the command line is --help, --version,"
-                 " --api-json, python, --port, --no-port and file paths; nothing was done\n",
-                 name.c_str());
-    std::fflush(stderr);
+    mmdm::ProcessLog::instance().note_front_problem(
+        mmdm::TextBuilder()
+            .literal("mmdm_gui: there is no option '")
+            .literal(name)
+            .literal("' in this front end; the command line is --help, --version, --api-json, python, --port,"
+                     " --no-port and file paths; nothing was done")
+            .take());
     return mmdm::operators::kRefused;
 }
 
 int a_flag_that_takes_nothing_else(const std::string &flag, const std::string &surplus) {
-    std::fprintf(stderr,
-                 "[FAIL] %s takes no argument, and this one was given: %s (an argument it does not take would be"
-                 " silently ignored, so it is refused); nothing was done\n",
-                 flag.c_str(), surplus.c_str());
-    std::fflush(stderr);
+    mmdm::ProcessLog::instance().note_front_problem(
+        mmdm::TextBuilder()
+            .literal(flag)
+            .literal(" takes no argument, and this one was given: ")
+            .literal(surplus)
+            .literal(" (an argument it does not take would be silently ignored, so it is refused); nothing was done")
+            .take());
     return mmdm::operators::kRefused;
 }
 
@@ -73,29 +79,48 @@ int print_api_json() {
 }
 
 int main(int argc, char **argv) {
+    using mmdm::ProcessLog;
     mmdm::gui::install_operators();
     const std::vector<std::string> args(argv + 1, argv + argc);
-    if (args.empty())
-        return mmdm::gui::window_runs(argc, argv);
-    const std::string &first = args.front();
-    const bool one_flag = args.size() == 1;
-    if (first == "--port" || first == "--no-port")
-        return mmdm::gui::window_runs(argc, argv);
-    if (first == "--help" || first == "-h")
-        return print_help();
-    if (first == "--version" || first == "-v") {
-        if (!one_flag)
-            return a_flag_that_takes_nothing_else(first, args[1]);
-        return print_version();
+    const bool script_mode = !args.empty() && args.front() == "python";
+    const bool window_mode = !script_mode && (args.empty() || args.front() == "--port" || args.front() == "--no-port" ||
+                                              args.front().empty() || args.front()[0] != '-');
+    const bool lifecycle = window_mode || script_mode;
+    if (lifecycle) {
+        ProcessLog &log = ProcessLog::instance();
+        log.set_terminal(window_mode ? mmdm::LogTerminal::Stdout : mmdm::LogTerminal::Stderr);
+        log.begin();
+        log.note_process_started("mmdm_gui", MMDM_VERSION);
     }
-    if (first == "python")
-        return mmdm::gui::run_a_script(argc, argv, std::vector<std::string>(args.begin() + 1, args.end()));
-    if (first == "--api-json") {
-        if (!one_flag)
-            return a_flag_that_takes_nothing_else(first, args[1]);
-        return print_api_json();
+    const int code = [&]() -> int {
+        if (args.empty())
+            return mmdm::gui::window_runs(argc, argv);
+        const std::string &first = args.front();
+        const bool one_flag = args.size() == 1;
+        if (first == "--port" || first == "--no-port")
+            return mmdm::gui::window_runs(argc, argv);
+        if (first == "--help" || first == "-h")
+            return print_help();
+        if (first == "--version" || first == "-v") {
+            if (!one_flag)
+                return a_flag_that_takes_nothing_else(first, args[1]);
+            return print_version();
+        }
+        if (first == "python")
+            return mmdm::gui::run_a_script(argc, argv, std::vector<std::string>(args.begin() + 1, args.end()));
+        if (first == "--api-json") {
+            if (!one_flag)
+                return a_flag_that_takes_nothing_else(first, args[1]);
+            return print_api_json();
+        }
+        if (!first.empty() && first[0] == '-')
+            return no_such_option(first);
+        return mmdm::gui::window_runs(argc, argv);
+    }();
+    if (lifecycle) {
+        ProcessLog &log = ProcessLog::instance();
+        log.note_process_ended("mmdm_gui", code);
+        log.end();
     }
-    if (!first.empty() && first[0] == '-')
-        return no_such_option(first);
-    return mmdm::gui::window_runs(argc, argv);
+    return code;
 }

@@ -6,12 +6,13 @@
 #include "gui/panel_fields.h"
 
 #include "core/editor_camera.h"
-#include "core/log_line.h"
 #include "core/text_builder.h"
 
 #include "gpu_render/gpu_frame.h"
+#include "host/host_log.h"
 #include "operators/values.h"
 #include "operators/calls.h"
+#include "runtime/process_log.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QTimer>
@@ -135,6 +136,8 @@ MainWindow::MainWindow(QObject *parent) : QObject(parent), host_(run_has_a_real_
     //   The kind's word is the catalog's, so the rows already on the screen are laid out again on the one language
     //   publish this window has.
     connect(this, &MainWindow::language_changed, toasts_.get(), &ToastStack::retranslate);
+    connect(toasts_.get(), &ToastStack::toast_raised, this,
+            [](const QString &text, bool failure) { host::note_toast(text.toStdString(), failure); });
     time_view_->set_rows_model(rows_model_.get());
 
     time_view_->set_frame_move_callback(
@@ -228,11 +231,7 @@ MainWindow::~MainWindow() {
     forget_window(*this);
     set_offscreen_frame_provider(nullptr);
     if (offscreen_ != nullptr) {
-        const std::string released = offscreen_->release();
-        if (!released.empty()) {
-            std::fprintf(stdout, "%s\n", mmdm::log_line(mmdm::LogLevel::Ok, released).c_str());
-            std::fflush(stdout);
-        }
+        (void)offscreen_->release();
         offscreen_.reset();
     }
 }
@@ -265,12 +264,12 @@ void MainWindow::print_qt_message(QtMsgType type, const QMessageLogContext &, co
         if (said == one.text)
             return;
     }
-    const char *level = "[FAIL]";
     if (type == QtDebugMsg || type == QtInfoMsg)
-        level = "[INFO]";
+        ProcessLog::instance().note_qt_info(said.toStdString());
     else if (type == QtWarningMsg)
-        level = "[WARN]";
-    std::fprintf(stderr, "%s qt: %s\n", level, said.constData());
+        ProcessLog::instance().note_qt_warning(said.toStdString());
+    else
+        ProcessLog::instance().note_qt_problem(said.toStdString());
 }
 
 void MainWindow::load_scene() {
@@ -280,10 +279,10 @@ void MainWindow::load_scene() {
     engine_->rootContext()->setContextProperty(QString::fromUtf8("backend"), this);
     engine_->load(QUrl(QStringLiteral("qrc:/qml/Main.qml")));
     if (engine_->rootObjects().isEmpty()) {
-        std::fprintf(stderr,
-                     "[FAIL] mmdm_gui: the QML scene did not load from the executable's own resources (the qml/"
-                     " modules this window imports are under the Qt install's qml/ directory); nothing was shown\n");
-        std::fflush(stderr);
+        ProcessLog::instance().set_terminal(LogTerminal::Stderr);
+        ProcessLog::instance().note_front_problem(
+            "mmdm_gui: the QML scene did not load from the executable's own resources (the qml/ modules this window"
+            " imports are under the Qt install's qml/ directory); nothing was shown");
         return;
     }
     if (window_ == nullptr)
@@ -316,8 +315,7 @@ void MainWindow::check_keymap_targets() {
         if (target.found)
             continue;
         const std::string said = a_key_with_no_row_text(target.combination, target.target);
-        std::fprintf(stderr, "[FAIL] mmdm_gui: %s\n", said.c_str());
-        std::fflush(stderr);
+        ProcessLog::instance().note_front_problem(said);
         say(mmdm::gui::tr("toast.problem.key_without_a_row")
                 .arg(QString::fromStdString(target.combination), QString::fromStdString(target.target))
                 .toStdString(),

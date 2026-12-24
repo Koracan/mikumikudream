@@ -1,11 +1,11 @@
 #include "cli/script_entry.h"
 
-#include "core/log_line.h"
+#include "core/text_builder.h"
 #include "host/python_script.h"
 #include "host/session_host.h"
 #include "operators/answer.h"
+#include "runtime/process_log.h"
 
-#include <iostream>
 #include <string>
 #include <vector>
 
@@ -15,7 +15,8 @@ namespace cli {
 int run_a_script(const std::vector<std::string> &args) {
     const ScriptArguments named = script_this_line_names(args);
     if (!named.problem.empty()) {
-        std::cerr << log_line(LogLevel::Fail, named.problem) << "\n";
+        ProcessLog::instance().note_front_problem(
+            TextBuilder().literal(named.problem).literal("; nothing was done").take());
         return operators::kRefused;
     }
     host::SessionHost host{false};
