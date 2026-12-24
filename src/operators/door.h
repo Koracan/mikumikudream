@@ -4,6 +4,7 @@
 #include "operators/answer.h"
 #include "session/session.h"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -12,10 +13,10 @@ namespace operators {
 
 class Scope;
 
-//   What one call leaves behind for the listeners: its name, the face it declared, how deep it ran, and the answer the
+//   What one call leaves behind for the listeners: its identity, the face it declared, how deep it ran, and the answer the
 //   door handed back.
 struct OperatorCallEvent {
-    std::string name;
+    OperatorId id;
     Writes writes;
     int depth = 0;
     CallStatus status = CallStatus::Ran;
@@ -24,9 +25,9 @@ struct OperatorCallEvent {
 
 //   What a scope says when it closes.
 struct OperatorScopeReport {
-    //   The last call in this scope that declared writing the edit data: the name the checkpoint this close pushes
+    //   The last call in this scope that declared writing the edit data: the operator the checkpoint this close pushes
     //   takes.
-    std::string last_write;
+    std::optional<OperatorId> last_write;
     //   Whether this layer failed, and so pushes no cell and left the value it started from standing.
     bool it_failed = false;
     //   Whether the whole session really went back: a layer that never landed has nothing to put back, and an empty
@@ -46,7 +47,7 @@ class OperatorCallListener {
     //   Whether this listener reads this call at all: the door builds the event with the whole answer only for a call
     //   one listener says it reads, and a listener that reads none of them never sees one, so such a listener leaves
     //   note_call out; a listener that reads failures too is told a failed call through reads_failures.
-    virtual bool reads_call(const std::string &, const Writes &, CallStatus, int) const { return false; }
+    virtual bool reads_call(OperatorId, const Writes &, CallStatus, int) const { return false; }
 
     //   Whether this listener wants a call that failed even when reads_call said no: the door builds an event for a
     //   failed call when any listener reads failures, so a listener that only watches failures leaves ordinary success
@@ -83,8 +84,7 @@ class OperatorDoor {
 #undef MMDM_CALL
 
     class Frame;
-    template <class Run>
-    CallStatus dispatch(Target target, const std::string &name, Writes writes, Error &out, Run run);
+    template <class Run> CallStatus dispatch(Target target, OperatorId id, Writes writes, Error &out, Run run);
 
     template <class Args, auto Body, auto Rule, class... Keys>
     static Operator describe(std::string summary, void (&declare)(io::DataSink &), Keys...);
@@ -93,8 +93,8 @@ class OperatorDoor {
     template <auto Body, auto Rule, class Args>
     CallStatus execute(session::Session &session, const Args &args, io::DataSink &sink, Error &out);
 
-    session::Session *context(Target target, const std::string &name, Error &out);
-    void complete(const std::string &name, Writes writes, CallStatus status, const Error &out);
+    session::Session *context(Target target, OperatorId id, Error &out);
+    void complete(OperatorId id, Writes writes, CallStatus status, const Error &out);
     void poison();
     //   A scope registers itself here when it is made and closes here when it is let go; the door is the only writer
     //   of what a scope reports.

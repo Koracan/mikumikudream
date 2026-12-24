@@ -40,8 +40,8 @@ class Scope {
     friend class OperatorDoor;
 
     session::Session &session_;
-    //   What the calls inside this layer leave for the door: the name a checkpoint takes. The verdict below is the one
-    //   source of the other three facts, and report() joins them.
+    //   What the calls inside this layer leave for the door: the operator a checkpoint takes. The verdict below is the
+    //   one source of the other three facts, and report() joins them.
     OperatorScopeReport report_;
     //   The session as it stood just before this layer first landed something, or nothing when it never landed.
     std::optional<session::Session> started_from_;

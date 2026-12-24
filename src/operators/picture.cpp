@@ -96,8 +96,11 @@ const session::PickCandidate *candidate_that_won(const session::PickResult &pick
 //   build carries that renderer is the renderer table's answer, and that is asked of the table itself.
 std::string frame_call_names(const op::render_frame &params) {
     if (params.output->empty())
-        return "render_frame: refusing: it has to name output: a picture that is written nowhere is not a picture;"
-               " nothing was drawn";
+        return TextBuilder()
+            .literal(name_of(params.operator_id))
+            .literal(": refusing: it has to name output: a picture that is written nowhere is not a picture;"
+                     " nothing was drawn")
+            .take();
     return {};
 }
 
@@ -110,7 +113,7 @@ std::string device_this_call_names(const op::render_frame &params, const session
 
 //   The batch this picture is drawn from: the same assembly the viewport draws, so both renderers get one geometry, one
 //   material section and one overlay fact set, and neither of them is built a second time here.
-std::string batch_of_this_picture(const EditData &edit, const session::View &view, int width, int height,
+std::string batch_of_this_picture(OperatorId op, const EditData &edit, const session::View &view, int width, int height,
                                   session::ViewportScene *scene) {
     session::SessionSceneRequest request;
     request.width = width;
@@ -127,7 +130,8 @@ std::string batch_of_this_picture(const EditData &edit, const session::View &vie
     *scene = session::assemble_viewport_scene(request, edit, view);
     if (!scene->ok)
         return TextBuilder()
-            .literal("render_frame: refusing: the batch this picture is drawn from was not assembled: ")
+            .literal(name_of(op))
+            .literal(": refusing: the batch this picture is drawn from was not assembled: ")
             .literal(scene->error)
             .take();
     return {};
@@ -249,9 +253,10 @@ void declare_rendered_frame_data(io::DataSink &sink) {
 
 Verdict pick_under_a_pixel(const op::pick &params, OperatorData data, const EditData &edit, const session::View &view,
                            const session::EditStack &) {
+    const OperatorId op = params.operator_id;
     Verdict answer;
     std::string no_canvas;
-    const ViewportSite canvas = canvas_a_call_names(params, "pick", &no_canvas);
+    const ViewportSite canvas = canvas_a_call_names(params, &no_canvas);
     if (!no_canvas.empty()) {
         answer.refuse(no_canvas);
         return answer;
@@ -264,7 +269,8 @@ Verdict pick_under_a_pixel(const op::pick &params, OperatorData data, const Edit
     std::string refusal;
     if (!model_a_call_names(edit, view, static_cast<bool>(params.model), params.model.value_or(std::string_view{}),
                             &model, &refusal)) {
-        answer.refuse(TextBuilder().literal("pick: refusing: ").literal(refusal).literal("; nothing was read"));
+        answer.refuse(
+            TextBuilder().literal(name_of(op)).literal(": refusing: ").literal(refusal).literal("; nothing was read"));
         return answer;
     }
     const std::string model_name = model_identity_cell(edit, model);
@@ -273,7 +279,8 @@ Verdict pick_under_a_pixel(const op::pick &params, OperatorData data, const Edit
     const MotionValue *motion = edit.motion_of(model);
     if (asset == nullptr || motion == nullptr) {
         answer.refuse(TextBuilder()
-                          .literal("pick: refusing: the model this call names (")
+                          .literal(name_of(op))
+                          .literal(": refusing: the model this call names (")
                           .literal(model_name)
                           .literal(") names no file this session parsed, so there is no skeleton a pixel could be put"
                                    " under; nothing was read"));
@@ -283,7 +290,8 @@ Verdict pick_under_a_pixel(const op::pick &params, OperatorData data, const Edit
     const std::vector<ModelEvaluation> &poses = pose_picture_stands_on(edit, view, frame);
     if (model >= poses.size() || poses[model].bones.size() != asset->skeleton.bones.size()) {
         answer.refuse(TextBuilder()
-                          .literal("pick: refusing: the pose this frame answers does not line up with the skeleton of ")
+                          .literal(name_of(op))
+                          .literal(": refusing: the pose this frame answers does not line up with the skeleton of ")
                           .literal(model_cell(edit, asset, model))
                           .literal(" (")
                           .integer(static_cast<long long>(model < poses.size() ? poses[model].bones.size() : 0))
@@ -302,7 +310,7 @@ Verdict pick_under_a_pixel(const op::pick &params, OperatorData data, const Edit
         camera.camera, width, height, static_cast<float>(x), static_cast<float>(y), frame, view.candidate(),
         machine == nullptr ? nullptr : &hanging);
     if (!pick.ok) {
-        answer.refuse(TextBuilder().literal("pick: refusing: ").literal(pick.error));
+        answer.refuse(TextBuilder().literal(name_of(op)).literal(": refusing: ").literal(pick.error));
         return answer;
     }
     //   The camera gizmo's gaze dot is judged first, as the gizmo's own press judges it: it is drawn over the frame and
@@ -337,6 +345,7 @@ Verdict pick_under_a_pixel(const op::pick &params, OperatorData data, const Edit
 
 Verdict frame_drawn_to_a_file(const op::render_frame &params, OperatorData data, const EditData &edit,
                               const session::View &view, const session::EditStack &) {
+    const OperatorId op = params.operator_id;
     Verdict answer;
     install_cpu_renderer_once();
     const std::string path{*params.output};
@@ -345,7 +354,8 @@ Verdict frame_drawn_to_a_file(const op::render_frame &params, OperatorData data,
     const cpu_render::RendererRegistry &table = cpu_render::RendererRegistry::instance();
     if (const std::string why = table.why_not_available(device); !why.empty()) {
         answer.refuse(TextBuilder()
-                          .literal("render_frame cannot draw with '")
+                          .literal(name_of(op))
+                          .literal(" cannot draw with '")
                           .literal(device)
                           .literal("': ")
                           .literal(why)
@@ -357,7 +367,8 @@ Verdict frame_drawn_to_a_file(const op::render_frame &params, OperatorData data,
     const bool coloured = params.part_colours.value_or(false);
     if (coloured && !renderer->draws_part_colours) {
         answer.refuse(TextBuilder()
-                          .literal("render_frame: refusing: this renderer ('")
+                          .literal(name_of(op))
+                          .literal(": refusing: this renderer ('")
                           .literal(device)
                           .literal("') draws no part colours: part_colours is one cell only the gpu renderer reads,"
                                    " while the cpu raster paints every material in one neutral grey, so a picture drawn"
@@ -365,7 +376,7 @@ Verdict frame_drawn_to_a_file(const op::render_frame &params, OperatorData data,
         return answer;
     }
     std::string no_canvas;
-    const ViewportSite canvas = canvas_a_call_names(params, "render_frame", &no_canvas);
+    const ViewportSite canvas = canvas_a_call_names(params, &no_canvas);
     if (!no_canvas.empty()) {
         answer.refuse(no_canvas);
         return answer;
@@ -374,7 +385,8 @@ Verdict frame_drawn_to_a_file(const op::render_frame &params, OperatorData data,
     const int height = canvas.height;
     if (width > values::kMaxScreenshotSide || height > values::kMaxScreenshotSide) {
         answer.refuse(TextBuilder()
-                          .literal("render_frame: refusing: no side of a picture is longer than ")
+                          .literal(name_of(op))
+                          .literal(": refusing: no side of a picture is longer than ")
                           .integer(values::kMaxScreenshotSide)
                           .literal(" pixels, and this call stands on ")
                           .integer(width)
@@ -384,7 +396,7 @@ Verdict frame_drawn_to_a_file(const op::render_frame &params, OperatorData data,
         return answer;
     }
     session::ViewportScene scene;
-    if (const std::string why = batch_of_this_picture(edit, view, width, height, &scene); !why.empty()) {
+    if (const std::string why = batch_of_this_picture(op, edit, view, width, height, &scene); !why.empty()) {
         answer.refuse(why);
         return answer;
     }
@@ -397,7 +409,7 @@ Verdict frame_drawn_to_a_file(const op::render_frame &params, OperatorData data,
     const cpu_render::RenderImage image = renderer->render(request);
     if (!image.ok) {
         TextBuilder why;
-        why.literal("render_frame: refusing: the picture was not drawn:");
+        why.literal(name_of(op)).literal(": refusing: the picture was not drawn:");
         if (image.problem.empty())
             why.literal(" the renderer drew nothing");
         else
@@ -408,7 +420,8 @@ Verdict frame_drawn_to_a_file(const op::render_frame &params, OperatorData data,
     std::string problem;
     if (!cpu_render::write_png_rgb8(path, image.width, image.height, image.rgba8, &problem)) {
         answer.refuse(TextBuilder()
-                          .literal("render_frame: refusing: the picture was drawn and not written:")
+                          .literal(name_of(op))
+                          .literal(": refusing: the picture was drawn and not written:")
                           .literal(problem)
                           .literal("; nothing was written to disk"));
         return answer;
@@ -418,7 +431,8 @@ Verdict frame_drawn_to_a_file(const op::render_frame &params, OperatorData data,
     const std::string sha256 = sha256_file(path, &problem);
     if (error || sha256.empty()) {
         answer.refuse(TextBuilder()
-                          .literal("render_frame: refusing: the picture on disk cannot be read back ('")
+                          .literal(name_of(op))
+                          .literal(": refusing: the picture on disk cannot be read back ('")
                           .literal(path)
                           .literal("': ")
                           .literal(error ? error.message() : problem)
@@ -435,18 +449,22 @@ Verdict frame_drawn_to_a_file(const op::render_frame &params, OperatorData data,
 //   call that names none is refused instead of being handed one nobody asked for.
 Verdict pixel_one_bone_stands_on(const op::_pixel_of &params, OperatorData data, const EditData &edit,
                                  const session::View &view, const session::EditStack &) {
+    const OperatorId op = params.operator_id;
     Verdict answer;
     const int bone = static_cast<int>(*params.bone);
     std::string no_canvas;
-    const ViewportSite site = canvas_a_call_names(params, "_pixel_of", &no_canvas);
+    const ViewportSite site = canvas_a_call_names(params, &no_canvas);
     if (!no_canvas.empty()) {
         answer.refuse(no_canvas);
         return answer;
     }
     const BonePixel where = pixel_of_a_bone(edit, view, site, bone);
     if (!where.ok) {
-        answer.refuse(
-            TextBuilder().literal("_pixel_of: refusing: ").literal(where.refusal).literal("; nothing was read"));
+        answer.refuse(TextBuilder()
+                          .literal(name_of(op))
+                          .literal(": refusing: ")
+                          .literal(where.refusal)
+                          .literal("; nothing was read"));
         return answer;
     }
     write_pixel_of_data(data, where);

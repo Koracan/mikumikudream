@@ -148,10 +148,12 @@ ModelCells model_under_selection(const EditData &edit, const View &view) {
 //   with a typed rotation is part of the candidate, and the answer names it.
 VerdictWith<View> pose_component_written(const op::_edit_pose &params, OperatorData data, const EditData &edit,
                                          const View &view, const session::EditStack &) {
+    const OperatorId op = params.operator_id;
     const std::string component{*params.component};
     const double value = *params.value;
     const std::string what = TextBuilder()
-                                 .literal("_edit_pose: refusing: hold number (")
+                                 .literal(name_of(op))
+                                 .literal(": refusing: hold number (")
                                  .literal(component)
                                  .literal(" = ")
                                  .number(value)
@@ -274,10 +276,12 @@ VerdictWith<View> pose_component_written(const op::_edit_pose &params, OperatorD
 //   no key and moves no step; the Return that writes the whole framing as one key is keypose.
 VerdictWith<View> camera_number_written(const op::_edit_camera &params, OperatorData data, const EditData &edit,
                                         const View &view, const session::EditStack &) {
+    const OperatorId op = params.operator_id;
     const std::string component{*params.component};
     const double value = *params.value;
     const std::string what = TextBuilder()
-                                 .literal("_edit_camera: refusing: hold a camera number (")
+                                 .literal(name_of(op))
+                                 .literal(": refusing: hold a camera number (")
                                  .literal(component)
                                  .literal(" = ")
                                  .number(value)
@@ -318,10 +322,12 @@ VerdictWith<View> camera_number_written(const op::_edit_camera &params, Operator
 //   frame and one model.
 VerdictWith<View> morph_weight_written(const op::_edit_morph &params, OperatorData data, const EditData &edit,
                                        const View &view, const session::EditStack &) {
+    const OperatorId op = params.operator_id;
     const std::string morph{*params.morph};
     const double asked = *params.weight;
     const std::string what = TextBuilder()
-                                 .literal("_edit_morph: refusing: hold morph weight ('")
+                                 .literal(name_of(op))
+                                 .literal(": refusing: hold morph weight ('")
                                  .literal(morph)
                                  .literal("' = ")
                                  .number(asked)
@@ -372,12 +378,12 @@ VerdictWith<View> morph_weight_written(const op::_edit_morph &params, OperatorDa
 
 //   The phase one of the two curve calls was driven in: the refusal is the answer itself, and it names every value the
 //   set has.
-bool a_curve_phase(std::string_view asked, const std::string &op, const View &view, CurvePhase *phase,
+bool a_curve_phase(std::string_view asked, OperatorId op, const View &view, CurvePhase *phase,
                    VerdictWith<View> *refused) {
     if (curve_phase_from(asked, phase))
         return true;
     TextBuilder why;
-    why.literal(op)
+    why.literal(name_of(op))
         .literal(": refusing: phase '")
         .literal(asked)
         .literal("' is not a phase this call has (")
@@ -390,16 +396,21 @@ bool a_curve_phase(std::string_view asked, const std::string &op, const View &vi
 //   The curves one call gives, in the closed set's own slot order: a number the format cannot carry is refused by the
 //   channel it was given for, and the channels it landed are named back in the answer.
 template <class Channel, class NameOf, class Curves>
-std::string land_the_curves(const std::string &op, const Curves &given, std::size_t count, NameOf name_of,
+std::string land_the_curves(OperatorId op, const Curves &given, std::size_t count, NameOf channel_name_of,
                             GestureOverrideCurve *into, std::vector<std::string> *channels) {
     for (std::size_t slot = 0; slot < count; slot++) {
         if (!given.channels[slot])
             continue;
-        const char *name = name_of(static_cast<Channel>(slot));
+        const char *name = channel_name_of(static_cast<Channel>(slot));
         const std::array<double, kCurveNumbers> &numbers = *given.channels[slot];
         const std::string why = curve_problem(name, numbers);
         if (!why.empty())
-            return TextBuilder().literal(op).literal(": refusing: ").literal(why).literal("; nothing was held").take();
+            return TextBuilder()
+                .literal(name_of(op))
+                .literal(": refusing: ")
+                .literal(why)
+                .literal("; nothing was held")
+                .take();
         into->put(slot,
                   InterpolationCurve{static_cast<std::uint8_t>(numbers[0]), static_cast<std::uint8_t>(numbers[1]),
                                      static_cast<std::uint8_t>(numbers[2]), static_cast<std::uint8_t>(numbers[3])});
@@ -420,7 +431,7 @@ View without_a_candidate_curve(const View &view) {
 //   it names at exactly the section they cover. The key itself is untouched, so nothing enters the undo history.
 VerdictWith<View> bone_curve_held(const op::_hold_bone_curve &params, OperatorData data, const EditData &edit,
                                   const View &view, const session::EditStack &) {
-    const std::string op = "_hold_bone_curve";
+    const OperatorId op = params.operator_id;
     CurvePhase phase = CurvePhase::Hold;
     VerdictWith<View> refused;
     if (!a_curve_phase(*params.phase, op, view, &phase, &refused))
@@ -429,7 +440,7 @@ VerdictWith<View> bone_curve_held(const op::_hold_bone_curve &params, OperatorDa
     const std::string bone_name{*params.bone};
     if (frame < 0 || frame > kTheAbsurdFrameBound)
         return a_component_refusal(view, TextBuilder()
-                                             .literal(op)
+                                             .literal(name_of(op))
                                              .literal(": refusing: frame ")
                                              .integer(frame)
                                              .literal(" is not a frame a key stands on (0..")
@@ -443,8 +454,12 @@ VerdictWith<View> bone_curve_held(const op::_hold_bone_curve &params, OperatorDa
     ModelCells cells;
     std::string why;
     if (!model_of_this_call(params.model, edit, view, &cells, &why))
-        return a_component_refusal(
-            view, TextBuilder().literal(op).literal(": refusing: ").literal(why).literal("; nothing was held").take());
+        return a_component_refusal(view, TextBuilder()
+                                             .literal(name_of(op))
+                                             .literal(": refusing: ")
+                                             .literal(why)
+                                             .literal("; nothing was held")
+                                             .take());
     //   A key that carries the four curves is one record, so the candidate names the row it belongs to by that row's own
     //   name: a bone's, or a controller the plan names. The one judge of which of the two it is decides whether there is
     //   anything to hold at all.
@@ -453,7 +468,7 @@ VerdictWith<View> bone_curve_held(const op::_hold_bone_curve &params, OperatorDa
     if (!params.interpolation)
         return a_component_refusal(view,
                                    TextBuilder()
-                                       .literal(op)
+                                       .literal(name_of(op))
                                        .literal(": refusing: this call gave no channel of the key's interpolation, so"
                                                 " the candidate would hold nothing: nothing was held")
                                        .take());
@@ -481,7 +496,7 @@ VerdictWith<View> bone_curve_held(const op::_hold_bone_curve &params, OperatorDa
 //   are left exactly as they were. A framing a gesture holds stays the framing the picture looks through.
 VerdictWith<View> camera_curve_held(const op::_hold_camera_curve &params, OperatorData data, const EditData &edit,
                                     const View &view, const session::EditStack &) {
-    const std::string op = "_hold_camera_curve";
+    const OperatorId op = params.operator_id;
     CurvePhase phase = CurvePhase::Hold;
     VerdictWith<View> refused;
     if (!a_curve_phase(*params.phase, op, view, &phase, &refused))
@@ -489,7 +504,7 @@ VerdictWith<View> camera_curve_held(const op::_hold_camera_curve &params, Operat
     const FrameIndex frame = static_cast<FrameIndex>(*params.frame);
     if (frame < 0 || frame > kTheAbsurdFrameBound)
         return a_component_refusal(view, TextBuilder()
-                                             .literal(op)
+                                             .literal(name_of(op))
                                              .literal(": refusing: frame ")
                                              .integer(frame)
                                              .literal(" is not a frame a key stands on (0..")
@@ -503,7 +518,7 @@ VerdictWith<View> camera_curve_held(const op::_hold_camera_curve &params, Operat
     if (!params.interpolation)
         return a_component_refusal(view,
                                    TextBuilder()
-                                       .literal(op)
+                                       .literal(name_of(op))
                                        .literal(": refusing: this call gave no channel of the key's interpolation, so"
                                                 " the candidate would hold nothing: nothing was held")
                                        .take());
@@ -529,7 +544,7 @@ VerdictWith<View> camera_curve_held(const op::_hold_camera_curve &params, Operat
 //   clears this cell and leaves the pose, the framing, the weights and the key's curve where they are.
 VerdictWith<View> preroll_curve_held(const op::_hold_preroll_curve &params, OperatorData data, const EditData &edit,
                                      const View &view, const session::EditStack &) {
-    const std::string op = "_hold_preroll_curve";
+    const OperatorId op = params.operator_id;
     CurvePhase phase = CurvePhase::Hold;
     VerdictWith<View> refused;
     if (!a_curve_phase(*params.phase, op, view, &phase, &refused))
@@ -544,7 +559,7 @@ VerdictWith<View> preroll_curve_held(const op::_hold_preroll_curve &params, Oper
     }
     if (!params.curve)
         return a_component_refusal(view, TextBuilder()
-                                             .literal(op)
+                                             .literal(name_of(op))
                                              .literal(": refusing: this call gave no curve of the blend segment, so the"
                                                       " candidate would hold nothing: nothing was held")
                                              .take());
@@ -554,9 +569,12 @@ VerdictWith<View> preroll_curve_held(const op::_hold_preroll_curve &params, Oper
         numbers[at] = given[at];
     const std::string problem = curve_problem("the pre-roll curve", numbers);
     if (!problem.empty())
-        return a_component_refusal(
-            view,
-            TextBuilder().literal(op).literal(": refusing: ").literal(problem).literal("; nothing was held").take());
+        return a_component_refusal(view, TextBuilder()
+                                             .literal(name_of(op))
+                                             .literal(": refusing: ")
+                                             .literal(problem)
+                                             .literal("; nothing was held")
+                                             .take());
     candidate.preroll_curve.held = true;
     candidate.preroll_curve.curve =
         InterpolationCurve{static_cast<std::uint8_t>(numbers[0]), static_cast<std::uint8_t>(numbers[1]),

@@ -140,25 +140,30 @@ Verdict account_of_world(const op::_world_diagnostics &, OperatorData data, cons
 Verdict world_thrown_away(const op::reset_physics &, const EditData &, const session::View &view,
                           const session::EditStack &) {
     Verdict answer;
+    const OperatorId op = operators::op::reset_physics::operator_id;
     if (view.preview() != session::kPreviewRealTime) {
         answer.refuse(TextBuilder()
-                          .literal("reset_physics: refusing: this session is in the '")
+                          .literal(name_of(op))
+                          .literal(": refusing: this session is in the '")
                           .literal(view.preview())
                           .literal("' preview and only the '")
                           .literal(session::kPreviewRealTime)
                           .literal("' preview has a world that carries its own history - in the '")
                           .literal(view.preview())
                           .literal("' preview every read that needs the world replays it from the start frame, so there"
-                                   " is nothing to reseed (switch with set_preview('")
+                                   " is nothing to reseed (switch with ")
+                          .literal(name_of(OperatorId::set_preview))
+                          .literal("('")
                           .literal(session::kPreviewRealTime)
                           .literal("') first); nothing was done"));
         return answer;
     }
     if (!reset_world()) {
-        answer.refuse(
-            TextBuilder().literal("reset_physics: refusing: this store holds no physics world (the edit data's physics"
-                                  " cell is off, or no frame has been moved yet), so there is nothing to reseed;"
-                                  " nothing was done"));
+        answer.refuse(TextBuilder()
+                          .literal(name_of(op))
+                          .literal(": refusing: this store holds no physics world (the edit data's physics"
+                                   " cell is off, or no frame has been moved yet), so there is nothing to reseed;"
+                                   " nothing was done"));
         return answer;
     }
     return answer;
@@ -184,7 +189,8 @@ Verdict cap_of_store(const op::_derived_store_budget &params, OperatorData data,
     if (bytes <= 0) {
         Verdict answer;
         answer.refuse(TextBuilder()
-                          .literal("_derived_store_budget: refusing: a cap of '")
+                          .literal(name_of(params.operator_id))
+                          .literal(": refusing: a cap of '")
                           .integer(bytes)
                           .literal("' bytes is not one - the store settles to a positive whole number of bytes, and a"
                                    " store with no cap is not this store; nothing was done"));

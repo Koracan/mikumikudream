@@ -164,11 +164,11 @@ void declare_timeline_data(io::DataSink &sink) { write_timeline_data(OperatorDat
 Verdict digest_of_session(const op::digest &params, OperatorData data, const EditData &edit, const session::View &view,
                           const session::EditStack &) {
     Verdict answer;
-    const std::string op = "digest";
+    const OperatorId op = params.operator_id;
     std::string named;
     if (!a_pinned_text(*params.scope, &named)) {
         answer.refuse(TextBuilder()
-                          .literal(op)
+                          .literal(name_of(op))
                           .literal(": refusing: scope is required and it names which bytes to digest (it declares: ")
                           .literal(joined(names_of_scopes(), " / "))
                           .literal("); nothing was computed")
@@ -178,7 +178,7 @@ Verdict digest_of_session(const op::digest &params, OperatorData data, const Edi
     ScopeReport scope = ScopeReport::EditData;
     if (!scope_this_call_names(named, &scope)) {
         answer.refuse(TextBuilder()
-                          .literal(op)
+                          .literal(name_of(op))
                           .literal(": refusing: '")
                           .literal(named)
                           .literal("' is not one of the scopes this operator digests (scope declares: ")
@@ -191,7 +191,7 @@ Verdict digest_of_session(const op::digest &params, OperatorData data, const Edi
     if (params.frame && *params.frame != standing) {
         const long long pin = *params.frame;
         TextBuilder why;
-        why.literal(op).literal(": refusing: frame says ").integer(pin).literal(" but this session says ");
+        why.literal(name_of(op)).literal(": refusing: frame says ").integer(pin).literal(" but this session says ");
         if (standing < 0)
             why.literal("(no frame has been evaluated yet)");
         else
@@ -202,7 +202,7 @@ Verdict digest_of_session(const op::digest &params, OperatorData data, const Edi
     if (params.start_frame && *params.start_frame != static_cast<long long>(edit.start_frame())) {
         const long long pin = *params.start_frame;
         TextBuilder why;
-        why.literal(op)
+        why.literal(name_of(op))
             .literal(": refusing: start_frame says ")
             .integer(pin)
             .literal(" but this session says ")
@@ -213,7 +213,7 @@ Verdict digest_of_session(const op::digest &params, OperatorData data, const Edi
     const std::string_view pinned_preview = params.preview.value_or(std::string_view{});
     if (!a_pinned_preview_is_this_sessions(view, pinned_preview)) {
         TextBuilder why;
-        why.literal(op)
+        why.literal(name_of(op))
             .literal(": refusing: preview says ")
             .literal(pinned_preview)
             .literal(" but this session says ")
@@ -224,7 +224,7 @@ Verdict digest_of_session(const op::digest &params, OperatorData data, const Edi
     const BytesOfOneScope bytes = bytes_of_one_scope(scope, edit);
     if (!bytes.problem.empty()) {
         answer.refuse(TextBuilder()
-                          .literal(op)
+                          .literal(name_of(op))
                           .literal(": the ")
                           .literal(named)
                           .literal(" digest cannot be computed (")
@@ -235,7 +235,7 @@ Verdict digest_of_session(const op::digest &params, OperatorData data, const Edi
     }
     if (!a_sha256_shape(bytes.value)) {
         TextBuilder why;
-        why.literal(op)
+        why.literal(name_of(op))
             .literal(": the digest sources handed back something that is not a 64 digit lowercase hex value for the"
                      " scope '")
             .literal(named)

@@ -98,12 +98,12 @@ void declare_ik_chains_data(io::DataSink &sink) {
 Verdict chains_of_one_model(const op::ik_chains &args, OperatorData data, const EditData &edit,
                             const session::View &view, const session::EditStack &) {
     Verdict answer;
-    const std::string &op = operators::op::ik_chains::operator_name;
+    const OperatorId op = args.operator_id;
     std::size_t model = 0;
     std::string refusal;
     if (!model_a_call_names(edit, view, static_cast<bool>(args.model), args.model.value_or({}), &model, &refusal)) {
         answer.refuse(TextBuilder()
-                          .literal(op)
+                          .literal(name_of(op))
                           .literal(": refusing: ")
                           .literal(refusal)
                           .literal("; nothing was"
@@ -114,15 +114,16 @@ Verdict chains_of_one_model(const op::ik_chains &args, OperatorData data, const 
     const ModelAsset *asset = asset_of(edit, model);
     const Model *held = edit.model_at(model);
     if (asset == nullptr || held == nullptr) {
-        answer.refuse(TextBuilder().literal(op).literal(
-            ": refusing: the model this call names names no file this session parsed, so there"
-            " is no skeleton to read a chain from; nothing was written"));
+        answer.refuse(TextBuilder()
+                          .literal(name_of(op))
+                          .literal(": refusing: the model this call names names no file this session parsed, so there"
+                                   " is no skeleton to read a chain from; nothing was written"));
         return answer;
     }
     const ChainPlanLookup planned = chains_planned_for(*asset);
     if (planned.plan == nullptr) {
         answer.refuse(TextBuilder()
-                          .literal(op)
+                          .literal(name_of(op))
                           .literal(": refusing: this model's own PMX IK cannot be read as a chain: ")
                           .literal(planned.problem)
                           .literal("; nothing was written"));

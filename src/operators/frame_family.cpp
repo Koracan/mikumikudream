@@ -34,7 +34,7 @@ void declare_frame_step_data(io::DataSink &sink) { write_frame_step_data(Operato
 //   its timeline no longer begins at. The undo step this makes carries the edit data and not the cursor.
 VerdictWith<EditData, session::View> start_frame_written(const op::set_start_frame &params, const EditData &edit,
                                                          const session::View &view, const session::EditStack &) {
-    const std::string op = "set_start_frame";
+    const OperatorId op = params.operator_id;
     const long long asked = *params.frame;
     const long long most = static_cast<long long>(std::numeric_limits<FrameIndex>::max());
     if (asked < 0 || asked > most) {
@@ -42,7 +42,7 @@ VerdictWith<EditData, session::View> start_frame_written(const op::set_start_fra
         answer.edit() = edit;
         answer.view() = view;
         answer.refuse(TextBuilder()
-                          .literal(op)
+                          .literal(name_of(op))
                           .literal(": refusing: the start frame ")
                           .integer(asked)
                           .literal(" is not a frame this timeline can hold (the range is 0 to ")
@@ -81,7 +81,8 @@ VerdictWith<session::View> cursor_stands_on_frame(const op::set_frame &params, c
         VerdictWith<session::View> answer;
         answer.view() = view;
         answer.refuse(TextBuilder()
-                          .literal("set_frame: refusing: frame ")
+                          .literal(name_of(params.operator_id))
+                          .literal(": refusing: frame ")
                           .integer(frame)
                           .literal(" is earlier than the start frame ")
                           .integer(start)
@@ -105,9 +106,10 @@ VerdictWith<session::View> cursor_steps_from_where_it_stands(const op::step_fram
     if (frames == 0) {
         VerdictWith<session::View> answer;
         answer.view() = view;
-        answer.refuse(
-            TextBuilder().literal("step_frame: refusing: frames 0 walks nowhere (a press that changes nothing is"
-                                  " refused rather than counted as a step); nothing was done"));
+        answer.refuse(TextBuilder()
+                          .literal(name_of(params.operator_id))
+                          .literal(": refusing: frames 0 walks nowhere (a press that changes nothing is"
+                                   " refused rather than counted as a step); nothing was done"));
         return answer;
     }
     const FrameIndex start = edit.start_frame();

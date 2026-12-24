@@ -161,7 +161,8 @@ Verdict json_echo(const op::_json_echo &params, OperatorData data, const EditDat
     Verdict answer;
     if (!bytes_of_hex(*params.hex, &bytes)) {
         answer.refuse(TextBuilder()
-                          .literal("_json_echo: refusing: hex must be the text's bytes spelled as an even run of"
+                          .literal(name_of(params.operator_id))
+                          .literal(": refusing: hex must be the text's bytes spelled as an even run of"
                                    " hex digits, two per byte and no separators; nothing was read")
                           .take());
         return answer;

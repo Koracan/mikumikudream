@@ -34,11 +34,11 @@ VerdictWith<session::EditStack> checkpoint_of_this_scope(const op::push_checkpoi
 //   Undo and redo are one implementation: the only difference is which way the cursor moves and which checkpoint of the
 //   history that move names. A value the history does not hold yet is refused by name, because a scope that has
 //   written and not closed has no step above or below it.
-VerdictWith<EditData, session::View, session::EditStack> a_step_of_cursor(bool undo_direction,
+VerdictWith<EditData, session::View, session::EditStack> a_step_of_cursor(bool undo_direction, OperatorId op,
                                                                           const EditData &edit_data,
                                                                           const session::View &view,
                                                                           const session::EditStack &history) {
-    const char *action = undo_direction ? "undo" : "redo";
+    const std::string_view action = name_of(op);
     const std::size_t depth = history.depth();
     const std::size_t cursor = history.cursor();
     const auto refused = [&](const TextBuilder &why) {
@@ -84,15 +84,16 @@ VerdictWith<EditData, session::View, session::EditStack> a_step_of_cursor(bool u
     return answer;
 }
 
-VerdictWith<EditData, session::View, session::EditStack>
-step_back(const op::undo &, const EditData &edit_data, const session::View &view, const session::EditStack &history) {
-    return a_step_of_cursor(true, edit_data, view, history);
+VerdictWith<EditData, session::View, session::EditStack> step_back(const op::undo &params, const EditData &edit_data,
+                                                                   const session::View &view,
+                                                                   const session::EditStack &history) {
+    return a_step_of_cursor(true, params.operator_id, edit_data, view, history);
 }
 
-VerdictWith<EditData, session::View, session::EditStack> step_forward(const op::redo &, const EditData &edit_data,
+VerdictWith<EditData, session::View, session::EditStack> step_forward(const op::redo &params, const EditData &edit_data,
                                                                       const session::View &view,
                                                                       const session::EditStack &history) {
-    return a_step_of_cursor(false, edit_data, view, history);
+    return a_step_of_cursor(false, params.operator_id, edit_data, view, history);
 }
 
 }

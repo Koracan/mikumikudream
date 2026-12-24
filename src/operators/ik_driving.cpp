@@ -41,13 +41,13 @@ void declare_ik_driving_data(io::DataSink &sink) {
 //   sentence about the same chain.
 Verdict which_chain_drives_one_bone(const op::_ik_driving &args, OperatorData data, const EditData &edit,
                                     const session::View &view, const session::EditStack &) {
-    const std::string &op = operators::op::_ik_driving::operator_name;
+    const OperatorId op = args.operator_id;
     Verdict answer;
     std::size_t model = 0;
     std::string refusal;
     if (!model_a_call_names(edit, view, static_cast<bool>(args.model), args.model.value_or({}), &model, &refusal)) {
         answer.refuse(TextBuilder()
-                          .literal(op)
+                          .literal(name_of(op))
                           .literal(": refusing: ")
                           .literal(refusal)
                           .literal("; nothing was"
@@ -59,9 +59,10 @@ Verdict which_chain_drives_one_bone(const op::_ik_driving &args, OperatorData da
     const ModelAsset *asset = asset_of(edit, model);
     const Model *held = edit.model_at(model);
     if (asset == nullptr || held == nullptr) {
-        answer.refuse(TextBuilder().literal(op).literal(
-            ": refusing: the model this call names names no file this session parsed, so there"
-            " is no skeleton to read a chain from; nothing was read"));
+        answer.refuse(TextBuilder()
+                          .literal(name_of(op))
+                          .literal(": refusing: the model this call names names no file this session parsed, so there"
+                                   " is no skeleton to read a chain from; nothing was read"));
         return answer;
     }
     if (const std::string outside = frame_refused(op, *args.frame); !outside.empty()) {
@@ -71,7 +72,7 @@ Verdict which_chain_drives_one_bone(const op::_ik_driving &args, OperatorData da
     const BoneIndex bone = asset->skeleton.find(name);
     if (bone < 0) {
         TextBuilder why;
-        why.literal(op)
+        why.literal(name_of(op))
             .literal(": refusing: '")
             .literal(name)
             .literal("' is not a bone of model '")

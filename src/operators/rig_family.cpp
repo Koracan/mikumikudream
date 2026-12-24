@@ -380,8 +380,11 @@ BonesReading bones_of(const EditData &edit, const session::View &view, const std
                       const std::string &model_pin, const std::string &format) {
     BonesReading out;
     if (path.empty()) {
-        out.problem = "the bone exit wants a PRODUCT PATH (the output= parameter of the dump_bones operator) - without"
-                      " a path there is nothing to write; not one byte was written.";
+        out.problem = TextBuilder()
+                          .literal("the bone exit wants a PRODUCT PATH (the output= parameter of the ")
+                          .literal(name_of(operators::op::dump_bones::operator_id))
+                          .literal(" operator) - without a path there is nothing to write; not one byte was written.")
+                          .take();
         return out;
     }
     if (!format.empty() && format != kTheOneShapeTheBoneExitWrites) {
@@ -845,7 +848,7 @@ Verdict handles_over_selection(const op::_handles &params, OperatorData data, co
                                const session::View &view, const session::EditStack &) {
     Verdict answer;
     std::string no_canvas;
-    const ViewportSite site = canvas_a_call_names(params, "_handles", &no_canvas);
+    const ViewportSite site = canvas_a_call_names(params, &no_canvas);
     if (!no_canvas.empty()) {
         answer.refuse(no_canvas);
         return answer;
@@ -877,12 +880,13 @@ Verdict cost_of_each_model(const op::_model_usage &, OperatorData data, const Ed
 Verdict bones_of_one_frame(const op::dump_bones &params, const EditData &edit, const session::View &view,
                            const session::EditStack &) {
     Verdict answer;
+    const OperatorId op = params.operator_id;
     bind_assets(edit);
     const BonesReading reading =
         bones_of(edit, view, std::string{*params.output}, std::string{params.model.value_or(std::string_view{})},
                  std::string{params.format.value_or(std::string_view{})});
     if (!reading.ok) {
-        answer.refuse(TextBuilder().literal("dump_bones: ").literal(reading.problem));
+        answer.refuse(TextBuilder().literal(name_of(op)).literal(": ").literal(reading.problem));
         return answer;
     }
     return answer;

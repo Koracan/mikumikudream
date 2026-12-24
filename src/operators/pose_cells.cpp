@@ -89,11 +89,11 @@ VerdictWith<session::View> pose_refused(const session::View &view, const std::st
 //   that writes keys is keypose, which reads this candidate first.
 VerdictWith<session::View> pose_held(const op::_hold_pose &args, OperatorData data, const EditData &edit,
                                      const session::View &view, const session::EditStack &) {
-    const std::string &op = operators::op::_hold_pose::operator_name;
+    const OperatorId op = args.operator_id;
     const ModelAsset *asset = gizmo_detail::standing_asset(edit, view);
     if (asset == nullptr)
         return pose_refused(view, TextBuilder()
-                                      .literal(op)
+                                      .literal(name_of(op))
                                       .literal(": refusing: the model this session stands on names no file this session"
                                                " parsed, so there is no pose to hold")
                                       .take());
@@ -102,13 +102,13 @@ VerdictWith<session::View> pose_held(const op::_hold_pose &args, OperatorData da
     const std::string controller = view.selection().controller;
     if (!a_bone_stands && controller.empty())
         return pose_refused(view, TextBuilder()
-                                      .literal(op)
+                                      .literal(name_of(op))
                                       .literal(": refusing: no bone and no controller is selected, so there is no pose"
                                                " to hold")
                                       .take());
     if (!a_bone_stands && place_of_a_name(*asset, controller).kind != ControllerKind::Controller)
         return pose_refused(view, TextBuilder()
-                                      .literal(op)
+                                      .literal(name_of(op))
                                       .literal(": refusing: the selected controller '")
                                       .literal(controller)
                                       .literal("' is not one this model's own chains name any more, so there is no"
@@ -124,9 +124,12 @@ VerdictWith<session::View> pose_held(const op::_hold_pose &args, OperatorData da
     const std::string problem =
         rotation_of_the_cells(subject, rotation_cells, *args.confirming, &projection, &rotation_held);
     if (!problem.empty())
-        return pose_refused(
-            view,
-            TextBuilder().literal(op).literal(": refusing: ").literal(problem).literal("; nothing was held").take());
+        return pose_refused(view, TextBuilder()
+                                      .literal(name_of(op))
+                                      .literal(": refusing: ")
+                                      .literal(problem)
+                                      .literal("; nothing was held")
+                                      .take());
     GestureOverride candidate = view.candidate();
     if (!candidate.belongs_to(view.selection().model_identity))
         candidate = GestureOverride{};

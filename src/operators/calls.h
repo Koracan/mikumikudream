@@ -2,6 +2,7 @@
 
 #include "operators/analysis_calls.h"
 #include "operators/param.h"
+#include "operators/operator_id.h"
 #include "operators/viewport_catalog.h"
 #include "eval/motion_edit.h"
 #include "operators/readings_family.h"
@@ -109,7 +110,7 @@ namespace op {
 #define MMDM_READ(presence, type, field, ...) source.template next<presence, type>(),
 #define MMDM_CALL(id, fields)                                                                                          \
     struct id final {                                                                                                  \
-        fields(MMDM_MEMBER) inline static const std::string operator_name = #id;                                       \
+        fields(MMDM_MEMBER) inline static constexpr OperatorId operator_id = OperatorId::id;                           \
         static std::vector<OperatorParam> parameters() { return {fields(MMDM_METADATA)}; }                             \
         static Operator describe();                                                                                    \
         Error invoke(Target target, io::DataSink &sink, CallStatus &status) const;                                     \

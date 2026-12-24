@@ -65,7 +65,7 @@ void declare_physics_switch_data(io::DataSink &sink) {
 //   ---- the edit data's own two physics cells: the profile name and whether the stepper runs ---------------------
 VerdictWith<EditData> profile_put(const op::set_profile &params, const EditData &edit, const session::View &,
                                   const session::EditStack &) {
-    const std::string op = "set_profile";
+    const OperatorId op = params.operator_id;
     const std::string named = params.profile ? std::string(*params.profile) : std::string();
     const bool physics = named != kTheNoPhysicsSpelling;
     const std::string profile = (named.empty() || !physics) ? std::string(kTheDefaultProfileName) : named;
@@ -75,7 +75,7 @@ VerdictWith<EditData> profile_put(const op::set_profile &params, const EditData 
         const PhysicsProfileLoad loaded = resolve_physics_profile(profile);
         if (!loaded.ok()) {
             TextBuilder why;
-            why.literal(op)
+            why.literal(name_of(op))
                 .literal(": refusing: the physics profile ")
                 .literal(io::quote(profile))
                 .literal(" cannot be used:");
@@ -96,7 +96,7 @@ VerdictWith<EditData> profile_put(const op::set_profile &params, const EditData 
 
 VerdictWith<EditData> physics_switched(const op::_switch_physics &params, OperatorData data, const EditData &edit,
                                        const session::View &, const session::EditStack &) {
-    const std::string op = "_switch_physics";
+    const OperatorId op = params.operator_id;
     const bool on = *params.on;
     const ProjectSessionOptions &options = edit.project().session();
     if (options.physics == on) {
@@ -111,7 +111,7 @@ VerdictWith<EditData> physics_switched(const op::_switch_physics &params, Operat
         const PhysicsProfileLoad loaded = resolve_physics_profile(options.profile);
         if (!loaded.ok()) {
             TextBuilder why;
-            why.literal(op)
+            why.literal(name_of(op))
                 .literal(": refusing: on=on asks for the profile ")
                 .literal(io::quote(options.profile))
                 .literal(" and that profile cannot be used:");
@@ -135,13 +135,12 @@ namespace {
 //   The four cells one call names, read in full before anything lands: the start is one of the three names, a length is
 //   a whole number of physics steps and cannot be negative, and the curve is the four whole numbers of a key's curve.
 //   The refusal names the parameter it refused, and a call refused here wrote nothing at all.
-bool preroll_a_call_names(const std::string &op, const op::set_preroll &params, PhysicsPrerollSettings *out,
-                          std::string *why) {
+bool preroll_a_call_names(OperatorId op, const op::set_preroll &params, PhysicsPrerollSettings *out, std::string *why) {
     const std::string named{*params.seed};
     PrerollSeed seed = PrerollSeed::RestPose;
     if (!preroll_seed_named(named, &seed)) {
         *why = TextBuilder()
-                   .literal(op)
+                   .literal(name_of(op))
                    .literal(": refusing: seed=")
                    .literal(io::quote(named))
                    .literal(" is not one of ")
@@ -158,7 +157,7 @@ bool preroll_a_call_names(const std::string &op, const op::set_preroll &params, 
         const long long asked = asked_lengths[at];
         if (asked < 0 || asked > most) {
             *why = TextBuilder()
-                       .literal(op)
+                       .literal(name_of(op))
                        .literal(": refusing: ")
                        .literal(names[at])
                        .literal("=")
@@ -179,7 +178,7 @@ bool preroll_a_call_names(const std::string &op, const op::set_preroll &params, 
     const std::string curve = curve_problem("the pre-roll curve", numbers);
     if (!curve.empty()) {
         *why = TextBuilder()
-                   .literal(op)
+                   .literal(name_of(op))
                    .literal(": refusing: ")
                    .literal(curve)
                    .literal("; nothing was written, and"
@@ -202,7 +201,7 @@ bool preroll_a_call_names(const std::string &op, const op::set_preroll &params, 
 //   data already declares moves nothing.
 VerdictWith<EditData> preroll_written(const op::set_preroll &params, const EditData &edit, const session::View &,
                                       const session::EditStack &) {
-    const std::string op = "set_preroll";
+    const OperatorId op = params.operator_id;
     PhysicsPrerollSettings asked;
     std::string why;
     if (!preroll_a_call_names(op, params, &asked, &why))

@@ -103,17 +103,17 @@ std::string curve_problem(std::string_view channel, const std::array<double, kCu
     return {};
 }
 
-std::string frame_refused(const std::string &op, FrameIndex frame) {
+std::string frame_refused(OperatorId op, FrameIndex frame) {
     if (frame < 0)
         return TextBuilder()
-            .literal(op)
+            .literal(name_of(op))
             .literal(": refusing: frame ")
             .integer(frame)
             .literal(" is negative: the timeline has no position below zero -- nothing was written")
             .take();
     if (frame > kTheAbsurdFrameBound)
         return TextBuilder()
-            .literal(op)
+            .literal(name_of(op))
             .literal(": refusing: frame ")
             .integer(frame)
             .literal(" is beyond the ABSURD frame bound (")
@@ -216,8 +216,13 @@ bool model_of_this_call(const Optional<std::string_view> &model, const EditData 
     return true;
 }
 
-std::string model_refused(const std::string &op, const std::string &why) {
-    return TextBuilder().literal(op).literal(": refusing: ").literal(why).literal("; nothing was written").take();
+std::string model_refused(OperatorId op, const std::string &why) {
+    return TextBuilder()
+        .literal(name_of(op))
+        .literal(": refusing: ")
+        .literal(why)
+        .literal("; nothing was written")
+        .take();
 }
 
 ControllerPlace place_of_a_name(const ModelAsset &asset, const std::string &name) {
@@ -226,10 +231,10 @@ ControllerPlace place_of_a_name(const ModelAsset &asset, const std::string &name
 
 //   A name that is neither: both readings are named, because the caller wrote one name and cannot tell which of the two
 //   it meant. A name is what a key is addressed by, so naming a third thing here would be inventing a subject.
-std::string name_refused(const std::string &op, const ModelAsset &asset, const std::string &name, const char *nothing) {
+std::string name_refused(OperatorId op, const ModelAsset &asset, const std::string &name, const char *nothing) {
     const PlannedControllers planned = planned_controllers_of(asset);
     TextBuilder why;
-    why.literal(op)
+    why.literal(name_of(op))
         .literal(": refusing: '")
         .literal(name)
         .literal("' is not a bone of model '")
@@ -308,10 +313,9 @@ bool land_curves(BoneKeyframe *key, const ChannelCurves &given) {
 //   The refusal one rotation key on a driven link gets: the chain that produces the bone's local rotation is named with
 //   its goal, and the one call that switches it off at this frame is spelled out, because that is the only way the same
 //   write lands. A chain the model brings and a chain this tool planned are named as the two different things they are.
-std::string driven_link_refused(const std::string &op, const std::string &bone, FrameIndex frame,
-                                const IkDrivingChain &chain) {
+std::string driven_link_refused(OperatorId op, const std::string &bone, FrameIndex frame, const IkDrivingChain &chain) {
     TextBuilder why;
-    why.literal(op)
+    why.literal(name_of(op))
         .literal(": refusing to write a key on '")
         .literal(bone)
         .literal("' at frame ")
@@ -333,7 +337,9 @@ std::string driven_link_refused(const std::string &op, const std::string &bone, 
             .literal(chain.switch_bone)
             .literal("'), which this motion has switched on at this frame. Key that chain's goal controller instead,"
                      " or");
-    return why.literal(" switch that chain's IK off at this frame with ik_set_key('")
+    return why.literal(" switch that chain's IK off at this frame with ")
+        .literal(name_of(OperatorId::ik_set_key))
+        .literal("('")
         .literal(chain.chain)
         .literal("', frame, driven=false) and then write this key; nothing was written")
         .take();
@@ -341,12 +347,12 @@ std::string driven_link_refused(const std::string &op, const std::string &bone, 
 
 //   The refusal one call that asks for a zero quaternion gets, whichever subject it named: a zero quaternion is not an
 //   orientation, and neither branch normalizes or substitutes one.
-std::string degenerate_rotation_refused(const std::string &op, const Vec4 &rotation) {
+std::string degenerate_rotation_refused(OperatorId op, const Vec4 &rotation) {
     const double norm =
         std::sqrt(static_cast<double>(rotation.x) * rotation.x + static_cast<double>(rotation.y) * rotation.y +
                   static_cast<double>(rotation.z) * rotation.z + static_cast<double>(rotation.w) * rotation.w);
     return TextBuilder()
-        .literal(op)
+        .literal(name_of(op))
         .literal(": rotation is degenerate (norm ")
         .number(norm)
         .literal(" < ")
@@ -425,7 +431,7 @@ void records_at_one_frame_refused(std::string *problem, const char *subject, con
 
 //   The channels a call names, judged against what a curve can carry: the first number that is not a whole one a curve
 //   holds refuses the write, named with the channel it was given for.
-bool curves_refused(std::string *problem, const std::string &op, const ChannelCurves &curves) {
+bool curves_refused(std::string *problem, OperatorId op, const ChannelCurves &curves) {
     for (std::size_t slot = 0; slot < kBoneCurveChannelCount; slot++) {
         if (!curves.named(slot))
             continue;
@@ -433,8 +439,9 @@ bool curves_refused(std::string *problem, const std::string &op, const ChannelCu
             curve_problem(bone_curve_channel_name(static_cast<BoneCurveChannel>(slot)), curves.value[slot]);
         if (why.empty())
             continue;
-        refuse(problem,
-               TextBuilder().literal(op).literal(": refusing: ").literal(why).literal("; nothing was written"));
+        refuse(
+            problem,
+            TextBuilder().literal(name_of(op)).literal(": refusing: ").literal(why).literal("; nothing was written"));
         return true;
     }
     return false;
@@ -442,14 +449,14 @@ bool curves_refused(std::string *problem, const std::string &op, const ChannelCu
 
 }
 
-BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, const std::string &op,
-                                const std::string &bone, FrameIndex frame, const BoneKeyNumbers &numbers) {
+BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, OperatorId op, const std::string &bone,
+                                FrameIndex frame, const BoneKeyNumbers &numbers) {
     BoneKeyOutcome out;
     const Skeleton &skeleton = cells.asset->skeleton;
     const BoneIndex bone_index = skeleton.find(bone);
     if (bone_index < 0) {
         TextBuilder why;
-        why.literal(op)
+        why.literal(name_of(op))
             .literal(": refusing: bone '")
             .literal(bone)
             .literal("' is not in model '")
@@ -538,7 +545,7 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
         WrittenEdit written = a_bone_key_written(edit, write);
         if (!written.landed()) {
             refuse(&out.refusal, TextBuilder()
-                                     .literal(op)
+                                     .literal(name_of(op))
                                      .literal(": refusing: ")
                                      .literal(written.problem)
                                      .literal("; nothing was written"));
@@ -566,7 +573,7 @@ BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, c
     WrittenEdit written = a_bone_key_written(edit, write);
     if (!written.landed()) {
         refuse(&out.refusal, TextBuilder()
-                                 .literal(op)
+                                 .literal(name_of(op))
                                  .literal(": refusing: ")
                                  .literal(written.problem)
                                  .literal("; nothing was written"));
@@ -604,7 +611,7 @@ AtTheController controller_at(const MotionValue &motion, const std::string &name
 //   One controller key: the very record a bone key is, standing in the track the plan's name answers. The fixed axes,
 //   the movable slots and the IK chain's protection belong to the bone branch, because they are facts about a bone of
 //   the model; a controller is not a bone of it, so nothing here asks them.
-BoneKeyOutcome controller_key_written(const EditData &edit, const ModelCells &cells, const std::string &op,
+BoneKeyOutcome controller_key_written(const EditData &edit, const ModelCells &cells, OperatorId op,
                                       const std::string &name, FrameIndex frame, const BoneKeyNumbers &numbers) {
     BoneKeyOutcome out;
     if (const std::string outside = frame_refused(op, frame); !outside.empty()) {
@@ -659,7 +666,7 @@ BoneKeyOutcome controller_key_written(const EditData &edit, const ModelCells &ce
         WrittenEdit written = a_controller_key_written(edit, write);
         if (!written.landed()) {
             refuse(&out.refusal, TextBuilder()
-                                     .literal(op)
+                                     .literal(name_of(op))
                                      .literal(": refusing: ")
                                      .literal(written.problem)
                                      .literal("; nothing was written"));
@@ -688,7 +695,7 @@ BoneKeyOutcome controller_key_written(const EditData &edit, const ModelCells &ce
     WrittenEdit written = a_controller_key_written(edit, write);
     if (!written.landed()) {
         refuse(&out.refusal, TextBuilder()
-                                 .literal(op)
+                                 .literal(name_of(op))
                                  .literal(": refusing: ")
                                  .literal(written.problem)
                                  .literal("; nothing was written"));
@@ -702,9 +709,8 @@ BoneKeyOutcome controller_key_written(const EditData &edit, const ModelCells &ce
 
 //   A name says which subject, and there is no third answer: the model's own bone first, the controllers its chain plan
 //   names second, and a name that is neither is refused with both readings named.
-BoneKeyOutcome motion_key_written(const EditData &edit, const ModelCells &cells, const std::string &op,
-                                  BoneKeyEditKind kind, const std::string &name, FrameIndex frame,
-                                  const BoneKeyNumbers &numbers) {
+BoneKeyOutcome motion_key_written(const EditData &edit, const ModelCells &cells, OperatorId op, BoneKeyEditKind kind,
+                                  const std::string &name, FrameIndex frame, const BoneKeyNumbers &numbers) {
     if (kind == BoneKeyEditKind::Delete)
         return motion_keys_deleted(edit, cells, op, name, std::vector<FrameIndex>{frame});
     switch (place_of_a_name(*cells.asset, name).kind) {
@@ -742,7 +748,7 @@ EditData controller_track_dropped_if_empty(const EditData &edit, std::size_t mod
 //   cell this layer cannot delete refuses whole and leaves the value it came in with. The one key a name-addressed door
 //   deletes and the whole set a selection deletes both come through here, so both judge a key the same way and both pay
 //   the track once instead of once per key.
-BoneKeyOutcome motion_keys_deleted(const EditData &edit, const ModelCells &cells, const std::string &op,
+BoneKeyOutcome motion_keys_deleted(const EditData &edit, const ModelCells &cells, OperatorId op,
                                    const std::string &name, std::vector<FrameIndex> frames) {
     BoneKeyOutcome out;
     const ControllerPlace place = place_of_a_name(*cells.asset, name);
@@ -783,7 +789,7 @@ BoneKeyOutcome motion_keys_deleted(const EditData &edit, const ModelCells &cells
     WrittenEdit written = keys_of_a_track_removed(edit, write);
     if (!written.landed()) {
         refuse(&out.refusal, TextBuilder()
-                                 .literal(op)
+                                 .literal(name_of(op))
                                  .literal(": refusing: ")
                                  .literal(written.problem)
                                  .literal("; nothing was written"));

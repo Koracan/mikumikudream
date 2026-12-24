@@ -178,6 +178,7 @@ VerdictWith<EditData, session::View> fresh_project(const op::new_project &params
                                                    const session::View &view, const session::EditStack &,
                                                    State &state) {
     VerdictWith<EditData, session::View> answer;
+    const OperatorId op = params.operator_id;
     const bool aspect_named = static_cast<bool>(params.camera_aspect);
     float aspect = edit.project().viewport().camera_aspect;
     if (aspect_named) {
@@ -185,7 +186,8 @@ VerdictWith<EditData, session::View> fresh_project(const op::new_project &params
         if (!(asked > 0.0))
             return keep_both(std::move(answer), edit, view,
                              TextBuilder()
-                                 .literal("new_project: refusing: the camera aspect ")
+                                 .literal(name_of(op))
+                                 .literal(": refusing: the camera aspect ")
                                  .number(asked)
                                  .literal(" is not a width over height (it must be greater than 0); nothing was"
                                           " opened"));
@@ -203,12 +205,15 @@ VerdictWith<EditData, session::View> project_this_call_names(const op::open_proj
                                                              const EditData &edit, const session::View &view,
                                                              const session::EditStack &, State &state) {
     VerdictWith<EditData, session::View> answer;
+    const OperatorId op = params.operator_id;
     const std::string path{*params.path};
     if (path.empty())
         return keep_both(std::move(answer), edit, view,
-                         TextBuilder().literal("open_project: refusing: this call names no path, and a"
-                                               " project is read from a file - name one (nothing was read,"
-                                               " and the project that is open is kept as it was)"));
+                         TextBuilder()
+                             .literal(name_of(op))
+                             .literal(": refusing: this call names no path, and a"
+                                      " project is read from a file - name one (nothing was read,"
+                                      " and the project that is open is kept as it was)"));
     ProjectLoad load = load_a_project_file(path);
     if (!load.problem.empty())
         return keep_both(std::move(answer), edit, view,
@@ -236,19 +241,23 @@ constexpr const char *kNoKeyWasWritten =
 VerdictWith<EditData> motion_this_call_names(const op::open_motion &params, OperatorData data, const EditData &edit,
                                              const session::View &view, const session::EditStack &) {
     VerdictWith<EditData> answer;
+    const OperatorId op = params.operator_id;
     const std::string path{*params.path};
     if (path.empty())
         return keep_edit_data(std::move(answer), edit,
-                              TextBuilder().literal("open_motion: refusing: this call names no path, and a motion"
-                                                    " is read from a file - name one (nothing was added: the model"
-                                                    " the selection stands on keeps the motion it already had)"));
+                              TextBuilder()
+                                  .literal(name_of(op))
+                                  .literal(": refusing: this call names no path, and a motion"
+                                           " is read from a file - name one (nothing was added: the model"
+                                           " the selection stands on keeps the motion it already had)"));
     const session::CurrentModel standing = current_model(edit, view);
     if (!standing.present) {
         if (edit.models() == 0)
             return keep_edit_data(
                 std::move(answer), edit,
                 TextBuilder()
-                    .literal("open_motion: refusing: opening motion ")
+                    .literal(name_of(op))
+                    .literal(": refusing: opening motion ")
                     .literal(io::quote(path))
                     .literal(": this scene holds no model instance at all - what is missing is a model, because a"
                              " motion is the key set of one model and there is none here to hold these keys")
@@ -256,7 +265,8 @@ VerdictWith<EditData> motion_this_call_names(const op::open_motion &params, Oper
         return keep_edit_data(
             std::move(answer), edit,
             TextBuilder()
-                .literal("open_motion: refusing: opening motion ")
+                .literal(name_of(op))
+                .literal(": refusing: opening motion ")
                 .literal(io::quote(path))
                 .literal(": this scene holds ")
                 .integer(static_cast<long long>(edit.models()))
@@ -312,13 +322,16 @@ VerdictWith<EditData> camera_track_this_call_names(const op::open_camera &params
                                                    const EditData &edit, const session::View &view,
                                                    const session::EditStack &) {
     VerdictWith<EditData> answer;
+    const OperatorId op = params.operator_id;
     const std::string path{*params.path};
     if (path.empty())
         return keep_edit_data(std::move(answer), edit,
-                              TextBuilder().literal("open_camera: refusing: it has to name the .vmd whose camera"
-                                                    " track this scene takes (an unnamed import would write"
-                                                    " nothing and a green exit code would then be read as a track"
-                                                    " that landed); nothing was done"));
+                              TextBuilder()
+                                  .literal(name_of(op))
+                                  .literal(": refusing: it has to name the .vmd whose camera"
+                                           " track this scene takes (an unnamed import would write"
+                                           " nothing and a green exit code would then be read as a track"
+                                           " that landed); nothing was done"));
     const MotionFileRead read = halves_a_motion_file_holds(path, nullptr);
     if (!read.problem.empty())
         return keep_edit_data(std::move(answer), edit,

@@ -61,10 +61,10 @@ void declare_key_selection(io::DataSink &sink) { write_key_selection_data(Operat
 //   The highest frame an address can name: a frame beyond this one is not cast down to a frame it is not.
 constexpr long long kTheHighestFrame = std::numeric_limits<FrameIndex>::max();
 
-std::string frame_refused(const std::string &op, const char *parameter, long long frame) {
+std::string frame_refused(OperatorId op, const char *parameter, long long frame) {
     if (frame < 0)
         return TextBuilder()
-            .literal(op)
+            .literal(name_of(op))
             .literal(": refusing: ")
             .literal(parameter)
             .literal(" ")
@@ -73,7 +73,7 @@ std::string frame_refused(const std::string &op, const char *parameter, long lon
             .take();
     if (frame > kTheHighestFrame)
         return TextBuilder()
-            .literal(op)
+            .literal(name_of(op))
             .literal(": refusing: ")
             .literal(parameter)
             .literal(" ")
@@ -89,8 +89,7 @@ std::string frame_refused(const std::string &op, const char *parameter, long lon
 //   that is not there and a track that carries nothing read alike. A name that is neither is refused by the writer's
 //   own sentence, because that is where both readings are named.
 const PersistentKeyMap<BoneKeyframe> *keys_of_this_name(const ModelAsset &asset, const MotionValue &motion,
-                                                        const std::string &name, std::string *refusal,
-                                                        const std::string &op) {
+                                                        const std::string &name, std::string *refusal, OperatorId op) {
     switch (place_of_a_name(asset, name).kind) {
     case ControllerKind::Bone: {
         const BoneTrackValue *track = bone_track_named(motion, name);
@@ -107,9 +106,9 @@ const PersistentKeyMap<BoneKeyframe> *keys_of_this_name(const ModelAsset &asset,
     return nullptr;
 }
 
-std::string morph_refused(const std::string &op, const ModelAsset &asset, const std::string &morph) {
+std::string morph_refused(OperatorId op, const ModelAsset &asset, const std::string &morph) {
     TextBuilder why;
-    why.literal(op)
+    why.literal(name_of(op))
         .literal(": refusing: morph '")
         .literal(morph)
         .literal("' is not in model '")
@@ -124,13 +123,13 @@ std::string morph_refused(const std::string &op, const ModelAsset &asset, const 
         .take();
 }
 
-bool name_of_this_call(const std::string &op, const Optional<std::string_view> &model, std::string_view asked,
+bool name_of_this_call(OperatorId op, const Optional<std::string_view> &model, std::string_view asked,
                        const EditData &edit, const session::View &view, ModelCells *cells, std::string *name,
                        std::string *refusal) {
     std::string why;
     if (!model_of_this_call(model, edit, view, cells, &why)) {
         *refusal = TextBuilder()
-                       .literal(op)
+                       .literal(name_of(op))
                        .literal(": refusing: ")
                        .literal(why)
                        .literal("; nothing was"
@@ -142,13 +141,13 @@ bool name_of_this_call(const std::string &op, const Optional<std::string_view> &
     return true;
 }
 
-bool morph_of_this_call(const std::string &op, const Optional<std::string_view> &model, std::string_view asked,
+bool morph_of_this_call(OperatorId op, const Optional<std::string_view> &model, std::string_view asked,
                         const EditData &edit, const session::View &view, ModelCells *cells, std::string *morph,
                         std::string *refusal) {
     std::string why;
     if (!model_of_this_call(model, edit, view, cells, &why)) {
         *refusal = TextBuilder()
-                       .literal(op)
+                       .literal(name_of(op))
                        .literal(": refusing: ")
                        .literal(why)
                        .literal("; nothing was"
@@ -165,7 +164,7 @@ bool morph_of_this_call(const std::string &op, const Optional<std::string_view> 
 
 Verdict a_key_read(const op::motion_key &params, OperatorData data, const EditData &edit, const session::View &view,
                    const session::EditStack &) {
-    const std::string op = "motion_key";
+    const OperatorId op = params.operator_id;
     Verdict answer;
     ModelCells cells;
     std::string name;
@@ -191,7 +190,7 @@ Verdict a_key_read(const op::motion_key &params, OperatorData data, const EditDa
 
 Verdict a_morph_key_read(const op::motion_morph_key &params, OperatorData data, const EditData &edit,
                          const session::View &view, const session::EditStack &) {
-    const std::string op = "motion_morph_key";
+    const OperatorId op = params.operator_id;
     Verdict answer;
     ModelCells cells;
     std::string morph;
@@ -213,7 +212,7 @@ Verdict a_morph_key_read(const op::motion_morph_key &params, OperatorData data, 
 
 Verdict a_camera_key_read(const op::camera_key &params, OperatorData data, const EditData &edit, const session::View &,
                           const session::EditStack &) {
-    const std::string op = "camera_key";
+    const OperatorId op = params.operator_id;
     Verdict answer;
     const long long frame = *params.frame;
     if (const std::string outside = frame_refused(op, "frame", frame); !outside.empty()) {

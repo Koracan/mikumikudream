@@ -68,10 +68,15 @@ void declare_curve_plot_data(io::DataSink &sink) {
 }
 
 //   The four numbers a call gives, read in full before anything is answered: the refusal names the parameter it refused.
-bool curve_plot_numbers(const std::string &op, const Quad &numbers, InterpolationCurve *curve, std::string *why) {
+bool curve_plot_numbers(OperatorId op, const Quad &numbers, InterpolationCurve *curve, std::string *why) {
     const std::string problem = curve_problem("the curve", numbers);
     if (!problem.empty()) {
-        *why = TextBuilder().literal(op).literal(": refusing: ").literal(problem).literal("; nothing was read").take();
+        *why = TextBuilder()
+                   .literal(name_of(op))
+                   .literal(": refusing: ")
+                   .literal(problem)
+                   .literal("; nothing was read")
+                   .take();
         return false;
     }
     *curve = InterpolationCurve{static_cast<std::uint8_t>(numbers[0]), static_cast<std::uint8_t>(numbers[1]),
@@ -83,7 +88,7 @@ int a_pixel(double value) { return static_cast<int>(std::lround(value)); }
 
 Verdict curve_plot_read(const op::curve_plot &args, OperatorData data, const EditData &, const session::View &,
                         const session::EditStack &) {
-    const std::string &op = operators::op::curve_plot::operator_name;
+    const OperatorId op = args.operator_id;
     Verdict answer;
     InterpolationCurve curve;
     std::string why;
@@ -96,7 +101,7 @@ Verdict curve_plot_read(const op::curve_plot &args, OperatorData data, const Edi
         handle = *args.handle;
         if (handle != 1 && handle != 2) {
             answer.refuse(TextBuilder()
-                              .literal(op)
+                              .literal(name_of(op))
                               .literal(": refusing: handle=")
                               .integer(handle)
                               .literal(" is not a handle of this plot (1 or 2); nothing was read")

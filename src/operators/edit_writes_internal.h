@@ -44,7 +44,7 @@ bool same_curve(const InterpolationCurve &left, const InterpolationCurve &right)
 std::string curve_problem(std::string_view channel, const std::array<double, kCurveNumbers> &numbers);
 //   That range as the calls that take curves spell it in their help, so the two never say different bounds.
 std::string curve_range_text();
-std::string frame_refused(const std::string &op, FrameIndex frame);
+std::string frame_refused(OperatorId op, FrameIndex frame);
 Vec4 vec4(const Quat &rotation);
 ChannelCurves channel_curves_of(const BoneCurves &given);
 
@@ -62,13 +62,13 @@ struct ModelCells {
 };
 bool model_of_this_call(const Optional<std::string_view> &model, const EditData &edit, const session::View &view,
                         ModelCells *cells, std::string *refusal);
-std::string model_refused(const std::string &op, const std::string &why);
+std::string model_refused(OperatorId op, const std::string &why);
 
 //   Where one name stands in one model: the place locate_controller answers, which is the one judge of whether a name
 //   is a bone of the model or a controller its chain plan names. A name that is neither is Missing here and refused
 //   with both readings named wherever a key was to be read or written.
 ControllerPlace place_of_a_name(const ModelAsset &asset, const std::string &name);
-std::string name_refused(const std::string &op, const ModelAsset &asset, const std::string &name, const char *nothing);
+std::string name_refused(OperatorId op, const ModelAsset &asset, const std::string &name, const char *nothing);
 
 struct BoneKeyOutcome {
     bool ok = false;
@@ -96,14 +96,13 @@ struct BoneKeyNumbers {
 //   that is a bone is written as a bone key and a name the plan names is written as that controller's own key, and the
 //   caller says one name and no kind. The fixed axes, the movable slots and the IK chain's protection are the bone
 //   branch's own; only this layer knows which of the two branches the name landed on.
-BoneKeyOutcome motion_key_written(const EditData &edit, const ModelCells &cells, const std::string &op,
-                                  BoneKeyEditKind kind, const std::string &name, FrameIndex frame,
-                                  const BoneKeyNumbers &numbers);
-BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, const std::string &op,
-                                const std::string &bone, FrameIndex frame, const BoneKeyNumbers &numbers);
+BoneKeyOutcome motion_key_written(const EditData &edit, const ModelCells &cells, OperatorId op, BoneKeyEditKind kind,
+                                  const std::string &name, FrameIndex frame, const BoneKeyNumbers &numbers);
+BoneKeyOutcome bone_key_written(const EditData &edit, const ModelCells &cells, OperatorId op, const std::string &bone,
+                                FrameIndex frame, const BoneKeyNumbers &numbers);
 //   A run of one track's keys gone in one write: every frame is judged first, and the value is what the same deletions one
 //   key at a time would leave. A key deleted on its own is a run of one.
-BoneKeyOutcome motion_keys_deleted(const EditData &edit, const ModelCells &cells, const std::string &op,
+BoneKeyOutcome motion_keys_deleted(const EditData &edit, const ModelCells &cells, OperatorId op,
                                    const std::string &name, std::vector<FrameIndex> frames);
 //   A track that loses its last key leaves the action: this makes that write when there is one. A controller track is
 //   the plan's name for a value, so dropping an empty one takes nothing away.
@@ -126,13 +125,13 @@ op::camera_set_key framing_as_a_key(const CameraParameters &framing);
 //   One call's numbers landed on the framing of one frame: the five it names in the place of the ones it leaves out.
 //   The key writer and the call that seats the viewport's camera read them through here, so a script hands both the same
 //   numbers.
-bool camera_framing_of_a_call(const std::string &op, const op::set_view &, const CameraParameters &base,
+bool camera_framing_of_a_call(OperatorId op, const op::set_view &, const CameraParameters &base,
                               CameraParameters *framing, std::string *refusal);
 
 //   One camera key written into the scene's own track: only the frame is required, and every other field the call names
 //   is the one this write replaces. The caller names itself, because the refusal it can get back is read by whoever
 //   called it and must not name another operator.
-VerdictWith<EditData> camera_key_written(const std::string &op, const op::camera_set_key &, const EditData &);
+VerdictWith<EditData> camera_key_written(OperatorId op, const op::camera_set_key &, const EditData &);
 
 struct MorphKeyOutcome {
     bool ok = false;

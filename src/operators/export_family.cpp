@@ -565,10 +565,17 @@ std::string name_without_extension(const std::string &path) {
 }
 
 std::string bake_rules(const op::export_baked_vmd &params) {
+    const OperatorId op = params.operator_id;
     if (params.paths->count > params.paths->value.size())
-        return "export_baked_vmd: refusing: paths carries at most 32 entries; nothing was written";
+        return TextBuilder()
+            .literal(name_of(op))
+            .literal(": refusing: paths carries at most 32 entries; nothing was written")
+            .take();
     if (params.models && params.models->count > params.models->value.size())
-        return "export_baked_vmd: refusing: models carries at most 32 entries; nothing was written";
+        return TextBuilder()
+            .literal(name_of(op))
+            .literal(": refusing: models carries at most 32 entries; nothing was written")
+            .take();
     return {};
 }
 
@@ -582,9 +589,10 @@ Verdict progress_of_export(const op::export_progress &params, OperatorData data,
         flight = state.exports.last;
     }
     if (!flight) {
-        answer.refuse(
-            TextBuilder().literal("export_progress: refusing: no export has been started in this run, so there is no"
-                                  " progress of one to read; nothing was read and nothing was written"));
+        answer.refuse(TextBuilder()
+                          .literal(name_of(params.operator_id))
+                          .literal(": refusing: no export has been started in this run, so there is no"
+                                   " progress of one to read; nothing was read and nothing was written"));
         return answer;
     }
     std::unique_lock lock(flight->mutex);
@@ -619,11 +627,14 @@ Verdict bake_to_vmd(const op::export_baked_vmd &params, OperatorData, const Edit
     Verdict answer;
     ExportTable &table = state.exports;
     if (one_in_flight(table) != nullptr) {
-        answer.refuse(
-            TextBuilder().literal("export baked VMD: an export is ALREADY RUNNING (the previous one has not"
-                                  " finished) - only one at a time, two bakes would land in the same temporary"
-                                  " directory and trample the first product. Read export_progress for where it"
-                                  " stands, or ask cancel_export to stop it, and come back once it has finished."));
+        answer.refuse(TextBuilder()
+                          .literal("export baked VMD: an export is ALREADY RUNNING (the previous one has not"
+                                   " finished) - only one at a time, two bakes would land in the same temporary"
+                                   " directory and trample the first product. Read ")
+                          .literal(name_of(OperatorId::export_progress))
+                          .literal(" for where it stands, or ask ")
+                          .literal(name_of(OperatorId::cancel_export))
+                          .literal(" to stop it, and come back once it has finished."));
         return answer;
     }
     if (edit.models() == 0) {

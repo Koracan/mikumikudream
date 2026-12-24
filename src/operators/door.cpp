@@ -14,10 +14,10 @@ namespace operators {
 
 namespace {
 
-std::string a_doomed_scope_text(const std::string &name) {
+std::string a_doomed_scope_text(OperatorId id) {
     return TextBuilder()
         .literal("'")
-        .literal(name)
+        .literal(name_of(id))
         .literal("': this layer already failed and is going to be rolled back, so nothing this call would land could"
                  " stay; nothing was done")
         .take();
@@ -36,10 +36,10 @@ std::string what_a_throw_said(std::exception_ptr thrown) {
     }
 }
 
-bool a_listener_reads_call(const std::vector<OperatorCallListener *> &listeners, const std::string &name,
-                           const Writes &writes, CallStatus status, int depth) {
+bool a_listener_reads_call(const std::vector<OperatorCallListener *> &listeners, OperatorId id, const Writes &writes,
+                           CallStatus status, int depth) {
     for (const OperatorCallListener *listener : listeners) {
-        if (listener->reads_call(name, writes, status, depth))
+        if (listener->reads_call(id, writes, status, depth))
             return true;
     }
     return false;
@@ -177,7 +177,7 @@ void OperatorDoor::say_call(const OperatorCallEvent &call) {
     ListenerIsRunning a_listener_is_running{a_listener_is_running_};
     const bool failed = call.status != CallStatus::Ran || call.error.has_value();
     for (OperatorCallListener *listener : listeners_) {
-        if (!listener->reads_call(call.name, call.writes, call.status, call.depth) &&
+        if (!listener->reads_call(call.id, call.writes, call.status, call.depth) &&
             !(failed && listener->reads_failures()))
             continue;
         listener->note_call(call);
@@ -195,24 +195,24 @@ OperatorDoor::Frame::~Frame() {
     --depth_;
 }
 
-session::Session *OperatorDoor::context(Target target, const std::string &name, Error &out) {
+session::Session *OperatorDoor::context(Target target, OperatorId id, Error &out) {
     if (!target.session_ && !scope_) {
         out = TextBuilder()
                   .literal("'")
-                  .literal(name)
+                  .literal(name_of(id))
                   .literal("': no script is running, so nothing names the session this call would land on;"
                            " nothing was done")
                   .take();
         return nullptr;
     }
     if (the_open_scope_is_doomed()) {
-        out = a_doomed_scope_text(name);
+        out = a_doomed_scope_text(id);
         return nullptr;
     }
     if (scope_ && target.session_ && target.session_ != &scope_->session_) {
         out = TextBuilder()
                   .literal("'")
-                  .literal(name)
+                  .literal(name_of(id))
                   .literal("': this run holds one session, and the layer that is open stands on another one, so"
                            " this call would land where no layer named; nothing was done")
                   .take();
@@ -221,14 +221,14 @@ session::Session *OperatorDoor::context(Target target, const std::string &name, 
     return target.session_ ? target.session_ : &scope_->session_;
 }
 
-void OperatorDoor::complete(const std::string &name, Writes writes, CallStatus status, const Error &out) {
+void OperatorDoor::complete(OperatorId id, Writes writes, CallStatus status, const Error &out) {
     if (status == CallStatus::Ran && !out && writes.edit_data)
-        scope_->report_.last_write = name;
+        scope_->report_.last_write = id;
     const bool failed = status != CallStatus::Ran || out.has_value();
-    if (!a_listener_reads_call(listeners_, name, writes, status, call_depth_) &&
+    if (!a_listener_reads_call(listeners_, id, writes, status, call_depth_) &&
         !(failed && a_listener_reads_failures(listeners_)))
         return;
-    say_call({name, writes, call_depth_, status, out});
+    say_call({id, writes, call_depth_, status, out});
 }
 
 void OperatorDoor::poison() {
