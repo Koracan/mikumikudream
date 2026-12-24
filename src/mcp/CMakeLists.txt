@@ -4,9 +4,7 @@ add_executable(mmdm_mcp
   "${CMAKE_SOURCE_DIR}/src/io/json_reader.cpp"
   "${CMAKE_SOURCE_DIR}/src/core/text.cpp"
   "${CMAKE_SOURCE_DIR}/src/core/app_paths.cpp")
-target_sources(mmdm_mcp PRIVATE FILE_SET CXX_MODULES
-  BASE_DIRS "${CMAKE_SOURCE_DIR}/src"
-  FILES
+mmdm_add_modules(mmdm_mcp PRIVATE
   "${CMAKE_SOURCE_DIR}/src/core/types.cppm"
   "${CMAKE_SOURCE_DIR}/src/core/text.cppm")
 set_target_properties(mmdm_mcp PROPERTIES

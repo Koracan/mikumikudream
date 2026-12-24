@@ -24,6 +24,14 @@ function(mmdm_apply_common_settings target)
   target_compile_options(${target} PRIVATE -ffp-contract=off -Werror=switch)
 endfunction()
 
+function(mmdm_add_modules target visibility)
+  target_sources(${target} ${visibility} FILE_SET CXX_MODULES
+    BASE_DIRS "${CMAKE_SOURCE_DIR}/src"
+    FILES ${ARGN})
+  # PCM 记住源路径；嵌入源文件后跨树命中的旧 PCM 仍能展开模板，不会重开已不存在的旧源树。
+  set_property(SOURCE ${ARGN} TARGET_DIRECTORY ${target} APPEND PROPERTY COMPILE_OPTIONS "-fmodules-embed-all-files")
+endfunction()
+
 # /MD（MultiThreadedDLL）是 Qt 与 CPython 官方二进制用的 CRT；其它值在链接期报 LNK2038，configure 阶段就拦。
 function(mmdm_assert_md_runtime_library)
   if(NOT WIN32)

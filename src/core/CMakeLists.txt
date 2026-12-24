@@ -3,9 +3,7 @@ file(GLOB MMDM_CORE_MODULES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp
 
 add_library(mmdm_core STATIC ${MMDM_CORE_SOURCES})
 
-target_sources(mmdm_core PUBLIC FILE_SET CXX_MODULES
-  BASE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}"
-  FILES ${MMDM_CORE_MODULES})
+mmdm_add_modules(mmdm_core PUBLIC ${MMDM_CORE_MODULES})
 
 mmdm_apply_common_settings(mmdm_core)
 

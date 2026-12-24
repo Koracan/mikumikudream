@@ -10,6 +10,8 @@ Windows 和 Linux 的开发构建都通过 CMake 的 C、C++ compiler launcher �
 
 `SCCACHE_BASEDIRS_GIT_ROOT=true` 让不同工作树共享对象缓存，预处理缓存仍按工作树隔离。新树首次构建即使命中也会运行预处理。Ninja 从 Clang 的原生 depfile 读取本树依赖。
 
+命名模块接口（`.cppm`）带 `-fmodules-embed-all-files`：PCM 把用到的源文件嵌进自身，跨树命中的 PCM 展开模板时不再读取旧源树。模块接口与普通对象都可跨树共享。
+
 Windows 和 Linux 在 mise 环境中使用不同的 `SCCACHE_SERVER_PORT`，避免 WSL 端口转发把编译请求送到另一系统。可通过同名环境变量覆盖。
 
 `mise exec -- sccache --show-stats` 查看服务进程统计。缓存目录由服务启动时的环境决定；切换目录前先用 `mise exec -- sccache --stop-server` 停止旧服务。
