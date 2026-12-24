@@ -1,5 +1,6 @@
 # clangd 只认编译数据库：它由 CMake configure 写在仓库根的 build/。
 CompileFlags:
   CompilationDatabase: build
+  Remove: [-fmodules-embed-all-files]
   # 数据库里的 argv[0] 是 clang++；按 GNU 风格 flag 解释。
   Compiler: clang++
