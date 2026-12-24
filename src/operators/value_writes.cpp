@@ -5,8 +5,7 @@ import mmdm.text;
 
 #include "session/edit_data_write.h"
 #include "core/project_value.h"
-#include "eval/motion_edit.h"
-#include "eval/motion_sampler.h"
+import mmdm.motion;
 #include "operators/derived_store.h"
 #include "operators/text_lists.h"
 #include "operators/values.h"

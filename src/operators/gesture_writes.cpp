@@ -1,10 +1,8 @@
 import mmdm.text;
 #include "operators/gesture_writes.h"
 #include "core/gesture_override.h"
-#include "eval/camera_components.h"
-#include "eval/key_space.h"
-#include "eval/motion_edit.h"
-#include "eval/pose_components.h"
+import mmdm.eval;
+import mmdm.motion;
 #include "operators/answer.h"
 #include "operators/edit_writes_internal.h"
 #include "operators/door_internal.h"

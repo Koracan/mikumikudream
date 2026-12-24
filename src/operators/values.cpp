@@ -5,7 +5,7 @@ import mmdm.text;
 #include "operators/text_lists.h"
 #include "session/edit_data_write.h"
 #include "core/editor_camera.h"
-#include "eval/ik_chains.h"
+import mmdm.motion;
 #include "physics/master_bone.h"
 
 #include "session/undo.h"

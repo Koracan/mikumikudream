@@ -2,9 +2,8 @@
 
 import mmdm.types;
 #include "core/physics_profile.h"
-#include "eval/camera_components.h"
-#include "eval/motion_edit.h"
-#include "eval/pose_components.h"
+import mmdm.eval;
+import mmdm.motion;
 #include "operators/answer.h"
 #include "operators/gesture_writes.h"
 #include "operators/text_lists.h"

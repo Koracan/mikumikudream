@@ -1,9 +1,7 @@
 #include "gui/operator_table.h"
 
 #include "gui/image_decoder.h"
-#include "cpu_render/image_decode.h"
 #include "cpu_render/interface_layer_renderers.h"
-#include "cpu_render/renderer_registry.h"
 #include "operators/table.h"
 
 namespace mmdm {

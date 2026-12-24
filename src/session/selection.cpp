@@ -3,8 +3,8 @@ import mmdm.text;
 #include "session/selection.h"
 #include "core/env.h"
 
-#include "eval/ik_apply.h"
-#include "eval/motion_edit.h"
+import mmdm.eval;
+import mmdm.motion;
 #include "session/bone_overlay.h"
 
 #include <algorithm>

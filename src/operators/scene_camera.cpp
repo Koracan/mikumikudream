@@ -2,7 +2,7 @@ import mmdm.types;
 import mmdm.math;
 #include "operators/scene_camera.h"
 
-#include "eval/motion_sampler.h"
+import mmdm.motion;
 #include "core/view_orbit.h"
 #include "report/digest.h"
 #include "session/bone_overlay.h"

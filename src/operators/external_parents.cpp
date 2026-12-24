@@ -4,7 +4,7 @@ import mmdm.persistent;
 import mmdm.edit;
 import mmdm.model;
 #include "operators/external_parents.h"
-#include "eval/binding_chain.h"
+import mmdm.eval;
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/edit_writes_internal.h"

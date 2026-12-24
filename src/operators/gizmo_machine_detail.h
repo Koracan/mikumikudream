@@ -6,7 +6,7 @@ import mmdm.merkle;
 import mmdm.model;
 #include "session/edit_data.h"
 #include "core/viewport_site.h"
-#include "eval/skeleton_evaluator.h"
+import mmdm.eval;
 #include "session/gizmo.h"
 #include "session/gizmo_gesture.h"
 #include "operators/scene_camera.h"

@@ -1,7 +1,14 @@
-#include "eval/material_morph.h"
+module;
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+module mmdm.eval;
+
+import mmdm.cpu_render;
 
 namespace mmdm {
 namespace {

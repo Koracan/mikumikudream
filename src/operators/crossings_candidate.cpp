@@ -3,8 +3,7 @@ import mmdm.text;
 
 #include "core/bone_hierarchy.h"
 #include "core/gesture_override.h"
-#include "eval/append_source.h"
-#include "eval/skinning.h"
+import mmdm.eval;
 #include "operators/derived_store.h"
 #include "operators/world.h"
 #include "session/view_write.h"

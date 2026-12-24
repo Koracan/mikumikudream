@@ -4,7 +4,7 @@ import mmdm.types;
 import mmdm.persistent;
 import mmdm.model;
 #include "core/gesture_override.h"
-#include "cpu_render/renderer.h"
+import mmdm.cpu_render;
 #include "core/camera.h"
 #include "core/editor_camera.h"
 

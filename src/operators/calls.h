@@ -4,7 +4,7 @@
 #include "operators/param.h"
 #include "operators/operator_id.h"
 #include "operators/viewport_catalog.h"
-#include "eval/motion_edit.h"
+import mmdm.motion;
 #include "operators/readings_family.h"
 #include "operators/editing_calls.h"
 

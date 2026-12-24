@@ -3,7 +3,7 @@ import mmdm.math;
 import mmdm.text;
 import mmdm.model;
 #include "core/gesture_override.h"
-#include "eval/motion_edit.h"
+import mmdm.motion;
 #include "operators/answer.h"
 #include "operators/edit_writes_internal.h"
 #include "operators/gizmo_machine_detail.h"

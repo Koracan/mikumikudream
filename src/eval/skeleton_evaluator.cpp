@@ -1,17 +1,34 @@
-import mmdm.types;
-import mmdm.math;
-#include "eval/skeleton_evaluator.h"
-#include "eval/skeleton_runtime.h"
+module;
 
 #include "core/env.h"
-#include "eval/evaluation_cells.h"
-#include "eval/ik_apply.h"
-#include "eval/skinning.h"
-
 #include <algorithm>
 #include <numeric>
 #include <string>
 #include <utility>
+#include <cstdint>
+#include <cstddef>
+#include <vector>
+#include "core/evaluation_model_sources.h"
+#include <memory>
+#include "core/gesture_override.h"
+#include "core/pose_set.h"
+#include <iterator>
+#include <string_view>
+#include <atomic>
+#include <condition_variable>
+#include <functional>
+#include <mutex>
+#include <thread>
+#include "core/curve_eval.h"
+#include "core/camera.h"
+#include "core/physics_stepper.h"
+
+module mmdm.eval;
+
+import mmdm.types;
+import mmdm.math;
+import mmdm.cpu_render;
+import mmdm.motion;
 
 namespace mmdm {
 namespace {

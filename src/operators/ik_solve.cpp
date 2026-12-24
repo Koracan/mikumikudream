@@ -1,14 +1,8 @@
 import mmdm.text;
 #include "core/bone_hierarchy.h"
 #include "core/gesture_override.h"
-#include "eval/append_source.h"
-#include "eval/ik_apply.h"
-#include "eval/ik_chains.h"
-#include "eval/ik_trial.h"
-#include "eval/internal_ik.h"
-#include "eval/key_space.h"
-#include "eval/motion_edit.h"
-#include "eval/motion_sampler.h"
+import mmdm.eval;
+import mmdm.motion;
 #include "operators/answer.h"
 #include "operators/crossings_candidate.h"
 #include "operators/derived_store.h"

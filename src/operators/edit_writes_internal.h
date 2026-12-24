@@ -6,7 +6,7 @@ import mmdm.text;
 import mmdm.edit;
 #include "session/edit_data.h"
 #include "core/camera.h"
-#include "eval/motion_edit.h"
+import mmdm.motion;
 #include "operators/answer.h"
 #include "operators/calls.h"
 #include "operators/write_gates.h"

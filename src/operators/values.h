@@ -14,9 +14,6 @@ import mmdm.model;
 
 namespace mmdm {
 
-struct IkChain;
-struct IkChainList;
-
 namespace operators {
 
 //   The arithmetic the three values carry and the readouts read the same way: where the keys reach, which frame the

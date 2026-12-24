@@ -1,6 +1,6 @@
 #pragma once
 
-#include "cpu_render/image_decode.h"
+import mmdm.cpu_render;
 
 namespace mmdm {
 namespace gui {

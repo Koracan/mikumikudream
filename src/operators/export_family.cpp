@@ -1,6 +1,6 @@
 import mmdm.text;
 import mmdm.types;
-#include "bake/engine.h"
+import mmdm.bake;
 #include "session/edit_data.h"
 #include "core/export_report.h"
 #include "core/file_ops.h"

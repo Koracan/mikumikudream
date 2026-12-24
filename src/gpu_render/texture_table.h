@@ -2,6 +2,8 @@
 
 #include <rhi/qrhi.h>
 
+import mmdm.cpu_render;
+
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -9,9 +11,6 @@
 #include <vector>
 
 namespace mmdm {
-namespace cpu_render {
-struct TexturePixels;
-}
 namespace gui {
 
 //   挂着但解不开的那一格画成这个颜色：1x1 贴图上的字节与着色取的那三格是这一份常量的两个读者。

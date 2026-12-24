@@ -1,17 +1,23 @@
-import mmdm.types;
-import mmdm.math;
-#include "eval/crossings_lanes.h"
+module;
 
 #include <algorithm>
 #include <bit>
 #include <cmath>
 #include <limits>
+#include <immintrin.h>
+#include <intrin.h>
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+module mmdm.crossings;
+
+import mmdm.types;
+import mmdm.math;
 
 #if defined(_M_X64) || defined(__x86_64__)
 #define MMDM_CROSSINGS_LANES_INTEL 1
-#include <immintrin.h>
 #if defined(_MSC_VER)
-#include <intrin.h>
 #endif
 #else
 #define MMDM_CROSSINGS_LANES_INTEL 0

@@ -1,7 +1,6 @@
 import mmdm.text;
-#include "eval/crossings_frame.h"
-#include "eval/crossings_kernel.h"
-#include "eval/skinning.h"
+import mmdm.crossings;
+import mmdm.eval;
 #include "operators/answer.h"
 #include "operators/crossings_candidate.h"
 #include "operators/derived_store.h"

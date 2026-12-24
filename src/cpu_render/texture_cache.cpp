@@ -1,12 +1,19 @@
-import mmdm.text;
-#include "cpu_render/texture_cache.h"
-
-#include "cpu_render/image_decode.h"
+module;
 
 #include "core/path_text.h"
-
 #include <filesystem>
 #include <utility>
+#include <cstdint>
+#include <string>
+#include <vector>
+#include <cstddef>
+#include <map>
+#include <memory>
+#include <mutex>
+
+module mmdm.cpu_render;
+
+import mmdm.text;
 
 namespace mmdm {
 namespace cpu_render {

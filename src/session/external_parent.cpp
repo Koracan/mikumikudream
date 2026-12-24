@@ -1,7 +1,6 @@
 #include "session/external_parent.h"
 
-#include "eval/motion_edit.h"
-#include "eval/motion_sampler.h"
+import mmdm.motion;
 
 namespace mmdm {
 

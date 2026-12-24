@@ -1,16 +1,20 @@
-import mmdm.text;
-import mmdm.types;
-import mmdm.math;
-#include "eval/ik_generate.h"
+module;
 
 #include "core/bone_hierarchy.h"
-#include "eval/internal_ik.h"
-#include "eval/ik_pose.h"
 #include "mmd/names.h"
-
 #include <algorithm>
 #include <string>
 #include <vector>
+#include <cstddef>
+#include <iterator>
+#include <string_view>
+
+module mmdm.motion;
+
+import mmdm.text;
+import mmdm.types;
+import mmdm.math;
+import mmdm.eval;
 
 namespace mmdm {
 namespace {

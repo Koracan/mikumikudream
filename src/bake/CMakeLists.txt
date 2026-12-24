@@ -1,6 +1,9 @@
 file(GLOB MMDM_BAKE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+file(GLOB MMDM_BAKE_MODULES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cppm")
 
 add_library(mmdm_bake STATIC ${MMDM_BAKE_SOURCES})
+
+mmdm_add_modules(mmdm_bake PUBLIC ${MMDM_BAKE_MODULES})
 
 mmdm_apply_common_settings(mmdm_bake)
 

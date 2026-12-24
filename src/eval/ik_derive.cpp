@@ -1,9 +1,13 @@
-import mmdm.types;
-import mmdm.text;
-#include "eval/ik_derive.h"
+module;
 
 #include <string>
 #include <vector>
+#include <cstddef>
+
+module mmdm.motion;
+
+import mmdm.types;
+import mmdm.text;
 
 namespace mmdm {
 

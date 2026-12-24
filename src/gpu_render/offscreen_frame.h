@@ -1,6 +1,6 @@
 #pragma once
 
-#include "cpu_render/renderer.h"
+import mmdm.cpu_render;
 #include "gpu_render/offscreen_session.h"
 #include "gpu_render/render_core.h"
 #include "gpu_render/viewport_rhi.h"

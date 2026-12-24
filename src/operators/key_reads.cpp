@@ -1,7 +1,7 @@
 import mmdm.types;
 import mmdm.persistent;
 import mmdm.edit;
-#include "eval/motion_edit.h"
+import mmdm.motion;
 #include "operators/answer.h"
 #include "operators/door_internal.h"
 #include "operators/edit_writes_internal.h"

@@ -6,9 +6,8 @@ import mmdm.edit;
 import mmdm.model;
 #include "core/camera.h"
 #include "core/gesture_override.h"
-#include "eval/ik_apply.h"
-#include "eval/ik_chains.h"
-#include "eval/skeleton_evaluator.h"
+import mmdm.eval;
+import mmdm.motion;
 #include "session/bone_overlay.h"
 
 #include <cstddef>

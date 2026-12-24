@@ -4,10 +4,8 @@ import mmdm.text;
 #include "operators/door_internal.h"
 
 #include "core/gesture_override.h"
-#include "eval/key_space.h"
-#include "eval/motion_edit.h"
-#include "eval/motion_sampler.h"
-#include "eval/vmd_draft.h"
+import mmdm.eval;
+import mmdm.motion;
 #include "operators/derived_store.h"
 #include "operators/gizmo_machine_detail.h"
 #include "operators/row_model.h"

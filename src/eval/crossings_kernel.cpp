@@ -1,12 +1,18 @@
-import mmdm.types;
-import mmdm.math;
-#include "eval/crossings_kernel.h"
+module;
 
 #include "core/bone_hierarchy.h"
-#include "eval/skinning.h"
-
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+module mmdm.crossings;
+
+import mmdm.types;
+import mmdm.math;
+import mmdm.cpu_render;
+import mmdm.eval;
 
 namespace mmdm {
 

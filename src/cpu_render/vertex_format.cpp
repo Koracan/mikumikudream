@@ -1,4 +1,6 @@
-#include "cpu_render/vertex_format.h"
+module;
+
+module mmdm.cpu_render;
 
 namespace mmdm {
 namespace cpu_render {

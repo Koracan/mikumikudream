@@ -4,10 +4,8 @@ import mmdm.text;
 #include "operators/gizmo_machine.h"
 
 #include "core/sha256.h"
-#include "eval/ik_apply.h"
-#include "eval/key_space.h"
-#include "eval/motion_edit.h"
-#include "eval/motion_sampler.h"
+import mmdm.eval;
+import mmdm.motion;
 #include "operators/derived_store.h"
 #include "operators/gizmo_machine_detail.h"
 #include "operators/gizmo_gesture_helpers.h"

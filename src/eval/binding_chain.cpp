@@ -1,16 +1,24 @@
-import mmdm.types;
-import mmdm.merkle;
-import mmdm.edit;
-#include "eval/binding_chain.h"
+module;
 
 #include "core/bone_hierarchy.h"
 #include "core/sorted_lookup.h"
-#include "eval/append_source.h"
-#include "eval/motion_edit.h"
-
 #include <algorithm>
 #include <numeric>
 #include <utility>
+#include <cstddef>
+#include "core/evaluation_model_sources.h"
+#include <memory>
+#include <string>
+#include <vector>
+#include <iterator>
+#include <string_view>
+
+module mmdm.eval;
+
+import mmdm.types;
+import mmdm.merkle;
+import mmdm.edit;
+import mmdm.motion;
 
 namespace mmdm {
 namespace {

@@ -1,9 +1,13 @@
-import mmdm.types;
-import mmdm.math;
-#include "cpu_render/skinning.h"
-#include "cpu_render/vertex_format.h"
+module;
 
 #include <cstddef>
+#include <cstdint>
+#include <vector>
+
+module mmdm.cpu_render;
+
+import mmdm.types;
+import mmdm.math;
 
 namespace mmdm {
 namespace cpu_render {

@@ -1,4 +1,10 @@
-#include "eval/pose_components.h"
+module;
+
+#include <cstddef>
+#include <iterator>
+#include <string_view>
+
+module mmdm.eval;
 
 namespace mmdm {
 

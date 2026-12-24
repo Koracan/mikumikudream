@@ -1,7 +1,7 @@
 #pragma once
 
 import mmdm.merkle;
-#include "eval/skeleton_evaluator.h"
+import mmdm.eval;
 
 #include <cstddef>
 #include <string>

@@ -1,6 +1,11 @@
+module;
+
+#include <cstddef>
+
+module mmdm.eval;
+
 import mmdm.types;
 import mmdm.math;
-#include "eval/append_source.h"
 
 namespace mmdm {
 

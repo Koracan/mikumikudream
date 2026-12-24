@@ -1,19 +1,29 @@
-import mmdm.types;
-import mmdm.math;
-#include "eval/motion_edit.h"
+module;
 
 #include "core/value_doors.h"
-#include "eval/vmd_draft.h"
-
-#include "eval/ik_pose.h"
-#include "eval/motion_sampler.h"
-
 #include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <span>
 #include <string>
 #include <vector>
+#include <cstddef>
+#include <iterator>
+#include <string_view>
+#include <utility>
+#include "core/curve_eval.h"
+#include "core/camera.h"
+#include "core/gesture_override.h"
+#include <cstdint>
+#include "io/vmd_file.h"
+#include <array>
+#include <map>
+
+module mmdm.motion;
+
+import mmdm.types;
+import mmdm.math;
+import mmdm.eval;
 
 namespace mmdm {
 namespace {

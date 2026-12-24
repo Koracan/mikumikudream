@@ -5,7 +5,7 @@ import mmdm.merkle;
 import mmdm.persistent;
 import mmdm.model;
 #include "core/display_options.h"
-#include "cpu_render/renderer.h"
+import mmdm.cpu_render;
 #include "core/gesture_override.h"
 #include "core/editor_camera.h"
 #include "session/gizmo_gesture.h"

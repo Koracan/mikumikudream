@@ -1,9 +1,15 @@
-import mmdm.types;
-#include "eval/motion_edit.h"
+module;
 
 #include <cstddef>
 #include <iterator>
 #include <string>
+#include <vector>
+#include <string_view>
+#include <utility>
+
+module mmdm.motion;
+
+import mmdm.types;
 
 namespace mmdm {
 namespace {

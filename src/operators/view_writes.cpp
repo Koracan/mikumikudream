@@ -4,7 +4,7 @@ import mmdm.text;
 #include "core/editor_camera.h"
 #include "core/gesture_override.h"
 #include "core/switch.h"
-#include "cpu_render/renderer_registry.h"
+import mmdm.cpu_render;
 #include "operators/answer.h"
 #include "operators/door_internal.h"
 #include "operators/derived_store.h"

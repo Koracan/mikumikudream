@@ -6,9 +6,7 @@ import mmdm.edit;
 #include "operators/edit_writes_internal.h"
 
 #include "session/edit_data_write.h"
-#include "eval/motion_edit.h"
-#include "eval/motion_sampler.h"
-#include "eval/vmd_draft.h"
+import mmdm.motion;
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/operator.h"

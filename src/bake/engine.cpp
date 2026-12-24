@@ -1,19 +1,10 @@
-import mmdm.text;
-import mmdm.types;
-import mmdm.math;
-import mmdm.edit;
-import mmdm.model;
-#include "bake/engine.h"
+module;
 
-#include "bake/bake_keys.h"
-#include "bake/bake_plan.h"
 #include "core/evaluation_model_sources.h"
 #include "core/file_ops.h"
 #include "core/path_text.h"
 #include "core/progress.h"
 #include "core/project_value.h"
-#include "eval/motion_sampler.h"
-#include "eval/world_walk.h"
 #include "io/pmx_reader.h"
 #include "io/vmd_file.h"
 #include "mmdm_version.h"
@@ -22,9 +13,7 @@ import mmdm.model;
 #include "physics/physics_stepper_factory.h"
 #include "report/digest.h"
 #include "report/manifest.h"
-
 #include <LinearMath/btScalar.h>
-
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -34,6 +23,33 @@ import mmdm.model;
 #include <string>
 #include <string_view>
 #include <vector>
+#include <cstddef>
+#include "core/physics_profile.h"
+#include "core/switch.h"
+#include <cstdint>
+#include <iterator>
+#include <atomic>
+#include <condition_variable>
+#include <functional>
+#include <mutex>
+#include <thread>
+#include "core/curve_eval.h"
+#include "core/camera.h"
+#include "core/gesture_override.h"
+#include <utility>
+#include "core/physics_stepper.h"
+#include "core/pose_set.h"
+
+module mmdm.bake;
+
+import mmdm.text;
+import mmdm.types;
+import mmdm.math;
+import mmdm.edit;
+import mmdm.model;
+import mmdm.eval;
+import mmdm.cpu_render;
+import mmdm.motion;
 
 #ifndef MMDM_BUILD_KIND
 #define MMDM_BUILD_KIND ""

@@ -1,12 +1,32 @@
-import mmdm.types;
-import mmdm.math;
-import mmdm.text;
-#include "eval/ik_shown.h"
-
-#include "eval/ik_apply.h"
+module;
 
 #include <cstddef>
 #include <vector>
+#include <cstdint>
+#include <string>
+#include "core/evaluation_model_sources.h"
+#include <memory>
+#include "core/gesture_override.h"
+#include <iterator>
+#include <string_view>
+#include <atomic>
+#include <condition_variable>
+#include <functional>
+#include <mutex>
+#include <thread>
+#include "core/curve_eval.h"
+#include "core/camera.h"
+#include <utility>
+#include "core/physics_stepper.h"
+#include "core/pose_set.h"
+
+module mmdm.eval;
+
+import mmdm.types;
+import mmdm.math;
+import mmdm.text;
+import mmdm.cpu_render;
+import mmdm.motion;
 
 namespace mmdm {
 namespace {

@@ -1,11 +1,17 @@
-import mmdm.types;
-import mmdm.math;
-#include "bake/bake_keys.h"
+module;
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <vector>
+#include "io/vmd_file.h"
+#include <cstddef>
+#include <string>
+
+module mmdm.bake;
+
+import mmdm.types;
+import mmdm.math;
 
 namespace mmdm {
 namespace {

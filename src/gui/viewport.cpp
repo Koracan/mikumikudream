@@ -6,7 +6,7 @@ import mmdm.text;
 
 #include "gui/window.h"
 
-#include "cpu_render/raster.h"
+import mmdm.cpu_render;
 #include "operators/text_lists.h"
 #include "session/phase_ledger.h"
 

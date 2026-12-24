@@ -8,7 +8,7 @@ import mmdm.model;
 #include "core/path_text.h"
 #include "core/project_value.h"
 #include "core/value_doors.h"
-#include "eval/vmd_draft.h"
+import mmdm.motion;
 #include "fixtures/dsl/spec_language.h"
 #include "io/nanoem_support.h"
 #include "io/pmx_file.h"

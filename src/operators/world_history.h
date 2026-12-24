@@ -5,7 +5,7 @@ import mmdm.merkle;
 #include "core/physics_profile.h"
 #include "core/physics_snapshot.h"
 #include "core/physics_report.h"
-#include "eval/world_walk.h"
+import mmdm.eval;
 #include "operators/operator_id.h"
 #include "session/edit_data.h"
 #include "session/view.h"

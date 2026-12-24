@@ -1,14 +1,18 @@
-import mmdm.types;
-import mmdm.math;
-import mmdm.text;
-#include "cpu_render/raster.h"
-
-#include "cpu_render/vertex_format.h"
+module;
 
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+#include <string>
+#include "core/display_options.h"
+#include <functional>
+
+module mmdm.cpu_render;
+
+import mmdm.types;
+import mmdm.math;
+import mmdm.text;
 
 namespace mmdm {
 namespace cpu_render {

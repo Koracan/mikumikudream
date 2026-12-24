@@ -3,11 +3,9 @@
 import mmdm.types;
 import mmdm.math;
 import mmdm.model;
-#include "eval/crossings_frame.h"
-#include "eval/crossings_kernel.h"
-#include "eval/motion_sampler.h"
-#include "eval/skeleton_evaluator.h"
-#include "eval/world_walk.h"
+import mmdm.crossings;
+import mmdm.motion;
+import mmdm.eval;
 #include "operators/operator.h"
 #include "operators/world_history.h"
 #include "session/edit_data.h"

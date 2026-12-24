@@ -1,13 +1,17 @@
-import mmdm.text;
-#include "cpu_render/png_writer.h"
+module;
 
 #include "core/path_text.h"
-
 #include <array>
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <cstdint>
+#include <vector>
+
+module mmdm.cpu_render;
+
+import mmdm.text;
 
 namespace mmdm {
 namespace cpu_render {

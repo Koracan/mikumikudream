@@ -3,7 +3,7 @@
 import mmdm.types;
 import mmdm.math;
 import mmdm.text;
-#include "cpu_render/renderer.h"
+import mmdm.cpu_render;
 
 #include <cstddef>
 #include <string>

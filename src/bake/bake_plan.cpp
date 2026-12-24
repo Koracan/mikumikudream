@@ -1,17 +1,39 @@
-import mmdm.types;
-import mmdm.math;
-#include "bake/bake_plan.h"
+module;
 
 #include "core/bone_hierarchy.h"
-#include "eval/append_source.h"
-#include "eval/ik_chains.h"
-#include "eval/internal_ik.h"
-#include "eval/key_space.h"
-#include "eval/motion_sampler.h"
-#include "eval/vmd_draft.h"
-
 #include <algorithm>
 #include <numeric>
+#include "io/vmd_file.h"
+#include <cstddef>
+#include <string>
+#include <vector>
+#include <optional>
+#include <cstdint>
+#include "core/evaluation_model_sources.h"
+#include <memory>
+#include <iterator>
+#include <string_view>
+#include <atomic>
+#include <condition_variable>
+#include <functional>
+#include <mutex>
+#include <thread>
+#include "core/curve_eval.h"
+#include "core/camera.h"
+#include "core/gesture_override.h"
+#include <utility>
+#include "core/physics_stepper.h"
+#include "core/pose_set.h"
+#include <array>
+#include <map>
+
+module mmdm.bake;
+
+import mmdm.types;
+import mmdm.math;
+import mmdm.eval;
+import mmdm.cpu_render;
+import mmdm.motion;
 
 namespace mmdm {
 

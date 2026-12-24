@@ -2,8 +2,7 @@
 
 import mmdm.types;
 import mmdm.math;
-#include "cpu_render/material_segment.h"
-#include "cpu_render/vertex_format.h"
+import mmdm.cpu_render;
 #include "gpu_render/bone_overlay_layer.h"
 #include "gpu_render/texture_table.h"
 #include "gpu_render/wire_lines.h"

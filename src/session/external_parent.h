@@ -1,7 +1,7 @@
 #pragma once
 
 import mmdm.model;
-#include "eval/ik_chains.h"
+import mmdm.motion;
 
 #include <string>
 

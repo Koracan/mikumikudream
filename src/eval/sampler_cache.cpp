@@ -1,4 +1,29 @@
-#include "eval/skeleton_evaluator.h"
+module;
+
+#include <cstdint>
+#include <string>
+#include <cstddef>
+#include <vector>
+#include "core/evaluation_model_sources.h"
+#include <memory>
+#include <iterator>
+#include <string_view>
+#include <atomic>
+#include <condition_variable>
+#include <functional>
+#include <mutex>
+#include <thread>
+#include "core/curve_eval.h"
+#include "core/camera.h"
+#include "core/gesture_override.h"
+#include <utility>
+#include "core/physics_stepper.h"
+#include "core/pose_set.h"
+
+module mmdm.eval;
+
+import mmdm.cpu_render;
+import mmdm.motion;
 
 namespace mmdm {
 

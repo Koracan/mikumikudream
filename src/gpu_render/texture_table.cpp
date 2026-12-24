@@ -1,7 +1,7 @@
 import mmdm.text;
 #include "gpu_render/texture_table.h"
 
-#include "cpu_render/texture_cache.h"
+import mmdm.cpu_render;
 
 #include <QtGui/QColor>
 #include <QtGui/QImage>

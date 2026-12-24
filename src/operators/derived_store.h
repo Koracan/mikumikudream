@@ -9,11 +9,9 @@ import mmdm.edit;
 #include "core/pose_set.h"
 #include "core/display_options.h"
 #include "core/viewport_site.h"
-#include "eval/crossings_kernel.h"
-#include "eval/ik_apply.h"
-#include "eval/ik_chains.h"
-#include "eval/skeleton_evaluator.h"
-#include "eval/world_walk.h"
+import mmdm.crossings;
+import mmdm.eval;
+import mmdm.motion;
 #include "session/app_state.h"
 #include "session/asset_cache.h"
 #include "operators/frame_cells.h"

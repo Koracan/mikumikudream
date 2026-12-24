@@ -1,7 +1,15 @@
-import mmdm.text;
-#include "eval/camera_components.h"
+module;
 
 #include <cmath>
+#include "core/camera.h"
+#include <cstddef>
+#include <iterator>
+#include <string>
+#include <string_view>
+
+module mmdm.eval;
+
+import mmdm.text;
 
 namespace mmdm {
 namespace {

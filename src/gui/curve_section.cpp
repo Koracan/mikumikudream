@@ -5,7 +5,7 @@ import mmdm.text;
 
 #include "core/curve_eval.h"
 #include "core/curve_geometry.h"
-#include "eval/motion_sampler.h"
+import mmdm.motion;
 
 #include <QtCore/QString>
 #include <QtCore/QVariantMap>

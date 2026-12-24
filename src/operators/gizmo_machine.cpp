@@ -4,7 +4,7 @@ import mmdm.merkle;
 import mmdm.edit;
 #include "operators/gizmo_machine.h"
 
-#include "eval/ik_apply.h"
+import mmdm.eval;
 #include "operators/derived_store.h"
 #include "operators/gizmo_machine_detail.h"
 #include "operators/values.h"

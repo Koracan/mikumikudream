@@ -1,7 +1,16 @@
-import mmdm.text;
-#include "cpu_render/renderer_registry.h"
+module;
 
-#include "cpu_render/raster.h"
+#include <cstdint>
+#include <string>
+#include "core/display_options.h"
+#include <vector>
+#include <cstddef>
+#include <functional>
+#include <map>
+
+module mmdm.cpu_render;
+
+import mmdm.text;
 
 namespace mmdm {
 namespace cpu_render {

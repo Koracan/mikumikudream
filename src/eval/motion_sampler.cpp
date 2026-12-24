@@ -1,10 +1,21 @@
-import mmdm.types;
-import mmdm.math;
-#include "eval/motion_sampler.h"
-
-#include "eval/motion_edit.h"
+module;
 
 #include <algorithm>
+#include <string>
+#include <vector>
+#include <cstddef>
+#include <iterator>
+#include <string_view>
+#include <utility>
+#include "core/curve_eval.h"
+#include "core/camera.h"
+#include "core/gesture_override.h"
+#include <cstdint>
+
+module mmdm.motion;
+
+import mmdm.types;
+import mmdm.math;
 
 namespace mmdm {
 namespace {

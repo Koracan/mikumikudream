@@ -3,8 +3,7 @@ import mmdm.text;
 #include "core/env.h"
 
 #include "core/display_options.h"
-#include "cpu_render/raster.h"
-#include "cpu_render/vertex_format.h"
+import mmdm.cpu_render;
 #include "gpu_render/render_core.h"
 
 #include <QtCore/QSize>

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "cpu_render/renderer.h"
+import mmdm.cpu_render;
 
 #include <functional>
 #include <string>

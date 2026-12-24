@@ -1,11 +1,7 @@
-import mmdm.types;
-import mmdm.math;
-import mmdm.text;
-#include "eval/internal_ik.h"
+module;
 
 #include "core/bone_hierarchy.h"
 #include "core/env.h"
-
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -13,6 +9,14 @@ import mmdm.text;
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <string>
+#include <vector>
+
+module mmdm.motion;
+
+import mmdm.types;
+import mmdm.math;
+import mmdm.text;
 
 namespace mmdm {
 

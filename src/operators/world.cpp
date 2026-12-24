@@ -2,7 +2,7 @@ import mmdm.types;
 #include "operators/world.h"
 
 #include "core/evaluation_model_sources.h"
-#include "eval/world_walk.h"
+import mmdm.eval;
 #include "operators/derived_store.h"
 #include "operators/values.h"
 #include "operators/world_history.h"

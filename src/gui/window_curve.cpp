@@ -5,7 +5,7 @@ import mmdm.types;
 #include "gui/language.h"
 #include "gui/properties_panel.h"
 
-#include "eval/motion_edit.h"
+import mmdm.motion;
 #include "io/data_sink.h"
 #include "operators/answer.h"
 #include "operators/calls.h"

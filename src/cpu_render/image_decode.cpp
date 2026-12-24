@@ -1,11 +1,16 @@
-import mmdm.text;
-#include "cpu_render/image_decode.h"
+module;
 
 #include "core/path_text.h"
-
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+module mmdm.cpu_render;
+
+import mmdm.text;
 
 namespace mmdm {
 namespace cpu_render {

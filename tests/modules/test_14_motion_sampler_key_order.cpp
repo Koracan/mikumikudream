@@ -5,7 +5,7 @@ import mmdm.edit;
 import mmdm.model;
 #include "core/curve_eval.h"
 #include "core/value_doors.h"
-#include "eval/motion_sampler.h"
+import mmdm.motion;
 
 #include <cmath>
 #include <cstdint>

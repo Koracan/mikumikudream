@@ -2,10 +2,7 @@ import mmdm.types;
 import mmdm.text;
 #include "core/camera.h"
 #include "core/path_text.h"
-#include "cpu_render/part_colours.h"
-#include "cpu_render/png_writer.h"
-#include "cpu_render/renderer_registry.h"
-#include "cpu_render/vertex_format.h"
+import mmdm.cpu_render;
 #include "operators/answer.h"
 #include "operators/door_internal.h"
 #include "operators/derived_store.h"
@@ -14,7 +11,7 @@ import mmdm.text;
 #include "operators/values.h"
 #include "operators/viewport_scene.h"
 #include "operators/world.h"
-#include "eval/skeleton_evaluator.h"
+import mmdm.eval;
 #include "report/manifest.h"
 #include "session/bone_overlay.h"
 #include "operators/screenshot_limits.h"

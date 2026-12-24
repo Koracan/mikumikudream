@@ -1,7 +1,6 @@
 import mmdm.types;
 import mmdm.text;
-#include "eval/ik_chains.h"
-#include "eval/motion_edit.h"
+import mmdm.motion;
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/edit_writes_internal.h"

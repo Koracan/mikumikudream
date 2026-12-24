@@ -2,7 +2,7 @@
 
 import mmdm.types;
 #include "core/physics_report.h"
-#include "eval/world_walk.h"
+import mmdm.eval;
 #include "session/edit_data.h"
 #include "session/view.h"
 

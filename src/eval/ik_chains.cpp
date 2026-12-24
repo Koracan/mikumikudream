@@ -1,17 +1,21 @@
-import mmdm.types;
-import mmdm.text;
-#include "eval/ik_chains.h"
-
-#include "eval/ik_cli_text.h"
-#include "eval/ik_derive.h"
-#include "eval/motion_edit.h"
-#include "eval/motion_sampler.h"
+module;
 
 #include <algorithm>
 #include <cstddef>
 #include <string>
 #include <utility>
 #include <vector>
+#include <iterator>
+#include <string_view>
+#include "core/curve_eval.h"
+#include "core/camera.h"
+#include "core/gesture_override.h"
+#include <cstdint>
+
+module mmdm.motion;
+
+import mmdm.types;
+import mmdm.text;
 
 namespace mmdm {
 namespace {

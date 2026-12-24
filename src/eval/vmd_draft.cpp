@@ -1,7 +1,18 @@
-import mmdm.types;
-#include "eval/vmd_draft.h"
+module;
 
 #include "io/vmd_camera.h"
+#include "io/vmd_file.h"
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+module mmdm.motion;
+
+import mmdm.types;
 
 namespace mmdm {
 

@@ -1,11 +1,15 @@
-import mmdm.types;
-import mmdm.math;
-#include "eval/skinning.h"
-
-#include "cpu_render/vertex_format.h"
+module;
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
+#include <vector>
+
+module mmdm.eval;
+
+import mmdm.types;
+import mmdm.math;
+import mmdm.cpu_render;
 
 namespace mmdm {
 

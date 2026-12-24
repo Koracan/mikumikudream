@@ -3,10 +3,8 @@ import mmdm.text;
 import mmdm.edit;
 import mmdm.model;
 #include "core/gesture_override.h"
-#include "eval/ik_apply.h"
-#include "eval/ik_chains.h"
-#include "eval/internal_ik.h"
-#include "eval/motion_sampler.h"
+import mmdm.eval;
+import mmdm.motion;
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/door_internal.h"

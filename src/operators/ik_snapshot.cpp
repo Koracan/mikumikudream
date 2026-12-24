@@ -2,11 +2,8 @@ import mmdm.types;
 import mmdm.math;
 import mmdm.text;
 #include "core/gesture_override.h"
-#include "eval/ik_apply.h"
-#include "eval/ik_chains.h"
-#include "eval/ik_shown.h"
-#include "eval/motion_edit.h"
-#include "eval/motion_sampler.h"
+import mmdm.eval;
+import mmdm.motion;
 #include "operators/answer.h"
 #include "operators/derived_store.h"
 #include "operators/edit_writes_internal.h"

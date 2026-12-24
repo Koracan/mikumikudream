@@ -4,10 +4,8 @@ import mmdm.math;
 import mmdm.model;
 #include "core/camera.h"
 #include "session/edit_data.h"
-#include "cpu_render/material_segment.h"
-#include "cpu_render/renderer.h"
-#include "cpu_render/vertex_format.h"
-#include "eval/skinning.h"
+import mmdm.cpu_render;
+import mmdm.eval;
 #include "session/bone_overlay.h"
 #include "operators/scene_camera.h"
 #include "operators/world_start.h"
