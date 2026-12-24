@@ -370,7 +370,7 @@ class AKilledRunLeavesNoWindowTest(unittest.TestCase):
 class AWindowThisRunDidNotStartTest(unittest.TestCase):
 
     def test_a_window_this_run_did_not_start_survives(self):
-        env = the_window("not-ours")
+        env = the_window("criterion-window")
         mine = subprocess.Popen([env[WINDOW_ENV], "--port", "0"], stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
                                 encoding="utf-8", errors="replace", env=dict(os.environ, **env))
