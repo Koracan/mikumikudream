@@ -1,13 +1,13 @@
 #pragma once
 
+#include <Python.h>
+
 import mmdm.gizmo;
 import mmdm.operator_base;
 import mmdm.operator_values;
 import mmdm.session;
 
 import mmdm.operators;
-
-#include <Python.h>
 
 #include <string>
 

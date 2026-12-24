@@ -1,5 +1,6 @@
 module;
 #include "operators/bind.inc"
+#include <vector>
 
 module mmdm.operators;
 

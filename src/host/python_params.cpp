@@ -1,3 +1,5 @@
+#include <Python.h>
+
 import mmdm.types;
 import mmdm.gizmo;
 import mmdm.operator_values;
@@ -10,10 +12,9 @@ import mmdm.operators;
 import mmdm.operator_base;
 
 #include <algorithm>
+#include <cstdint>
 #include <string>
 #include <string_view>
-
-#include <Python.h>
 
 namespace mmdm {
 namespace host {

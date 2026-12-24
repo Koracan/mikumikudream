@@ -1,8 +1,8 @@
 #pragma once
 
-import mmdm.data_sink;
-
 #include <Python.h>
+
+import mmdm.data_sink;
 
 #include <string_view>
 #include <vector>

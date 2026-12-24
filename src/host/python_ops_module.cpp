@@ -1,3 +1,5 @@
+#include <Python.h>
+
 import mmdm.physics;
 import mmdm.gizmo;
 import mmdm.operator_base;
@@ -18,8 +20,6 @@ import mmdm.operators;
 #include <exception>
 #include <string>
 #include <string_view>
-
-#include <Python.h>
 
 namespace mmdm {
 namespace {
