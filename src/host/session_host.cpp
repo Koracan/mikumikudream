@@ -1,14 +1,20 @@
+module;
+
+#include "host/python_script.h"
+
+#include <cstdio>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <utility>
+
+module mmdm.host;
+
 import mmdm.gizmo;
 import mmdm.operator_base;
 import mmdm.operator_values;
-
-#include "host/session_host.h"
-
 import mmdm.operators;
 import mmdm.session;
-
-#include <cstdio>
-#include <utility>
 
 namespace mmdm {
 namespace host {

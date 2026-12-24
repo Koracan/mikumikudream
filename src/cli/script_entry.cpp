@@ -1,4 +1,5 @@
 import mmdm.gizmo;
+import mmdm.host;
 import mmdm.operators;
 import mmdm.runtime;
 import mmdm.session;
@@ -7,7 +8,6 @@ import mmdm.text;
 #include "cli/script_entry.h"
 
 #include "host/python_script.h"
-#include "host/session_host.h"
 import mmdm.operator_base;
 
 #include <string>

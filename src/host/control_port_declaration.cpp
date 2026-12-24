@@ -1,8 +1,11 @@
-import mmdm.text;
-#include "host/control_port_declaration.h"
+module;
 
 #include <string>
 #include <vector>
+
+module mmdm.host;
+
+import mmdm.text;
 
 namespace mmdm {
 

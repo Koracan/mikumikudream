@@ -1,22 +1,23 @@
-import mmdm.gizmo;
-import mmdm.operator_base;
-import mmdm.operator_values;
-import mmdm.session;
+module;
 
-import mmdm.text;
-#include "host/api_document.h"
-
-#include "host/control_port_declaration.h"
 #include "host/python_module.h"
 #include "host/python_script.h"
 #include "io/declared_shape.h"
 #include "io/data_sink_declaring.h"
 #include "mmdm_version.h"
-import mmdm.operators;
 
 #include <cstddef>
 #include <string>
 #include <vector>
+
+module mmdm.host;
+
+import mmdm.gizmo;
+import mmdm.operator_base;
+import mmdm.operator_values;
+import mmdm.operators;
+import mmdm.session;
+import mmdm.text;
 
 namespace mmdm {
 namespace {

@@ -2,7 +2,6 @@ import mmdm.text;
 #include "host/control_port.h"
 
 #include "host/python_script.h"
-#include "host/control_port_declaration.h"
 
 #include <atomic>
 #include <chrono>

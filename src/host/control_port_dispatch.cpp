@@ -8,7 +8,6 @@ import mmdm.text;
 #include "core/env.h"
 #include "core/stop_request.h"
 
-#include "host/control_port_declaration.h"
 #include "host/python_script.h"
 import mmdm.operator_base;
 

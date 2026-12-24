@@ -1,7 +1,11 @@
-import mmdm.runtime;
-#include "host/host_log.h"
+module;
 
 #include <string_view>
+
+module mmdm.host;
+
+import mmdm.operators;
+import mmdm.runtime;
 
 namespace mmdm {
 namespace host {

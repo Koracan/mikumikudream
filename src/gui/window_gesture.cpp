@@ -1,4 +1,5 @@
 import mmdm.gizmo;
+import mmdm.host;
 import mmdm.operators;
 import mmdm.runtime;
 import mmdm.session;
@@ -13,7 +14,6 @@ import mmdm.text;
 #include "gpu_render/viewport_rhi.h"
 
 #include "host/control_port.h"
-#include "host/control_port_declaration.h"
 #include "mmdm_version.h"
 import mmdm.operator_base;
 

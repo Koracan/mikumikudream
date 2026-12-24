@@ -1,6 +1,7 @@
 #pragma once
 
 import mmdm.viewport;
+import mmdm.host;
 
 import mmdm.gizmo;
 import mmdm.operator_values;
@@ -20,9 +21,7 @@ import mmdm.types;
 #include "gui/toasts.h"
 #include "gui/window_gesture.h"
 #include "gpu_render/offscreen_frame.h"
-#include "host/host_hooks.h"
 #include "host/python_script.h"
-#include "host/session_host.h"
 #include "io/data_sink.h"
 import mmdm.operators;
 import mmdm.operator_base;

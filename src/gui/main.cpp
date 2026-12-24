@@ -1,4 +1,5 @@
 import mmdm.gizmo;
+import mmdm.host;
 import mmdm.operators;
 import mmdm.session;
 
@@ -8,7 +9,6 @@ import mmdm.text;
 #include "gui/operator_table.h"
 #include "gui/script_entry.h"
 
-#include "host/api_document.h"
 #include "mmdm_version.h"
 import mmdm.operator_base;
 import mmdm.runtime;

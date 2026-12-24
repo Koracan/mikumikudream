@@ -4,7 +4,6 @@
 import mmdm.text;
 #include "host/control_port.h"
 
-#include "host/control_port_declaration.h"
 #include "host/python_script_result.h"
 #include "host/python_script.h"
 

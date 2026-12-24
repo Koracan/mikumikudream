@@ -1,9 +1,12 @@
 file(GLOB MMDM_HOST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+file(GLOB MMDM_HOST_MODULES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cppm")
 
 # python_*.cpp 不进 mmdm_host：没有 Python 的前端一个字节都不该带上它。
 list(FILTER MMDM_HOST_SOURCES EXCLUDE REGEX "python_")
 
 add_library(mmdm_host STATIC ${MMDM_HOST_SOURCES})
+
+mmdm_add_modules(mmdm_host PUBLIC ${MMDM_HOST_MODULES})
 
 mmdm_apply_common_settings(mmdm_host)
 

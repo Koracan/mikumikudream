@@ -3,6 +3,7 @@ import mmdm.gizmo;
 import mmdm.editor_camera;
 import mmdm.gesture_override;
 import mmdm.operator_base;
+import mmdm.host;
 import mmdm.runtime;
 import mmdm.session;
 
@@ -16,7 +17,6 @@ import mmdm.text;
 #include "gui/panel_fields.h"
 
 #include "gpu_render/gpu_frame.h"
-#include "host/host_log.h"
 import mmdm.operator_values;
 import mmdm.operators;
 

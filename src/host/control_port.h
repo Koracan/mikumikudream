@@ -1,6 +1,6 @@
 #pragma once
 
-#include "host/host_hooks.h"
+import mmdm.host;
 
 #include <memory>
 #include <string>

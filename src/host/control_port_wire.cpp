@@ -2,8 +2,6 @@ import mmdm.text;
 import mmdm.runtime;
 #include "host/control_port.h"
 
-#include "host/control_port_declaration.h"
-
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
