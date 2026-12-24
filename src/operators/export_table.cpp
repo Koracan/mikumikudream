@@ -37,7 +37,7 @@ void note_export_terminal(const ExportProgress &report) {
     }
 }
 
-ExportTable::~ExportTable() {
+void ExportTable::cancel_and_join() {
     std::vector<std::shared_ptr<ExportFlight>> flights;
     {
         std::lock_guard<std::mutex> lock(mutex);
@@ -50,6 +50,8 @@ ExportTable::~ExportTable() {
             flight->worker.join();
     }
 }
+
+ExportTable::~ExportTable() { cancel_and_join(); }
 
 }
 }

@@ -78,6 +78,8 @@ struct ExportTable {
     ExportTable(const ExportTable &) = delete;
     ExportTable &operator=(const ExportTable &) = delete;
 
+    void cancel_and_join();
+
     std::mutex mutex;
     std::vector<std::shared_ptr<ExportFlight>> flying;
     std::shared_ptr<ExportFlight> last;

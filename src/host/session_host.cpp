@@ -57,6 +57,8 @@ session::Session a_session_born_here(bool a_real_window) {
 SessionHost::SessionHost(bool a_real_window)
     : session_(a_session_born_here(a_real_window)), checkpoint_(*this), observer_() {}
 
+SessionHost::~SessionHost() { operators::state().exports.cancel_and_join(); }
+
 std::unique_ptr<operators::Scope> SessionHost::open_a_scope() {
     if (operators::OperatorDoor::instance().a_scope_is_open())
         return nullptr;

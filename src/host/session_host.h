@@ -50,6 +50,7 @@ class SessionHost {
     //   A session born here, standing on the birth view of this front end: a host with a real window behind it is born
     //   on the real-time preview and on the frame the edit data starts at, one with no window on the export rule.
     explicit SessionHost(bool a_real_window);
+    ~SessionHost();
 
     SessionHost(const SessionHost &) = delete;
     SessionHost &operator=(const SessionHost &) = delete;
