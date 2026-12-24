@@ -16,6 +16,7 @@
 #include <vector>
 
 #ifdef _WIN32
+#include <share.h>
 #include <windows.h>
 #else
 #include <unistd.h>
@@ -74,15 +75,11 @@ std::string filename_stem() {
 }
 
 std::FILE *open_append(const std::string &path) {
-    std::FILE *file = nullptr;
 #ifdef _WIN32
     const std::wstring wide = from_utf8(path).wstring();
-    if (_wfopen_s(&file, wide.c_str(), L"ab") != 0)
-        return nullptr;
-    return file;
+    return _wfsopen(wide.c_str(), L"ab", _SH_DENYWR);
 #else
-    file = std::fopen(path.c_str(), "ab");
-    return file;
+    return std::fopen(path.c_str(), "ab");
 #endif
 }
 
