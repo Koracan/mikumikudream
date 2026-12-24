@@ -2,7 +2,6 @@ module;
 
 #include "core/file_ops.h"
 #include "core/path_text.h"
-#include "io/text_encoding.h"
 #include <filesystem>
 #include <fstream>
 #include <system_error>
@@ -30,6 +29,7 @@ import mmdm.model;
 import mmdm.persistent;
 import mmdm.session;
 import mmdm.text;
+import mmdm.text_encoding;
 import mmdm.types;
 
 namespace mmdm {

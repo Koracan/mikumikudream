@@ -1,9 +1,14 @@
-import mmdm.text;
-#include "format/project_codec.h"
+module;
 
-#include "format/project_layout.h"
-
+#include <cstddef>
+#include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
+
+module mmdm.format;
+
+import mmdm.text;
 
 namespace mmdm {
 namespace format {

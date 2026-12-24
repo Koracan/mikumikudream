@@ -1,7 +1,4 @@
-import mmdm.text;
-#include "format/project_format.h"
-
-#include "format/project_layout.h"
+module;
 
 #include <charconv>
 #include <cmath>
@@ -11,6 +8,10 @@ import mmdm.text;
 #include <string_view>
 #include <type_traits>
 #include <vector>
+
+module mmdm.format;
+
+import mmdm.text;
 
 namespace mmdm {
 namespace format {

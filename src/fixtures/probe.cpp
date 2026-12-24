@@ -1,11 +1,11 @@
 import mmdm.pmx;
 import mmdm.vmd;
 import mmdm.text;
+import mmdm.text_encoding;
 #include "fixtures/probe.h"
 
 #include "core/path_text.h"
 #include "fixtures/number_spelling.h"
-#include "io/text_encoding.h"
 
 #include <cstring>
 #include <filesystem>

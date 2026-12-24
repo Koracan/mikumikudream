@@ -1,4 +1,4 @@
-#pragma once
+module;
 
 #include <cstddef>
 #include <string>
@@ -6,7 +6,9 @@
 #include <utility>
 #include <vector>
 
-namespace mmdm {
+export module mmdm.json;
+
+export namespace mmdm {
 namespace json {
 
 struct Value {

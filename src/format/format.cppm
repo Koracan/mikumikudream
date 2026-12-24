@@ -1,12 +1,4 @@
-#pragma once
-
-import mmdm.types;
-import mmdm.edit;
-import mmdm.model;
-import mmdm.project;
-import mmdm.physics;
-#include "format/project_codec.h"
-#include "format/project_document.h"
+module;
 
 #include <cstddef>
 #include <cstdint>
@@ -14,10 +6,188 @@ import mmdm.physics;
 #include <limits>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
-namespace mmdm {
+export module mmdm.format;
+
+import mmdm.edit;
+import mmdm.model;
+import mmdm.physics;
+import mmdm.project;
+import mmdm.types;
+
+export namespace mmdm {
 namespace format {
+
+//   One model of the document: the identity every reading names it by, the file it comes from, and the motion that
+//   came with it. Where the model stands is a key of that motion, on its root bone.
+struct ProjectModel {
+    int identity = 0;
+    std::string reference;
+    Motion motion;
+};
+
+//   The span of the timeline: the frame it starts on and the frame rate its numbers are read at.
+struct ProjectTimeline {
+    int fps = kTimelineFPS;
+    FrameIndex start = 0;
+};
+
+//   The physics segment of a document: the gravity it starts from, in MMD's units (one unit is about 8cm), and the
+//   pre-roll it declares for itself - all four cells of the profile's own segment, or none of them.
+struct ProjectPhysics {
+    Vec3 gravity = kDefaultGravity;
+    PrerollOverride preroll;
+};
+
+struct ProjectScene {
+    std::vector<ProjectModel> models;
+    std::vector<SceneObject> objects;
+    std::vector<CameraKeyframe> camera_keys;
+    ProjectTimeline timeline;
+    ProjectPhysics physics;
+};
+
+//   A project file's document: the scene, the viewport a call opens it with, and the session options a run takes.
+struct ProjectDocument {
+    ProjectScene scene;
+    ProjectViewport viewport;
+    ProjectSessionOptions session;
+};
+
+struct ProjectDocument;
+
+constexpr char kHexDigits[] = "0123456789abcdef";
+
+//   The names a closed set spells, in the order its ordinals run.
+struct ClosedSet {
+    const char *const *names = nullptr;
+    std::size_t count = 0;
+};
+
+//   What a row says beyond its member pointer: the values it holds, and the names a closed set spells. A row with
+//   nothing to say holds every value its type holds, so the default one is the common case.
+struct Rules {
+    bool bounded = false;
+    long long minimum = 0;
+    long long maximum = 0;
+    bool positive = false;
+    ClosedSet closed;
+};
+
+//   A place in a document: a member and the member above it, or one element of an array and the array above it. It is
+//   a chain of pointers turned into text only when a rejection names it, so walking a document spells no path. A
+//   member also knows which row of its structure's table it is, because an encoding that writes no member names finds
+//   a member by that number alone.
+class Path {
+  public:
+    explicit Path(std::string_view name) : name_(name) {}
+
+    Path member(std::string_view name, std::size_t row) const { return Path(this, name, row); }
+    Path element(std::size_t index) const { return Path(this, index); }
+
+    std::string_view name() const { return name_; }
+    std::size_t row() const { return row_; }
+    bool is_element() const { return is_element_; }
+    std::size_t index() const { return index_; }
+
+    std::string text() const;
+
+  private:
+    Path(const Path *parent, std::string_view name, std::size_t row) : parent_(parent), name_(name), row_(row) {}
+    Path(const Path *parent, std::size_t index)
+        : parent_(parent), name_(parent->name_), row_(parent->row_), index_(index), is_element_(true) {}
+
+    void append_to(std::string *out) const;
+
+    const Path *parent_ = nullptr;
+    std::string_view name_;
+    std::size_t row_ = 0;
+    std::size_t index_ = 0;
+    bool is_element_ = false;
+};
+
+//   The writing side of one encoding: the traversal says what a document holds, an encoder says what those bytes look
+//   like. There is one seam per type a table can name, so a member whose type has no seam does not compile.
+class Encoder {
+  public:
+    virtual ~Encoder() = default;
+
+    virtual bool begin_document() = 0;
+    virtual bool end_document() = 0;
+
+    //   How many rows the structure at "at" has: an encoding that writes no member names needs that count to know how
+    //   long its presence bits are.
+    virtual bool begin_object(const Path &at, std::size_t rows) = 0;
+    virtual bool end_object() = 0;
+    virtual bool begin_array(const Path &at, std::size_t count) = 0;
+    virtual bool end_array() = 0;
+    virtual bool begin_inline_array(const Path &at, std::size_t count) = 0;
+    virtual bool end_inline_array() = 0;
+
+    virtual bool integer(const Path &at, long long value) = 0;
+    virtual bool real(const Path &at, float value) = 0;
+    virtual bool flag(const Path &at, bool value) = 0;
+    virtual bool text(const Path &at, const std::string &bytes) = 0;
+    virtual bool named(const Path &at, const ClosedSet &names, int ordinal) = 0;
+
+    //   Whether this encoding leaves out a member that holds exactly what a default-constructed structure holds.
+    virtual bool leaves_defaults_out() const = 0;
+
+    //   The walk itself refuses a value no encoding may carry, so the rule that refuses it lives in one place rather
+    //   than once per encoding.
+    virtual void refuse(std::string why) = 0;
+
+    virtual const std::string &error() const = 0;
+};
+
+//   The reading side of one encoding, the mirror of an Encoder seam for seam. What a member may hold comes back in
+//   the Rules its row carries, so the decoder refuses an out of range value at the same place it reads it.
+class Decoder {
+  public:
+    virtual ~Decoder() = default;
+
+    virtual bool begin_document() = 0;
+    virtual bool end_document() = 0;
+
+    virtual bool begin_object(const Path &at, std::size_t rows) = 0;
+    virtual bool end_object(const Path &at) = 0;
+    virtual bool begin_array(const Path &at, std::size_t *count) = 0;
+    virtual bool end_array() = 0;
+    virtual bool begin_inline_array(const Path &at, std::size_t count) = 0;
+    virtual bool end_inline_array() = 0;
+
+    virtual bool integer(const Path &at, const Rules &rules, long long *out) = 0;
+    virtual bool real(const Path &at, const Rules &rules, float *out) = 0;
+    virtual bool flag(const Path &at, bool *out) = 0;
+    virtual bool text(const Path &at, std::string *out) = 0;
+    virtual bool named(const Path &at, const ClosedSet &names, int *ordinal) = 0;
+
+    //   Whether this file wrote the member at "at": an encoding that leaves default members out says no, and the
+    //   reader then keeps the default the member already holds instead of reading bytes that are not there.
+    virtual bool present(const Path &at) = 0;
+
+    //   The walk itself refuses a value no encoding may carry, so the rule that refuses it lives in one place rather
+    //   than once per encoding.
+    virtual void refuse(std::string why) = 0;
+
+    virtual const std::string &error() const = 0;
+};
+
+//   The one walk of the table: every encoding reads and writes a document through these two and nothing else.
+bool write_document(Encoder &out, const ProjectDocument &doc);
+bool read_document(Decoder &in, ProjectDocument *doc);
+
+//   The text encoding: two spaces of indent, LF, one member per line in table order, and a wrapper that says which
+//   format the file is before the document starts.
+bool write_text(const ProjectDocument &doc, std::string *out, std::string *error);
+bool read_text(const std::string &text, ProjectDocument *out, std::string *error);
+
+//   The binary encoding: the body is one structure deep after another with no member names, so the header that says
+//   which format and which compression it is, is the only thing in the file that spells anything.
+bool write_binary(const ProjectDocument &doc, std::string *out, std::string *error);
+bool read_binary(const std::string &bytes, ProjectDocument *out, std::string *error);
 
 //   The tag a row's seam is chosen by. The member's type says which one it is, so a table never spells a tag and a
 //   type without a tag is a compile error at the row that names it.
@@ -515,6 +685,29 @@ template <class T> template <class M> void FieldReader<T>::field(const char *nam
 //   The canonical text the format number is a digest of: one ASCII line per row, in table order, defaults written by
 //   their bits. It has to spell the same bytes in every compiler, or one table would answer with two numbers.
 std::string canonical_text();
+
+//   The encodings one layout is written in. This build has the text one; it refuses the other by name rather than
+//   write a file the reader would refuse.
+enum class Encoding { Binary, Text, kCount };
+
+//   The names they spell, in the order their ordinals run: every list of them is read off this one table.
+inline constexpr const char *kEncodingNames[] = {"binary", "text"};
+static_assert(std::size(kEncodingNames) == static_cast<std::size_t>(Encoding::kCount));
+
+const char *encoding_name(Encoding encoding);
+bool encoding_from_name(std::string_view name, Encoding *encoding);
+
+//   The eight lower case hex digits that name the layout: the first four bytes of the digest of every table's
+//   canonical text. Every encoding writes this same string, so a file says which shape it is.
+std::string_view format_number();
+
+bool write_project(const ProjectDocument &doc, Encoding encoding, std::vector<std::uint8_t> *out, std::string *error);
+bool read_project(const std::vector<std::uint8_t> &bytes, ProjectDocument *out, std::string *error);
+
+//   The document's JSON Schema, generated from the same tables both encodings walk: draft 2020-12, with the format
+//   number as its $id. It describes what a document may hold rather than what either encoding writes, and the rules
+//   no keyword can state are named in its own description.
+bool project_schema(std::string *out, std::string *error);
 
 }
 }

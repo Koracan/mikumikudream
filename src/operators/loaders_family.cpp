@@ -3,7 +3,6 @@ module;
 
 #include "io/nanoem_support.h"
 #include "physics/physics_profile_load.h"
-#include "format/project_format.h"
 #include <cstdint>
 #include <string>
 #include <utility>
@@ -30,6 +29,7 @@ module mmdm.operators;
 import mmdm.crossings;
 import mmdm.edit;
 import mmdm.eval;
+import mmdm.format;
 import mmdm.gizmo;
 import mmdm.math;
 import mmdm.merkle;

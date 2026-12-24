@@ -2,8 +2,8 @@ import mmdm.types;
 import mmdm.edit;
 import mmdm.model;
 import mmdm.vmd;
+import mmdm.text_encoding;
 #include "io/data_sink_declaring.h"
-#include "io/text_encoding.h"
 
 #include <algorithm>
 #include <cstdint>

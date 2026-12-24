@@ -1,4 +1,5 @@
 import mmdm.gizmo;
+import mmdm.json;
 import mmdm.operators;
 import mmdm.session;
 
@@ -9,7 +10,6 @@ import mmdm.text;
 
 #include "host/control_port_declaration.h"
 #include "host/python_script.h"
-#include "io/json_reader.h"
 import mmdm.operator_base;
 
 #include <atomic>

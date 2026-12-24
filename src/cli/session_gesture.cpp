@@ -2,6 +2,7 @@ import mmdm.gizmo;
 import mmdm.operators;
 import mmdm.runtime;
 import mmdm.session;
+import mmdm.json;
 
 import mmdm.text;
 #include "cli/session_gesture.h"
@@ -10,7 +11,6 @@ import mmdm.text;
 #include "host/control_port.h"
 #include "host/control_port_declaration.h"
 #include "host/session_host.h"
-#include "io/json_reader.h"
 import mmdm.operator_base;
 
 #include <atomic>

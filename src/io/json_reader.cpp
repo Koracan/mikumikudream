@@ -1,11 +1,18 @@
-import mmdm.text;
-#include "io/json_reader.h"
+module;
 
 #include <cerrno>
 #include <charconv>
+#include <cstddef>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
+
+module mmdm.json;
+
+import mmdm.text;
 
 namespace mmdm {
 namespace json {

@@ -1,9 +1,8 @@
-import mmdm.text;
-#include "io/text_encoding.h"
+module;
 
-#include "io/byte_sink.h"
-
+#include <cstddef>
 #include <cstring>
+#include <string>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -15,6 +14,11 @@ import mmdm.text;
 #include <cstddef>
 #include <iconv.h>
 #endif
+
+module mmdm.text_encoding;
+
+import mmdm.byte_sink;
+import mmdm.text;
 
 namespace mmdm {
 namespace io {

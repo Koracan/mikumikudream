@@ -1,8 +1,8 @@
 import mmdm.text;
+import mmdm.json;
 import mmdm.runtime;
 #include "core/app_paths.h"
 #include "core/path_text.h"
-#include "io/json_reader.h"
 
 #include <cerrno>
 #include <cstdio>

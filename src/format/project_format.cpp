@@ -1,13 +1,18 @@
-import mmdm.text;
-import mmdm.sha256;
-#include "format/project_format.h"
-
-#include "format/project_codec.h"
-#include "format/project_layout.h"
+module;
 
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <iterator>
+#include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
+
+module mmdm.format;
+
+import mmdm.sha256;
+import mmdm.text;
 
 namespace mmdm {
 namespace format {

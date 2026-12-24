@@ -1,13 +1,21 @@
-import mmdm.physics;
-import mmdm.types;
-import mmdm.text;
-#include "format/project_layout.h"
-
-#include "format/project_format.h"
+module;
 
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
+#include <limits>
+#include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
+
+module mmdm.format;
+
+import mmdm.model;
+import mmdm.physics;
+import mmdm.text;
+import mmdm.types;
 
 namespace mmdm {
 namespace format {

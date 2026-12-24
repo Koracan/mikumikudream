@@ -1,4 +1,4 @@
-#pragma once
+module;
 
 #include <cstddef>
 #include <cstdint>
@@ -6,7 +6,9 @@
 #include <string>
 #include <vector>
 
-namespace mmdm {
+export module mmdm.byte_sink;
+
+export namespace mmdm {
 namespace io {
 
 class ByteSink {

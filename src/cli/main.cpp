@@ -7,7 +7,6 @@ import mmdm.text;
 #include "cli/session_gesture.h"
 
 #include "core/path_text.h"
-#include "format/project_format.h"
 #include "host/api_document.h"
 #include "host/python_ops_source.h"
 #include "host/python_script.h"
@@ -15,6 +14,7 @@ import mmdm.text;
 import mmdm.operator_base;
 import mmdm.operators;
 import mmdm.runtime;
+import mmdm.format;
 
 #include <algorithm>
 #include <cstdio>

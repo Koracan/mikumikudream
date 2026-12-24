@@ -1,15 +1,15 @@
-import mmdm.text;
-#include "format/project_codec.h"
-
-#include "format/project_format.h"
-#include "format/project_layout.h"
-#include "io/json_reader.h"
+module;
 
 #include <cmath>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
+
+module mmdm.format;
+
+import mmdm.json;
+import mmdm.text;
 
 namespace mmdm {
 namespace format {

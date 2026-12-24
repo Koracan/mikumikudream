@@ -1,8 +1,6 @@
 module;
 
 #include "core/path_text.h"
-#include "io/byte_sink.h"
-#include "io/text_encoding.h"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -15,7 +13,9 @@ module;
 
 module mmdm.vmd;
 
+import mmdm.byte_sink;
 import mmdm.text;
+import mmdm.text_encoding;
 
 namespace mmdm {
 namespace io {

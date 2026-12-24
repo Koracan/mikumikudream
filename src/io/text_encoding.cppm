@@ -1,12 +1,14 @@
-#pragma once
+module;
 
 #include <cstddef>
 #include <string>
 
-namespace mmdm {
-namespace io {
+export module mmdm.text_encoding;
 
-class ByteSink;
+import mmdm.byte_sink;
+
+export namespace mmdm {
+namespace io {
 
 std::string utf8_to_utf16le(const std::string &utf8);
 

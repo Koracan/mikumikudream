@@ -7,6 +7,7 @@ add_executable(mmdm_mcp
 mmdm_add_modules(mmdm_mcp PRIVATE
   "${CMAKE_SOURCE_DIR}/src/core/types.cppm"
   "${CMAKE_SOURCE_DIR}/src/core/text.cppm"
+  "${CMAKE_SOURCE_DIR}/src/io/json.cppm"
   "${CMAKE_SOURCE_DIR}/src/runtime/runtime.cppm")
 set_target_properties(mmdm_mcp PROPERTIES
   OUTPUT_NAME "mmdm-mcp"

@@ -1,7 +1,6 @@
 module;
 #include "operators/bind.inc"
 
-#include "io/json_reader.h"
 #include <cstddef>
 #include <string>
 #include <string_view>
@@ -29,6 +28,7 @@ import mmdm.crossings;
 import mmdm.edit;
 import mmdm.eval;
 import mmdm.gizmo;
+import mmdm.json;
 import mmdm.math;
 import mmdm.merkle;
 import mmdm.model;

@@ -1,10 +1,9 @@
 import mmdm.physics;
 import mmdm.types;
 import mmdm.text;
+import mmdm.json;
 #include "physics/physics_profile_load.h"
 #include "core/env.h"
-
-#include "io/json_reader.h"
 
 #include <charconv>
 #include <cstdint>

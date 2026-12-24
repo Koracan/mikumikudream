@@ -1,7 +1,6 @@
 module;
 
 #include "io/nanoem_support.h"
-#include "io/text_encoding.h"
 #include <array>
 #include <chrono>
 #include <cstddef>
@@ -16,6 +15,7 @@ module mmdm.vmd;
 
 import mmdm.model;
 import mmdm.text;
+import mmdm.text_encoding;
 import mmdm.types;
 
 namespace mmdm {
