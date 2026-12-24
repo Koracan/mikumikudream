@@ -1,6 +1,27 @@
 #include "core/model_asset.h"
+#include "core/text_builder.h"
 
 namespace mmdm {
+
+std::string AssetKey::text() const {
+    return TextBuilder()
+        .literal(path)
+        .literal("/bytes:")
+        .integer(static_cast<long long>(size))
+        .literal("/written:")
+        .integer(modified)
+        .take();
+}
+
+std::string model_identity_text(int identity) { return TextBuilder().literal("#").integer(identity).take(); }
+
+std::string model_label_text(int identity, const std::string &name) {
+    TextBuilder text;
+    text.literal("#").integer(identity);
+    if (!name.empty())
+        text.literal(" ").literal(name);
+    return text.take();
+}
 
 bool bone_is_driven_by_physics(const ModelAsset &asset, BoneIndex bone) {
     if (bone < 0)

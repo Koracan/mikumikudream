@@ -2,7 +2,7 @@
 
 #pragma once
 
-#include "core/model_asset.h"
+#include "core/key_types.h"
 
 #include <cmath>
 

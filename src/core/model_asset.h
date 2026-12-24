@@ -2,7 +2,6 @@
 
 #include "core/key_types.h"
 #include "core/edit_values.h"
-#include "core/text_builder.h"
 
 #include <array>
 #include <cstddef>
@@ -447,15 +446,7 @@ struct AssetKey {
     bool same_as(const AssetKey &other) const {
         return path == other.path && size == other.size && modified == other.modified;
     }
-    std::string text() const {
-        return TextBuilder()
-            .literal(path)
-            .literal("/bytes:")
-            .integer(static_cast<long long>(size))
-            .literal("/written:")
-            .integer(modified)
-            .take();
-    }
+    std::string text() const;
 };
 
 //   解析出来的那一半：只写一次，之后只读，同一个文件装成几份实例也还是这一份。
@@ -485,15 +476,8 @@ struct ModelAsset {
 };
 
 //   \u6a21\u578b\u884c\u4e0e\u6a21\u578b\u5217\u8868\u4e0a\u90a3\u4e00\u6761\u7684\u6587\u672c\uff08\u8eab\u4efd\u52a0\u540d\u5b57\uff09\uff1a\u4e24\u5904\u663e\u793a\u540c\u4e00\u4e32\uff0c\u6240\u4ee5\u53ea\u6709\u8fd9\u4e00\u5904\u62fc\u3002
-inline std::string model_identity_text(int identity) { return TextBuilder().literal("#").integer(identity).take(); }
-
-inline std::string model_label_text(int identity, const std::string &name) {
-    TextBuilder text;
-    text.literal("#").integer(identity);
-    if (!name.empty())
-        text.literal(" ").literal(name);
-    return text.take();
-}
+std::string model_identity_text(int identity);
+std::string model_label_text(int identity, const std::string &name);
 
 //   A physics bone: the host of a rigid body the solver drives. A rigid body that follows its bone is driven by that
 //   bone instead, so it says nothing about who writes the bone's local.
