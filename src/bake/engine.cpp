@@ -7,8 +7,6 @@ module;
 #include "physics/master_bone.h"
 #include "physics/physics_profile_load.h"
 #include "physics/physics_stepper_factory.h"
-#include "report/digest.h"
-#include "report/manifest.h"
 #include <LinearMath/btScalar.h>
 #include <algorithm>
 #include <cmath>
@@ -31,6 +29,8 @@ module;
 
 module mmdm.bake;
 
+import mmdm.digest;
+import mmdm.manifest;
 import mmdm.text;
 import mmdm.types;
 import mmdm.math;

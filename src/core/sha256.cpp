@@ -1,6 +1,9 @@
-#include "core/sha256.h"
+module;
 
 #include <cstring>
+#include <cstdint>
+#include <cstddef>
+#include <string>
 
 #if defined(_M_X64) || defined(__x86_64__)
 #define MMDM_SHA_INTEL_EXTENSIONS 1
@@ -11,6 +14,8 @@
 #else
 #define MMDM_SHA_INTEL_EXTENSIONS 0
 #endif
+
+module mmdm.sha256;
 
 namespace mmdm {
 namespace {

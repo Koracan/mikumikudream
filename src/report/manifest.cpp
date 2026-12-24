@@ -1,12 +1,8 @@
-import mmdm.physics;
-import mmdm.types;
-import mmdm.text;
-#include "report/manifest.h"
+module;
 
 #include "core/file_ops.h"
 #include "core/path_text.h"
-#include "core/sha256.h"
-#include "report/digest.h"
+#include "mmdm_version.h"
 
 #include <cerrno>
 #include <cmath>
@@ -16,6 +12,14 @@ import mmdm.text;
 #include <fstream>
 #include <iterator>
 #include <system_error>
+
+module mmdm.manifest;
+
+import mmdm.digest;
+import mmdm.physics;
+import mmdm.sha256;
+import mmdm.text;
+import mmdm.types;
 
 namespace mmdm {
 namespace {

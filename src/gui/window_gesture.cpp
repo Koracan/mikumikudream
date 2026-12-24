@@ -1,5 +1,6 @@
 import mmdm.gizmo;
 import mmdm.operators;
+import mmdm.runtime;
 import mmdm.session;
 
 import mmdm.text;
@@ -15,8 +16,6 @@ import mmdm.text;
 #include "host/control_port_declaration.h"
 #include "mmdm_version.h"
 import mmdm.operator_base;
-#include "runtime/data_dirs.h"
-#include "runtime/process_log.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QTimer>

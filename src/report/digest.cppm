@@ -1,13 +1,15 @@
-#pragma once
-
-#include "core/sha256.h"
+module;
 
 #include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
 
-namespace mmdm {
+export module mmdm.digest;
+
+import mmdm.sha256;
+
+export namespace mmdm {
 
 class DigestBuilder {
   public:

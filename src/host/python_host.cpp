@@ -1,5 +1,6 @@
 import mmdm.gizmo;
 import mmdm.operators;
+import mmdm.runtime;
 import mmdm.session;
 
 import mmdm.text;
@@ -16,9 +17,6 @@ import mmdm.text;
 #include "core/app_paths.h"
 #include "core/path_text.h"
 import mmdm.operator_base;
-#include "runtime/data_dirs.h"
-#include "runtime/process_log.h"
-#include "runtime/runtime_home.h"
 
 #ifdef _WIN32
 #include <fcntl.h>

@@ -1,4 +1,13 @@
-#include "report/digest.h"
+module;
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+module mmdm.digest;
+
+import mmdm.sha256;
 
 namespace mmdm {
 

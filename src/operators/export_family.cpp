@@ -6,8 +6,6 @@ module;
 #include "core/path_text.h"
 #include "core/progress.h"
 #include "io/nanoem_support.h"
-#include "report/digest.h"
-#include "report/manifest.h"
 #include <algorithm>
 #include <cstdint>
 #include <exception>
@@ -36,10 +34,12 @@ module mmdm.operators;
 
 import mmdm.bake;
 import mmdm.crossings;
+import mmdm.digest;
 import mmdm.edit;
 import mmdm.eval;
 import mmdm.gizmo;
 import mmdm.math;
+import mmdm.manifest;
 import mmdm.merkle;
 import mmdm.model;
 import mmdm.motion;

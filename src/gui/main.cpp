@@ -11,7 +11,7 @@ import mmdm.text;
 #include "host/api_document.h"
 #include "mmdm_version.h"
 import mmdm.operator_base;
-#include "runtime/process_log.h"
+import mmdm.runtime;
 
 #include <cstdio>
 #include <string>

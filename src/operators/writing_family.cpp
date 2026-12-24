@@ -8,7 +8,6 @@ module;
 #include "fixtures/dsl/spec_language.h"
 #include "io/nanoem_support.h"
 #include "io/text_encoding.h"
-#include "report/digest.h"
 #include "format/project_format.h"
 #include <algorithm>
 #include <cstddef>
@@ -37,6 +36,7 @@ module;
 module mmdm.operators;
 
 import mmdm.crossings;
+import mmdm.digest;
 import mmdm.edit;
 import mmdm.eval;
 import mmdm.gizmo;

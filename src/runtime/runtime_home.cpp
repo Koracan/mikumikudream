@@ -1,12 +1,11 @@
+module;
+
 #if defined(__linux__) && !defined(_GNU_SOURCE)
 #define _GNU_SOURCE
 #endif
 
-import mmdm.text;
-#include "runtime/runtime_home.h"
-#include "core/env.h"
-
 #include "core/app_paths.h"
+#include "core/env.h"
 #include "core/path_text.h"
 
 #include <algorithm>
@@ -18,6 +17,10 @@ import mmdm.text;
 #elif !defined(_WIN32)
 #include <dlfcn.h>
 #endif
+
+module mmdm.runtime;
+
+import mmdm.text;
 
 namespace mmdm {
 namespace {

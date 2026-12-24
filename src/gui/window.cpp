@@ -3,6 +3,7 @@ import mmdm.gizmo;
 import mmdm.editor_camera;
 import mmdm.gesture_override;
 import mmdm.operator_base;
+import mmdm.runtime;
 import mmdm.session;
 
 import mmdm.types;
@@ -18,7 +19,6 @@ import mmdm.text;
 #include "host/host_log.h"
 import mmdm.operator_values;
 import mmdm.operators;
-#include "runtime/process_log.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QTimer>

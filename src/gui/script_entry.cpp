@@ -1,5 +1,6 @@
 import mmdm.gizmo;
 import mmdm.operators;
+import mmdm.runtime;
 import mmdm.session;
 
 import mmdm.text;
@@ -11,7 +12,6 @@ import mmdm.text;
 #include "gpu_render/viewport_rhi.h"
 #include "host/python_script.h"
 import mmdm.operator_base;
-#include "runtime/process_log.h"
 
 #include <QtWidgets/QApplication>
 

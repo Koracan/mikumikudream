@@ -1,6 +1,5 @@
+import mmdm.runtime;
 #include "host/host_log.h"
-
-#include "runtime/process_log.h"
 
 #include <string_view>
 

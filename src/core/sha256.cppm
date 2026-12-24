@@ -1,10 +1,12 @@
-#pragma once
+module;
 
 #include <cstddef>
 #include <cstdint>
 #include <string>
 
-namespace mmdm {
+export module mmdm.sha256;
+
+export namespace mmdm {
 
 //   Whether this CPU has the instructions the fast kernel needs. A reading, so a run can say which kernel it took.
 bool sha256_acceleration_available();

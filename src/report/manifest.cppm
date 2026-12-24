@@ -1,13 +1,16 @@
-#pragma once
+module;
 
-import mmdm.physics;
 #include "mmdm_version.h"
 
 #include <map>
 #include <string>
 #include <vector>
 
-namespace mmdm {
+export module mmdm.manifest;
+
+import mmdm.physics;
+
+export namespace mmdm {
 
 inline constexpr const char *kManifestFileName = "manifest.json";
 inline constexpr const char *kToolName = MMDM_TOOL_NAME;

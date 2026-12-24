@@ -6,7 +6,8 @@ add_executable(mmdm_mcp
   "${CMAKE_SOURCE_DIR}/src/core/app_paths.cpp")
 mmdm_add_modules(mmdm_mcp PRIVATE
   "${CMAKE_SOURCE_DIR}/src/core/types.cppm"
-  "${CMAKE_SOURCE_DIR}/src/core/text.cppm")
+  "${CMAKE_SOURCE_DIR}/src/core/text.cppm"
+  "${CMAKE_SOURCE_DIR}/src/runtime/runtime.cppm")
 set_target_properties(mmdm_mcp PROPERTIES
   OUTPUT_NAME "mmdm-mcp"
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/mcp")

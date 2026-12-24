@@ -1,7 +1,6 @@
 module;
 #include "operators/bind.inc"
 
-#include "report/digest.h"
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -26,6 +25,7 @@ module;
 module mmdm.operators;
 
 import mmdm.crossings;
+import mmdm.digest;
 import mmdm.edit;
 import mmdm.eval;
 import mmdm.gizmo;

@@ -1,8 +1,8 @@
 import mmdm.text;
+import mmdm.runtime;
 #include "host/control_port.h"
 
 #include "host/control_port_declaration.h"
-#include "runtime/process_log.h"
 
 #include <atomic>
 #include <chrono>

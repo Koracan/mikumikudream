@@ -2,7 +2,6 @@ module;
 #include "operators/bind.inc"
 
 #include "core/path_text.h"
-#include "report/manifest.h"
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -34,6 +33,7 @@ import mmdm.edit;
 import mmdm.eval;
 import mmdm.gizmo;
 import mmdm.math;
+import mmdm.manifest;
 import mmdm.merkle;
 import mmdm.model;
 import mmdm.motion;

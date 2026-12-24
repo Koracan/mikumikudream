@@ -1,6 +1,5 @@
 module;
 
-#include "report/digest.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -22,6 +21,7 @@ module mmdm.operator_values;
 
 import mmdm.cpu_render;
 import mmdm.crossings;
+import mmdm.digest;
 import mmdm.edit;
 import mmdm.eval;
 import mmdm.gizmo;

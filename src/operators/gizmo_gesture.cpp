@@ -1,6 +1,5 @@
 module;
 
-#include "core/sha256.h"
 #include <cstddef>
 #include <string>
 #include <utility>
@@ -36,6 +35,7 @@ import mmdm.operator_base;
 import mmdm.operator_gizmo;
 import mmdm.operator_values;
 import mmdm.session;
+import mmdm.sha256;
 import mmdm.text;
 import mmdm.types;
 import mmdm.camera;

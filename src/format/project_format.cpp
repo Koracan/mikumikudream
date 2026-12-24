@@ -1,7 +1,7 @@
 import mmdm.text;
+import mmdm.sha256;
 #include "format/project_format.h"
 
-#include "core/sha256.h"
 #include "format/project_codec.h"
 #include "format/project_layout.h"
 

@@ -14,9 +14,7 @@ import mmdm.text;
 #include "mmdm_version.h"
 import mmdm.operator_base;
 import mmdm.operators;
-#include "runtime/data_dirs.h"
-#include "runtime/process_log.h"
-#include "runtime/version_text.h"
+import mmdm.runtime;
 
 #include <algorithm>
 #include <cstdio>

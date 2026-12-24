@@ -1,5 +1,6 @@
 import mmdm.gizmo;
 import mmdm.operators;
+import mmdm.runtime;
 import mmdm.session;
 
 import mmdm.text;
@@ -11,8 +12,6 @@ import mmdm.text;
 #include "host/session_host.h"
 #include "io/json_reader.h"
 import mmdm.operator_base;
-#include "runtime/data_dirs.h"
-#include "runtime/process_log.h"
 
 #include <atomic>
 #include <chrono>

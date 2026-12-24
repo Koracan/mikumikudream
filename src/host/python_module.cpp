@@ -1,6 +1,7 @@
 import mmdm.gizmo;
 import mmdm.operator_base;
 import mmdm.operator_values;
+import mmdm.runtime;
 import mmdm.session;
 
 import mmdm.text;
@@ -16,7 +17,6 @@ import mmdm.text;
 #include <vector>
 
 import mmdm.operators;
-#include "runtime/process_log.h"
 
 #include <Python.h>
 

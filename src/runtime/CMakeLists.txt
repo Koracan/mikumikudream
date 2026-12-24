@@ -1,6 +1,9 @@
 file(GLOB MMDM_RUNTIME_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+file(GLOB MMDM_RUNTIME_MODULES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cppm")
 
 add_library(mmdm_runtime STATIC ${MMDM_RUNTIME_SOURCES})
+
+mmdm_add_modules(mmdm_runtime PUBLIC ${MMDM_RUNTIME_MODULES})
 
 mmdm_apply_common_settings(mmdm_runtime)
 

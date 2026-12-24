@@ -1,5 +1,5 @@
-import mmdm.text;
-#include "runtime/version_text.h"
+module;
+
 #include "mmdm_version.h"
 
 #include <string>
@@ -8,6 +8,10 @@ import mmdm.text;
 #include <btBulletDynamicsCommon.h>
 
 static_assert(BT_BULLET_VERSION == 276, "MikuMikuDream only supports the vendored Bullet 2.76");
+
+module mmdm.runtime;
+
+import mmdm.text;
 
 namespace mmdm {
 namespace {

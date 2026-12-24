@@ -1,9 +1,8 @@
 #ifndef MMDM_HOST_PYTHON_SCRIPT_INTERNAL_H
 #define MMDM_HOST_PYTHON_SCRIPT_INTERNAL_H
 
+import mmdm.runtime;
 #include "host/python_script.h"
-
-#include "runtime/process_log.h"
 
 #include <string>
 #include <vector>

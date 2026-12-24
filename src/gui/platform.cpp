@@ -1,4 +1,5 @@
 import mmdm.text;
+import mmdm.runtime;
 #include "gui/platform.h"
 
 #include <QtCore/QByteArray>
@@ -13,7 +14,6 @@ import mmdm.text;
 #include <vector>
 
 #include "core/app_paths.h"
-#include "runtime/process_log.h"
 
 namespace mmdm {
 namespace gui {

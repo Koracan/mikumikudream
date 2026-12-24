@@ -12,7 +12,7 @@ import mmdm.model;
 
 import mmdm.operators;
 import mmdm.operator_values;
-#include "runtime/process_log.h"
+import mmdm.runtime;
 
 #include <string>
 #include <vector>

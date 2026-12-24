@@ -1,9 +1,7 @@
-import mmdm.text;
-#include "runtime/process_log.h"
+module;
 
 #include "core/path_text.h"
 #include "mmdm_version.h"
-#include "runtime/data_dirs.h"
 
 #include <algorithm>
 #include <chrono>
@@ -11,7 +9,9 @@ import mmdm.text;
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
+#include <mutex>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -21,6 +21,10 @@ import mmdm.text;
 #else
 #include <unistd.h>
 #endif
+
+module mmdm.runtime;
+
+import mmdm.text;
 
 namespace mmdm {
 namespace {

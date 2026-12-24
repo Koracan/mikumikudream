@@ -1,6 +1,6 @@
 //   The one agreement no compiler checks: the SHA-256 accelerator against the portable kernel every CPU without
 //   the instructions runs.
-#include "core/sha256.h"
+import mmdm.sha256;
 
 #include <cstdio>
 #include <string>

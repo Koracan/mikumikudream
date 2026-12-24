@@ -3,6 +3,7 @@
 import mmdm.gizmo;
 import mmdm.operator_base;
 import mmdm.operator_values;
+import mmdm.runtime;
 import mmdm.session;
 
 struct PyConfig;
@@ -17,7 +18,6 @@ typedef struct _object PyObject;
 #include <vector>
 
 import mmdm.operators;
-#include "runtime/runtime_home.h"
 
 namespace mmdm {
 

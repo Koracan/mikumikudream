@@ -1,8 +1,7 @@
-import mmdm.text;
-#include "runtime/data_dirs.h"
-#include "core/env.h"
+module;
 
 #include "core/app_paths.h"
+#include "core/env.h"
 #include "core/path_text.h"
 
 #include <cstdlib>
@@ -14,6 +13,10 @@ import mmdm.text;
 #include <fstream>
 #include <unistd.h>
 #endif
+
+module mmdm.runtime;
+
+import mmdm.text;
 
 namespace mmdm {
 namespace {

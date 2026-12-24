@@ -1,6 +1,5 @@
 module;
 
-#include "report/digest.h"
 #include <cmath>
 #include "io/data_sink.h"
 #include <concepts>
@@ -18,6 +17,7 @@ module;
 module mmdm.operator_base;
 
 import mmdm.cpu_render;
+import mmdm.digest;
 import mmdm.eval;
 import mmdm.gizmo;
 import mmdm.math;

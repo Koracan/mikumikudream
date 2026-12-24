@@ -1,7 +1,6 @@
 module;
 
 #include "core/env.h"
-#include "report/digest.h"
 #include <algorithm>
 #include <limits>
 #include <cmath>
@@ -15,6 +14,7 @@ module;
 module mmdm.gizmo;
 
 import mmdm.cpu_render;
+import mmdm.digest;
 import mmdm.edit;
 import mmdm.eval;
 import mmdm.math;
