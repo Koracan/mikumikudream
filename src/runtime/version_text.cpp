@@ -1,5 +1,4 @@
 #include "runtime/version_text.h"
-#include "core/log_line.h"
 #include "core/text_builder.h"
 #include "mmdm_version.h"
 
@@ -44,11 +43,10 @@ std::vector<std::string> version_lines() {
     btVector3 inertia(0.0f, 0.0f, 0.0f);
     probe.calculateLocalInertia(1.0f, inertia);
     return {
-        log_line(LogLevel::Info,
-                 TextBuilder().literal("MikuMikuDream ").literal(MMDM_VERSION).literal(" (tool version)").take()),
-        log_line(LogLevel::Info, TextBuilder().literal("Bullet ").literal(bullet_version_text()).take()),
-        log_line(LogLevel::Info, compiler_text()),
-        log_line(LogLevel::Ok, "version"),
+        TextBuilder().literal("[INFO] MikuMikuDream ").literal(MMDM_VERSION).literal(" (tool version)").take(),
+        TextBuilder().literal("[INFO] Bullet ").literal(bullet_version_text()).take(),
+        TextBuilder().literal("[INFO] ").literal(compiler_text()).take(),
+        "[OK] version",
     };
 }
 

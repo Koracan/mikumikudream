@@ -1,7 +1,6 @@
 #include "physics/physics_stepper_impl.h"
 
 #include "core/curve_eval.h"
-#include "core/log_line.h"
 #include "physics/master_bone.h"
 #include "physics/math.h"
 #include "physics/physics_feasibility.h"

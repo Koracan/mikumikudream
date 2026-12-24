@@ -13,7 +13,6 @@ struct PhysicsProfileLoad {
     PhysicsProfile profile;
     bool declares_gravity = false;
     Vec3 gravity;
-    std::vector<std::string> log;
     std::vector<std::string> errors;
     bool ok() const { return errors.empty(); }
 };
