@@ -15,7 +15,7 @@ class HostObserver final : public operators::OperatorCallListener {
     HostObserver(const HostObserver &) = delete;
     HostObserver &operator=(const HostObserver &) = delete;
 
-    bool reads_call(const std::string &name, const operators::Writes &writes, operators::CallStatus status,
+    bool reads_call(operators::OperatorId id, const operators::Writes &writes, operators::CallStatus status,
                     int depth) const override;
     bool reads_failures() const override;
     void note_call(const operators::OperatorCallEvent &call) override;

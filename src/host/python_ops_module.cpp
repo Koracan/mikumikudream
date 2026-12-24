@@ -12,6 +12,7 @@
 
 #include <exception>
 #include <string>
+#include <string_view>
 
 #include <Python.h>
 
@@ -34,11 +35,12 @@ const char kOpsModuleDoc[] =
     "A call the operator judged no raises mmdm.OperatorError; a call whose parameters do not\n"
     "fit the declaration raises TypeError.\n";
 
-PyObject *finish_call(const char *name, operators::CallStatus status, const operators::Error &error,
+PyObject *finish_call(operators::OperatorId id, operators::CallStatus status, const operators::Error &error,
                       host::PythonSink &written) {
+    const std::string_view name = operators::name_of(id);
     switch (status) {
     case operators::CallStatus::UnknownOperator:
-        PyErr_Format(PyExc_AttributeError, "mmdm.ops has no operator named '%s'", name);
+        PyErr_Format(PyExc_AttributeError, "mmdm.ops has no operator named '%s'", name.data());
         return nullptr;
     case operators::CallStatus::InvalidParams:
         PyErr_SetString(PyExc_TypeError, error->c_str());
@@ -71,12 +73,12 @@ struct PythonArguments {
             if (value == Py_None) {
                 if (spec.required) {
                     PyErr_Format(PyExc_TypeError, "%s() requires '%s' and None means this call did not give it",
-                                 op.name.c_str(), spec.name.c_str());
+                                 operators::name_of(op.id).data(), spec.name.c_str());
                     valid = false;
                 }
             } else {
                 typename operators::Input<T>::Stored converted;
-                valid = host::read_parameter(op.name, spec, value, converted);
+                valid = host::read_parameter(op.id, spec, value, converted);
                 if (valid)
                     return operators::Input<T>::convert(converted);
             }
@@ -104,7 +106,7 @@ template <class Args> PyObject *invoke(PyObject *self, PyObject *const *values, 
         host::PythonSink written;
         operators::CallStatus status;
         const auto error = args.invoke(operators::Target::script(), written, status);
-        return finish_call(op->name.c_str(), status, error, written);
+        return finish_call(op->id, status, error, written);
     } catch (const std::exception &thrown) {
         raise_a_throw(thrown.what(), g_operator_error);
     } catch (...) {
@@ -114,10 +116,11 @@ template <class Args> PyObject *invoke(PyObject *self, PyObject *const *values, 
 }
 
 template <class Args> bool install_call(PyObject *module) {
-    const auto *op = operators::OperatorTable::instance().find(Args::operator_name);
-    static const std::string name = TextBuilder().literal("_invoke_").literal(Args::operator_name).take();
+    const operators::Operator &op = operators::OperatorTable::instance().get(Args::operator_id);
+    static const std::string name =
+        TextBuilder().literal("_invoke_").literal(operators::name_of(Args::operator_id)).take();
     static PyMethodDef method{name.c_str(), reinterpret_cast<PyCFunction>(invoke<Args>), METH_FASTCALL, nullptr};
-    auto *binding = PyCapsule_New(const_cast<operators::Operator *>(op), "mmdm.operator", nullptr);
+    auto *binding = PyCapsule_New(const_cast<operators::Operator *>(&op), "mmdm.operator", nullptr);
     if (!binding)
         return false;
     auto *function = PyCFunction_New(&method, binding);
@@ -159,9 +162,10 @@ bool attach_the_promised_names(PyObject *ops_module) {
     if (all == nullptr)
         return false;
     for (const operators::Operator &op : operators::OperatorTable::instance().operators()) {
-        if (!operators::is_a_promised_name(op.name))
+        const std::string_view name = operators::name_of(op.id);
+        if (!operators::is_a_promised_name(name))
             continue;
-        PyObject *named = PyUnicode_FromString(op.name.c_str());
+        PyObject *named = PyUnicode_FromString(name.data());
         if (named == nullptr || PyList_Append(all, named) != 0) {
             Py_XDECREF(named);
             Py_DECREF(all);

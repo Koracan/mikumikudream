@@ -87,11 +87,11 @@ std::string expectation_of(const operators::OperatorParam &spec) {
 
 void refuse_as_a_type_error(const std::string &problem) { PyErr_SetString(PyExc_TypeError, problem.c_str()); }
 
-std::string not_the_declared_type(const std::string &operator_name, const operators::OperatorParam &spec,
+std::string not_the_declared_type(operators::OperatorId operator_id, const operators::OperatorParam &spec,
                                   const std::string &what) {
     return TextBuilder()
         .literal("operator '")
-        .literal(operator_name)
+        .literal(operators::name_of(operator_id))
         .literal("': refusing: ")
         .literal(spec.name)
         .literal(" must be ")
@@ -106,11 +106,11 @@ std::string holding(const char *what, const std::string &got) {
     return TextBuilder().literal(what).literal(" holding ").literal(got).take();
 }
 
-std::string more_than_it_carries(const std::string &operator_name, const operators::OperatorParam &spec,
+std::string more_than_it_carries(operators::OperatorId operator_id, const operators::OperatorParam &spec,
                                  const char *unit, long long most, long long got) {
     return TextBuilder()
         .literal("operator '")
-        .literal(operator_name)
+        .literal(operators::name_of(operator_id))
         .literal("': refusing: ")
         .literal(spec.name)
         .literal(" carries at most ")
@@ -123,11 +123,11 @@ std::string more_than_it_carries(const std::string &operator_name, const operato
         .take();
 }
 
-std::string a_list_of_the_declared_length(const std::string &operator_name, const operators::OperatorParam &spec,
+std::string a_list_of_the_declared_length(operators::OperatorId operator_id, const operators::OperatorParam &spec,
                                           long long wanted, long long got) {
     return TextBuilder()
         .literal("operator '")
-        .literal(operator_name)
+        .literal(operators::name_of(operator_id))
         .literal("': refusing: ")
         .literal(spec.name)
         .literal(" must be a list of ")
@@ -140,10 +140,10 @@ std::string a_list_of_the_declared_length(const std::string &operator_name, cons
 
 }
 
-bool read_parameter(const std::string &operator_name, const operators::OperatorParam &spec, PyObject *value,
+bool read_parameter(operators::OperatorId operator_id, const operators::OperatorParam &spec, PyObject *value,
                     std::string_view &out) {
     if (!PyUnicode_Check(value)) {
-        refuse_as_a_type_error(not_the_declared_type(operator_name, spec, kind_name(value)));
+        refuse_as_a_type_error(not_the_declared_type(operator_id, spec, kind_name(value)));
         return false;
     }
     Py_ssize_t size = 0;
@@ -154,23 +154,23 @@ bool read_parameter(const std::string &operator_name, const operators::OperatorP
     return true;
 }
 
-bool read_parameter(const std::string &operator_name, const operators::OperatorParam &spec, PyObject *value,
+bool read_parameter(operators::OperatorId operator_id, const operators::OperatorParam &spec, PyObject *value,
                     operators::Texts &out) {
     if (!a_sequence(value)) {
-        refuse_as_a_type_error(not_the_declared_type(operator_name, spec, kind_name(value)));
+        refuse_as_a_type_error(not_the_declared_type(operator_id, spec, kind_name(value)));
         return false;
     }
     const Py_ssize_t count = length_of(value);
     if (count > static_cast<Py_ssize_t>(operators::kTextsAtMost)) {
-        refuse_as_a_type_error(more_than_it_carries(operator_name, spec, "entries",
-                                                    static_cast<long long>(operators::kTextsAtMost), count));
+        refuse_as_a_type_error(
+            more_than_it_carries(operator_id, spec, "entries", static_cast<long long>(operators::kTextsAtMost), count));
         return false;
     }
     operators::Texts texts;
     for (Py_ssize_t at = 0; at < count; ++at) {
         PyObject *item = entry_of(value, at);
         if (!PyUnicode_Check(item)) {
-            refuse_as_a_type_error(not_the_declared_type(operator_name, spec, holding("a list", kind_name(item))));
+            refuse_as_a_type_error(not_the_declared_type(operator_id, spec, holding("a list", kind_name(item))));
             return false;
         }
         Py_ssize_t size = 0;
@@ -184,15 +184,15 @@ bool read_parameter(const std::string &operator_name, const operators::OperatorP
     return true;
 }
 
-bool read_parameter(const std::string &operator_name, const operators::OperatorParam &spec, PyObject *value,
+bool read_parameter(operators::OperatorId operator_id, const operators::OperatorParam &spec, PyObject *value,
                     operators::TextGroups &out) {
     if (!a_sequence(value)) {
-        refuse_as_a_type_error(not_the_declared_type(operator_name, spec, kind_name(value)));
+        refuse_as_a_type_error(not_the_declared_type(operator_id, spec, kind_name(value)));
         return false;
     }
     const Py_ssize_t groups = length_of(value);
     if (groups > static_cast<Py_ssize_t>(operators::kGroupsAtMost)) {
-        refuse_as_a_type_error(more_than_it_carries(operator_name, spec, "groups",
+        refuse_as_a_type_error(more_than_it_carries(operator_id, spec, "groups",
                                                     static_cast<long long>(operators::kGroupsAtMost), groups));
         return false;
     }
@@ -201,14 +201,14 @@ bool read_parameter(const std::string &operator_name, const operators::OperatorP
     for (Py_ssize_t group = 0; group < groups; ++group) {
         PyObject *one = entry_of(value, group);
         if (!a_sequence(one)) {
-            refuse_as_a_type_error(not_the_declared_type(operator_name, spec, holding("a list", kind_name(one))));
+            refuse_as_a_type_error(not_the_declared_type(operator_id, spec, holding("a list", kind_name(one))));
             return false;
         }
         const Py_ssize_t count = length_of(one);
         if (count == 0) {
             refuse_as_a_type_error(TextBuilder()
                                        .literal("operator '")
-                                       .literal(operator_name)
+                                       .literal(operators::name_of(operator_id))
                                        .literal("': refusing: ")
                                        .literal(spec.name)
                                        .literal(" carries a group that names no bone (group ")
@@ -219,7 +219,7 @@ bool read_parameter(const std::string &operator_name, const operators::OperatorP
         }
         const std::size_t over_all_groups = at_name + static_cast<std::size_t>(count);
         if (over_all_groups > operators::kGroupNamesAtMost) {
-            refuse_as_a_type_error(more_than_it_carries(operator_name, spec, "names over all its groups",
+            refuse_as_a_type_error(more_than_it_carries(operator_id, spec, "names over all its groups",
                                                         static_cast<long long>(operators::kGroupNamesAtMost),
                                                         static_cast<long long>(over_all_groups)));
             return false;
@@ -227,7 +227,7 @@ bool read_parameter(const std::string &operator_name, const operators::OperatorP
         for (Py_ssize_t at = 0; at < count; ++at) {
             PyObject *name = entry_of(one, at);
             if (!PyUnicode_Check(name)) {
-                refuse_as_a_type_error(not_the_declared_type(operator_name, spec, holding("a group", kind_name(name))));
+                refuse_as_a_type_error(not_the_declared_type(operator_id, spec, holding("a group", kind_name(name))));
                 return false;
             }
             Py_ssize_t size = 0;
@@ -245,10 +245,10 @@ bool read_parameter(const std::string &operator_name, const operators::OperatorP
     return true;
 }
 
-bool read_parameter(const std::string &operator_name, const operators::OperatorParam &spec, PyObject *value,
+bool read_parameter(operators::OperatorId operator_id, const operators::OperatorParam &spec, PyObject *value,
                     long long &out) {
     if (!PyLong_Check(value) || PyBool_Check(value)) {
-        refuse_as_a_type_error(not_the_declared_type(operator_name, spec, kind_name(value)));
+        refuse_as_a_type_error(not_the_declared_type(operator_id, spec, kind_name(value)));
         return false;
     }
     const long long whole = PyLong_AsLongLong(value);
@@ -258,10 +258,10 @@ bool read_parameter(const std::string &operator_name, const operators::OperatorP
     return true;
 }
 
-bool read_parameter(const std::string &operator_name, const operators::OperatorParam &spec, PyObject *value,
+bool read_parameter(operators::OperatorId operator_id, const operators::OperatorParam &spec, PyObject *value,
                     double &out) {
     if (!is_a_number_value(value)) {
-        refuse_as_a_type_error(not_the_declared_type(operator_name, spec, kind_name(value)));
+        refuse_as_a_type_error(not_the_declared_type(operator_id, spec, kind_name(value)));
         return false;
     }
     const double number = a_number(value);
@@ -271,33 +271,33 @@ bool read_parameter(const std::string &operator_name, const operators::OperatorP
     return true;
 }
 
-bool read_parameter(const std::string &operator_name, const operators::OperatorParam &spec, PyObject *value,
+bool read_parameter(operators::OperatorId operator_id, const operators::OperatorParam &spec, PyObject *value,
                     bool &out) {
     if (!PyBool_Check(value)) {
-        refuse_as_a_type_error(not_the_declared_type(operator_name, spec, kind_name(value)));
+        refuse_as_a_type_error(not_the_declared_type(operator_id, spec, kind_name(value)));
         return false;
     }
     out = value == Py_True;
     return true;
 }
 
-bool read_parameter(const std::string &operator_name, const operators::OperatorParam &spec, PyObject *value,
+bool read_parameter(operators::OperatorId operator_id, const operators::OperatorParam &spec, PyObject *value,
                     operators::Numbers &out) {
     if (!a_sequence(value)) {
-        refuse_as_a_type_error(not_the_declared_type(operator_name, spec, kind_name(value)));
+        refuse_as_a_type_error(not_the_declared_type(operator_id, spec, kind_name(value)));
         return false;
     }
     const Py_ssize_t count = length_of(value);
     if ((spec.count != 0 && count != spec.count) || count > 4) {
         refuse_as_a_type_error(
-            a_list_of_the_declared_length(operator_name, spec, spec.count == 0 ? 4 : spec.count, count));
+            a_list_of_the_declared_length(operator_id, spec, spec.count == 0 ? 4 : spec.count, count));
         return false;
     }
     operators::Numbers numbers;
     for (Py_ssize_t at = 0; at < count; ++at) {
         PyObject *item = entry_of(value, at);
         if (!is_a_number_value(item)) {
-            refuse_as_a_type_error(not_the_declared_type(operator_name, spec, holding("a list", kind_name(item))));
+            refuse_as_a_type_error(not_the_declared_type(operator_id, spec, holding("a list", kind_name(item))));
             return false;
         }
         numbers.value[static_cast<std::size_t>(at)] = a_number(item);
@@ -309,10 +309,10 @@ bool read_parameter(const std::string &operator_name, const operators::OperatorP
     return true;
 }
 
-bool read_parameter(const std::string &operator_name, const operators::OperatorParam &spec, PyObject *value,
+bool read_parameter(operators::OperatorId operator_id, const operators::OperatorParam &spec, PyObject *value,
                     operators::ChannelCurves &out) {
     if (!PyDict_Check(value)) {
-        refuse_as_a_type_error(not_the_declared_type(operator_name, spec, kind_name(value)));
+        refuse_as_a_type_error(not_the_declared_type(operator_id, spec, kind_name(value)));
         return false;
     }
     const auto &channels = spec.values;
@@ -324,7 +324,7 @@ bool read_parameter(const std::string &operator_name, const operators::OperatorP
         if (!PyUnicode_Check(channel_key)) {
             refuse_as_a_type_error(TextBuilder()
                                        .literal("operator '")
-                                       .literal(operator_name)
+                                       .literal(operators::name_of(operator_id))
                                        .literal("': refusing: ")
                                        .literal(spec.name)
                                        .literal(" is a map whose channel names are str (got ")
@@ -343,7 +343,7 @@ bool read_parameter(const std::string &operator_name, const operators::OperatorP
         if (found == channels.end() || slot >= operators::kChannelCurvesAtMost) {
             refuse_as_a_type_error(TextBuilder()
                                        .literal("operator '")
-                                       .literal(operator_name)
+                                       .literal(operators::name_of(operator_id))
                                        .literal("': refusing: ")
                                        .literal(spec.name)
                                        .literal(" has no channel '")
@@ -361,7 +361,7 @@ bool read_parameter(const std::string &operator_name, const operators::OperatorP
         if (count != static_cast<Py_ssize_t>(operators::kCurveNumbers)) {
             TextBuilder why;
             why.literal("operator '")
-                .literal(operator_name)
+                .literal(operators::name_of(operator_id))
                 .literal("': refusing: ")
                 .literal(spec.name)
                 .literal(" channel '")
@@ -380,7 +380,7 @@ bool read_parameter(const std::string &operator_name, const operators::OperatorP
             if (!is_a_number_value(item)) {
                 refuse_as_a_type_error(TextBuilder()
                                            .literal("operator '")
-                                           .literal(operator_name)
+                                           .literal(operators::name_of(operator_id))
                                            .literal("': refusing: ")
                                            .literal(spec.name)
                                            .literal(" channel '")
@@ -402,15 +402,15 @@ bool read_parameter(const std::string &operator_name, const operators::OperatorP
     return true;
 }
 
-bool read_parameter(const std::string &operator_name, const operators::OperatorParam &spec, PyObject *value,
+bool read_parameter(operators::OperatorId operator_id, const operators::OperatorParam &spec, PyObject *value,
                     operators::PoseGroups &out) {
     if (!a_sequence(value)) {
-        refuse_as_a_type_error(not_the_declared_type(operator_name, spec, kind_name(value)));
+        refuse_as_a_type_error(not_the_declared_type(operator_id, spec, kind_name(value)));
         return false;
     }
     const Py_ssize_t groups = length_of(value);
     if (groups > static_cast<Py_ssize_t>(operators::kPoseGroupsAtMost)) {
-        refuse_as_a_type_error(more_than_it_carries(operator_name, spec, "candidates",
+        refuse_as_a_type_error(more_than_it_carries(operator_id, spec, "candidates",
                                                     static_cast<long long>(operators::kPoseGroupsAtMost), groups));
         return false;
     }
@@ -419,12 +419,12 @@ bool read_parameter(const std::string &operator_name, const operators::OperatorP
     for (Py_ssize_t group = 0; group < groups; ++group) {
         PyObject *one = entry_of(value, group);
         if (!PyDict_Check(one)) {
-            refuse_as_a_type_error(not_the_declared_type(operator_name, spec, holding("a list", kind_name(one))));
+            refuse_as_a_type_error(not_the_declared_type(operator_id, spec, holding("a list", kind_name(one))));
             return false;
         }
         const std::size_t over_all_candidates = at_turn + static_cast<std::size_t>(PyDict_GET_SIZE(one));
         if (over_all_candidates > operators::kPoseTurnsAtMost) {
-            refuse_as_a_type_error(more_than_it_carries(operator_name, spec, "bone turns over all its candidates",
+            refuse_as_a_type_error(more_than_it_carries(operator_id, spec, "bone turns over all its candidates",
                                                         static_cast<long long>(operators::kPoseTurnsAtMost),
                                                         static_cast<long long>(over_all_candidates)));
             return false;
@@ -436,7 +436,7 @@ bool read_parameter(const std::string &operator_name, const operators::OperatorP
             if (!PyUnicode_Check(bone)) {
                 refuse_as_a_type_error(TextBuilder()
                                            .literal("operator '")
-                                           .literal(operator_name)
+                                           .literal(operators::name_of(operator_id))
                                            .literal("': refusing: ")
                                            .literal(spec.name)
                                            .literal(" carries a candidate whose bone name is not text (got ")
@@ -454,7 +454,7 @@ bool read_parameter(const std::string &operator_name, const operators::OperatorP
             if (cells != kAQuaternionCarries) {
                 TextBuilder why;
                 why.literal("operator '")
-                    .literal(operator_name)
+                    .literal(operators::name_of(operator_id))
                     .literal("': refusing: ")
                     .literal(spec.name)
                     .literal(" carries a bone whose rotation is not four numbers (got ")
@@ -471,7 +471,7 @@ bool read_parameter(const std::string &operator_name, const operators::OperatorP
                 if (!is_a_number_value(item)) {
                     refuse_as_a_type_error(TextBuilder()
                                                .literal("operator '")
-                                               .literal(operator_name)
+                                               .literal(operators::name_of(operator_id))
                                                .literal("': refusing: ")
                                                .literal(spec.name)
                                                .literal(" carries a bone whose rotation is not four numbers"

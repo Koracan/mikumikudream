@@ -10,6 +10,7 @@
 
 #include <memory>
 #include <string>
+#include <string_view>
 
 namespace mmdm {
 namespace host {
@@ -37,7 +38,7 @@ class CheckpointOnClose final : public operators::OperatorCallListener {
     void note_scope_closed(const operators::OperatorScopeReport &scope) override;
 
   private:
-    void push(const std::string &label);
+    void push(std::string_view label);
 
     SessionHost &host_;
 };

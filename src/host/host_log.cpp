@@ -8,14 +8,15 @@ namespace mmdm {
 namespace host {
 namespace {
 
-constexpr std::string_view kMilestones[] = {
-    "new_project", "open_project", "open_motion",   "open_camera",
-    "add_model",   "save_project", "export_camera", "export_baked_vmd",
+constexpr operators::OperatorId kMilestones[] = {
+    operators::OperatorId::new_project,   operators::OperatorId::open_project,     operators::OperatorId::open_motion,
+    operators::OperatorId::open_camera,   operators::OperatorId::add_model,        operators::OperatorId::save_project,
+    operators::OperatorId::export_camera, operators::OperatorId::export_baked_vmd,
 };
 
-bool is_milestone(const std::string &name) {
-    for (const std::string_view milestone : kMilestones) {
-        if (milestone == name)
+bool is_milestone(operators::OperatorId id) {
+    for (const operators::OperatorId milestone : kMilestones) {
+        if (milestone == id)
             return true;
     }
     return false;
@@ -47,24 +48,24 @@ HostObserver::~HostObserver() {
     operators::OperatorDoor::instance().stop_listening(*this);
 }
 
-bool HostObserver::reads_call(const std::string &name, const operators::Writes &, operators::CallStatus, int) const {
-    return is_milestone(name);
+bool HostObserver::reads_call(operators::OperatorId id, const operators::Writes &, operators::CallStatus, int) const {
+    return is_milestone(id);
 }
 
 bool HostObserver::reads_failures() const { return true; }
 
 void HostObserver::note_call(const operators::OperatorCallEvent &call) {
     if (call.error) {
-        ProcessLog::instance().note_operator_failed(call.name, call.error->empty() ? std::string_view()
-                                                                                   : std::string_view(*call.error));
+        const std::string_view problem = call.error->empty() ? std::string_view() : std::string_view(*call.error);
+        ProcessLog::instance().note_operator_failed(operators::name_of(call.id), problem);
         return;
     }
     if (call.status != operators::CallStatus::Ran) {
-        ProcessLog::instance().note_operator_refused(call.name, refusal_of(call.status));
+        ProcessLog::instance().note_operator_refused(operators::name_of(call.id), refusal_of(call.status));
         return;
     }
-    if (is_milestone(call.name))
-        ProcessLog::instance().note_milestone(call.name);
+    if (is_milestone(call.id))
+        ProcessLog::instance().note_milestone(operators::name_of(call.id));
 }
 
 void HostObserver::note_scope_closed(const operators::OperatorScopeReport &scope) {
