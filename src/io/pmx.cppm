@@ -2,6 +2,7 @@ module;
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -340,7 +341,7 @@ struct LoadStats {
 
 //   The identity of a file as it stands on disk right now: the path, how many bytes it holds, and when it was
 //   written. A cache keyed on this answers "the same file" without reading a digest of the content.
-bool asset_key_of(const std::string &path, AssetKey *key, std::string *error);
+std::expected<AssetKey, std::string> asset_key_of(const std::string &path);
 
 //   Parse one file into the immutable half. The key is the caller's: the caller already had to recognise the
 //   file before it could decide to parse it, so the key is computed once, at that door.

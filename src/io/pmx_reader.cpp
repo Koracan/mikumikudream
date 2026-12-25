@@ -7,6 +7,7 @@ module;
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <expected>
 #include <filesystem>
 #include <string>
 #include <system_error>
@@ -1127,7 +1128,7 @@ bool load_model_asset(const AssetKey &key, ModelAsset &out, std::string &error, 
     return true;
 }
 
-bool asset_key_of(const std::string &path, AssetKey *key, std::string *error) {
+std::expected<AssetKey, std::string> asset_key_of(const std::string &path) {
     AssetKey wanted;
     //   One file named two ways is one file: the key carries the absolute, lexically normal path, and a model's record
     //   (which holds this very path, and is looked up by it) does not answer differently from another directory.
@@ -1135,53 +1136,42 @@ bool asset_key_of(const std::string &path, AssetKey *key, std::string *error) {
     const std::filesystem::path walked = from_utf8(path);
     const std::filesystem::path absolute = std::filesystem::absolute(walked, here_problem);
     if (here_problem) {
-        if (error != nullptr)
-            *error = TextBuilder()
-                         .literal(" cannot resolve '")
-                         .literal(path)
-                         .literal("': ")
-                         .literal(here_problem.message())
-                         .take();
-        return false;
+        return std::unexpected(TextBuilder()
+                                   .literal(" cannot resolve '")
+                                   .literal(path)
+                                   .literal("': ")
+                                   .literal(here_problem.message())
+                                   .take());
     }
     wanted.path = to_utf8(absolute.lexically_normal().make_preferred());
     std::error_code status;
     const std::filesystem::path on_disk = from_utf8(wanted.path);
     const std::uintmax_t size = std::filesystem::file_size(on_disk, status);
     if (status) {
-        if (error != nullptr)
-            *error = TextBuilder()
-                         .literal(" cannot measure '")
-                         .literal(path)
-                         .literal("': ")
-                         .literal(status.message())
-                         .take();
-        return false;
+        return std::unexpected(
+            TextBuilder().literal(" cannot measure '").literal(path).literal("': ").literal(status.message()).take());
     }
     const std::filesystem::file_time_type written = std::filesystem::last_write_time(on_disk, status);
     if (status) {
-        if (error != nullptr)
-            *error = TextBuilder()
-                         .literal(" cannot read when '")
-                         .literal(path)
-                         .literal("' was written: ")
-                         .literal(status.message())
-                         .take();
-        return false;
+        return std::unexpected(TextBuilder()
+                                   .literal(" cannot read when '")
+                                   .literal(path)
+                                   .literal("' was written: ")
+                                   .literal(status.message())
+                                   .take());
     }
     wanted.size = size;
     wanted.modified = written.time_since_epoch().count();
-    if (key != nullptr)
-        *key = std::move(wanted);
-    return true;
+    return wanted;
 }
 
 bool load_model_file(const std::string &path, ModelAsset &out, std::string &error, LoadStats *stats) {
-    AssetKey key;
-    if (!asset_key_of(path, &key, &error)) {
+    auto key = asset_key_of(path);
+    if (!key) {
+        error = std::move(key.error());
         return false;
     }
-    if (!load_model_asset(key, out, error, stats)) {
+    if (!load_model_asset(*key, out, error, stats)) {
         return false;
     }
     return true;

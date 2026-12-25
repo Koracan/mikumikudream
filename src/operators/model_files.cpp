@@ -2,6 +2,8 @@ module;
 
 #include <string>
 #include <memory>
+#include <expected>
+#include <utility>
 
 module mmdm.operator_gizmo;
 
@@ -16,14 +18,17 @@ namespace operators {
 
 ModelFileRead model_a_file_holds(const ModelFileCells &cells) {
     ModelFileRead read;
-    AssetKey key;
-    std::string asset_error;
-    if (asset_key_of(cells.path, &key, &asset_error))
-        read.asset = derived_store().assets.asset_for(key, &asset_error, nullptr);
-    if (read.asset == nullptr) {
-        read.problem = asset_error;
+    auto key = asset_key_of(cells.path);
+    if (!key) {
+        read.problem = std::move(key.error());
         return read;
     }
+    auto asset = derived_store().assets.asset_for(*key, nullptr);
+    if (!asset) {
+        read.problem = std::move(asset.error());
+        return read;
+    }
+    read.asset = std::move(*asset);
     read.model = Model(0, cells.motion, ModelRecord(read.asset->key.path, cells.reference));
     return read;
 }
