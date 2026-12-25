@@ -175,8 +175,11 @@ def entry_env(repo, extra_env=None):
     env["MMDM_BUILD_DIR"] = os.path.join(repo, "build")
     env["MMDM_CMAKE"] = fake_program.path(os.path.join(repo, "bin"), "cmake")
     env["MMDM_NINJA"] = os.path.join(repo, "bin", FAKE_NINJA_NAME)
+    suffix = ".exe" if IS_WINDOWS else ""
+    env["MMDM_CLANG"] = os.path.join(repo, "bin", "clang" + suffix)
+    env["MMDM_CLANGXX"] = os.path.join(repo, "bin", "clang++" + suffix)
     if IS_WINDOWS:
-        # These two only exist on Windows: on POSIX toolchain() resolves cmake and ninja and nothing else.
+        # The MSVC roots only exist on Windows.
         env["MMDM_MSVC_ROOT"] = os.path.join(repo, "toolchain", "msvc")
         env["MMDM_WINSDK_ROOT"] = os.path.join(repo, "toolchain", "sdk")
     env["MMDM_PYTHON_ROOT"] = PYTHON_PREFIX

@@ -110,14 +110,9 @@ def normalise_value(value):
     return os.path.normcase(value.strip().strip('"').replace("/", "\\"))
 
 
-def cached_equals(name, stored, requested):
-    """缓存值是不是这次请求的那一个；编译器按名字此刻指向的真程序比。"""
-    if normalise_value(stored) == normalise_value(requested):
-        return True
-    if name in COMPILER_DEFINES and requested and "\\" not in requested and "/" not in requested:
-        found = cmake_driver.resolve_executable(requested)
-        return bool(found) and normalise_value(found) == normalise_value(stored)
-    return False
+def cached_equals(stored, requested):
+    """缓存值是不是这次请求的那一个。"""
+    return normalise_value(stored) == normalise_value(requested)
 
 
 #: CMake 的编译器探测产物：它 set() 下来的值用普通变量压过缓存里的同名 -D，链接规则照它写。
@@ -156,7 +151,7 @@ def detection_moved(build_dir, argv):
     """-> [NAME]：探测产物记的工具不是这一份；CMake 一直照它写链接规则，所以它必须先消失。"""
     detected = detected_values(build_dir)
     return [name for name, value in requested_defines(argv)
-            if name in detected and not cached_equals(name, detected[name], value)]
+            if name in detected and not cached_equals(detected[name], value)]
 
 
 def old_compilers(build_dir, argv):
@@ -167,7 +162,7 @@ def old_compilers(build_dir, argv):
     for name, value in requested_defines(argv):
         if name not in COMPILER_DEFINES:
             continue
-        if any(not cached_equals(name, recorded, value)
+        if any(not cached_equals(recorded, value)
                for recorded in (detected.get(name), stored.get(name))
                if recorded is not None):
             changed.append(name)
@@ -225,7 +220,7 @@ def configure_reasons(build_dir, argv, extra):
         recorded = detected.get(name, stored.get(name))
         if recorded is None:
             return "%s is not in the cache yet" % name
-        if not cached_equals(name, recorded, value):
+        if not cached_equals(recorded, value):
             return "%s differs (CMake holds %r, this run %r)" % (name, recorded, value)
     return None
 
@@ -437,10 +432,6 @@ def main(argv):
         toolchain = cmake_driver.toolchain()
     except cmake_driver.ToolchainMissing as exc:
         fail(str(exc))
-        return EXIT_TOOLCHAIN
-    ok, detail = toolchain.compiler_present()
-    if not ok:
-        fail("the compiler is not on PATH: %s" % detail)
         return EXIT_TOOLCHAIN
     warning = compiler_version_note(toolchain.compiler, declared_clang_version(root))
     if warning:

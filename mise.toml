@@ -11,9 +11,11 @@ ninja = "1.13.2"
 python = "3.14"
 
 [env]
-# 工具链：cmake 与 ninja 从 [tools] 来，这两个只是显式覆盖。
+# 工具链：cmake、ninja、clang/clang++ 从 [tools] 来，这些只是显式覆盖。
 MMDM_CMAKE = "${MMDM_CMAKE:-}"
 MMDM_NINJA = "${MMDM_NINJA:-}"
+MMDM_CLANG = "${MMDM_CLANG:-}"
+MMDM_CLANGXX = "${MMDM_CLANGXX:-}"
 
 # MSVC 工具目录与 Windows SDK 根：留空 = 由 vswhere 与注册表解析；设了 = 指另一份。
 MMDM_MSVC_ROOT = "${MMDM_MSVC_ROOT:-}"

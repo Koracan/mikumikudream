@@ -209,14 +209,15 @@ def resolve(mode, root, cache_dir="", tool="", portable=False, environ=None):
     if chosen == OFF:
         return Selection(OFF, note="%s=%s" % (MODE_ENV, OFF))
 
-    launcher = tool or cmake_driver.resolve_executable(SCCACHE, env) or ""
+    declared = tool.strip() if tool else ""
+    launcher = os.path.abspath(declared) if declared else cmake_driver.mise_which(SCCACHE, env)
     if not launcher:
-        message = ("sccache is not on disk: %s is empty and nothing named sccache is on PATH"
-                   " (mise [tools]; run mise install)" % TOOL_ENV)
+        message = ("sccache is not on disk: %s is empty and `mise which sccache` gave nothing"
+                   " (mise [tools]; run mise install, or set %s)" % (TOOL_ENV, TOOL_ENV))
         if chosen == SCCACHE:
             raise CompilerCacheRefused("%s=%s but %s" % (MODE_ENV, SCCACHE, message))
-        return Selection(OFF, note="no sccache on PATH (run mise install), so this build"
-                        " compiles without one")
+        return Selection(OFF, note="no sccache from mise which (run mise install or set %s), so this"
+                        " build compiles without one" % TOOL_ENV)
     if not os.path.isfile(launcher):
         raise CompilerCacheRefused("%s=%s is not a file" % (TOOL_ENV, launcher))
 

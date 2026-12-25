@@ -6,7 +6,7 @@ Windows 和 Linux 的开发构建都通过 CMake 的 C、C++ compiler launcher �
 |---|---|---|
 | `MMDM_COMPILER_CACHE` | `auto` | `auto` 找不到工具就跳过；`sccache` 要求可用；`off` 禁用 |
 | `MMDM_SCCACHE_DIR` | 机器缓存下的 `sccache` | 本地缓存目录 |
-| `MMDM_SCCACHE` | 从 PATH 查找（跳过 mise shim） | sccache 可执行文件 |
+| `MMDM_SCCACHE` | 入口向 `mise which sccache` 解析 | sccache 可执行文件 |
 
 `SCCACHE_BASEDIRS_GIT_ROOT=true` 让不同工作树共享对象缓存，预处理缓存仍按工作树隔离。新树首次构建即使命中也会运行预处理。Ninja 从 Clang 的原生 depfile 读取本树依赖。
 
@@ -16,4 +16,4 @@ Windows 和 Linux 在 mise 环境中使用不同的 `SCCACHE_SERVER_PORT`，避�
 
 读取统计前先尝试独占绑定 `127.0.0.1` 上配置的端口（默认 4226）：绑定成功即没有服务在监听，直接按零请求处理，不为此启动 sccache；端口被占用、配置非法或设了 `SCCACHE_SERVER_UDS` 时照常向 sccache 查询。服务若在本次构建中启动，前后读数之差就是本次请求数。
 
-`mise exec -- sccache --show-stats` 查看服务进程统计。缓存目录由服务启动时的环境决定；切换目录前先用 `mise exec -- sccache --stop-server` 停止旧服务。
+用 `mise which sccache` 给出的绝对路径加 `--show-stats` 查看服务进程统计。缓存目录由服务启动时的环境决定；切换目录前先用同一路径加 `--stop-server` 停止旧服务。

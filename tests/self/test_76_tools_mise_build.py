@@ -120,8 +120,11 @@ def build_env(repo, extra_env=None):
     env["MMDM_BUILD_DIR"] = os.path.join(repo, "build")
     env["MMDM_CMAKE"] = fake_program.path(os.path.join(repo, "bin"), "cmake")
     env["MMDM_NINJA"] = os.path.join(repo, "bin", FAKE_NINJA_NAME)
+    suffix = ".exe" if IS_WINDOWS else ""
+    env["MMDM_CLANG"] = os.path.join(repo, "bin", "clang" + suffix)
+    env["MMDM_CLANGXX"] = os.path.join(repo, "bin", "clang++" + suffix)
     if IS_WINDOWS:
-        # These two only exist on Windows: on POSIX toolchain() resolves cmake and ninja and nothing else.
+        # The MSVC roots only exist on Windows.
         env["MMDM_MSVC_ROOT"] = os.path.join(repo, "toolchain", "msvc")
         env["MMDM_WINSDK_ROOT"] = os.path.join(repo, "toolchain", "sdk")
     env["MMDM_PYTHON_ROOT"] = PYTHON_PREFIX
@@ -335,8 +338,7 @@ class BuildEntryPointAutoQtTest(unittest.TestCase):
 
 @unittest.skipUnless(
     os.name == "nt",
-    "the roots and tools these cases leave out are Win32 facts: on POSIX cmake_driver.toolchain() resolves"
-    " cmake and ninja only, so there is no such value to be missing")
+    "the MSVC roots and tools these cases leave out are Win32 facts")
 class ToolchainValueMissingTest(unittest.TestCase):
     """Windows 工具链的根或工具缺一个：在 configure 之前点名失败，退出码是工具链那个码。"""
 

@@ -1,13 +1,12 @@
-"""工具链路径的唯一实现：cmake / ninja / clang / clang++，以及 Windows 的 MSVC 与 SDK 根，每次 configure 当场解析。
+"""工具链路径的唯一实现：cmake / ninja / clang / clang++，以及 Windows 的 MSVC 与 SDK 根，入口解析一次。
 
-两个平台都用 GNU 前端的 clang/clang++；Windows 从 VCToolsInstallDir、LIB 与补进 PATH 的工具目录找 MSVC
-头文件与工具，SDK 从注册表认；CMake 由 PATH 上的 lld-link 与 llvm-ar 链接和归档。
-configure 前把根与工具解析出来，缺一个就点名失败。
+两个平台都用 GNU 前端的 clang/clang++；Windows 从 VCToolsInstallDir、LIB 找 MSVC 头文件与工具，
+SDK 从注册表认。configure 前把根与工具解析出来，缺一个就点名失败。
 
-解析顺序：PATH、显式覆盖、VS 自带兜底。configure 与 build 仍是两个进程、两个退出码。
+工具只有两种来源：显式覆盖，或入口向 `mise which` 问一次；之后全程使用绝对路径，不再查 PATH。
+configure 与 build 仍是两个进程、两个退出码。
 """
 import os
-import shutil
 import subprocess
 
 try:
@@ -15,17 +14,14 @@ try:
 except ImportError:
     winreg = None
 
-#: 只有 PATH 与显式覆盖都找不到时才用的兜底。
-VS_ROOT = r"C:\Program Files\Microsoft Visual Studio\18\Community"
-_CMAKE_ROOT = VS_ROOT + r"\Common7\IDE\CommonExtensions\Microsoft\CMake"
+CLANG = "clang"
+CLANGXX = "clang++"
 
-DEFAULTS = {
-    "cmake": _CMAKE_ROOT + r"\CMake\bin\cmake.exe",
-    "ninja": _CMAKE_ROOT + r"\Ninja\ninja.exe",
-}
 ENV_NAMES = {
     "cmake": "MMDM_CMAKE",
     "ninja": "MMDM_NINJA",
+    CLANG: "MMDM_CLANG",
+    CLANGXX: "MMDM_CLANGXX",
     "msvc_root": "MMDM_MSVC_ROOT",
     "winsdk_root": "MMDM_WINSDK_ROOT",
 }
@@ -33,9 +29,6 @@ ENV_NAMES = {
 #: VS Installer 的固定落点，不在 PATH 上。
 VSWHERE = r"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe"
 VSWHERE_COMPONENT = "Microsoft.VisualStudio.Component.VC.Tools.x86.x64"
-
-CLANG = "clang"
-CLANGXX = "clang++"
 
 
 class ToolchainMissing(Exception):
@@ -208,97 +201,34 @@ def _winsdk_root_and_version(env):
         % (" / ".join(source for _root, source in candidates), ENV_NAMES["winsdk_root"]))
 
 
-def _resolve_tool(label, env):
-    declared = env.get(ENV_NAMES[label], "")
-    if declared:
-        if os.path.isfile(declared):
-            return declared
-        raise ToolchainMissing(
-            label, declared,
-            "it is not a file; put %s on PATH or point %s at one" % (label, ENV_NAMES[label]))
-    found = resolve_executable(label, env)
-    if found:
-        return found
-    fallback = DEFAULTS.get(label, "")
-    if fallback and os.path.isfile(fallback):
-        return fallback
-    raise ToolchainMissing(
-        label, fallback or label,
-        "put mise's %s on PATH ([tools] in mise.toml), or set %s"
-        % (label, ENV_NAMES[label]))
-
-
-def _same_file(first, second):
+def mise_which(name, env=None):
+    """Ask mise once for one executable; returns its absolute path or an empty string."""
+    env = os.environ if env is None else env
     try:
-        return os.path.samefile(first, second)
-    except OSError:
-        return False
-
-
-def _same_bytes(first, second):
-    try:
-        if os.path.getsize(first) != os.path.getsize(second):
-            return False
-        with open(first, "rb") as left, open(second, "rb") as right:
-            while True:
-                chunk = left.read(1 << 16)
-                if not chunk:
-                    return True
-                if chunk != right.read(1 << 16):
-                    return False
-    except OSError:
-        return False
-
-
-def _is_mise_shim(path, mise):
-    if not path or not mise:
-        return False
-    if os.path.normcase(os.path.abspath(path)) == os.path.normcase(os.path.abspath(mise)):
-        return False
-    if _same_file(path, mise):
-        return True
-    launcher = os.path.join(os.path.dirname(mise),
-                            "mise-shim.exe" if os.name == "nt" else "mise-shim")
-    return _same_file(path, launcher) or _same_bytes(path, launcher)
-
-
-def _mise_which(name, mise, env):
-    if not mise:
-        return ""
-    try:
-        proc = subprocess.run([mise, "which", name], env=dict(env), capture_output=True,
+        proc = subprocess.run(["mise", "which", name], env=dict(env), capture_output=True,
                               text=True, encoding="utf-8", errors="replace")
     except OSError:
         return ""
     if proc.returncode != 0:
         return ""
     lines = [line.strip() for line in (proc.stdout or "").splitlines() if line.strip()]
-    return lines[-1] if lines else ""
+    return os.path.abspath(lines[-1]) if lines else ""
 
 
-def _next_non_shim(name, env, mise):
-    for directory in (env.get("PATH", "") or "").split(os.pathsep):
-        if not directory:
-            continue
-        found = shutil.which(name, path=directory)
-        if found and not _is_mise_shim(found, mise):
-            return found
-    return ""
-
-
-def resolve_executable(name, env=None):
-    """Resolve one executable past mise shims."""
-    env = os.environ if env is None else env
-    found = shutil.which(name, path=env.get("PATH", ""))
-    if not found:
-        return ""
-    mise = shutil.which("mise", path=env.get("PATH", ""))
-    if not _is_mise_shim(found, mise):
+def _resolve_tool(label, env):
+    override = ENV_NAMES[label]
+    declared = env.get(override, "")
+    if declared:
+        if os.path.isfile(declared):
+            return os.path.abspath(declared)
+        raise ToolchainMissing(
+            label, declared, "it is not a file; point %s at an executable" % override)
+    found = mise_which(label, env)
+    if found and os.path.isfile(found):
         return found
-    resolved = _mise_which(name, mise, env)
-    if resolved and os.path.isfile(resolved) and not _is_mise_shim(resolved, mise):
-        return resolved
-    return _next_non_shim(name, env, mise)
+    raise ToolchainMissing(
+        label, label,
+        "mise which %s found nothing; run mise install or set %s" % (label, override))
 
 
 class Toolchain:
@@ -306,10 +236,10 @@ class Toolchain:
                  compilers=None, environ=None):
         self.cmake = cmake
         self.ninja = ninja
-        self.compiler = compiler
         self.compilers = dict(compilers or {})
         if compiler and CLANGXX not in self.compilers:
             self.compilers[CLANGXX] = compiler
+        self.compiler = compiler or self.compilers.get(CLANGXX, "")
         self.msvc_root = msvc_root
         self.winsdk_root = winsdk_root
         self.winsdk_version = winsdk_version
@@ -325,25 +255,12 @@ class Toolchain:
         self._environment = None
 
     def environment(self):
-        """Directories of the resolved tools lead PATH so a shim cannot shadow them again."""
+        """Inherited environment plus the Windows MSVC variables; tools are always passed by absolute path."""
         if self._environment is None:
             environment = dict(self._environ)
             if os.name == "nt":
                 environment["VCToolsInstallDir"] = self.msvc_root + os.sep
                 environment["LIB"] = ";".join(self.lib_dirs())
-            tool_paths = [self.cmake, self.ninja, self.compilers.get(CLANG, ""),
-                          self.compilers.get(CLANGXX, ""), self.values.get("link", ""),
-                          self.values.get("rc", "")]
-            tool_dirs = []
-            for path in tool_paths:
-                if not path:
-                    continue
-                directory = os.path.dirname(path)
-                if directory and directory not in tool_dirs:
-                    tool_dirs.append(directory)
-            existing = environment.get("PATH", "")
-            environment["PATH"] = os.pathsep.join(
-                tool_dirs + ([existing] if existing else []))
             self._environment = environment
         return self._environment
 
@@ -360,8 +277,8 @@ class Toolchain:
         路径用 / 拼：CMake 写 set() 不转义反斜杠，反斜杠在它生成的 .cmake 里是非法转义。
         """
         args = [
-            "-DCMAKE_C_COMPILER=" + _cmake_path(self.compilers.get(CLANG) or CLANG),
-            "-DCMAKE_CXX_COMPILER=" + _cmake_path(self.compilers.get(CLANGXX) or CLANGXX),
+            "-DCMAKE_C_COMPILER=" + _cmake_path(self.compilers[CLANG]),
+            "-DCMAKE_CXX_COMPILER=" + _cmake_path(self.compilers[CLANGXX]),
         ]
         if os.name != "nt":
             return args
@@ -396,18 +313,6 @@ class Toolchain:
             proc.returncode -= 0x100000000
         return proc
 
-    def compiler_present(self):
-        """-> (在不在, 判词)；两个平台都看 PATH 上的 clang 与 clang++。"""
-        found = {}
-        for name in (CLANG, CLANGXX):
-            found[name] = self.compilers.get(name) or resolve_executable(name, self._environ)
-            if not found[name]:
-                return False, ("no %s on PATH (the compiler pair is %s / %s)"
-                               % (name, CLANG, CLANGXX))
-        self.compilers.update(found)
-        self.compiler = found[CLANGXX]
-        return True, self.compiler
-
 
 def _assert_value(toolchain, key, label, hint):
     path = toolchain.values.get(key, "")
@@ -420,7 +325,7 @@ def toolchain(env=None):
     env = os.environ if env is None else env
     cmake = _resolve_tool("cmake", env)
     ninja = _resolve_tool("ninja", env)
-    compilers = {name: resolve_executable(name, env) for name in (CLANG, CLANGXX)}
+    compilers = {name: _resolve_tool(name, env) for name in (CLANG, CLANGXX)}
     if os.name != "nt":
         return Toolchain(cmake, ninja, compilers=compilers, environ=env)
     msvc_root = _msvc_root(env)
