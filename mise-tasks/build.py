@@ -340,7 +340,10 @@ def log_recovery_lines(toolchain, build_dir):
     """-> ninja 读不回它自己的日志时自报的行；没有 deps log、探不了都给空。"""
     if not os.path.isfile(os.path.join(build_dir, NINJA_DEPS)):
         return []
-    proc = toolchain.run([toolchain.ninja, "-C", build_dir, "-t", "deps"], capture=True)
+    # 只问 all 的依赖：整份日志照样加载校验，但不会把上千万字节倒进内存。
+    proc = toolchain.run([toolchain.ninja, "-C", build_dir, "-t", "deps", "all"], capture=True)
+    if proc.returncode != 0 and "unknown target" in (proc.stderr or ""):
+        proc = toolchain.run([toolchain.ninja, "-C", build_dir, "-t", "deps"], capture=True)
     return [line.strip() for line in (proc.stderr or "").splitlines() if LOG_RECOVERY in line]
 
 

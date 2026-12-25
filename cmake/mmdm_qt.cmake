@@ -62,12 +62,45 @@ function(mmdm_setup_qt)
   add_dependencies(mmdm_qtconsole mmdm_python_scripts)
   add_dependencies(mmdm_python_host mmdm_qtconsole)
 
-  list(PREPEND CMAKE_PREFIX_PATH "${_root}")
+  set(MMDM_QT_USE_ROOT "${_root}" PARENT_SCOPE)
+  set(MMDM_QT_AVAILABLE ON PARENT_SCOPE)
+endfunction()
+
+# 在调用者的目录作用域里找 Qt：Qt 的变量要留给后面的子目录，不能锁在 mmdm_setup_qt 里。
+macro(mmdm_find_qt_packages)
+  list(PREPEND CMAKE_PREFIX_PATH "${MMDM_QT_USE_ROOT}")
+  # 钉死的 Qt 不含 QmlCompilerPlusPrivateTools；不关掉这项可选查找，configure 每次都白搜约 0.8s。
+  if(NOT DEFINED QT_NO_FIND_QMLSC)
+    set(QT_NO_FIND_QMLSC TRUE)
+  endif()
+  # 锁定的 Windows Clang（GNU 前端、MSVC ABI）线程就是 Win32：FindThreads 的 pthread 试编只会失败，用普通变量先给结果，不写缓存。
+  if(WIN32 AND CMAKE_C_COMPILER_ID STREQUAL "Clang" AND CMAKE_C_SIMULATE_ID STREQUAL "MSVC"
+     AND CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "GNU")
+    if(NOT DEFINED CMAKE_HAVE_LIBC_PTHREAD)
+      set(CMAKE_HAVE_LIBC_PTHREAD "")
+    endif()
+    if(NOT DEFINED THREADS_HAVE_PTHREAD_ARG)
+      set(THREADS_HAVE_PTHREAD_ARG FALSE)
+    endif()
+    if(NOT DEFINED CMAKE_HAVE_PTHREADS_CREATE)
+      set(CMAKE_HAVE_PTHREADS_CREATE "")
+    endif()
+    if(NOT DEFINED CMAKE_HAVE_PTHREAD_CREATE)
+      set(CMAKE_HAVE_PTHREAD_CREATE "")
+    endif()
+  endif()
+  # 同一套 Windows Clang ABI 配 MSVC STL 一定有 std::atomic，不让 Qt 的 WrapAtomic 再试编一次。
+  if(WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC"
+     AND CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "GNU")
+    if(NOT DEFINED HAVE_STDATOMIC)
+      set(HAVE_STDATOMIC 1)
+    endif()
+  endif()
   find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Quick Qml QuickControls2)
   #   GUI 开着就得有 qsb：着色器在构建期烘出来，缺了不许悄悄编出没有着色器的那一版。
   find_package(Qt6 QUIET COMPONENTS ShaderTools)
   if(NOT TARGET Qt6::qsb)
-    message(FATAL_ERROR "Qt ShaderTools is missing from ${_root}: the qsb executable target Qt6::qsb is not there,"
+    message(FATAL_ERROR "Qt ShaderTools is missing from ${MMDM_QT_USE_ROOT}: the qsb executable target Qt6::qsb is not there,"
                         " so the shaders cannot be baked. This is not permission to build a version without"
                         " shaders: fix the pinned Qt install.")
   endif()
@@ -80,7 +113,6 @@ function(mmdm_setup_qt)
     endforeach()
   endif()
 
-  message(STATUS "[INFO] GUI 开启：mmdm_gui 链接 ${_root}（运行前把 ${_root}/bin 放进 PATH；"
-                 "QML 模块从 ${_root}/qml 解析，动态链接是 Qt 的 LGPLv3 要求）")
-  set(MMDM_QT_AVAILABLE ON PARENT_SCOPE)
-endfunction()
+  message(STATUS "[INFO] GUI 开启：mmdm_gui 链接 ${MMDM_QT_USE_ROOT}（运行前把 ${MMDM_QT_USE_ROOT}/bin 放进 PATH；"
+                 "QML 模块从 ${MMDM_QT_USE_ROOT}/qml 解析，动态链接是 Qt 的 LGPLv3 要求）")
+endmacro()

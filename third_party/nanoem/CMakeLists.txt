@@ -57,6 +57,14 @@ set(NANOEM_ENABLE_JSON ON CACHE BOOL "" FORCE)
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(nanoem_glue)
 
+# 锁定的 Windows Clang（GNU 前端、MSVC ABI）有 __builtin_expect：用普通变量跳过上游试编，不写缓存。
+if(WIN32 AND CMAKE_C_COMPILER_ID STREQUAL "Clang" AND CMAKE_C_SIMULATE_ID STREQUAL "MSVC"
+   AND CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "GNU")
+  if(NOT DEFINED NANOEM_ENABLE_BRANCH_PREDICTION)
+    set(NANOEM_ENABLE_BRANCH_PREDICTION 1)
+  endif()
+endif()
+
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/vendor/nanoem" "${CMAKE_CURRENT_BINARY_DIR}/vendor-nanoem")
 
 # 上游的构建脚本会把 /MT 覆盖到我们的 /MD 上（plan §4.2）——在 add_subdirectory 之后逐个 target 强制回来。

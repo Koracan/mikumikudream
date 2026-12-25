@@ -12,7 +12,6 @@ target_link_libraries(mmdm PRIVATE
   mmdm_version
 )
 
-mmdm_find_python3()
 target_link_libraries(mmdm PRIVATE
   mmdm_python_host
   Python3::Python
