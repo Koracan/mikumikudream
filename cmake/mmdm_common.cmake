@@ -8,6 +8,10 @@ function(mmdm_set_runtime_library target)
 endfunction()
 
 function(mmdm_apply_common_settings target)
+  set_target_properties(${target} PROPERTIES
+    CXX_STANDARD 23
+    CXX_STANDARD_REQUIRED ON
+    CXX_EXTENSIONS OFF)
   mmdm_set_runtime_library(${target})
   # 进程的活动代码页由清单定成 UTF-8：命令行、argv 与内嵌解释器的 sys.argv 都按它解码，机器上原本是哪一页都不改变
   # 到达的字节。Linux 没有清单这一件，故只在 WIN32 下映进链接输入。
