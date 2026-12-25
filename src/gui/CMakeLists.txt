@@ -1,5 +1,4 @@
-# Qt 的变量写在调用 find_package 的作用域里，故这里再调一次。
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Qml Quick QuickControls2 ShaderTools)
+# Qt 已在顶层 mmdm_find_qt_packages 装入；这里只核对目标还在，不重跑它的配置。
 if(NOT TARGET Qt6::Quick OR NOT TARGET Qt6::QuickControls2 OR NOT TARGET Qt6::Qml OR NOT TARGET Qt6::Widgets)
   message(FATAL_ERROR "src/gui is in the build but Widgets / Quick / Qml / QuickControls2 are not: the Qt gate was"
                       " bypassed (see cmake/mmdm_qt.cmake)")

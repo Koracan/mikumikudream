@@ -39,6 +39,10 @@ endfunction()
 # 带 Python 的前端（cli / gui / host）都用这个。POSIX 上 find_package(Python3) 光给前缀认不出那一份：
 # 它要 Interpreter 与 Development 同时要，才会按那个解释器自己的 sysconfig 找头与库。
 function(mmdm_find_python3)
+  # find_package 每次都会重搜 python-config（PATH 扫描约 0.5s），导入目标已在就不再搜。
+  if(TARGET Python3::Python)
+    return()
+  endif()
   if(WIN32)
     find_package(Python3 COMPONENTS Development REQUIRED)
     return()
