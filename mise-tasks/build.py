@@ -13,6 +13,8 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import time
 import tomllib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -21,6 +23,7 @@ sys.path.insert(0, ROOT)
 
 from tools.toolchain import cmake_driver  # noqa: E402
 from tools.toolchain import compiler_cache  # noqa: E402
+from tools.toolchain import module_scan  # noqa: E402
 from tools.runtime import pinned_python  # noqa: E402
 
 GUI_GUARD = os.path.join(ROOT, "tools", "toolchain", "gui_cache_guard.py")
@@ -372,29 +375,58 @@ def repair_logs(toolchain, build_dir):
 
 def build_and_report(toolchain, cache, build_dir, root, python, targets=()):
     repair_logs(toolchain, build_dir)
-    print("[INFO] build")
-    readings = cache.read_stats()
-    argv = [toolchain.cmake, "--build", build_dir]
-    if targets:
-        argv += ["--target"] + list(targets)
-    built = toolchain.run(argv, cwd=root, extra_env=cache.variables)
-    if cache.enabled:
-        counts = compiler_cache.delta(readings, cache.read_stats())
-        print("[INFO] compiler cache: %s" % compiler_cache.format_delta(counts))
-    if built.returncode != 0:
-        fail("build failed (cmake --build rc=%d); %s was NOT rebuilt, do not trust a stale exe"
-             % (built.returncode, product_exe(build_dir)))
+    scan_root = os.path.join(build_dir, module_scan.STATE_DIR)
+    os.makedirs(scan_root, exist_ok=True)
 
-        for line in who_is_holding_the_products(build_dir, python):
-            fail(line)
-        return EXIT_BUILD
+    def generate_gui_autogen():
+        proc = toolchain.run(
+            [toolchain.cmake, "--build", build_dir, "--target", "mmdm_gui_autogen"],
+            cwd=root, extra_env=cache.variables, capture=True)
+        if proc.returncode == 0:
+            return True
+        print("[WARN] mmdm_gui_autogen pre-generation failed (rc=%d)" % proc.returncode)
+        for stream in (proc.stdout, proc.stderr):
+            if stream:
+                sys.stderr.write(stream)
+        return False
 
-    exe = product_exe(build_dir)
-    if not os.path.isfile(exe):
-        fail("build finished but %s is missing" % exe)
-        return EXIT_NO_EXE
-    print("[OK] %s" % exe)
-    return EXIT_OK
+    with tempfile.TemporaryDirectory(prefix="scan-", dir=scan_root) as stage_dir:
+        scan_started = time.perf_counter()
+        try:
+            rescanned = module_scan.prepare(
+                build_dir, stage_dir, env=toolchain.environment(),
+                gui_autogen=None if targets else generate_gui_autogen)
+        except (module_scan.ScanError, OSError, ValueError) as exc:
+            fail("module scan failed: %s" % exc)
+            return EXIT_BUILD
+        if rescanned:
+            print("[INFO] module scan: %d translation units in %.3fs"
+                  % (rescanned, time.perf_counter() - scan_started))
+        print("[INFO] build")
+        readings = cache.read_stats()
+        argv = [toolchain.cmake, "--build", build_dir]
+        if targets:
+            argv += ["--target"] + list(targets)
+        build_env = dict(cache.variables)
+        build_env[module_scan.STAGE_ENV] = stage_dir
+        built = toolchain.run(argv, cwd=root, extra_env=build_env)
+        if cache.enabled:
+            counts = compiler_cache.delta(readings, cache.read_stats())
+            print("[INFO] compiler cache: %s" % compiler_cache.format_delta(counts))
+        if built.returncode != 0:
+            fail("build failed (cmake --build rc=%d); %s was NOT rebuilt, do not trust a stale exe"
+                 % (built.returncode, product_exe(build_dir)))
+
+            for line in who_is_holding_the_products(build_dir, python):
+                fail(line)
+            return EXIT_BUILD
+
+        exe = product_exe(build_dir)
+        if not os.path.isfile(exe):
+            fail("build finished but %s is missing" % exe)
+            return EXIT_NO_EXE
+        print("[OK] %s" % exe)
+        return EXIT_OK
 
 
 def main(argv):

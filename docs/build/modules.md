@@ -13,4 +13,6 @@
 
 Windows 与 Linux 使用同一套 Clang、CMake 与 Ninja 模块流程；接口和实现单元都进入共享编译缓存。
 
+build.py 在构建前对成批缺失的 .ddi 做一次批处理扫描；Ninja 的扫描规则带真实编译参数，命中预扫描结果就直接落盘，否则用同一组参数直接调用 clang-scan-deps，增量与头依赖失效都由 Ninja 判定。写入 .ddi 的 requires 按完全相等的对象稳定去重。
+
 编辑器使用 clangd 时必须启用 `--experimental-modules-support`：`.clangd` 移除 `-fmodule-file=*` 与 `-fmodules-embed-all-files`，clangd 在 `build/.cache/clangd/modules` 自建不嵌入的本地 PCM，避免复用嵌入头的产品 PCM；产品构建与共享缓存不变。
