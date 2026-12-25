@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import tomllib
 
@@ -371,19 +372,22 @@ def repair_logs(toolchain, build_dir):
 
 def build_and_report(toolchain, cache, build_dir, root, python, targets=()):
     repair_logs(toolchain, build_dir)
-    stage_dir = module_scan.make_stage(build_dir)
+    scan_root = os.path.join(build_dir, module_scan.STATE_DIR)
+    os.makedirs(scan_root, exist_ok=True)
 
     def generate_gui_autogen():
         proc = toolchain.run(
             [toolchain.cmake, "--build", build_dir, "--target", "mmdm_gui_autogen"],
             cwd=root, extra_env=cache.variables, capture=True)
-        if proc.returncode != 0:
-            print("[WARN] mmdm_gui_autogen pre-generation failed (rc=%d)" % proc.returncode)
-            for stream in (proc.stdout, proc.stderr):
-                if stream:
-                    sys.stderr.write(stream)
+        if proc.returncode == 0:
+            return True
+        print("[WARN] mmdm_gui_autogen pre-generation failed (rc=%d)" % proc.returncode)
+        for stream in (proc.stdout, proc.stderr):
+            if stream:
+                sys.stderr.write(stream)
+        return False
 
-    try:
+    with tempfile.TemporaryDirectory(prefix="scan-", dir=scan_root) as stage_dir:
         scan_started = time.perf_counter()
         try:
             rescanned = module_scan.prepare(
@@ -420,8 +424,6 @@ def build_and_report(toolchain, cache, build_dir, root, python, targets=()):
             return EXIT_NO_EXE
         print("[OK] %s" % exe)
         return EXIT_OK
-    finally:
-        module_scan.discard_stage(build_dir, stage_dir)
 
 
 def main(argv):

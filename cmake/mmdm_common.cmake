@@ -1,7 +1,12 @@
 include_guard(GLOBAL)
 
-# moc 只读源码，不依赖依赖 target 编译完；扫描前的 GUI autogen 预生成因此可以单独跑。
-set(CMAKE_AUTOGEN_ORIGIN_DEPENDS OFF)
+# moc 只读源码，不依赖依赖 target 编译完；GUI 可单独预生成 autogen 再批量扫描。
+function(mmdm_tune_gui_autogen)
+  if(TARGET mmdm_gui)
+    set_target_properties(mmdm_gui PROPERTIES AUTOGEN_ORIGIN_DEPENDS OFF)
+  endif()
+endfunction()
+cmake_language(DEFER CALL mmdm_tune_gui_autogen)
 
 # 每个 target 都显式声明 /MD，不依赖 cl 默认的 /MT；混链报 LNK2038。
 function(mmdm_set_runtime_library target)
@@ -53,19 +58,13 @@ mmdm_assert_python_pin()
 mmdm_python_interpreter(_mmdm_scan_python)
 set(_mmdm_scan_tool "${CMAKE_SOURCE_DIR}/tools/toolchain/module_scan.py")
 if(_mmdm_scan_python AND EXISTS "${_mmdm_scan_tool}" AND CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS)
-  set(_mmdm_scan_resource "")
-  if(CMAKE_CXX_COMPILER_CLANG_RESOURCE_DIR)
-    set(_mmdm_scan_resource " --resource-dir \"${CMAKE_CXX_COMPILER_CLANG_RESOURCE_DIR}\"")
-  endif()
   string(CONCAT CMAKE_CXX_SCANDEP_SOURCE
-    "\"${_mmdm_scan_python}\" -S \"${_mmdm_scan_tool}\" materialize"
-    " --scan-deps \"${CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS}\""
-    " --build-dir \"${CMAKE_BINARY_DIR}\""
-    " --compile-db \"${CMAKE_BINARY_DIR}/compile_commands.json\""
-    "${_mmdm_scan_resource}"
-    " --compiler \"<CMAKE_CXX_COMPILER>\""
-    " --source \"<SOURCE>\" --object \"<OBJECT>\""
-    " --ddi \"<DYNDEP_FILE>\" --dep \"<DEP_FILE>\""
+    "\"${_mmdm_scan_python}\" -S \"${_mmdm_scan_tool}\""
+    " \"${CMAKE_BINARY_DIR}\""
+    " \"${CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS}\""
+    " \"${CMAKE_CXX_COMPILER_CLANG_RESOURCE_DIR}\""
+    " \"<CMAKE_CXX_COMPILER>\""
+    " \"<SOURCE>\" \"<OBJECT>\" \"<DYNDEP_FILE>\" \"<DEP_FILE>\""
     " -- <DEFINES> <INCLUDES> <FLAGS>")
 endif()
 
