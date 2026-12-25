@@ -144,7 +144,8 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", with_exe=True):
     harness.copy_tools(repo, ("runtime/pinned_python.py", "runtime/verify_python_pin.py",
                               "toolchain/gui_cache_guard.py", "toolchain/cmake_driver.py",
                               "runtime/verify_qt.py", "common/local_root.py", "common/hashing.py",
-                              "toolchain/compiler_cache.py", "toolchain/machine_cache.py"))
+                              "toolchain/compiler_cache.py", "toolchain/machine_cache.py",
+                              "toolchain/module_scan.py"))
     for name_ in COPIED_TESTS:
         shutil.copyfile(os.path.join(TESTS, name_), os.path.join(repo, "tests", name_))
     harness.write_runner_tools(repo)

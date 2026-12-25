@@ -216,7 +216,7 @@ def _resolve_tool(label, env):
         raise ToolchainMissing(
             label, declared,
             "it is not a file; put %s on PATH or point %s at one" % (label, ENV_NAMES[label]))
-    found = shutil.which(label, path=env.get("PATH", ""))
+    found = resolve_executable(label, env)
     if found:
         return found
     fallback = DEFAULTS.get(label, "")
@@ -228,14 +228,92 @@ def _resolve_tool(label, env):
         % (label, ENV_NAMES[label]))
 
 
+def _same_file(first, second):
+    try:
+        return os.path.samefile(first, second)
+    except OSError:
+        return False
+
+
+def _same_bytes(first, second):
+    try:
+        if os.path.getsize(first) != os.path.getsize(second):
+            return False
+        with open(first, "rb") as left, open(second, "rb") as right:
+            while True:
+                chunk = left.read(1 << 16)
+                if not chunk:
+                    return True
+                if chunk != right.read(1 << 16):
+                    return False
+    except OSError:
+        return False
+
+
+def _is_mise_shim(path, mise):
+    if not path or not mise:
+        return False
+    if os.path.normcase(os.path.abspath(path)) == os.path.normcase(os.path.abspath(mise)):
+        return False
+    if _same_file(path, mise):
+        return True
+    launcher = os.path.join(os.path.dirname(mise),
+                            "mise-shim.exe" if os.name == "nt" else "mise-shim")
+    return _same_file(path, launcher) or _same_bytes(path, launcher)
+
+
+def _mise_which(name, mise, env):
+    if not mise:
+        return ""
+    try:
+        proc = subprocess.run([mise, "which", name], env=dict(env), capture_output=True,
+                              text=True, encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    if proc.returncode != 0:
+        return ""
+    lines = [line.strip() for line in (proc.stdout or "").splitlines() if line.strip()]
+    return lines[-1] if lines else ""
+
+
+def _next_non_shim(name, env, mise):
+    for directory in (env.get("PATH", "") or "").split(os.pathsep):
+        if not directory:
+            continue
+        found = shutil.which(name, path=directory)
+        if found and not _is_mise_shim(found, mise):
+            return found
+    return ""
+
+
+def resolve_executable(name, env=None):
+    """Resolve one executable past mise shims."""
+    env = os.environ if env is None else env
+    found = shutil.which(name, path=env.get("PATH", ""))
+    if not found:
+        return ""
+    mise = shutil.which("mise", path=env.get("PATH", ""))
+    if not _is_mise_shim(found, mise):
+        return found
+    resolved = _mise_which(name, mise, env)
+    if resolved and os.path.isfile(resolved) and not _is_mise_shim(resolved, mise):
+        return resolved
+    return _next_non_shim(name, env, mise)
+
+
 class Toolchain:
-    def __init__(self, cmake, ninja, compiler="", msvc_root="", winsdk_root="", winsdk_version=""):
+    def __init__(self, cmake, ninja, compiler="", msvc_root="", winsdk_root="", winsdk_version="",
+                 compilers=None, environ=None):
         self.cmake = cmake
         self.ninja = ninja
         self.compiler = compiler
+        self.compilers = dict(compilers or {})
+        if compiler and CLANGXX not in self.compilers:
+            self.compilers[CLANGXX] = compiler
         self.msvc_root = msvc_root
         self.winsdk_root = winsdk_root
         self.winsdk_version = winsdk_version
+        self._environ = dict(os.environ if environ is None else environ)
         self.values = {}
         if msvc_root:
             self.values["msvc_root"] = msvc_root
@@ -246,17 +324,23 @@ class Toolchain:
             self.values["mt"] = os.path.join(arch, "mt.exe")
         self._environment = None
 
-
     def environment(self):
-        """VCToolsInstallDir 与 LIB 让 clang 找 MSVC 头、库；PATH 补上 link 与 rc 所在目录。"""
-        if os.name != "nt":
-            return None
+        """Directories of the resolved tools lead PATH so a shim cannot shadow them again."""
         if self._environment is None:
-            environment = dict(os.environ)
-            environment["VCToolsInstallDir"] = self.msvc_root + os.sep
-            environment["LIB"] = ";".join(self.lib_dirs())
-            tool_dirs = [os.path.dirname(path) for path in
-                         (self.values.get("link", ""), self.values.get("rc", "")) if path]
+            environment = dict(self._environ)
+            if os.name == "nt":
+                environment["VCToolsInstallDir"] = self.msvc_root + os.sep
+                environment["LIB"] = ";".join(self.lib_dirs())
+            tool_paths = [self.cmake, self.ninja, self.compilers.get(CLANG, ""),
+                          self.compilers.get(CLANGXX, ""), self.values.get("link", ""),
+                          self.values.get("rc", "")]
+            tool_dirs = []
+            for path in tool_paths:
+                if not path:
+                    continue
+                directory = os.path.dirname(path)
+                if directory and directory not in tool_dirs:
+                    tool_dirs.append(directory)
             existing = environment.get("PATH", "")
             environment["PATH"] = os.pathsep.join(
                 tool_dirs + ([existing] if existing else []))
@@ -276,8 +360,8 @@ class Toolchain:
         路径用 / 拼：CMake 写 set() 不转义反斜杠，反斜杠在它生成的 .cmake 里是非法转义。
         """
         args = [
-            "-DCMAKE_C_COMPILER=" + CLANG,
-            "-DCMAKE_CXX_COMPILER=" + CLANGXX,
+            "-DCMAKE_C_COMPILER=" + _cmake_path(self.compilers.get(CLANG) or CLANG),
+            "-DCMAKE_CXX_COMPILER=" + _cmake_path(self.compilers.get(CLANGXX) or CLANGXX),
         ]
         if os.name != "nt":
             return args
@@ -295,12 +379,6 @@ class Toolchain:
         return " ".join(_wrap_arg(arg) for arg in argv)
 
     def _child_env(self, extra_env):
-        if os.name != "nt":
-            if not extra_env:
-                return None
-            env = dict(os.environ)
-            env.update(extra_env)
-            return env
         env = dict(self.environment())
         env.update(extra_env or {})
         return env
@@ -320,12 +398,13 @@ class Toolchain:
 
     def compiler_present(self):
         """-> (在不在, 判词)；两个平台都看 PATH 上的 clang 与 clang++。"""
-        path = os.environ.get("PATH", "")
-        found = {name: shutil.which(name, path=path) for name in (CLANG, CLANGXX)}
+        found = {}
         for name in (CLANG, CLANGXX):
+            found[name] = self.compilers.get(name) or resolve_executable(name, self._environ)
             if not found[name]:
                 return False, ("no %s on PATH (the compiler pair is %s / %s)"
                                % (name, CLANG, CLANGXX))
+        self.compilers.update(found)
         self.compiler = found[CLANGXX]
         return True, self.compiler
 
@@ -341,12 +420,13 @@ def toolchain(env=None):
     env = os.environ if env is None else env
     cmake = _resolve_tool("cmake", env)
     ninja = _resolve_tool("ninja", env)
+    compilers = {name: resolve_executable(name, env) for name in (CLANG, CLANGXX)}
     if os.name != "nt":
-        return Toolchain(cmake, ninja)
+        return Toolchain(cmake, ninja, compilers=compilers, environ=env)
     msvc_root = _msvc_root(env)
     winsdk_root, winsdk_version, winsdk_source = _winsdk_root_and_version(env)
     parsed = Toolchain(cmake, ninja, msvc_root=msvc_root, winsdk_root=winsdk_root,
-                       winsdk_version=winsdk_version)
+                       winsdk_version=winsdk_version, compilers=compilers, environ=env)
     msvc_source = ENV_NAMES["msvc_root"] if env.get(ENV_NAMES["msvc_root"]) else "vswhere"
     msvc_hint = ("the MSVC tool directory came from %s; set %s to the Visual Studio installation"
                  % (msvc_source, ENV_NAMES["msvc_root"]))

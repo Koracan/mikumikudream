@@ -8,14 +8,14 @@ r"""编译缓存的唯一实现：开关怎么读、启动器在哪、给哪个�
 import ctypes
 import json
 import os
-import shutil
+import socket
 import subprocess
 import sys
 
 if __package__ in (None, ""):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.toolchain import machine_cache
+from tools.toolchain import cmake_driver, machine_cache
 
 MODE_ENV = "MMDM_COMPILER_CACHE"
 DIR_ENV = "MMDM_SCCACHE_DIR"
@@ -27,6 +27,7 @@ SCCACHE = "sccache"
 MODES = (OFF, AUTO, SCCACHE)
 
 DEFAULT_MAX_SIZE = "10G"
+DEFAULT_SERVER_PORT = 4226
 
 SEM_FAILCRITICALERRORS = 0x0001
 
@@ -42,6 +43,28 @@ def _run(argv, environ):
         return subprocess.run(argv, **kwargs)
     finally:
         ctypes.windll.kernel32.SetErrorMode(previous)
+
+
+def _server_absent(environ):
+    if environ.get("SCCACHE_SERVER_UDS", "") or environ.get("SCCACHE_SERVER_ADDR", ""):
+        return False
+    raw = (environ.get("SCCACHE_SERVER_PORT") or "").strip()
+    try:
+        port = int(raw) if raw else DEFAULT_SERVER_PORT
+    except ValueError:
+        return False
+    if not 0 < port <= 65535:
+        return False
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        sock.bind(("127.0.0.1", port))
+    except OSError:
+        return False
+    finally:
+        sock.close()
+    return True
 
 
 class CompilerCacheRefused(Exception):
@@ -134,6 +157,8 @@ class Selection(object):
     def read_stats(self):
         if not self.enabled:
             return None
+        if _server_absent(self.environ):
+            return {"requests": 0, "hits": 0, "misses": 0}
         try:
             proc = _run([self.launcher, "--show-stats", "--stats-format=json"], self.environ)
         except OSError:
@@ -143,7 +168,6 @@ class Selection(object):
                 proc.returncode, (proc.stderr or "").strip().splitlines()[:1] or "no message"))
             return None
         return parse_stats(proc.stdout)
-
 
 def _version(launcher, environ):
     """按启动器身份（路径 + mtime + 大小）记版本：每次构建都问一遍只为打一行太慢。"""
@@ -185,7 +209,7 @@ def resolve(mode, root, cache_dir="", tool="", portable=False, environ=None):
     if chosen == OFF:
         return Selection(OFF, note="%s=%s" % (MODE_ENV, OFF))
 
-    launcher = tool or shutil.which(SCCACHE, path=env.get("PATH", "")) or ""
+    launcher = tool or cmake_driver.resolve_executable(SCCACHE, env) or ""
     if not launcher:
         message = ("sccache is not on disk: %s is empty and nothing named sccache is on PATH"
                    " (mise [tools]; run mise install)" % TOOL_ENV)
