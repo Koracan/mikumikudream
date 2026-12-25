@@ -65,32 +65,6 @@ std::string version_from_python3_name(const std::string &name) {
     return TextBuilder().literal("3.").literal(lowered.substr(first, i - first)).take();
 }
 
-#ifdef _WIN32
-std::wstring widen(const std::string &text) {
-    if (text.empty())
-        return std::wstring();
-    const int wide_len = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), nullptr, 0);
-    if (wide_len <= 0)
-        return std::wstring();
-    std::wstring wide(static_cast<std::size_t>(wide_len), L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), wide.data(), wide_len);
-    return wide;
-}
-
-std::string narrow(const std::wstring &wide) {
-    if (wide.empty())
-        return std::string();
-    const int utf8_len =
-        WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), static_cast<int>(wide.size()), nullptr, 0, nullptr, nullptr);
-    if (utf8_len <= 0)
-        return std::string();
-    std::string utf8(static_cast<std::size_t>(utf8_len), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), static_cast<int>(wide.size()), utf8.data(), utf8_len, nullptr,
-                        nullptr);
-    return utf8;
-}
-#endif
-
 std::string join(const std::string &dir, const std::string &name) {
     if (dir.empty())
         return std::string();
@@ -141,7 +115,7 @@ std::string loaded_python_library() {
     if (compact.empty())
         return std::string();
 #ifdef _WIN32
-    const std::wstring name = widen(TextBuilder().literal("python").literal(compact).literal(".dll").take());
+    const std::wstring name = utf8_to_wide(TextBuilder().literal("python").literal(compact).literal(".dll").take());
     HMODULE module = GetModuleHandleW(name.c_str());
     if (module == nullptr)
         return std::string();
@@ -151,7 +125,7 @@ std::string loaded_python_library() {
         if (written == 0)
             return std::string();
         if (written < buffer.size())
-            return narrow(std::wstring(buffer.data(), written));
+            return wide_to_utf8(std::wstring(buffer.data(), written));
         if (buffer.size() >= 32768)
             return std::string();
         buffer.resize(buffer.size() * 2);
@@ -169,7 +143,7 @@ std::string loaded_python_library() {
 
 std::string runtime_version_in(const std::string &dir, const std::string &preferred_abi) {
 #ifdef _WIN32
-    const std::wstring pattern = widen(join(dir, "*"));
+    const std::wstring pattern = utf8_to_wide(join(dir, "*"));
     if (pattern.empty())
         return std::string();
     WIN32_FIND_DATAW data;
@@ -178,7 +152,7 @@ std::string runtime_version_in(const std::string &dir, const std::string &prefer
         return std::string();
     std::vector<std::string> versions;
     do {
-        const std::string version = version_from_python3_name(narrow(data.cFileName));
+        const std::string version = version_from_python3_name(wide_to_utf8(data.cFileName));
         if (!version.empty())
             versions.push_back(version);
     } while (FindNextFileW(handle, &data) != 0);
@@ -203,7 +177,7 @@ std::string runtime_version_in(const std::string &dir, const std::string &prefer
     if (versions.empty())
         return std::string();
 #endif
-    if (!preferred_abi.empty() && std::find(versions.begin(), versions.end(), preferred_abi) != versions.end())
+    if (!preferred_abi.empty() && std::ranges::contains(versions, preferred_abi))
         return preferred_abi;
     std::sort(versions.begin(), versions.end());
     return versions.front();

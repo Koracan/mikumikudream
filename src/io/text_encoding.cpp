@@ -39,8 +39,12 @@ std::wstring widen(const std::string &utf8) {
             fallback.push_back(static_cast<wchar_t>(c));
         return fallback;
     }
-    std::wstring wide(static_cast<std::size_t>(need), L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), &wide[0], need);
+    std::wstring wide;
+    wide.resize_and_overwrite(static_cast<std::size_t>(need), [&utf8](wchar_t *data, std::size_t size) -> std::size_t {
+        const int written =
+            MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), data, static_cast<int>(size));
+        return written > 0 ? static_cast<std::size_t>(written) : 0;
+    });
     return wide;
 }
 
@@ -48,9 +52,12 @@ std::wstring widen(const std::string &utf8) {
 
 std::string utf8_to_utf16le(const std::string &utf8) {
     const std::wstring wide = widen(utf8);
-    std::string out(wide.size() * sizeof(wchar_t), '\0');
-    if (!wide.empty())
-        std::memcpy(&out[0], wide.data(), wide.size() * sizeof(wchar_t));
+    std::string out;
+    out.resize_and_overwrite(wide.size() * sizeof(wchar_t), [&wide](char *data, std::size_t size) -> std::size_t {
+        if (size > 0)
+            std::memcpy(data, wide.data(), size);
+        return size;
+    });
     return out;
 }
 
@@ -62,13 +69,14 @@ std::string utf8_to_ansi(const std::string &utf8, unsigned int code_page) {
         WideCharToMultiByte(code_page, 0, wide.data(), static_cast<int>(wide.size()), nullptr, 0, nullptr, nullptr);
     if (need <= 0)
         return std::string();
-    std::string out(static_cast<std::size_t>(need), '\0');
-    BOOL used_default = FALSE;
-    const int written = WideCharToMultiByte(code_page, 0, wide.data(), static_cast<int>(wide.size()), &out[0], need,
-                                            "?", &used_default);
-    if (written <= 0)
-        return std::string();
-    out.resize(static_cast<std::size_t>(written));
+    std::string out;
+    out.resize_and_overwrite(
+        static_cast<std::size_t>(need), [&wide, code_page](char *data, std::size_t size) -> std::size_t {
+            BOOL used_default = FALSE;
+            const int written = WideCharToMultiByte(code_page, 0, wide.data(), static_cast<int>(wide.size()), data,
+                                                    static_cast<int>(size), "?", &used_default);
+            return written > 0 ? static_cast<std::size_t>(written) : 0;
+        });
     return out;
 }
 
@@ -76,33 +84,46 @@ std::string utf16le_to_utf8(const std::string &raw) {
     if (raw.empty())
         return std::string();
     const std::size_t units = raw.size() / sizeof(wchar_t);
-    std::wstring wide(units, L'\0');
-    if (units > 0)
-        std::memcpy(&wide[0], raw.data(), units * sizeof(wchar_t));
+    std::wstring wide;
+    wide.resize_and_overwrite(units, [&raw](wchar_t *data, std::size_t size) -> std::size_t {
+        if (size > 0)
+            std::memcpy(data, raw.data(), size * sizeof(wchar_t));
+        return size;
+    });
     const int need =
         WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), nullptr, 0, nullptr, nullptr);
     if (need <= 0)
         return std::string();
-    std::string out(static_cast<std::size_t>(need), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), &out[0], need, nullptr, nullptr);
+    std::string out;
+    out.resize_and_overwrite(static_cast<std::size_t>(need), [&wide](char *data, std::size_t size) -> std::size_t {
+        const int written = WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), data,
+                                                static_cast<int>(size), nullptr, nullptr);
+        return written > 0 ? static_cast<std::size_t>(written) : 0;
+    });
     return out;
 }
 
 std::string ansi_to_utf8(const std::string &raw, unsigned int code_page) {
     if (raw.empty())
         return std::string();
-    std::wstring wide(raw.size(), L'\0');
-    const int need = MultiByteToWideChar(code_page, 0, raw.data(), static_cast<int>(raw.size()), &wide[0],
-                                         static_cast<int>(wide.size()));
-    if (need <= 0)
+    std::wstring wide;
+    wide.resize_and_overwrite(raw.size(), [&raw, code_page](wchar_t *data, std::size_t size) -> std::size_t {
+        const int written =
+            MultiByteToWideChar(code_page, 0, raw.data(), static_cast<int>(raw.size()), data, static_cast<int>(size));
+        return written > 0 ? static_cast<std::size_t>(written) : 0;
+    });
+    if (wide.empty())
         return std::string();
-    wide.resize(static_cast<std::size_t>(need));
     const int out_need =
         WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), nullptr, 0, nullptr, nullptr);
     if (out_need <= 0)
         return std::string();
-    std::string out(static_cast<std::size_t>(out_need), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), &out[0], out_need, nullptr, nullptr);
+    std::string out;
+    out.resize_and_overwrite(static_cast<std::size_t>(out_need), [&wide](char *data, std::size_t size) -> std::size_t {
+        const int written = WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), data,
+                                                static_cast<int>(size), nullptr, nullptr);
+        return written > 0 ? static_cast<std::size_t>(written) : 0;
+    });
     return out;
 }
 

@@ -35,9 +35,13 @@ std::FILE *open_script(const std::string &path) {
 #ifdef _WIN32
     const int wide_len = MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, nullptr, 0);
     if (wide_len > 0) {
-        std::vector<wchar_t> wide(static_cast<std::size_t>(wide_len));
-        MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, wide.data(), wide_len);
-        if (_wfopen_s(&fp, wide.data(), L"rb") == 0 && fp != nullptr)
+        std::wstring wide;
+        wide.resize_and_overwrite(
+            static_cast<std::size_t>(wide_len), [&path](wchar_t *data, std::size_t size) -> std::size_t {
+                const int written = MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, data, static_cast<int>(size));
+                return written > 0 ? static_cast<std::size_t>(written - 1) : 0;
+            });
+        if (_wfopen_s(&fp, wide.c_str(), L"rb") == 0 && fp != nullptr)
             return fp;
     }
     fopen_s(&fp, path.c_str(), "rb");
