@@ -50,6 +50,7 @@ endforeach()
 
 add_subdirectory(src/session)
 add_subdirectory(src/operators)
+mmdm_find_python3()
 add_subdirectory(src/host)
 add_subdirectory(src/cli)
 add_subdirectory(src/mcp)
