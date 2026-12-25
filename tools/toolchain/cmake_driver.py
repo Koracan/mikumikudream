@@ -269,6 +269,7 @@ class Toolchain:
         return args + [
             _wrap_arg("-DMMDM_MSVC_ROOT=" + _cmake_path(self.values["msvc_root"])),
             _wrap_arg("-DCMAKE_RC_COMPILER=" + _cmake_path(self.values["rc"])),
+            _wrap_arg("-DCMAKE_RC_COMPILER_INIT=" + _cmake_path(self.values["rc"])),
             _wrap_arg("-DCMAKE_MT=" + _cmake_path(self.values["mt"])),
         ]
 
