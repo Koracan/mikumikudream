@@ -4,6 +4,7 @@ module;
 
 #include <utility>
 #include <cstddef>
+#include <expected>
 #include <string>
 #include <vector>
 #include <memory>
@@ -375,11 +376,10 @@ void bind_assets(const EditData &edit) {
             continue;
         if (derived.assets.asset_parsed_for(model->record().source_path()) != nullptr)
             continue;
-        AssetKey key;
-        std::string problem;
-        if (!asset_key_of(model->record().source_path(), &key, &problem))
+        auto key = asset_key_of(model->record().source_path());
+        if (!key)
             continue;
-        derived.assets.asset_for(key, &problem, nullptr);
+        derived.assets.asset_for(*key, nullptr);
     }
 }
 

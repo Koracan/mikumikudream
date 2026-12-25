@@ -1,6 +1,7 @@
 module;
 
 #include "core/env.h"
+#include <expected>
 #include <utility>
 #include <cstddef>
 #include <string>
@@ -30,10 +31,8 @@ const ModelAsset *ParsedAssetCache::asset_parsed_for(const std::string &path) co
     return nullptr;
 }
 
-std::shared_ptr<const ModelAsset> ParsedAssetCache::asset_for(const AssetKey &key, std::string *error,
-                                                              LoadStats *stats) {
-    if (error != nullptr)
-        error->clear();
+std::expected<std::shared_ptr<const ModelAsset>, std::string> ParsedAssetCache::asset_for(const AssetKey &key,
+                                                                                          LoadStats *stats) {
     for (const Slot &slot : slots_) {
         if (!slot.key.same_as(key))
             continue;
@@ -43,9 +42,7 @@ std::shared_ptr<const ModelAsset> ParsedAssetCache::asset_for(const AssetKey &ke
     auto parsed = std::make_shared<ModelAsset>();
     std::string problem;
     if (!load_model_asset(key, *parsed, problem, stats)) {
-        if (error != nullptr)
-            *error = problem;
-        return nullptr;
+        return std::unexpected(std::move(problem));
     }
     parsed->id = ++id_cursor_;
     parses_++;
@@ -54,7 +51,7 @@ std::shared_ptr<const ModelAsset> ParsedAssetCache::asset_for(const AssetKey &ke
     slot.key_text = key.text();
     slot.asset = parsed;
     slots_.push_back(std::move(slot));
-    return parsed;
+    return std::shared_ptr<const ModelAsset>(parsed);
 }
 
 } // namespace values

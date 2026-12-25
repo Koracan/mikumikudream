@@ -8,6 +8,7 @@ module;
 #include <type_traits>
 #include <string_view>
 #include <chrono>
+#include <expected>
 #include <optional>
 #include <unordered_map>
 #include <tuple>
@@ -184,8 +185,8 @@ namespace values {
 //   is read twice, nothing is parsed twice, and the bytes exist once however many instances stand for them.
 class ParsedAssetCache {
   public:
-    //   The one door every load path of this session shares. nullptr plus an error when the file cannot be parsed.
-    std::shared_ptr<const ModelAsset> asset_for(const AssetKey &key, std::string *error, LoadStats *stats);
+    //   The one door every load path of this session shares. A failed parse answers an error instead of an asset.
+    std::expected<std::shared_ptr<const ModelAsset>, std::string> asset_for(const AssetKey &key, LoadStats *stats);
     //   The read door: the asset this session already parsed for that path, or null. It parses nothing.
     const ModelAsset *asset_parsed_for(const std::string &path) const;
     long long parses() const { return parses_; }
