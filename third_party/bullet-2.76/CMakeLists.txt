@@ -13,6 +13,18 @@ if(BULLET276_SOURCE_COUNT LESS 100)
 endif()
 
 add_library(bullet276 STATIC ${BULLET276_SOURCES})
+set_target_properties(bullet276 PROPERTIES
+  UNITY_BUILD ON
+  UNITY_BUILD_BATCH_SIZE 8)
+# GIMPACT's btBoxCollision.h and gim_box_collision.h define the same inline helpers under different
+# guards (and btGImpactBvh.h reuses gim_box_set.h's guard), so the two header families must stay in
+# separate batches; btContinuousConvexCollision's MAX_ITERATIONS 64 would clobber btGjkConvexCast's 32.
+# Compile these three TUs separately and keep every source in the library.
+set_source_files_properties(
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/BulletCollision/Gimpact/btGImpactShape.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/BulletCollision/Gimpact/btTriangleShapeEx.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/BulletCollision/NarrowPhaseCollision/btContinuousConvexCollision.cpp"
+  PROPERTIES SKIP_UNITY_BUILD_INCLUSION TRUE)
 
 # 运行时库显式 /MD，与自身代码同一个选项（issue 01 验收项）。
 mmdm_set_runtime_library(bullet276)
