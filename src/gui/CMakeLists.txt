@@ -21,7 +21,7 @@ add_executable(mmdm_gui ${MMDM_GUI_SOURCES} ${MMDM_GUI_GPU_RENDER_SOURCES})
 mmdm_apply_common_settings(mmdm_gui)
 
 # 后端对象带 Q_PROPERTY 与信号，需要 moc。
-set_target_properties(mmdm_gui PROPERTIES AUTOMOC ON)
+set_target_properties(mmdm_gui PROPERTIES AUTOMOC ON AUTOGEN_ORIGIN_DEPENDS OFF)
 
 mmdm_attach_version_resource(mmdm_gui "MikuMikuDream window")
 mmdm_attach_package_dependencies(mmdm_gui lib python)
