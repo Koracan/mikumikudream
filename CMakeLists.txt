@@ -6,6 +6,29 @@ if(WIN32)
   set(MMDM_MSVC_ROOT "$ENV{VCToolsInstallDir}" CACHE PATH "MSVC toolset used for runtime deployment")
 endif()
 
+# llvm-ar qcs 已写符号表，省去每个静态库一次 llvm-ranlib 启动。
+if(WIN32)
+  get_filename_component(_mmdm_ar_name "${CMAKE_AR}" NAME)
+  get_filename_component(_mmdm_ranlib_name "${CMAKE_RANLIB}" NAME)
+  string(TOLOWER "${_mmdm_ar_name}" _mmdm_ar_name)
+  string(TOLOWER "${_mmdm_ranlib_name}" _mmdm_ranlib_name)
+  if(_mmdm_ar_name MATCHES "^llvm-ar(\\.exe)?$"
+     AND _mmdm_ranlib_name MATCHES "^llvm-ranlib(\\.exe)?$")
+    foreach(_mmdm_lang IN ITEMS C CXX)
+      if(CMAKE_${_mmdm_lang}_ARCHIVE_CREATE STREQUAL "<CMAKE_AR> qc <TARGET> <LINK_FLAGS> <OBJECTS>"
+         AND CMAKE_${_mmdm_lang}_ARCHIVE_FINISH STREQUAL "<CMAKE_RANLIB> <TARGET>"
+         AND NOT DEFINED CACHE{CMAKE_${_mmdm_lang}_ARCHIVE_CREATE}
+         AND NOT DEFINED CACHE{CMAKE_${_mmdm_lang}_ARCHIVE_FINISH})
+        set(CMAKE_${_mmdm_lang}_ARCHIVE_CREATE "<CMAKE_AR> qcs <TARGET> <LINK_FLAGS> <OBJECTS>")
+        set(CMAKE_${_mmdm_lang}_ARCHIVE_FINISH "")
+      endif()
+    endforeach()
+  endif()
+  unset(_mmdm_ar_name)
+  unset(_mmdm_ranlib_name)
+  unset(_mmdm_lang)
+endif()
+
 # 算子表的形状号是唯一的对外承诺，它的唯一来源就是这一个数；其余都是它的读者。
 set(MMDM_API_VERSION 3)
 if(NOT MMDM_API_VERSION MATCHES "^[1-9][0-9]*$")
