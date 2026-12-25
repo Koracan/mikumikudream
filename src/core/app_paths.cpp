@@ -14,11 +14,10 @@
 #endif
 
 namespace mmdm {
-namespace {
 
 #ifdef _WIN32
 
-std::wstring widen(const std::string &text) {
+std::wstring utf8_to_wide(const std::string &text) {
     if (text.empty())
         return std::wstring();
     const int wide_len = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), nullptr, 0);
@@ -34,7 +33,7 @@ std::wstring widen(const std::string &text) {
     return wide;
 }
 
-std::string narrow(const std::wstring &wide) {
+std::string wide_to_utf8(const std::wstring &wide) {
     if (wide.empty())
         return std::string();
     const int utf8_len =
@@ -50,6 +49,8 @@ std::string narrow(const std::wstring &wide) {
     return utf8;
 }
 
+namespace {
+
 std::wstring directory_of(const std::wstring &path) {
     const std::size_t slash = path.find_last_of(L"\\/");
     if (slash == std::wstring::npos)
@@ -61,9 +62,9 @@ std::wstring directory_of(const std::wstring &path) {
     return path.substr(0, slash);
 }
 
-#endif
-
 }
+
+#endif
 
 std::string executable_path() {
 #ifdef _WIN32
@@ -73,7 +74,7 @@ std::string executable_path() {
         if (written == 0)
             return std::string();
         if (written < buffer.size())
-            return narrow(std::wstring(buffer.data(), written));
+            return wide_to_utf8(std::wstring(buffer.data(), written));
         if (buffer.size() >= 32768)
             return std::string();
         buffer.resize(buffer.size() * 2);
@@ -98,7 +99,7 @@ std::string executable_dir() {
     if (path.empty())
         return std::string();
 #ifdef _WIN32
-    return narrow(directory_of(widen(path)));
+    return wide_to_utf8(directory_of(utf8_to_wide(path)));
 #else
     const std::size_t slash = path.find_last_of('/');
     if (slash == std::string::npos)
@@ -111,7 +112,7 @@ bool directory_exists(const std::string &path) {
     if (path.empty())
         return false;
 #ifdef _WIN32
-    const std::wstring wide = widen(path);
+    const std::wstring wide = utf8_to_wide(path);
     if (wide.empty())
         return false;
     const DWORD attrs = GetFileAttributesW(wide.c_str());
@@ -126,7 +127,7 @@ bool file_exists(const std::string &path) {
     if (path.empty())
         return false;
 #ifdef _WIN32
-    const std::wstring wide = widen(path);
+    const std::wstring wide = utf8_to_wide(path);
     if (wide.empty())
         return false;
     const DWORD attrs = GetFileAttributesW(wide.c_str());
@@ -144,7 +145,7 @@ bool add_process_dll_directory(const std::string &dir) {
     std::string native = dir;
     std::transform(native.begin(), native.end(), native.begin(),
                    [](char c) { return c == '/' ? static_cast<char>(0x5C) : c; });
-    const std::wstring wide = widen(native);
+    const std::wstring wide = utf8_to_wide(native);
     if (wide.empty())
         return false;
     return AddDllDirectory(wide.c_str()) != nullptr;

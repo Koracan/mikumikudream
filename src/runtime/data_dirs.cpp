@@ -26,41 +26,6 @@ import mmdm.text;
 namespace mmdm {
 namespace {
 
-#ifdef _WIN32
-std::wstring widen(const std::string &text) {
-    if (text.empty())
-        return std::wstring();
-    const int wide_len = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), nullptr, 0);
-    if (wide_len <= 0)
-        return std::wstring();
-    std::wstring wide;
-    wide.resize_and_overwrite(
-        static_cast<std::size_t>(wide_len), [&text](wchar_t *data, std::size_t size) -> std::size_t {
-            const int written = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), data,
-                                                    static_cast<int>(size));
-            return written > 0 ? static_cast<std::size_t>(written) : 0;
-        });
-    return wide;
-}
-
-std::string narrow(const std::wstring &wide) {
-    if (wide.empty())
-        return std::string();
-    const int utf8_len =
-        WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), static_cast<int>(wide.size()), nullptr, 0, nullptr, nullptr);
-    if (utf8_len <= 0)
-        return std::string();
-    std::string utf8;
-    utf8.resize_and_overwrite(static_cast<std::size_t>(utf8_len), [&wide](char *data, std::size_t size) -> std::size_t {
-        const int written = WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), static_cast<int>(wide.size()), data,
-                                                static_cast<int>(size), nullptr, nullptr);
-        return written > 0 ? static_cast<std::size_t>(written) : 0;
-    });
-    return utf8;
-}
-
-#endif
-
 std::string env_value(const char *name) {
     const char *value = mmdm::environment(name);
     return (value != nullptr && *value != 0) ? std::string(value) : std::string();
@@ -117,7 +82,7 @@ bool make_directory(const std::string &path, std::string *error) {
     if (directory_exists(path))
         return true;
 #ifdef _WIN32
-    const std::wstring wide = widen(path);
+    const std::wstring wide = utf8_to_wide(path);
     if (wide.empty()) {
         *error = TextBuilder().literal("cannot widen the path: ").literal(path).take();
         return false;
@@ -175,7 +140,7 @@ bool directory_is_writable(const std::string &dir, std::string *why) {
 #ifdef _WIN32
     const std::string probe = join_path(
         dir, TextBuilder().literal(".mmdm-write-probe-").integer(static_cast<long long>(GetCurrentProcessId())).take());
-    const std::wstring wide = widen(probe);
+    const std::wstring wide = utf8_to_wide(probe);
     if (wide.empty()) {
         *why = TextBuilder().literal("cannot widen the probe path: ").literal(probe).take();
         return false;
