@@ -3,6 +3,7 @@ module;
 #include "core/env.h"
 #include <algorithm>
 #include <memory>
+#include <ranges>
 #include <utility>
 #include <string>
 #include <cstddef>
@@ -352,7 +353,7 @@ IkApplyReadings apply_controller_ik(const std::vector<IkConstraint> &constraints
 
     std::vector<BoneIndex> chain_links;
     const auto remember = [&chain_links](BoneIndex bone) {
-        if (std::find(chain_links.begin(), chain_links.end(), bone) == chain_links.end())
+        if (!std::ranges::contains(chain_links, bone))
             chain_links.push_back(bone);
     };
 
@@ -453,7 +454,7 @@ IkApplyReadings apply_controller_ik(const std::vector<IkConstraint> &constraints
         BoneIndex walk = bone;
         for (std::size_t step = 0; walk >= 0 && static_cast<std::size_t>(walk) < bone_count && step <= bone_count;
              step++) {
-            if (std::find(chain_links.begin(), chain_links.end(), walk) != chain_links.end())
+            if (std::ranges::contains(chain_links, walk))
                 return true;
             walk = skeleton.bones[static_cast<std::size_t>(walk)].parent;
         }

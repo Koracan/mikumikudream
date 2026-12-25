@@ -3,6 +3,7 @@ module;
 
 #include <algorithm>
 #include <map>
+#include <ranges>
 #include <string>
 #include <utility>
 #include <vector>
@@ -198,8 +199,7 @@ std::vector<values::Row> a_model_tree(const EditData &edit, int which, const Mod
         std::vector<MorphCategory> categories = {MorphCategory::System, MorphCategory::Eyebrow, MorphCategory::Eye,
                                                  MorphCategory::Mouth};
         for (const Morph &morph : asset->morphs) {
-            if (!a_standard_category(morph.category) &&
-                std::find(categories.begin(), categories.end(), MorphCategory::Other) == categories.end())
+            if (!a_standard_category(morph.category) && !std::ranges::contains(categories, MorphCategory::Other))
                 categories.push_back(MorphCategory::Other);
         }
         for (const MorphCategory category : categories) {

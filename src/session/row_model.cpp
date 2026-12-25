@@ -4,6 +4,7 @@ module;
 #include <cstddef>
 #include <optional>
 #include <algorithm>
+#include <ranges>
 
 module mmdm.session;
 
@@ -67,8 +68,7 @@ const Row *find_row(const RowModel &model, const RowIdentity &identity) {
 }
 
 bool row_holds_a_key(const Row &row, int frame) {
-    return std::find(row.key_frames.begin(), row.key_frames.end(), static_cast<FrameIndex>(frame)) !=
-           row.key_frames.end();
+    return std::ranges::contains(row.key_frames, static_cast<FrameIndex>(frame));
 }
 
 namespace {

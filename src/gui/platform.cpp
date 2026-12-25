@@ -11,6 +11,7 @@ import mmdm.runtime;
 #include <QtCore/qtenvironmentvariables.h>
 
 #include <algorithm>
+#include <ranges>
 #include <vector>
 
 #include "core/app_paths.h"
@@ -72,7 +73,7 @@ void add_once(std::vector<std::string> &dirs, const std::string &dir) {
 #ifdef _WIN32
     std::replace(native.begin(), native.end(), '/', '\\');
 #endif
-    if (std::find(dirs.begin(), dirs.end(), native) == dirs.end())
+    if (!std::ranges::contains(dirs, native))
         dirs.push_back(native);
 }
 
@@ -90,7 +91,7 @@ std::vector<std::string> platforms_asked_for(const std::string &raw) {
         if (colon != std::string::npos)
             name.resize(colon);
         name = trimmed(name);
-        if (!name.empty() && std::find(names.begin(), names.end(), name) == names.end())
+        if (!name.empty() && !std::ranges::contains(names, name))
             names.push_back(name);
     }
     if (names.empty())

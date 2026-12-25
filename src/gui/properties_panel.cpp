@@ -14,6 +14,7 @@ import mmdm.text;
 #include <cmath>
 #include <cstdlib>
 #include <iterator>
+#include <ranges>
 #include <utility>
 
 namespace mmdm {
@@ -440,7 +441,7 @@ void PropertiesPanel::refresh_cells(const PropertiesReading &properties_reading)
     //   The three cells say which record this frame carries: a frame the line names holds the record the driven bit says,
     //   and a frame it does not name carries none - which reads on, but is not the same fact as a record that says on.
     ik_frame_ = static_cast<FrameIndex>(properties_reading.frame < 0 ? 0 : properties_reading.frame);
-    const bool carries = ik_shown_ && std::find(ik_frames_.begin(), ik_frames_.end(), ik_frame_) != ik_frames_.end();
+    const bool carries = ik_shown_ && std::ranges::contains(ik_frames_, ik_frame_);
     ik_state_ = !carries ? ik_none_component() : (ik_driven_ ? ik_on_component() : ik_off_component());
 
     visible_.bone = pose_ok;
