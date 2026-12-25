@@ -72,8 +72,13 @@ std::wstring widen(const std::string &text) {
     const int wide_len = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), nullptr, 0);
     if (wide_len <= 0)
         return std::wstring();
-    std::wstring wide(static_cast<std::size_t>(wide_len), L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), wide.data(), wide_len);
+    std::wstring wide;
+    wide.resize_and_overwrite(
+        static_cast<std::size_t>(wide_len), [&text](wchar_t *data, std::size_t size) -> std::size_t {
+            const int written = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), data,
+                                                    static_cast<int>(size));
+            return written > 0 ? static_cast<std::size_t>(written) : 0;
+        });
     return wide;
 }
 
@@ -84,9 +89,12 @@ std::string narrow(const std::wstring &wide) {
         WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), static_cast<int>(wide.size()), nullptr, 0, nullptr, nullptr);
     if (utf8_len <= 0)
         return std::string();
-    std::string utf8(static_cast<std::size_t>(utf8_len), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), static_cast<int>(wide.size()), utf8.data(), utf8_len, nullptr,
-                        nullptr);
+    std::string utf8;
+    utf8.resize_and_overwrite(static_cast<std::size_t>(utf8_len), [&wide](char *data, std::size_t size) -> std::size_t {
+        const int written = WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), static_cast<int>(wide.size()), data,
+                                                static_cast<int>(size), nullptr, nullptr);
+        return written > 0 ? static_cast<std::size_t>(written) : 0;
+    });
     return utf8;
 }
 #endif
@@ -203,7 +211,7 @@ std::string runtime_version_in(const std::string &dir, const std::string &prefer
     if (versions.empty())
         return std::string();
 #endif
-    if (!preferred_abi.empty() && std::find(versions.begin(), versions.end(), preferred_abi) != versions.end())
+    if (!preferred_abi.empty() && std::ranges::contains(versions, preferred_abi))
         return preferred_abi;
     std::sort(versions.begin(), versions.end());
     return versions.front();
