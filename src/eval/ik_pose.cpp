@@ -1,7 +1,6 @@
 module;
 
 #include <algorithm>
-#include <ranges>
 #include <string>
 #include <vector>
 #include <cstddef>

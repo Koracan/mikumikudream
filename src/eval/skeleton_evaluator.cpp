@@ -3,7 +3,6 @@ module;
 #include "core/env.h"
 #include <algorithm>
 #include <numeric>
-#include <ranges>
 #include <string>
 #include <utility>
 #include <cstddef>

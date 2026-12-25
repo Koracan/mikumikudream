@@ -5,7 +5,6 @@ module;
 #include <cstring>
 #include <limits>
 #include <numeric>
-#include <ranges>
 #include <string>
 #include <cstddef>
 #include <vector>

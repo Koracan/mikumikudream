@@ -14,7 +14,6 @@ import mmdm.text;
 #include <cmath>
 #include <cstdlib>
 #include <iterator>
-#include <ranges>
 #include <utility>
 
 namespace mmdm {

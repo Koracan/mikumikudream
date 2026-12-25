@@ -11,7 +11,6 @@ import mmdm.runtime;
 #include <QtCore/qtenvironmentvariables.h>
 
 #include <algorithm>
-#include <ranges>
 #include <vector>
 
 #include "core/app_paths.h"

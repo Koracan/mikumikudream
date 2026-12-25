@@ -2,7 +2,6 @@ module;
 
 #include "mmd/names.h"
 #include <algorithm>
-#include <ranges>
 #include <string>
 #include <vector>
 #include <cstddef>

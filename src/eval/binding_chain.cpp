@@ -3,7 +3,6 @@ module;
 #include "core/sorted_lookup.h"
 #include <algorithm>
 #include <numeric>
-#include <ranges>
 #include <utility>
 #include <cstddef>
 #include <memory>
