@@ -10,7 +10,6 @@
 import glob
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -53,9 +52,7 @@ EXIT_QT_REFUSED = 9
 EXIT_CACHE_REFUSED = 10
 EXIT_PORTABLE_CACHE = 11
 
-#: 它变了就说明这一次真的跑过边。
-
-#: CMake 会把这两个 -D 的程序名换成绝对路径再写进缓存。
+#: 编译器两项；CMake 缓存与探测文件里记的是解析后的路径。
 COMPILER_DEFINES = ("CMAKE_C_COMPILER", "CMAKE_CXX_COMPILER")
 
 MINIMAL_TARGETS = ("mmdm", "mmdm_mcp")
@@ -114,14 +111,11 @@ def normalise_value(value):
 
 
 def cached_equals(name, stored, requested):
-    """缓存值是不是这次请求的那一个；编译器按「名字此刻指向哪个文件」比。
-
-    先试 .exe：PATH 上 mise 的 shim 排在真的 clang.exe / clang++.exe 前面，按默认顺序会把同一个编译器认成两个。
-    """
+    """缓存值是不是这次请求的那一个；编译器按名字此刻指向的真程序比。"""
     if normalise_value(stored) == normalise_value(requested):
         return True
     if name in COMPILER_DEFINES and requested and "\\" not in requested and "/" not in requested:
-        found = shutil.which(requested + ".exe") or shutil.which(requested)
+        found = cmake_driver.resolve_executable(requested)
         return bool(found) and normalise_value(found) == normalise_value(stored)
     return False
 

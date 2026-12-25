@@ -21,7 +21,8 @@ import tmp_root  # noqa: E402
 
 TOOLS_COPIED = ("runtime/pinned_python.py", "runtime/verify_python_pin.py", "toolchain/gui_cache_guard.py",
                 "toolchain/cmake_driver.py", "runtime/verify_qt.py", "common/local_root.py", "common/hashing.py",
-                "toolchain/build_dir_holders.py", "toolchain/compiler_cache.py", "toolchain/machine_cache.py")
+                "toolchain/build_dir_holders.py", "toolchain/compiler_cache.py", "toolchain/machine_cache.py",
+                "toolchain/module_scan.py")
 IS_WINDOWS = os.name == "nt"
 #: The product the build entry point writes and these cases judge: the suffix is a Windows fact
 #: (CLI_BUILD_NAME in tools/package_docs/package_names.py).
@@ -383,7 +384,9 @@ class ConfigureSkipTest(unittest.TestCase):
         rc, out = run_build(repo, extra_env={"MMDM_COMPILER_CACHE": "sccache"})
         self.assertEqual(rc, 0, out)
         self.assertIn("--fresh", out)
-        self.assertIn("-DCMAKE_CXX_COMPILER=clang++", out)
+        expected = os.path.join(repo, "bin", "clang++" + (".exe" if IS_WINDOWS else "")).replace("\\", "/").lower()
+        self.assertIn("-DCMAKE_CXX_COMPILER=", out)
+        self.assertIn(expected, out.replace("\\", "/").lower())
         self.assertIn("-DCMAKE_CXX_COMPILER_LAUNCHER=", out)
         self.assertIn("sccache", out)
 
