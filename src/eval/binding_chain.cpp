@@ -69,7 +69,7 @@ void the_bones_a_chain_turns(const IkChainPlan &plan, const IkConstraint &constr
     }
     for (const IkConstraintLink &link : constraint.links)
         out->push_back(link.bone);
-    if (constraint.end_bone >= 0 && std::find(out->begin(), out->end(), constraint.end_bone) == out->end())
+    if (constraint.end_bone >= 0 && !std::ranges::contains(*out, constraint.end_bone))
         out->push_back(constraint.end_bone);
 }
 
@@ -248,7 +248,7 @@ void BindingChain::an_edge(std::size_t from, std::size_t to, std::size_t from_mo
     if (from_model == to_model || from_model >= dependencies_.size() || to_model >= dependencies_.size())
         return;
     std::vector<std::size_t> &out = dependencies_[from_model];
-    if (std::find(out.begin(), out.end(), to_model) == out.end())
+    if (!std::ranges::contains(out, to_model))
         out.push_back(to_model);
 }
 
@@ -259,7 +259,7 @@ void BindingChain::name_the_controllers() {
         const auto note = [&row](const std::string &name) {
             if (name.empty())
                 return;
-            if (std::find(row.controller_names.begin(), row.controller_names.end(), name) != row.controller_names.end())
+            if (std::ranges::contains(row.controller_names, name))
                 return;
             row.controller_names.push_back(name);
         };
@@ -479,20 +479,20 @@ void BindingChain::order_the_bones() {
     order_.reserve(bones_total);
     std::vector<char> placed(bones_total, 0);
     std::vector<char> inside(bones_total, 0);
-    const auto place = [&](auto &&self, const BonePlace &at) -> void {
+    const auto place = [&](this auto &&self, const BonePlace &at) -> void {
         const std::size_t node = node_of_bone(at.model, at.bone);
         if (node >= placed.size() || placed[node] != 0 || inside[node] != 0)
             return;
         inside[node] = 1;
         const BonePlace above = provider_of(at.model, at.bone);
         if (above.bone >= 0)
-            self(self, above);
+            self(above);
         inside[node] = 0;
         placed[node] = 1;
         order_.push_back(at);
     };
     for (const BonePlace &at : base)
-        place(place, at);
+        place(at);
     place_of_bone_.assign(bones_total, order_.size());
     std::vector<std::vector<BoneIndex>> per_model(rows_.size());
     for (std::size_t at = 0; at < order_.size(); at++) {
@@ -682,7 +682,7 @@ void BindingChain::rounds_of(const ModelBatch &batch, std::vector<ModelBatch> *o
     for (const ModelBatch &layer : layers_) {
         ModelBatch round;
         for (const std::size_t model : layer) {
-            if (std::find(batch.begin(), batch.end(), model) != batch.end())
+            if (std::ranges::contains(batch, model))
                 round.push_back(model);
         }
         if (!round.empty())

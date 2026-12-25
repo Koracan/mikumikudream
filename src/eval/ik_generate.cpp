@@ -234,7 +234,7 @@ void plan_side(const Skeleton &skeleton, const std::vector<IkConstraint> &derive
                     hit = true;
             }
             if (!hit)
-                hit = std::find(covered.begin(), covered.end(), bone) != covered.end();
+                hit = std::ranges::contains(covered, bone);
             if (!hit)
                 continue;
             TextBuilder why;

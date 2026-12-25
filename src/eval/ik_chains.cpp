@@ -124,7 +124,7 @@ void name_the_overlaps(const Skeleton &skeleton, IkChainPlan &plan) {
             for (const std::pair<BoneIndex, const char *> cell :
                  {std::pair<BoneIndex, const char *>{derived.goal_bone, "goal"},
                   std::pair<BoneIndex, const char *>{derived.end_bone, "end"}}) {
-                if (cell.first < 0 || std::find(under.begin(), under.end(), cell.first) == under.end())
+                if (cell.first < 0 || !std::ranges::contains(under, cell.first))
                     continue;
                 TextBuilder line;
                 line.literal("the chain ");

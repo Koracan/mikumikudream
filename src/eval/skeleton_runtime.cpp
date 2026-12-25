@@ -168,7 +168,7 @@ void Runtime::build() {
 
     for (IkChain &chain : ik_chains) {
         chain.turned = chain.links;
-        if (std::find(chain.turned.begin(), chain.turned.end(), chain.effector) == chain.turned.end())
+        if (!std::ranges::contains(chain.turned, chain.effector))
             chain.turned.push_back(chain.effector);
     }
 

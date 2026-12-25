@@ -32,7 +32,7 @@ std::vector<IkBoneTransform> ik_rest_world_pose(const Skeleton &skeleton) {
             const BoneIndex p = parent[walk];
             if (p < 0)
                 break;
-            if (std::find(chain.begin(), chain.end(), static_cast<std::size_t>(p)) != chain.end())
+            if (std::ranges::contains(chain, static_cast<std::size_t>(p)))
                 break;
             walk = static_cast<std::size_t>(p);
         }

@@ -307,8 +307,7 @@ void SkeletonEvaluator::run_fk_pass_in_the_order(const std::vector<EvaluationMod
     std::vector<Slot> &slots = resident_->slots;
     before_write_back_.resize(slots.size());
     const auto stands_in_the_batch = [&batch, &slots](std::size_t model) {
-        return model < slots.size() && slots[model].runtime != nullptr &&
-               std::find(batch.begin(), batch.end(), model) != batch.end();
+        return model < slots.size() && slots[model].runtime != nullptr && std::ranges::contains(batch, model);
     };
     //   The frame sampled into each model, and that model's own locals: one job per model, because neither reads a world.
     workers_->run(batch.size(), [this, &models, &slots, &batch, frame, &candidate](std::size_t at) {
