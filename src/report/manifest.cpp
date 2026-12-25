@@ -477,8 +477,7 @@ bool write_manifest(const std::string &path, const Manifest &manifest, bool stam
             return false;
         }
     }
-    std::error_code rename_error;
-    std::filesystem::rename(fs_path(staging), fs_path(path), rename_error);
+    std::error_code rename_error = replace_file(fs_path(staging), fs_path(path));
     if (rename_error) {
         refuse(err, TextBuilder()
                         .literal("cannot install '")

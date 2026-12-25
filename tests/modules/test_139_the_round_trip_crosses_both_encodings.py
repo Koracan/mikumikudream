@@ -92,18 +92,18 @@ def the_scene(build, path):
     out["binary twice"] = read(path) == binary
     out["arms"]["binary"] = opened(path)
 
-    save(path, "text")
+    out["save"]["text-then-binary text"] = save(path, "text")
     opened(path)
-    save(path, "binary")
+    out["save"]["text-then-binary binary"] = save(path, "binary")
     out["arms"]["text-then-binary"] = opened(path)
-    save(path, "text")
+    out["save"]["text after text-then-binary"] = save(path, "text")
     out["text there and back"] = read(path) == text
 
-    save(path, "binary")
+    out["save"]["binary-then-text binary"] = save(path, "binary")
     opened(path)
-    save(path, "text")
+    out["save"]["binary-then-text text"] = save(path, "text")
     out["arms"]["binary-then-text"] = opened(path)
-    save(path, "binary")
+    out["save"]["binary after binary-then-text"] = save(path, "binary")
     out["binary there and back"] = read(path) == binary
 
     out["sizes"] = {"text": len(text), "binary": len(binary)}
@@ -240,10 +240,9 @@ def arm_problems(scene):
 def byte_problems(scene):
     """同一个可执行文件把同一份会话再写一次，是同一份字节；两条编码互相转一圈也一样。"""
     problems = []
-    for name in ("text", "binary"):
-        answer = (scene.get("save") or {}).get(name) or {}
+    for name, answer in (scene.get("save") or {}).items():
         if not answer.get("ok"):
-            problems.append("%r: saving as %s was refused, so there are no bytes to compare (%s)"
+            problems.append("%r: saving %s was refused, so there are no bytes to compare (%s)"
                             % (scene.get("path"), name, short(answer.get("error") or "")))
     for cell in ("text twice", "binary twice", "text there and back", "binary there and back"):
         if scene.get(cell) is not True:

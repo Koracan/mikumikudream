@@ -697,8 +697,7 @@ BakedBatch bake_models(const BakeRequest &request) {
 
     for (std::size_t at = 0; at < count; at++) {
         report_operator_stage("install", static_cast<long long>(at) + 1, static_cast<long long>(count));
-        std::error_code install_error;
-        std::filesystem::rename(from_utf8(staging_paths[at]), from_utf8(vmd_paths[at]), install_error);
+        std::error_code install_error = replace_file(from_utf8(staging_paths[at]), from_utf8(vmd_paths[at]));
         if (install_error) {
             drop_stagings();
             return fail_now(TextBuilder()
@@ -742,8 +741,7 @@ BakedBatch bake_models(const BakeRequest &request) {
             drop_stagings();
             return fail_now(truth_error);
         }
-        std::error_code truth_install_error;
-        std::filesystem::rename(from_utf8(truth_staging_path), from_utf8(ground_truth_path), truth_install_error);
+        std::error_code truth_install_error = replace_file(from_utf8(truth_staging_path), from_utf8(ground_truth_path));
         if (truth_install_error) {
             remove_staging_file(truth_staging_path);
             drop_stagings();

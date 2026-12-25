@@ -2,6 +2,7 @@ module;
 #include "operators/bind.inc"
 
 #include "core/path_text.h"
+#include "core/file_ops.h"
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
@@ -516,8 +517,7 @@ BonesReading bones_of(const EditData &edit, const session::View &view, const std
             return out;
         }
     }
-    std::error_code fs_error;
-    std::filesystem::rename(from_utf8(part_path), from_utf8(path), fs_error);
+    std::error_code fs_error = replace_file(from_utf8(part_path), from_utf8(path));
     if (fs_error) {
         std::error_code cleanup_error;
         std::filesystem::remove(from_utf8(part_path), cleanup_error);

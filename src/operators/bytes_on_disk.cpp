@@ -59,7 +59,7 @@ bool install_bytes(const std::string &target, const std::vector<std::uint8_t> &b
                            .take();
         return false;
     }
-    std::filesystem::rename(path_of(part_path), path_of(target), error);
+    error = replace_file(path_of(part_path), path_of(target));
     if (error) {
         const std::string why = system_error_text(error);
         std::filesystem::remove(path_of(part_path), error);

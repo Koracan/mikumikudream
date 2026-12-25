@@ -2,10 +2,13 @@
 
 import mmdm.text;
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
 #include <string>
 #include <system_error>
+#include <thread>
 
 #if defined(_WIN32)
 #include <process.h>
@@ -54,6 +57,26 @@ inline std::string system_error_text(const std::error_code &code) {
         .integer(code.value())
         .literal(")")
         .take();
+}
+
+inline std::error_code replace_file(const std::filesystem::path &from, const std::filesystem::path &to) {
+    std::error_code error;
+    for (int attempt = 0; attempt < 20; attempt++) {
+        std::filesystem::rename(from, to, error);
+        if (!error)
+            return error;
+#if defined(_WIN32)
+        // Access denied, sharing violation, lock violation: another process can hold the file for a moment.
+        const int code = error.value();
+        if (code != 5 && code != 32 && code != 33)
+            return error;
+#else
+        return error;
+#endif
+        if (attempt + 1 < 20)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return error;
 }
 
 }
