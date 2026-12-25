@@ -1,13 +1,5 @@
 include_guard(GLOBAL)
 
-# moc 只读源码，不依赖依赖 target 编译完；GUI 可单独预生成 autogen 再批量扫描。
-function(mmdm_tune_gui_autogen)
-  if(TARGET mmdm_gui)
-    set_target_properties(mmdm_gui PROPERTIES AUTOGEN_ORIGIN_DEPENDS OFF)
-  endif()
-endfunction()
-cmake_language(DEFER CALL mmdm_tune_gui_autogen)
-
 # 每个 target 都显式声明 /MD，不依赖 cl 默认的 /MT；混链报 LNK2038。
 function(mmdm_set_runtime_library target)
   if(WIN32)
