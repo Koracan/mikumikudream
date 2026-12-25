@@ -14,35 +14,6 @@ for state in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD; do
     if git rev-parse -q --verify "$state" >/dev/null 2>&1; then exit 0; fi
 done
 
-# 宿主工具只从 mise 解析出的真可执行文件里找（PATH 上的 mise shim 每次启动要多付半秒）。
-# 判据是答得出 --version：能执行、能报版本才算这个工具在。
-resolves() {
-    [ -n "$1" ] && "$1" --version >/dev/null 2>&1
-}
-
-host_tool() {
-    candidate=$(mise which "$1" 2>/dev/null || true)
-    if resolves "$candidate"; then
-        printf '%s\n' "$candidate"
-        return 0
-    fi
-    return 1
-}
-
-format_tool=$(host_tool clang-format || true)
-if [ -z "$format_tool" ]; then
-    echo "[pre-commit] no clang-format answers --version; mise gives '$(mise which clang-format 2>/dev/null || echo nothing)' (this repository takes it from mise)." >&2
-    echo "[pre-commit] refusing the commit: skipping formatting silently would let unformatted code through (git commit --no-verify bypasses this hook)." >&2
-    exit 1
-fi
-
-lint_python=$(host_tool python || host_tool python3 || true)
-if [ -z "$lint_python" ]; then
-    echo "[pre-commit] no python answers --version; mise gives '$(mise which python 2>/dev/null || echo nothing)' (this repository takes it from mise)." >&2
-    echo "[pre-commit] refusing the commit: a missing rule-runner would pass every source silently (git commit --no-verify bypasses this hook)." >&2
-    exit 1
-fi
-
 paths=$(git diff --cached --name-only --diff-filter=ACMR)
 [ -z "$paths" ] && exit 0
 
@@ -75,14 +46,14 @@ fi
 
 changed=""
 if [ "$#" -gt 0 ]; then
-    "$format_tool" -i --style="file:$top/.clang-format" "$@" || exit 1
+    mise exec -- clang-format -i --style="file:$top/.clang-format" "$@" || exit 1
     changed=$(git diff --name-only -- "$@") || exit 1
     git add --renormalize -- "$@" || exit 1
 fi
 
 # 两条源码卫生只有一份实现（scripts/lint/source_hygiene.py）：它自己挑文件，它跑不起来是红，不是跳过。
 # 它的 1 是"有命中"，别的非零是"判不了"：两句话一起说，等于把规则没跑说成源码违规。
-"$lint_python" scripts/lint/source_hygiene.py --staged
+mise exec -- python scripts/lint/source_hygiene.py --staged
 status=$?
 if [ "$status" -eq 1 ]; then
     echo "[pre-commit] refusing the commit: src/ carries two rules -- a comment explains only what the code cannot," >&2

@@ -3,10 +3,10 @@
 两个平台都用 GNU 前端的 clang/clang++；Windows 从 VCToolsInstallDir、LIB 找 MSVC 头文件与工具，
 SDK 从注册表认。configure 前把根与工具解析出来，缺一个就点名失败。
 
-工具只有两种来源：显式覆盖，或入口向 `mise which` 问一次；之后全程使用绝对路径，不再查 PATH。
 configure 与 build 仍是两个进程、两个退出码。
 """
 import os
+import shutil
 import subprocess
 
 try:
@@ -201,20 +201,6 @@ def _winsdk_root_and_version(env):
         % (" / ".join(source for _root, source in candidates), ENV_NAMES["winsdk_root"]))
 
 
-def mise_which(name, env=None):
-    """Ask mise once for one executable; returns its absolute path or an empty string."""
-    env = os.environ if env is None else env
-    try:
-        proc = subprocess.run(["mise", "which", name], env=dict(env), capture_output=True,
-                              text=True, encoding="utf-8", errors="replace")
-    except OSError:
-        return ""
-    if proc.returncode != 0:
-        return ""
-    lines = [line.strip() for line in (proc.stdout or "").splitlines() if line.strip()]
-    return os.path.abspath(lines[-1]) if lines else ""
-
-
 def _resolve_tool(label, env):
     override = ENV_NAMES[label]
     declared = env.get(override, "")
@@ -223,12 +209,10 @@ def _resolve_tool(label, env):
             return os.path.abspath(declared)
         raise ToolchainMissing(
             label, declared, "it is not a file; point %s at an executable" % override)
-    found = mise_which(label, env)
-    if found and os.path.isfile(found):
-        return found
-    raise ToolchainMissing(
-        label, label,
-        "mise which %s found nothing; run mise install or set %s" % (label, override))
+    found = shutil.which(label, path=env.get("PATH", ""))
+    if not found:
+        raise ToolchainMissing(label, label, "not on PATH; run mise run setup or set %s" % override)
+    return os.path.abspath(found)
 
 
 class Toolchain:

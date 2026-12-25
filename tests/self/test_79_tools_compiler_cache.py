@@ -84,19 +84,6 @@ class CompilerCacheStatsTest(unittest.TestCase):
         selection = compiler_cache.resolve("auto", self.work, tool=explicit, environ=env)
         self.assertEqual(selection.launcher, explicit)
 
-    def test_auto_does_not_fall_back_to_path(self):
-        decoy = os.path.join(self.work, "path", "sccache")
-        fake_program.write(os.path.dirname(decoy), "sccache", "import sys\nsys.exit(0)\n")
-        env = dict(os.environ)
-        env["PATH"] = os.path.dirname(decoy) + os.pathsep + env.get("PATH", "")
-        env["MMDM_MACHINE_CACHE"] = os.path.join(self.work, "machine-cache")
-        selection = compiler_cache.resolve("auto", self.work, environ=env)
-        if selection.enabled:
-            self.assertNotEqual(os.path.normcase(selection.launcher),
-                                os.path.normcase(os.path.abspath(decoy)))
-        else:
-            self.assertIn("mise which", selection.note)
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -2,8 +2,7 @@
 # -*- coding: utf-8 -*-
 """H2 比较器：把我们的 dump_bones JSONL 与真实 MMD 的 oracle JSONL 按宽容差对比。
 
-PATH 上的 python 可能是坏的 mise shim，请用真解释器：
-  <python> h2_compare.py --ours <ours.jsonl> [--oracle <oracle.jsonl>] [--json h2.json]
+  mise exec -- python scripts/h2_compare.py --ours <ours.jsonl> [--oracle <oracle.jsonl>] [--json h2.json]
 
 输入两侧 JSONL 同构，每行是 {"frame","bone","idx","m"}；m 为 16 个数的行主序矩阵，平移在 3/7/11。
 三条判据：振幅 ±20%、衰减时间常数 ±30%、主频比值在 0.5..2.0；定义见 --definitions。

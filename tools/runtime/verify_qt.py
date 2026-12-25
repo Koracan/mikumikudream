@@ -6,12 +6,12 @@ r"""校验钉死的 Qt 安装：版本、archives 与文件必须与 pin 一致�
 每个必需文件都要在盘上且哈希与记录一致，发布包要附的两份许可正文也要匹配。
 这份脚本只决定「接受什么」，与取回任务决定「装什么」各自独立，不一致就红。
 
-用法（PATH 上的 python 是坏的 mise shim，请用真解释器）：
-  <python> tools/runtime/verify_qt.py --root DIR
-  <python> tools/runtime/verify_qt.py --root DIR --write-stamp --archives qtbase,qtdeclarative,qtshadertools \
+用法：
+  mise exec -- python tools/runtime/verify_qt.py --root DIR
+  mise exec -- python tools/runtime/verify_qt.py --root DIR --write-stamp --archives qtbase,qtdeclarative,qtshadertools \
       --aqt-commit 7e5a5c3d95cf962cfc2f36c86ffa0d2c07f1a0d4
-  <python> tools/runtime/verify_qt.py --self-test
-  <python> tools/runtime/verify_qt.py --print-auto-root
+  mise exec -- python tools/runtime/verify_qt.py --self-test
+  mise exec -- python tools/runtime/verify_qt.py --print-auto-root
 
 显式给的根错了要当场红；没给就按 $MMDM_QT_ROOT 或主检出 .local/qt 的自动位置找，那里也没有就 rc=3。
 

@@ -41,7 +41,6 @@ def git_env(repo):
     env = dict(os.environ)
     for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX"):
         env.pop(key, None)
-    # 假仓库在仓外，mise 会把它当未信任配置：钩子里的 clang-format 走 mise 的 shim，不指名信任就挂住不出判。
     env["MISE_TRUSTED_CONFIG_PATHS"] = repo
     env["MISE_TASK_OUTPUT"] = "interleave"
     return env

@@ -115,7 +115,6 @@ def build_env(repo, extra_env=None):
     env = dict(os.environ)
     env.pop("MMDM_QT_ROOT", None)
     env.pop("MMDM_GUI_OFF", None)
-    # 假工具排在 PATH 前面：mise 把自己的工具追加在后面，先 PATH 找到的是假的那份。
     env["PATH"] = os.path.join(repo, "bin") + os.pathsep + env.get("PATH", "")
     env["MMDM_BUILD_DIR"] = os.path.join(repo, "build")
     env["MMDM_CMAKE"] = fake_program.path(os.path.join(repo, "bin"), "cmake")

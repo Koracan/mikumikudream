@@ -8,6 +8,7 @@ r"""编译缓存的唯一实现：开关怎么读、启动器在哪、给哪个�
 import ctypes
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -15,7 +16,7 @@ import sys
 if __package__ in (None, ""):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.toolchain import cmake_driver, machine_cache
+from tools.toolchain import machine_cache
 
 MODE_ENV = "MMDM_COMPILER_CACHE"
 DIR_ENV = "MMDM_SCCACHE_DIR"
@@ -210,14 +211,13 @@ def resolve(mode, root, cache_dir="", tool="", portable=False, environ=None):
         return Selection(OFF, note="%s=%s" % (MODE_ENV, OFF))
 
     declared = tool.strip() if tool else ""
-    launcher = os.path.abspath(declared) if declared else cmake_driver.mise_which(SCCACHE, env)
+    launcher = declared or shutil.which(SCCACHE, path=env.get("PATH", ""))
     if not launcher:
-        message = ("sccache is not on disk: %s is empty and `mise which sccache` gave nothing"
-                   " (mise [tools]; run mise install, or set %s)" % (TOOL_ENV, TOOL_ENV))
+        message = "sccache not on PATH; run mise run setup or set %s" % TOOL_ENV
         if chosen == SCCACHE:
             raise CompilerCacheRefused("%s=%s but %s" % (MODE_ENV, SCCACHE, message))
-        return Selection(OFF, note="no sccache from mise which (run mise install or set %s), so this"
-                        " build compiles without one" % TOOL_ENV)
+        return Selection(OFF, note=message)
+    launcher = os.path.abspath(launcher)
     if not os.path.isfile(launcher):
         raise CompilerCacheRefused("%s=%s is not a file" % (TOOL_ENV, launcher))
 

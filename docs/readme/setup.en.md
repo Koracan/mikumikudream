@@ -32,4 +32,6 @@ mise run setup
 
 mise auto-installs the tools `mise.toml` pins before the task starts; `mise run setup` keeps an existing `core.hooksPath` and otherwise sets it to the repository's own `scripts/githooks` (outside a git repository it skips this without blocking), then fetches the embeddable CPython, the pip wheel, the PySide6 wheels and Qt in that order. `mise run --dry-run setup` prints the steps without running them.
 
+After finishing the setup, run tasks from the repo using `mise run`, and run individual scripts with `mise exec -- python <script_path>`. As long as you don’t change the tool search order, the repo trusts the `PATH` provided by mise: pinned tools come before shims. This rule doesn’t apply to processes started directly from a regular terminal.
+
 Two external assets (`tda/miku.pmx` and `lamb/lamb-long.vmd`) cannot be fetched automatically: `mise run fetch_tda_lamb` prints the pages to visit (the lamb download password is in a video description); put the two .zip files in `.local/` as it asks, and it unpacks and renames them.
