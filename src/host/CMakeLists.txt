@@ -6,7 +6,8 @@ list(FILTER MMDM_HOST_SOURCES EXCLUDE REGEX "python_")
 
 add_library(mmdm_host STATIC ${MMDM_HOST_SOURCES})
 
-mmdm_add_modules(mmdm_host PUBLIC ${MMDM_HOST_MODULES})
+mmdm_add_modules(mmdm_host PUBLIC ${MMDM_HOST_MODULES}
+  EXTRA_EMBED "${CMAKE_CURRENT_SOURCE_DIR}/python_script.h")
 
 mmdm_apply_common_settings(mmdm_host)
 

@@ -3,7 +3,7 @@ file(GLOB MMDM_PHYSICS_MODULES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.
 
 add_library(mmdm_physics STATIC ${MMDM_PHYSICS_SOURCES})
 
-mmdm_add_modules(mmdm_physics PUBLIC ${MMDM_PHYSICS_MODULES})
+mmdm_add_modules(mmdm_physics PUBLIC ${MMDM_PHYSICS_MODULES} EMBED_ALL)
 
 mmdm_apply_common_settings(mmdm_physics)
 

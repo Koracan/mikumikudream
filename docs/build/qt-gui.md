@@ -19,6 +19,7 @@ pin 之外读不出来的两条：Linux 那一份多一个 `icu` 归档（那一
 - 开发构建与便携构建是同一扇窗 `build/mmdm_gui.exe`，包里也是这个名字。Windows 上两者都另有一个双击入口
   （`build/mmdm_launcher.exe`，包内叫 `MikuMikuDream.exe`，见 `src/launcher`）：它只把命令行原样交给窗口，以
   `CREATE_NO_WINDOW` 起它然后立刻退出，所以它自己既不带 stdout 也不带退出码。
+- `mmdm_gui` 用 `src/gui/pch.h` 预编译 Qt 与标准头；该头只放系统头，不放 import 或项目头。
 
 ## 2. 跑
 

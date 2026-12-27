@@ -108,6 +108,13 @@ def _defer(item, build_dir):
     if os.path.normcase(item["source_abs"]).startswith(root):
         return True
     directory = item["entry"].get("directory", "")
+    for match in re.finditer(r'(?:^|\s)-include-pch\s+(?:-Xclang\s+)?(?:"([^"]+)"|(\S+))',
+                             item["stripped"]):
+        pch = match.group(1) if match.group(1) is not None else match.group(2)
+        if not os.path.isabs(pch):
+            pch = os.path.join(directory, pch)
+        if not os.path.isfile(pch):
+            return True
     for match in re.finditer(r'(?:^|\s)(?:-I|-isystem)\s*(?:"([^"]+)"|(\S+))',
                              item["stripped"]):
         path = match.group(1) if match.group(1) is not None else match.group(2)

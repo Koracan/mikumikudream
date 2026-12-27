@@ -25,11 +25,23 @@ function(mmdm_apply_common_settings target)
 endfunction()
 
 function(mmdm_add_modules target visibility)
+  cmake_parse_arguments(_mmdm "EMBED_ALL" "" "EXTRA_EMBED" ${ARGN})
   target_sources(${target} ${visibility} FILE_SET CXX_MODULES
     BASE_DIRS "${CMAKE_SOURCE_DIR}/src"
-    FILES ${ARGN})
-  # PCM 记住源路径；嵌入源文件后跨树命中的旧 PCM 仍能展开模板，不会重开已不存在的旧源树。
-  set_property(SOURCE ${ARGN} TARGET_DIRECTORY ${target} APPEND PROPERTY COMPILE_OPTIONS "-fmodules-embed-all-files")
+    FILES ${_mmdm_UNPARSED_ARGUMENTS})
+  foreach(_mmdm_module IN LISTS _mmdm_UNPARSED_ARGUMENTS)
+    if(_mmdm_EMBED_ALL)
+      set_property(SOURCE "${_mmdm_module}" TARGET_DIRECTORY ${target} APPEND PROPERTY COMPILE_OPTIONS
+        "-fmodules-embed-all-files")
+    else()
+      set_property(SOURCE "${_mmdm_module}" TARGET_DIRECTORY ${target} APPEND PROPERTY COMPILE_OPTIONS
+        "-Xclang=-fmodules-embed-file=${_mmdm_module}")
+      foreach(_mmdm_file IN LISTS _mmdm_EXTRA_EMBED)
+        set_property(SOURCE "${_mmdm_module}" TARGET_DIRECTORY ${target} APPEND PROPERTY COMPILE_OPTIONS
+          "-Xclang=-fmodules-embed-file=${_mmdm_file}")
+      endforeach()
+    endif()
+  endforeach()
 endfunction()
 
 # /MD（MultiThreadedDLL）是 Qt 与 CPython 官方二进制用的 CRT；其它值在链接期报 LNK2038，configure 阶段就拦。

@@ -3,7 +3,8 @@ file(GLOB MMDM_REPORT_MODULES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.c
 
 add_library(mmdm_report STATIC ${MMDM_REPORT_SOURCES})
 
-mmdm_add_modules(mmdm_report PUBLIC ${MMDM_REPORT_MODULES})
+mmdm_add_modules(mmdm_report PUBLIC ${MMDM_REPORT_MODULES}
+  EXTRA_EMBED "${MMDM_GENERATED_DIR}/mmdm_version.h")
 
 mmdm_apply_common_settings(mmdm_report)
 
