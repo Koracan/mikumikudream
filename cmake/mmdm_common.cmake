@@ -29,6 +29,9 @@ function(mmdm_add_modules target visibility)
   target_sources(${target} ${visibility} FILE_SET CXX_MODULES
     BASE_DIRS "${CMAKE_SOURCE_DIR}/src"
     FILES ${_mmdm_UNPARSED_ARGUMENTS})
+  set_property(SOURCE ${_mmdm_UNPARSED_ARGUMENTS} TARGET_DIRECTORY ${target}
+    PROPERTY SKIP_PRECOMPILE_HEADERS ON)
+  # BMI 若带 PCH 会把 PCH 记成输入，PCH 重建后所有导入者都报过期，故模块接口不套 PCH。
   foreach(_mmdm_module IN LISTS _mmdm_UNPARSED_ARGUMENTS)
     if(_mmdm_EMBED_ALL)
       set_property(SOURCE "${_mmdm_module}" TARGET_DIRECTORY ${target} APPEND PROPERTY COMPILE_OPTIONS
