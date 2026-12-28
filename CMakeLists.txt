@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.28)
 
-project(MikuMikuDream VERSION 0.2.4 LANGUAGES C CXX)
+project(MikuMikuDream VERSION 0.2.5 LANGUAGES C CXX)
 
 if(WIN32)
   set(MMDM_MSVC_ROOT "$ENV{VCToolsInstallDir}" CACHE PATH "MSVC toolset used for runtime deployment")
@@ -30,7 +30,7 @@ if(WIN32)
 endif()
 
 # 算子表的形状号是唯一的对外承诺，它的唯一来源就是这一个数；其余都是它的读者。
-set(MMDM_API_VERSION 3)
+set(MMDM_API_VERSION 4)
 if(NOT MMDM_API_VERSION MATCHES "^[1-9][0-9]*$")
   message(FATAL_ERROR "MMDM_API_VERSION 必须是正整数，现在是 '${MMDM_API_VERSION}'")
 endif()
