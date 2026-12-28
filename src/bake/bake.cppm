@@ -178,12 +178,22 @@ struct BakeRequest {
     bool stamp = false;
 };
 
+//   One extra file that travels with a product and lands in the same directory: the Alembic material library and its
+//   textures. The role names it in the manifest outputs, the name is the file beside the product, and the path is where
+//   the bake wrote it before the caller installs it.
+struct BakedSidecar {
+    std::string role;
+    std::string name;
+    std::string path;
+};
+
 //   What one written model's product owns: the file that landed for it and the manifest beside that file.
 struct BakedProduct {
     std::string path;
     long long bytes = 0;
     std::string sha256;
     std::string manifest_path;
+    std::vector<BakedSidecar> sidecars;
 };
 
 struct BakedBatch {

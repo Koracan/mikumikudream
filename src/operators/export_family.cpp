@@ -19,6 +19,7 @@ module;
 #include <cstddef>
 #include <string_view>
 #include <mutex>
+#include <set>
 
 module mmdm.operators;
 
@@ -310,8 +311,14 @@ std::string install_baked_products(const BakedBatch &batch, const std::vector<Ex
                                      .literal(" model(s) this call names")
                                      .take());
     }
-    std::vector<std::vector<std::uint8_t>> vmd_bytes(targets.size());
+    struct ReadSidecar {
+        std::string name;
+        std::string path;
+        std::vector<std::uint8_t> bytes;
+    };
+    std::vector<std::vector<std::uint8_t>> product_bytes(targets.size());
     std::vector<std::vector<std::uint8_t>> manifest_bytes(targets.size());
+    std::vector<std::vector<ReadSidecar>> sidecars(targets.size());
     for (std::size_t at = 0; at < targets.size(); at++) {
         const BakedProduct &product = batch.products[at];
         if (product.path.empty()) {
@@ -325,13 +332,13 @@ std::string install_baked_products(const BakedBatch &batch, const std::vector<Ex
         if (product.manifest_path.empty()) {
             return nothing_installed(
                 TextBuilder()
-                    .literal("the bake reports success, yet it did NOT NAME the manifest that travels with the "
-                             "product of the model ")
+                    .literal("the bake reports success, yet it did NOT NAME the manifest that travels with the ")
+                    .literal("product of the model ")
                     .literal(targets[at].identity)
                     .literal(" - without it the product does not say what it was baked from, so it is not installed")
                     .take());
         }
-        if (const std::string problem = read_a_product_file(product.path, "the product", &vmd_bytes[at]);
+        if (const std::string problem = read_a_product_file(product.path, "the product", &product_bytes[at]);
             !problem.empty()) {
             return nothing_installed(problem);
         }
@@ -339,22 +346,85 @@ std::string install_baked_products(const BakedBatch &batch, const std::vector<Ex
             !problem.empty()) {
             return nothing_installed(problem);
         }
+        sidecars[at].reserve(product.sidecars.size());
+        for (const BakedSidecar &sidecar : product.sidecars) {
+            if (sidecar.name.empty() || sidecar.name == "." || sidecar.name == ".." ||
+                sidecar.name.find('/') != std::string::npos || sidecar.name.find('\\') != std::string::npos) {
+                return nothing_installed(TextBuilder()
+                                             .literal("the bake names the sidecar '")
+                                             .literal(sidecar.name)
+                                             .literal("' of the model ")
+                                             .literal(targets[at].identity)
+                                             .literal(", which is not a bare file name beside the product")
+                                             .take());
+            }
+            if (sidecar.path.empty()) {
+                return nothing_installed(
+                    TextBuilder()
+                        .literal("the bake reports success, yet it did NOT NAME where it wrote the sidecar '")
+                        .literal(sidecar.name)
+                        .literal("' of the model ")
+                        .literal(targets[at].identity)
+                        .literal(" - without that name there is nothing to install")
+                        .take());
+            }
+            ReadSidecar read;
+            read.name = sidecar.name;
+            read.path = sidecar.path;
+            if (const std::string problem = read_a_product_file(sidecar.path, "the sidecar", &read.bytes);
+                !problem.empty()) {
+                return nothing_installed(problem);
+            }
+            sidecars[at].push_back(std::move(read));
+        }
     }
-    //   Every file this call puts in place, manifests first and then the products, and what was at each of those names
-    //   before the call touched anything: the probe decides what a rollback removes and what it puts back, so it is read
-    //   before the first byte lands and never again.
-    const std::size_t planned = targets.size() * 2;
-    std::vector<const std::vector<std::uint8_t> *> bytes_of;
+    enum class InstallKind { Manifest, Sidecar, Product };
+    struct PlannedFile {
+        std::string target_path;
+        const std::vector<std::uint8_t> *bytes = nullptr;
+        InstallKind kind = InstallKind::Product;
+        std::size_t product = 0;
+        std::string sidecar_name;
+    };
+    std::vector<PlannedFile> planned;
+    planned.reserve(targets.size() * 2);
+    for (std::size_t at = 0; at < targets.size(); at++)
+        planned.push_back({to_utf8(targets[at].manifest), &manifest_bytes[at], InstallKind::Manifest, at, {}});
+    for (std::size_t at = 0; at < targets.size(); at++) {
+        for (const ReadSidecar &sidecar : sidecars[at]) {
+            const std::filesystem::path sidecar_target = targets[at].path.parent_path() / from_utf8(sidecar.name);
+            planned.push_back({to_utf8(sidecar_target), &sidecar.bytes, InstallKind::Sidecar, at, sidecar.name});
+        }
+    }
+    for (std::size_t at = 0; at < targets.size(); at++)
+        planned.push_back({to_utf8(targets[at].path), &product_bytes[at], InstallKind::Product, at, {}});
+    std::set<std::string> seen_targets;
+    for (const PlannedFile &file : planned) {
+        const std::filesystem::path path = from_utf8(file.target_path);
+        std::error_code absolute_error;
+        const std::filesystem::path absolute = std::filesystem::absolute(path, absolute_error);
+        std::string key = to_utf8(absolute_error ? path : absolute.lexically_normal());
+        for (char &c : key) {
+            if (c >= 'A' && c <= 'Z')
+                c = static_cast<char>(c + 32);
+        }
+        if (!seen_targets.insert(key).second) {
+            return nothing_installed(TextBuilder()
+                                         .literal("two files this export would install land on the same path ")
+                                         .literal(io::quote(file.target_path))
+                                         .literal(" (the products, manifests, material library and textures must "
+                                                  "all take distinct names)")
+                                         .take());
+        }
+    }
+    //   Every file this call puts in place, manifests first, then the sidecars and the products, and what was at each of
+    //   those names before the call touched anything: the probe decides what a rollback removes and what it puts back, so
+    //   it is read before the first byte lands and never again.
     std::vector<InstalledFile> prepared;
-    bytes_of.reserve(planned);
-    prepared.reserve(planned);
-    for (std::size_t at = 0; at < targets.size(); at++)
-        bytes_of.push_back(&manifest_bytes[at]);
-    for (std::size_t at = 0; at < targets.size(); at++)
-        bytes_of.push_back(&vmd_bytes[at]);
-    for (std::size_t at = 0; at < planned; at++) {
+    prepared.reserve(planned.size());
+    for (std::size_t at = 0; at < planned.size(); at++) {
         InstalledFile one;
-        one.path = to_utf8(at < targets.size() ? targets[at].manifest : targets[at - targets.size()].path);
+        one.path = planned[at].target_path;
         std::error_code probe_error;
         one.created = !std::filesystem::is_regular_file(from_utf8(one.path), probe_error);
         if (!one.created) {
@@ -374,18 +444,24 @@ std::string install_baked_products(const BakedBatch &batch, const std::vector<Ex
     std::vector<InstalledFile> installed;
     for (std::size_t at = 0; at < prepared.size(); at++) {
         std::string problem;
-        if (!install_bytes(prepared[at].path, *bytes_of[at], &problem)) {
-            const std::size_t product = at % targets.size();
-            const bool a_manifest = at < targets.size();
+        if (!install_bytes(prepared[at].path, *planned[at].bytes, &problem)) {
+            const PlannedFile &file = planned[at];
             const std::string not_put_back = put_installed_files_back(installed);
             TextBuilder why;
-            why.literal(a_manifest ? "the manifest of the model " : "the product of the model ")
-                .literal(targets[product].identity)
-                .literal(" could not take its name ")
+            if (file.kind == InstallKind::Manifest)
+                why.literal("the manifest of the model ").literal(targets[file.product].identity);
+            else if (file.kind == InstallKind::Sidecar)
+                why.literal("the sidecar '")
+                    .literal(file.sidecar_name)
+                    .literal("' of the model ")
+                    .literal(targets[file.product].identity);
+            else
+                why.literal("the product of the model ").literal(targets[file.product].identity);
+            why.literal(" could not take its name ")
                 .literal(io::quote(prepared[at].path))
                 .literal(": ")
                 .literal(problem)
-                .literal(a_manifest
+                .literal(file.kind == InstallKind::Manifest
                              ? " (no product was installed, and every file this call had already put in place was put"
                                " back as it was)"
                              : " (every file this call had already put in place was put back as it was)");
@@ -394,16 +470,16 @@ std::string install_baked_products(const BakedBatch &batch, const std::vector<Ex
             return nothing_installed(why.take());
         }
         installed.push_back(std::move(prepared[at]));
-        if (at < targets.size())
+        const PlannedFile &file = planned[at];
+        if (file.kind != InstallKind::Product)
             continue;
-        const std::size_t product = at - targets.size();
         ExportProduct one;
         one.path = installed.back().path;
-        one.manifest = to_utf8(targets[product].manifest);
-        one.bytes = static_cast<long long>(vmd_bytes[product].size());
-        one.sha256 = sha256_of_bytes(vmd_bytes[product]);
-        one.model_identity = targets[product].identity;
-        one.model_name = targets[product].name;
+        one.manifest = to_utf8(targets[file.product].manifest);
+        one.bytes = static_cast<long long>(product_bytes[file.product].size());
+        one.sha256 = sha256_of_bytes(product_bytes[file.product]);
+        one.model_identity = targets[file.product].identity;
+        one.model_name = targets[file.product].name;
         report_export_commit(one.path, one.bytes, one.sha256, events);
         landed->push_back(one);
     }
@@ -964,8 +1040,8 @@ MMDM_BIND(cancel_export, cancel_the_export, nullptr, declare_nothing,
 
 MMDM_BIND(export_baked_motion, bake_to_motion, bake_rules, declare_nothing,
           "bake the named models with the motion each has in this scene, writing one product per model (a VMD or "
-          "an Alembic poly mesh cache as format asks) with a manifest beside it under .manifest.json; nothing is "
-          "answered")
+          "an Alembic per-material poly mesh cache beside a .mtl and its textures, as format asks) with a manifest "
+          "beside it under .manifest.json; nothing is answered")
 
 }
 }

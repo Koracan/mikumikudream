@@ -18,7 +18,9 @@ module;
 #include <cstdint>
 #include <functional>
 #include <iterator>
+#include <map>
 #include <utility>
+#include <set>
 #include <ios>
 #include <system_error>
 
@@ -69,6 +71,178 @@ std::string join_path(const std::string &dir, const std::string &name) {
     if (last == '/' || last == '\\')
         return dir + name;
     return TextBuilder().literal(dir).literal("/").literal(name).take();
+}
+
+std::string path_leaf(const std::string &path) {
+    const std::size_t slash = path.find_last_of("/\\");
+    return slash == std::string::npos ? path : path.substr(slash + 1);
+}
+
+std::string ascii_lower(std::string text) {
+    for (char &c : text) {
+        if (c >= 'A' && c <= 'Z')
+            c = static_cast<char>(c + 32);
+    }
+    return text;
+}
+
+std::string claim_sidecar_name(const std::string &wanted, std::set<std::string> &claimed) {
+    std::string base = wanted;
+    std::string extension;
+    const std::size_t dot = wanted.find_last_of('.');
+    if (dot != std::string::npos && dot > 0) {
+        base = wanted.substr(0, dot);
+        extension = wanted.substr(dot);
+    }
+    std::string candidate = wanted;
+    int suffix = 2;
+    while (claimed.count(ascii_lower(candidate)) != 0)
+        candidate = TextBuilder().literal(base).literal("_").integer(suffix++).literal(extension).take();
+    claimed.insert(ascii_lower(candidate));
+    return candidate;
+}
+
+struct AbcProductPlan {
+    AbcMeshSpec spec;
+    std::vector<AbcMaterialSpec> materials;
+    struct TextureFile {
+        std::string source_path;
+        std::string target_name;
+    };
+    std::vector<TextureFile> textures;
+    std::string mtl_name;
+    std::string mtl_text;
+};
+
+bool plan_abc_product(const ModelAsset &model, const std::string &model_path, const std::string &product_name,
+                      int frame_count, std::set<std::string> &claimed_names, AbcProductPlan *plan, std::string *error) {
+    const auto refuse = [error](const TextBuilder &why) {
+        error->assign(why.value());
+        return false;
+    };
+    if (model.materials.empty()) {
+        return refuse(TextBuilder()
+                          .literal("bake: model '")
+                          .literal(model_path)
+                          .literal("' has no materials, and Alembic export writes one mesh per material"));
+    }
+    const std::size_t index_count = model.indices.size();
+    std::size_t offset = 0;
+    std::vector<int> remap(model.vertices.size(), -1);
+    for (std::size_t material_at = 0; material_at < model.materials.size(); ++material_at) {
+        const Material &material = model.materials[material_at];
+        const std::size_t count = material.vertex_index_count;
+        if (count == 0)
+            continue;
+        if (count % 3 != 0) {
+            return refuse(
+                TextBuilder()
+                    .literal("bake: model '")
+                    .literal(model_path)
+                    .literal("' material ")
+                    .integer(static_cast<long long>(material_at))
+                    .literal(" has ")
+                    .integer(static_cast<long long>(count))
+                    .literal(" vertex indices, which is not a multiple of 3: cannot split it into triangles"));
+        }
+        if (offset + count > index_count) {
+            return refuse(TextBuilder()
+                              .literal("bake: model '")
+                              .literal(model_path)
+                              .literal("' material ")
+                              .integer(static_cast<long long>(material_at))
+                              .literal(" claims vertex indices past the end of the mesh"));
+        }
+        AbcChunkSpec chunk;
+        chunk.material_index = static_cast<int>(material_at);
+        chunk.face_vertex_counts.assign(count / 3, 3);
+        chunk.face_indices.reserve(count);
+        chunk.vertex_indices.reserve(count);
+        for (std::size_t k = 0; k < count; ++k) {
+            const std::uint32_t original = model.indices[offset + k];
+            int &local = remap[original];
+            if (local < 0) {
+                local = static_cast<int>(chunk.vertex_indices.size());
+                chunk.vertex_indices.push_back(static_cast<int>(original));
+            }
+            chunk.face_indices.push_back(local);
+        }
+        chunk.texcoords.reserve(chunk.vertex_indices.size());
+        for (int original : chunk.vertex_indices) {
+            const Vec2 &uv = model.vertices[static_cast<std::size_t>(original)].texcoord;
+            chunk.texcoords.push_back({uv.x, uv.y});
+        }
+        for (int original : chunk.vertex_indices)
+            remap[static_cast<std::size_t>(original)] = -1;
+        plan->spec.chunks.push_back(std::move(chunk));
+        offset += count;
+    }
+    if (offset != index_count) {
+        return refuse(TextBuilder()
+                          .literal("bake: model '")
+                          .literal(model_path)
+                          .literal("' material ranges cover ")
+                          .integer(static_cast<long long>(offset))
+                          .literal(" of ")
+                          .integer(static_cast<long long>(index_count))
+                          .literal(" vertex indices, so some faces belong to no material"));
+    }
+    if (plan->spec.chunks.empty()) {
+        return refuse(TextBuilder()
+                          .literal("bake: model '")
+                          .literal(model_path)
+                          .literal("' has no material with any faces, so there is no mesh to write"));
+    }
+    plan->spec.frame_count = frame_count;
+    plan->spec.fps = static_cast<double>(kTimelineFPS);
+    plan->mtl_name = TextBuilder().literal(file_stem(product_name)).literal(".mtl").take();
+    if (claimed_names.count(ascii_lower(plan->mtl_name)) != 0) {
+        return refuse(TextBuilder()
+                          .literal("bake: the sidecar name '")
+                          .literal(plan->mtl_name)
+                          .literal("' is already used by another file in this export"));
+    }
+    claimed_names.insert(ascii_lower(plan->mtl_name));
+    std::map<std::string, std::string> texture_names;
+    const std::filesystem::path model_dir = from_utf8(model_path).parent_path();
+    for (const AbcChunkSpec &chunk : plan->spec.chunks) {
+        const Material &material = model.materials[static_cast<std::size_t>(chunk.material_index)];
+        AbcMaterialSpec out;
+        out.material_index = chunk.material_index;
+        out.ambient = {material.ambient.x, material.ambient.y, material.ambient.z};
+        out.diffuse = {material.diffuse.x, material.diffuse.y, material.diffuse.z};
+        out.alpha = material.diffuse.w;
+        out.specular = {material.specular.x, material.specular.y, material.specular.z};
+        out.specular_power = material.specular_power;
+        if (material.diffuse_texture >= 0 &&
+            static_cast<std::size_t>(material.diffuse_texture) < model.textures.size()) {
+            const std::string &raw = model.textures[static_cast<std::size_t>(material.diffuse_texture)].path;
+            const std::string leaf = path_leaf(raw);
+            if (!leaf.empty()) {
+                std::filesystem::path source = from_utf8(raw);
+                if (source.is_relative())
+                    source = model_dir / source;
+                std::error_code probe_error;
+                if (std::filesystem::is_regular_file(source, probe_error)) {
+                    const std::string source_key = to_utf8(source.lexically_normal());
+                    const auto found = texture_names.find(source_key);
+                    if (found != texture_names.end()) {
+                        out.texture = found->second;
+                    } else {
+                        const std::string chosen = claim_sidecar_name(leaf, claimed_names);
+                        texture_names.emplace(source_key, chosen);
+                        plan->textures.push_back({source_key, chosen});
+                        out.texture = chosen;
+                    }
+                } else {
+                    out.texture = leaf;
+                }
+            }
+        }
+        plan->materials.push_back(std::move(out));
+    }
+    plan->mtl_text = abc_mtl_text(plan->materials);
+    return true;
 }
 
 void append_matrix(TextBuilder &out, const Mat4 &m) {
@@ -744,11 +918,15 @@ BakedBatch bake_models(const BakeRequest &request) {
     };
 
     std::vector<std::string> staging_paths;
-    const auto drop_stagings = [&staging_paths]() {
+    std::vector<std::string> sidecar_paths;
+    const auto drop_stagings = [&staging_paths, &sidecar_paths]() {
         for (const std::string &path : staging_paths)
+            remove_staging_file(path);
+        for (const std::string &path : sidecar_paths)
             remove_staging_file(path);
     };
 
+    std::set<std::string> claimed_sidecar_names;
     std::vector<BakedProduct> products(count);
     for (std::size_t at = 0; at < count; at++) {
         report_operator_stage("finalize", static_cast<long long>(at) + 1, static_cast<long long>(count));
@@ -761,14 +939,13 @@ BakedBatch bake_models(const BakeRequest &request) {
         if (alembic) {
             const std::size_t row = request.written_models[at];
             const ModelAsset &model = parsed[row];
-            AbcMeshSpec spec;
-            spec.object_name = file_stem(request.world[row].asset_path);
-            spec.frame_count = static_cast<int>(frame_count);
-            spec.fps = static_cast<double>(kTimelineFPS);
-            spec.face_vertex_counts.assign(model.indices.size() / 3, 3);
-            spec.face_indices.reserve(model.indices.size());
-            for (std::uint32_t index : model.indices)
-                spec.face_indices.push_back(static_cast<int>(index));
+            AbcProductPlan plan;
+            std::string plan_error;
+            if (!plan_abc_product(model, request.world[row].asset_path, vmd_names[at], static_cast<int>(frame_count),
+                                  claimed_sidecar_names, &plan, &plan_error)) {
+                drop_stagings();
+                return fail_now(plan_error);
+            }
             if (ground_truth.skins.size() <= at ||
                 ground_truth.skins[at].size() != static_cast<std::size_t>(frame_count)) {
                 drop_stagings();
@@ -794,7 +971,7 @@ BakedBatch bake_models(const BakeRequest &request) {
                     sample.vertices.push_back({position.x, position.y, position.z});
                 samples.push_back(std::move(sample));
             }
-            if (!write_poly_mesh_abc(staging_paths[at], spec, samples, write_error)) {
+            if (!write_poly_mesh_abc(staging_paths[at], plan.spec, samples, write_error)) {
                 drop_stagings();
                 return fail_now(TextBuilder()
                                     .literal("cannot encode the baked Alembic for '")
@@ -811,6 +988,37 @@ BakedBatch bake_models(const BakeRequest &request) {
                                     .literal("': ")
                                     .literal(write_error)
                                     .take());
+            }
+            const std::string mtl_path = join_path(output_dir, plan.mtl_name);
+            if (!write_staging_file(mtl_path, plan.mtl_text.data(), plan.mtl_text.size(), &write_error)) {
+                drop_stagings();
+                return fail_now(TextBuilder()
+                                    .literal("cannot write the Alembic material library '")
+                                    .literal(mtl_path)
+                                    .literal("': ")
+                                    .literal(write_error)
+                                    .take());
+            }
+            sidecar_paths.push_back(mtl_path);
+            products[at].sidecars.push_back({"alembic_mtl", plan.mtl_name, mtl_path});
+            for (const AbcProductPlan::TextureFile &texture : plan.textures) {
+                const std::string texture_path = join_path(output_dir, texture.target_name);
+                std::error_code copy_error;
+                std::filesystem::copy_file(from_utf8(texture.source_path), from_utf8(texture_path),
+                                           std::filesystem::copy_options::overwrite_existing, copy_error);
+                if (copy_error) {
+                    drop_stagings();
+                    return fail_now(TextBuilder()
+                                        .literal("cannot copy the texture '")
+                                        .literal(texture.source_path)
+                                        .literal("' to '")
+                                        .literal(texture_path)
+                                        .literal("': ")
+                                        .literal(system_error_text(copy_error))
+                                        .take());
+                }
+                sidecar_paths.push_back(texture_path);
+                products[at].sidecars.push_back({"alembic_texture", texture.target_name, texture_path});
             }
         } else {
             if (!io::write_vmd_bytes(build_file(at), final_bytes, &write_error, &write_warnings)) {
@@ -1012,6 +1220,15 @@ BakedBatch bake_models(const BakeRequest &request) {
         entry.bytes = products[at].bytes;
         entry.path = vmd_names[at];
         manifest.outputs.push_back(entry);
+        for (const BakedSidecar &sidecar : products[at].sidecars) {
+            ManifestEntry sidecar_entry;
+            if (!make_entry(sidecar.role, sidecar.path, &sidecar_entry, &error)) {
+                drop_stagings();
+                return fail_now(TextBuilder().literal("manifest: ").literal(error).take());
+            }
+            sidecar_entry.path = sidecar.name;
+            manifest.outputs.push_back(sidecar_entry);
+        }
 
         ManifestOperator bake_op;
         bake_op.name = "bake";
