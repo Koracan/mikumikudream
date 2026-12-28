@@ -37,12 +37,6 @@ The command-line program embeds `{{module:mmdm}}`, and every operator is a funct
 
 `help({{module:mmdm}}.{{module_entry:ops}}.<name>)` is the manual of one operator: the signature in its real types, one sentence per parameter, what the call writes, and `Returns: <type>` — the answer's shape as a flat Python type expression, with `| None` on a nullable value. An object carries a fixed set of keys: a value it does not hold is `None` (JSON null), not a missing key, and an empty list is `[]`.
 
-{{variant:portable}}
-`{{module_entry:callback}}` wraps a function something else calls later, so its failure is reported once on the window; inside a step it joins that step.
-{{variant:minimal}}
-`{{module_entry:callback}}` wraps a function something else calls later, so its failure is reported once on stderr; inside a step it joins that step.
-{{end}}
-
 ```python
 import mmdm
 
