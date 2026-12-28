@@ -20,7 +20,17 @@ std::string bullet_version_text() {
     return TextBuilder().literal("2.76 (BT_BULLET_VERSION=").integer(BT_BULLET_VERSION).literal(")").take();
 }
 
-static_assert(__cplusplus >= 202002L, "MikuMikuDream is built as C++20; the version line reports that");
+constexpr long cxx_standard_level() {
+#if defined(_MSVC_LANG) && _MSVC_LANG > __cplusplus
+    return _MSVC_LANG;
+#else
+    return __cplusplus;
+#endif
+}
+
+static_assert(cxx_standard_level() >= 202302L, "MikuMikuDream is built as C++23; the version line reports that");
+
+std::string standard_text() { return TextBuilder().literal("C++").integer((cxx_standard_level() / 100) % 100).take(); }
 
 std::string compiler_text() {
 #if defined(__clang__)
@@ -31,12 +41,20 @@ std::string compiler_text() {
         .integer(__clang_minor__)
         .literal(".")
         .integer(__clang_patchlevel__)
-        .literal(" (C++20)")
+        .literal(" (")
+        .literal(standard_text())
+        .literal(")")
         .take();
 #elif defined(_MSC_VER)
-    return TextBuilder().literal("MSVC _MSC_VER=").integer(_MSC_VER).literal(" (C++20)").take();
+    return TextBuilder()
+        .literal("MSVC _MSC_VER=")
+        .integer(_MSC_VER)
+        .literal(" (")
+        .literal(standard_text())
+        .literal(")")
+        .take();
 #else
-    return "non-MSVC (C++20)";
+    return TextBuilder().literal("non-MSVC (").literal(standard_text()).literal(")").take();
 #endif
 }
 
