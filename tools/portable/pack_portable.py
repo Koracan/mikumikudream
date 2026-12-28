@@ -18,6 +18,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 if __package__ in (None, ""):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from tools.package_docs import control_port_doc
+from tools.package_docs import extend_doc
 from tools.packaging.archive import archive, clean_output
 from tools.packaging.cli_exit import PYTHON_MODULE_KEY, api_exit, python_stub_exit
 from tools.packaging.pack_common import with_library_env, write_stub
@@ -310,7 +311,7 @@ def copy_shipped_text_files(package_dir, lines):
 
 
 def place_text_files(package_dir, exe, library_dirs=None, stub_exe=None):
-    """两份文档出自同一次读出口、同一趟产出。
+    """三份文档出自同一次读出口、同一趟产出。
 
     exe / stub_exe 传包目录里那一份：便携构建的 exe 在清单里声明了包内的私有程序集（lib/），构建树里没有那个
     目录，它在那里根本起不来。
@@ -322,10 +323,12 @@ def place_text_files(package_dir, exe, library_dirs=None, stub_exe=None):
         return 2, lines
     try:
         skill_text = skill_doc.skill_doc_text(payload)
+        extend_text = extend_doc.extend_doc_text(payload)
     except ValueError as exc:
         return 2, lines + ["[FAIL] %s" % exc]
     generated = (
         (skill_doc.SKILL_DOC_PATH, skill_doc.GENERATED_SKILL_DOC, skill_text),
+        (extend_doc.EXTEND_DOC_PATH, extend_doc.GENERATED_EXTEND_DOC, extend_text),
         (control_port_doc.CONTROL_PORT_DOC_PATH, control_port_doc.GENERATED_CONTROL_PORT_DOC,
          control_port_doc.control_port_doc_text(payload)),
     )
