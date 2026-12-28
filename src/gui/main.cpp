@@ -1,5 +1,4 @@
 import mmdm.gizmo;
-import mmdm.host;
 import mmdm.operators;
 import mmdm.session;
 
@@ -19,14 +18,14 @@ import mmdm.runtime;
 
 namespace {
 
-//   This front end has no option by that name: it is opened, asked for its table, run as a script, or refused. The
+//   This front end has no option by that name: it is opened, run as a script, or refused. The
 //   sentence names the options this run does take, so a word from an older command line is not mistaken for a feature.
 int no_such_option(const std::string &name) {
     mmdm::ProcessLog::instance().note_front_problem(
         mmdm::TextBuilder()
             .literal("mmdm_gui: there is no option '")
             .literal(name)
-            .literal("' in this front end; the command line is --help, --version, --api-json, python, --port,"
+            .literal("' in this front end; the command line is --help, --version, python, --port,"
                      " --no-port and file paths; nothing was done")
             .take());
     return mmdm::operators::kRefused;
@@ -52,7 +51,6 @@ int print_version() {
 int print_help() {
     std::fputs("mmdm_gui (MikuMikuDream) - the window, built on QML\n"
                "\n"
-               "  mmdm_gui --api-json     the operator table, the exit codes and the schema string, as JSON\n"
                "  mmdm_gui python <script.py|-> [-- args...]\n"
                "                          one Python script on this window's session ('-' reads the whole script from\n"
                "                          standard input; the words after '--' are the script's own)\n"
@@ -66,16 +64,8 @@ int print_help() {
                "  mmdm_gui --no-port      the same window with no port at all for this run\n"
                "  mmdm_gui [path...]      the same window, opening every path it names the way a drop opens one\n"
                "\n"
-               "  Everything else this window can do is a name in its operator table: read it with --api-json, and"
-               " call it from a script.\n",
+               "  Everything else this window can do is a name in its operator table: call it from a script.\n",
                stdout);
-    std::fflush(stdout);
-    return mmdm::operators::kJudgedYes;
-}
-
-int print_api_json() {
-    const std::string text = mmdm::api_json_text(MMDM_VERSION);
-    std::fwrite(text.data(), 1, text.size(), stdout);
     std::fflush(stdout);
     return mmdm::operators::kJudgedYes;
 }
@@ -112,11 +102,6 @@ int main(int argc, char **argv) {
         }
         if (first == "python")
             return mmdm::gui::run_a_script(argc, argv, std::vector<std::string>(args.begin() + 1, args.end()));
-        if (first == "--api-json") {
-            if (!one_flag)
-                return a_flag_that_takes_nothing_else(first, args[1]);
-            return print_api_json();
-        }
         if (!first.empty() && first[0] == '-')
             return no_such_option(first);
         return mmdm::gui::window_runs(argc, argv);

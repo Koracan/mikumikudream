@@ -57,8 +57,6 @@ void print_usage(std::ostream &os) {
                                               " from stdin); its rc is this one"},
         {"pip [args...]", "run the bundled pip in the current data root (wheels only by default)", true},
         {"--python-info", "which CPython runtime this exe will use, and why"},
-        {"--api-json", "the table as machine-readable JSON (reads it, runs nothing)"},
-        {"--python-stub", "the stub of mmdm.ops as Python source (reads it, runs nothing)"},
         {"--project-schema", "the project document's JSON Schema, as JSON on stdout (reads nothing)"},
         {"--data-dir", "where portable data goes (creates it), and why"},
         {"--session start [--port <n>]", "start a background host; it prints the port and the pid"},

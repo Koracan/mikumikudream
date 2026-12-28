@@ -134,7 +134,7 @@ def run_window_script(root, script, arguments=(), cwd=None, timeout=WINDOW_PATH_
 
 
 def packaged_api_exit(root, timeout=300):
-    exe = os.path.join(os.path.abspath(root), common.GUI_PACKAGE_NAME)
+    exe = os.path.join(os.path.abspath(root), common.CLI_PACKAGE_NAME)
     work, tried = common.work_dir_outside(common.REPO_ROOT, root)
     if work is None:
         return None, ["[FAIL] cannot create a working directory outside the package and outside the repository: %s" % "; ".join(tried)]
@@ -144,16 +144,16 @@ def packaged_api_exit(root, timeout=300):
                                   capture_output=True, text=True, encoding="utf-8", errors="replace",
                                   timeout=timeout)
         except (OSError, subprocess.SubprocessError) as exc:
-            return None, ["[FAIL] cannot run %s --api-json: %s" % (common.GUI_PACKAGE_NAME, exc)]
+            return None, ["[FAIL] cannot run %s --api-json: %s" % (common.CLI_PACKAGE_NAME, exc)]
         if proc.returncode != 0:
             blob = (proc.stdout or "") + (proc.stderr or "")
             return None, ["[FAIL] %s --api-json will not run (rc=%d): %s"
-                         % (common.GUI_PACKAGE_NAME, proc.returncode,
+                         % (common.CLI_PACKAGE_NAME, proc.returncode,
                             blob.strip().replace("\n", " | ")[:400])]
         try:
             return json.loads(proc.stdout), []
         except ValueError as exc:
-            return None, ["[FAIL] the output of %s --api-json is not JSON: %s" % (common.GUI_PACKAGE_NAME, exc)]
+            return None, ["[FAIL] the output of %s --api-json is not JSON: %s" % (common.CLI_PACKAGE_NAME, exc)]
     finally:
         shutil.rmtree(work, ignore_errors=True)
 

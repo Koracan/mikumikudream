@@ -477,7 +477,7 @@ def install(package_dir, exe_dir, qt_root=None, library_dirs=()):
                      " %s, and it names the language when reading it and does not follow the build machine region)"
                      % (readme_name, language, readme_doc.PROSE_DIR_REL,
                         readme_doc.prose_name(language, languages), language, common.I18N_CATALOG_REL))
-    rc, more = place_text_files(package_dir, os.path.join(package_dir, common.GUI_PACKAGE_NAME),
+    rc, more = place_text_files(package_dir, os.path.join(package_dir, common.CLI_PACKAGE_NAME),
                                 library_dirs=run_library_dirs(qt_root),
                                 stub_exe=os.path.join(package_dir, common.CLI_PACKAGE_NAME))
     lines += more

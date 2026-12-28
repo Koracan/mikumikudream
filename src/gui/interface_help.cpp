@@ -32,11 +32,10 @@ std::string help_usage_text() {
         .literal("mmdm_gui (MikuMikuDream) - the interface layer\n\n")
         .literal("  python <script.py|-> [-- args...]  one Python script on this window's session ('-' reads it from"
                  " standard input)\n")
-        .literal("  --api-json     the operator table, the exit codes and the schema string, as JSON\n")
         .literal("  --version      this program's version\n")
         .literal("  --help         this text\n\n")
-        .literal("Everything else this window can do is a name in its operator table: read it with --api-json, and call"
-                 " it from a script. A call is answered by the same door the readings come from, so the answer says"
+        .literal("Everything else this window can do is a name in its operator table: call it from a script. A call is"
+                 " answered by the same door the readings come from, so the answer says"
                  " what it read or what it wrote.\n")
         .take();
 }
