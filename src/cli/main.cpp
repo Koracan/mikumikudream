@@ -123,10 +123,12 @@ int refuse_tail(const std::string &command) {
 }
 
 int run_command_line(const std::vector<std::string> &args) {
+    const mmdm::PythonRuntime runtime = mmdm::resolve_python_runtime();
     if (!args.empty() && args.front() == "pip") {
-        const mmdm::PythonRuntime runtime = mmdm::resolve_python_runtime();
         if (runtime.is_portable())
-            return mmdm::run_pip(std::vector<std::string>(args.begin() + 1, args.end()), runtime);
+            return mmdm::run_pip(args, runtime);
+        note_problem("there is no command named 'pip' in this build");
+        return mmdm::operators::kNoSuchName;
     }
     const mmdm::clifront::SplitLine line = mmdm::clifront::split_at_separator(args);
     CLI::App app;
@@ -137,6 +139,9 @@ int run_command_line(const std::vector<std::string> &args) {
         "run a script on a session of its own (a lone '-' reads the script from stdin); its rc is this one", script);
     CLI::App *data_dir = app.add_subcommand("data-dir", "where portable data goes (creates it), and why");
     CLI::App *python_info = app.add_subcommand("python-info", "which CPython runtime this exe will use, and why");
+    if (runtime.is_portable())
+        app.add_subcommand("pip",
+                           "run the bundled pip against the packages directory (arguments pass straight through)");
     CLI::App *project_schema =
         app.add_subcommand("project-schema", "the project document's JSON Schema, as JSON on stdout (reads nothing)");
     CLI::App *api_json = app.add_subcommand("api-json", "this package's API as machine-readable JSON");
