@@ -101,7 +101,7 @@ def run_script():
 
 
 def table():
-    done = subprocess.run([MMDM, "--api-json"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    done = subprocess.run([MMDM, "api-json"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     return json.loads(done.stdout)
 
 

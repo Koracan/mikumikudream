@@ -32,7 +32,7 @@ def cli_path(testcase):
 def run_data_dir(mmdm, env=None, extra=(), cwd=None):
     full = dict(os.environ)
     full.update(env or {})
-    return subprocess.run([mmdm, "--data-dir"] + list(extra), cwd=cwd or os.path.dirname(mmdm),
+    return subprocess.run([mmdm, "data-dir"] + list(extra), cwd=cwd or os.path.dirname(mmdm),
                           env=full, capture_output=True, text=True, encoding="utf-8",
                           errors="replace")
 

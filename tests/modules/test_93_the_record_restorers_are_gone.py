@@ -47,7 +47,7 @@ class TheRecordRestorersAreGone(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.table = json.loads(subprocess.run([MMDM, "--api-json"], capture_output=True, text=True,
+        cls.table = json.loads(subprocess.run([MMDM, "api-json"], capture_output=True, text=True,
                                              encoding="utf-8", errors="replace").stdout)
         cls.arm = {}
         with PortOnAHostWithNoWindow(label="t93-morph-delete-history") as port:

@@ -18,8 +18,8 @@ machine drive the session; nothing authenticates.
 
 The host picks the number at startup, so nothing may remember one: it publishes a JSON object with the address,
 the port, the pid and the three limits, as `control-port.json` in the config directory of its data root - what
-`--data-dir` prints - and prints the same number on its startup line. `%cli --session start` puts a windowless
-host in the background and `--session stop` ends it.
+`data-dir` prints - and prints the same number on its startup line. `%cli session start` puts a windowless
+host in the background and `session stop` ends it.
 
 A host removes that file when it goes down, and a crash leaves it behind, so a file is not a host: connect,
 and let the connection be the reading.

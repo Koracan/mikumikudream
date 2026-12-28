@@ -78,7 +78,7 @@ class OneDoorForAnEmptyDocument(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        done = subprocess.run([MMDM, "--api-json"], capture_output=True, text=True, encoding="utf-8",
+        done = subprocess.run([MMDM, "api-json"], capture_output=True, text=True, encoding="utf-8",
                               errors="replace")
         cls.table = json.loads(done.stdout)
         ran = run_script()

@@ -486,7 +486,7 @@ def capability_table():
 def operator_names(exe):
     """The names this build registers, as the binary itself prints them."""
     import subprocess
-    answer = subprocess.run([exe, "--api-json"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    answer = subprocess.run([exe, "api-json"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     table = json.loads(answer.stdout)
     return [one["name"] for one in table.get("operators") or []]
 

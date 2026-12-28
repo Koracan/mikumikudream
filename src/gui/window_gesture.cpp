@@ -23,7 +23,6 @@ import mmdm.operator_base;
 #include <QtWidgets/QApplication>
 
 #include <cstdio>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -39,57 +38,6 @@ std::string without_fail_tag(std::string text) {
     if (text.compare(0, kTag.size(), kTag) == 0)
         text.erase(0, kTag.size());
     return text;
-}
-
-struct WindowWish {
-    bool given = false;
-    bool none = false;
-    int port = 0;
-    std::vector<std::string> paths;
-    std::string problem;
-};
-
-WindowWish wish_this_line_names(int argc, char **argv) {
-    WindowWish wish;
-    for (int at = 1; at < argc; at++) {
-        const std::string token = argv[at];
-        if (token == "--no-port") {
-            if (wish.none || wish.given) {
-                wish.problem = "--no-port came with another port flag; this run takes one";
-                return wish;
-            }
-            wish.none = true;
-            continue;
-        }
-        if (token != "--port") {
-            if (!token.empty() && token[0] == '-') {
-                wish.problem = TextBuilder()
-                                   .literal("'")
-                                   .literal(token)
-                                   .literal("' is not an argument of this gesture (it takes --port <n>, --no-port and"
-                                            " file paths)")
-                                   .take();
-                return wish;
-            }
-            wish.paths.push_back(token);
-            continue;
-        }
-        if (at + 1 >= argc) {
-            wish.problem = "--port needs a number after it (0 lets the system pick a free one)";
-            return wish;
-        }
-        const std::string value = argv[++at];
-        char *end = nullptr;
-        const long number = std::strtol(value.c_str(), &end, 10);
-        if (value.empty() || end == nullptr || *end != '\0' || number < 0 || number > 65535) {
-            wish.problem =
-                TextBuilder().literal("--port ").literal(value).literal(" is not a port number (0 to 65535)").take();
-            return wish;
-        }
-        wish.given = true;
-        wish.port = static_cast<int>(number);
-    }
-    return wish;
 }
 
 //   The one switch a person can leave behind: a file under the portable data root saying whether the port is on. No
@@ -181,14 +129,7 @@ std::string port_line(bool listening, const PortWireStart &wire, const std::stri
 
 }
 
-int window_runs(int argc, char **argv) {
-    const WindowWish wish = wish_this_line_names(argc, argv);
-    if (!wish.problem.empty()) {
-        ProcessLog::instance().set_terminal(LogTerminal::Stderr);
-        ProcessLog::instance().note_front_problem(
-            TextBuilder().literal("mmdm_gui: ").literal(wish.problem).literal("; nothing was done").take());
-        return operators::kRefused;
-    }
+int window_runs(int argc, char **argv, const WindowWish &wish) {
     if (const std::string refusal = platform_refusal(); !refusal.empty()) {
         ProcessLog::instance().set_terminal(LogTerminal::Stderr);
         ProcessLog::instance().note_front_problem(refusal);

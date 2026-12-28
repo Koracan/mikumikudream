@@ -112,11 +112,11 @@ class ThePackagedPluginsTest(unittest.TestCase):
         env = common.purified_env({"MMDM_DATA_MODE": "user", "LOCALAPPDATA": user_base,
                                    "XDG_DATA_HOME": user_base})
         cli = os.path.join(self.copy, common.CLI_PACKAGE_NAME)
-        rc, out, err = host_support.run_the_packaged_cli(cli, ["--data-dir"], self.work, env=env)
+        rc, out, err = host_support.run_the_packaged_cli(cli, ["data-dir"], self.work, env=env)
         self.assertEqual(rc, 0, "the packaged command line program did not run in user mode: %s"
                          % (out + err)[-600:])
         root = host_support.reported_data_root(out + err)
-        self.assertIsNotNone(root, "--data-dir did not say where the data root is: %s" % (out + err)[-600:])
+        self.assertIsNotNone(root, "data-dir did not say where the data root is: %s" % (out + err)[-600:])
         self.assertTrue(os.path.normcase(os.path.abspath(root)).startswith(
             os.path.normcase(os.path.abspath(user_base))),
             "the user mode data root is %r and not under %r, so this arm judged the wrong root"

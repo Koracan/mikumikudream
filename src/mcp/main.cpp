@@ -1,3 +1,5 @@
+import cli11;
+import mmdm.clifront;
 import mmdm.text;
 import mmdm.json;
 import mmdm.runtime;
@@ -41,7 +43,6 @@ const char kProgram[] = "mmdm-mcp";
 const char kPortFileName[] = "control-port.json";
 const char kLoopback[] = "127.0.0.1";
 const char kDefaultShotPath[] = "mmdm-shot.png";
-const char kJsonFlag[] = "--json";
 const char kRequestRunScript[] = "run_script";
 const char kRequestKill[] = "kill";
 const char kStatusOk[] = "ok";
@@ -208,37 +209,14 @@ bool truthy_value(const Value &value) {
     return false;
 }
 
-std::string usage_text() {
-    return std::string("mmdm-mcp: drive the session that is open right now.\n"
-                       "\n"
-                       "usage:\n"
-                       "  mmdm-mcp run <script.py|-> [-- args...] [--json]\n"
-                       "                             run one script on the live session: a file, or '-' for the\n"
-                       "                             script on stdin. A script's own arguments go after '--' and\n"
-                       "                             arrive as sys.argv. stdout is what the run printed and then its\n"
-                       "                             result as one JSON line; stderr is what the run wrote to stderr.\n"
-                       "                             A failed run leaves that one message line on stderr and exits 1\n"
-                       "  mmdm-mcp shot [path] [--json]\n"
-                       "                             write the window into a PNG (default mmdm-shot.png, an older\n"
-                       "                             file there is deleted first), check the first bytes of the\n"
-                       "                             picture yourself, and print the path the host wrote\n"
-                       "  mmdm-mcp kill [--json]     kill the request that is running on the host's thread now and\n"
-                       "                             clear the queue behind it; takes no argument\n"
-                       "\n"
-                       "With --json the whole answer is written to stdout instead (status, result, stdout, stderr,\n"
-                       "message), so a caller can read status itself instead of the exit code.\n"
-                       "\n"
-                       "This program finds the package it lives in and resolves the\n"
-                       "same data root the program beside it uses ($MMDM_DATA_DIR is honoured).\n"
-                       "\n"
-                       "Exit codes: 0 the answer was ok / 1 the answer was an error, or the shot did not land /\n"
-                       "2 this program refused to send anything (no port file, an argument it cannot take, an\n"
-                       "answer it cannot read, a verb it does not have).\n");
-}
-
-int print_usage() {
-    (void)write_bytes(stdout, usage_text());
-    return kExitOk;
+std::string cli_footer() {
+    return "With --json the whole answer is written to stdout instead (status, result, stdout, stderr, message), so a "
+           "caller can read status itself instead of the exit code.\n"
+           "This program finds the package it lives in and resolves the same data root the program beside it uses "
+           "($MMDM_DATA_DIR is honoured).\n"
+           "Exit codes: 0 the answer was ok / 1 the answer was an error, or the shot did not land / 2 this program "
+           "refused to send anything (no port file, an argument it cannot take, an answer it cannot read, a verb it "
+           "does not have).\n";
 }
 
 std::string os_error_text(int code, const std::string &path) {
@@ -835,12 +813,9 @@ std::string run_request(const std::string &code) {
     return out.take();
 }
 
-int cmd_run(const std::string &root, const std::vector<std::string> &rest, bool whole) {
-    if (rest.empty())
-        return refuse(kRunUsage);
-    const std::string &word = rest[0];
-    const std::vector<std::string> tail(rest.begin() + 1, rest.end());
-    if ((!tail.empty() && tail[0] != "--") || (word != "-" && !file_is_regular(word)))
+int cmd_run(const std::string &root, const std::string &word, const std::vector<std::string> &tail, bool separated,
+            bool whole) {
+    if (word != "-" && !file_is_regular(word))
         return refuse(kRunUsage);
     std::string code;
     if (word == "-") {
@@ -856,11 +831,10 @@ int cmd_run(const std::string &root, const std::vector<std::string> &rest, bool 
         if (const int rc = read_text(word, &code); rc != 0)
             return rc;
     }
-    if (!tail.empty()) {
+    if (separated) {
         std::vector<std::string> script_argv;
         script_argv.push_back(word);
-        for (std::size_t i = 1; i < tail.size(); ++i)
-            script_argv.push_back(tail[i]);
+        script_argv.insert(script_argv.end(), tail.begin(), tail.end());
         code = with_argv(code, script_argv);
     }
     Value answer;
@@ -1028,35 +1002,54 @@ int run_mcp_command_line(const std::vector<std::string> &arguments) {
 #else
     (void)::signal(SIGPIPE, SIG_IGN);
 #endif
+    const mmdm::clifront::SplitLine line = mmdm::clifront::split_at_separator(arguments);
+    CLI::App app;
+    mmdm::clifront::configure(app, kProgram, "drive the session that is open right now.");
+    app.fallthrough(true);
     bool whole = false;
-    std::vector<std::string> words;
-    for (const std::string &item : arguments) {
-        if (item == kJsonFlag)
-            whole = true;
-        else
-            words.push_back(item);
+    app.add_flag("--json", whole, "write the whole answer to stdout as one JSON object");
+    std::string script;
+    CLI::App *run_command = mmdm::clifront::add_script_command(
+        app, "run",
+        "run one script on the live session: a file, or '-' for the script on stdin. A script's own arguments go after "
+        "'--' and arrive as sys.argv. stdout is what the run printed and then its result as one JSON line; stderr is "
+        "what the run wrote to stderr. A failed run leaves that one message line on stderr and exits 1",
+        script);
+    std::string shot_path;
+    CLI::App *shot_command = app.add_subcommand(
+        "shot",
+        "write the window into a PNG (default mmdm-shot.png, an older file there is deleted first), check the first "
+        "bytes of the picture yourself, and print the path the host wrote");
+    shot_command->add_option("path", shot_path, "the PNG path (default mmdm-shot.png)");
+    CLI::App *kill_command = app.add_subcommand(
+        "kill",
+        "kill the request that is running on the host's thread now and clear the queue behind it; takes no argument");
+    app.footer(cli_footer());
+
+    const mmdm::clifront::ParseResult parsed = mmdm::clifront::parse(app, line.before);
+    if (parsed.outcome == mmdm::clifront::Outcome::Help || parsed.outcome == mmdm::clifront::Outcome::Version) {
+        (void)write_bytes(stdout, parsed.text + "\n");
+        return kExitOk;
     }
-    if (words.empty())
-        return print_usage();
-    const std::string verb = words[0];
-    const std::vector<std::string> rest(words.begin() + 1, words.end());
-    if (verb == "--help" || verb == "-h")
-        return print_usage();
-    if (verb != "run" && verb != "shot" && verb != "kill") {
-        TextBuilder why;
-        why.literal("there is no verb named ")
-            .literal(python_repr_string(verb))
-            .literal(" (this program has: kill, run, shot)");
-        return refuse(why.take());
+    if (parsed.outcome == mmdm::clifront::Outcome::Refused)
+        return refuse(parsed.text);
+    if (!run_command->parsed() && !shot_command->parsed() && !kill_command->parsed()) {
+        (void)write_bytes(stdout, app.help());
+        return kExitOk;
     }
     const std::string root = package_root();
     int code = kExitRefused;
-    if (verb == "run")
-        code = cmd_run(root, rest, whole);
-    else if (verb == "shot")
+    if (run_command->parsed()) {
+        code = cmd_run(root, script, line.after, line.separated, whole);
+    } else if (shot_command->parsed()) {
+        std::vector<std::string> rest;
+        if (!shot_path.empty())
+            rest.push_back(shot_path);
+        rest.insert(rest.end(), line.after.begin(), line.after.end());
         code = cmd_shot(root, rest, whole);
-    else
-        code = cmd_kill(root, rest, whole);
+    } else {
+        code = cmd_kill(root, line.after, whole);
+    }
     if (g_pipe_broken)
         return kExitRefused;
     return code;

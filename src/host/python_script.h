@@ -26,17 +26,10 @@ namespace mmdm {
 //   the session the scope it opened stands on.
 const char *python_module_name();
 
-//   One gesture, one syntax, in both front ends: 'python <script.py|-> [-- args...]'. The words after the first are
-//   the script's own, and the '--' is how a caller says so — an argument that comes before it is refused by name instead
-//   of being taken for a second path. '-' is the whole script on the standard input, read by run_python_script; it is a
-//   path like any other here, so one parse answers both. The parsing is here because the two front ends must refuse the
-//   same line.
 struct ScriptArguments {
     std::string script;
     std::vector<std::string> script_args;
-    std::string problem;
 };
-ScriptArguments script_this_line_names(const std::vector<std::string> &args);
 
 std::string prepare_python_config(PyConfig *config, const PythonRuntime &runtime);
 

@@ -21,13 +21,8 @@ import mmdm.operator_base;
 namespace mmdm {
 namespace gui {
 
-int run_a_script(int argc, char **argv, const std::vector<std::string> &args) {
-    const ScriptArguments named = script_this_line_names(args);
-    if (!named.problem.empty()) {
-        ProcessLog::instance().note_front_problem(
-            TextBuilder().literal(named.problem).literal("; nothing was done").take());
-        return operators::kRefused;
-    }
+int run_a_script(int argc, char **argv, const std::string &script, const std::vector<std::string> &script_args) {
+    const ScriptArguments named{script, script_args};
     RhiRequest backend;
     std::string backend_problem;
     const bool backend_is_known = backend_this_run_asks_for(&backend, &backend_problem);

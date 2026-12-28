@@ -26,7 +26,7 @@ Windows 加载器默认从 exe 旁边找库，所以便携构建的两个 exe �
 两份清单。构建树里没有这两个目录，所以那两份便携 exe 在构建树里起不来，出口读数从装好的包目录里取。
 
 数据落点：解到可写位置时数据在 exe 旁；不可写位置（Program Files、只读介质）落到
-`%LOCALAPPDATA%\MikuMikuDream`，同时发一条可见的 `[WARN]`，rc 仍是 0。`mmdm.exe --data-dir` 打印模式、数据根
+`%LOCALAPPDATA%\MikuMikuDream`，同时发一条可见的 `[WARN]`，rc 仍是 0。`mmdm.exe data-dir` 打印模式、数据根
 与四个子目录；逃生口是 `$MMDM_DATA_DIR` 与 `$MMDM_DATA_MODE`。
 
 ## 验收

@@ -43,7 +43,7 @@ class TheMinimalPackageTest(unittest.TestCase):
         self.assertEqual(support.check_layout(self.package), [])
 
     def test_the_cli_uses_the_external_python_prefix(self):
-        rc, out, err = support.run_cli(self.package, ["--python-info"], self.work, self.env)
+        rc, out, err = support.run_cli(self.package, ["python-info"], self.work, self.env)
         blob = out + err
         self.assertEqual(rc, 0, blob)
         info = dict(line[len("[INFO] "):].split(": ", 1) for line in blob.splitlines()
@@ -153,7 +153,7 @@ class TheMinimalPackageTest(unittest.TestCase):
             self.assertEqual(answer.get("status"), "ok", said)
             self.assertEqual(answer.get("result"), {"minimal_mcp": True, "frame": 0}, said)
         finally:
-            stop = support.run_cli(self.package, ["--session", "stop"], work, env)
+            stop = support.run_cli(self.package, ["session", "stop"], work, env)
         self.assertEqual(stop[0], 0, (stop[1] + stop[2])[-500:])
 
     def test_pack_refuses_a_portable_build_directory(self):

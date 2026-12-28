@@ -5,8 +5,8 @@ Double-click %launcher to open the window, or run %gui from a terminal (it is an
 The command line is %cli, for example:
     %cli --help
     %cli --version
-    %cli --python-info      (which CPython runtime it uses, and why)
-    %cli --data-dir         (where the data directory is and why; it creates it)
+    %cli python-info      (which CPython runtime it uses, and why)
+    %cli data-dir         (where the data directory is and why; it creates it)
 
 File: import a model and its motion, then move to a frame, key the pose and save.
   - {{action:new_project}} —— clear the session
@@ -74,19 +74,19 @@ runtime, its standard library and caches are not in the package.
 
 Install a standard CPython %series.x of the same architecture first. On Windows put
 the directory holding %python_dll on PATH; on Linux the dynamic loader must find
-%python_so. %cli --python-info tells which interpreter it uses and why.
+%python_so. %cli python-info tells which interpreter it uses and why.
 
 The command line is %cli, for example:
     %cli --help
     %cli --version
-    %cli --python-info      (which CPython runtime it uses, and why)
-    %cli --data-dir         (where the data directory is and why; it creates it)
+    %cli python-info      (which CPython runtime it uses, and why)
+    %cli data-dir         (where the data directory is and why; it creates it)
     %cli python script.py   (run a script on a session of its own; - reads stdin)
-    %cli --session start    (start a background host with no window; it prints port and pid)
-    %cli --session stop     (end the background host and remove its port file)
-    %cli --api-json         (this package's API in machine-readable JSON)
-    %cli --python-stub      (the stub of mmdm.ops)
-    %cli --project-schema   (the project document's JSON Schema)
+    %cli session start    (start a background host with no window; it prints port and pid)
+    %cli session stop     (end the background host and remove its port file)
+    %cli api-json         (this package's API in machine-readable JSON)
+    %cli python-stub      (the stub of mmdm.ops)
+    %cli project-schema   (the project document's JSON Schema)
 
 A script calls operators as mmdm.ops.<name>(**params); help(mmdm.ops.<name>) is
 one operator's manual, and docs/SKILL.md is the guide for an agent. With the mcp/
@@ -114,7 +114,7 @@ Using the package from an agent (the client folder and the skill)
 Where the data lives (config / projects / cache)
   unpacked somewhere writable  => the data sits next to the exe: config/ projects/ cache/
   unpacked somewhere not writable (Program Files, say) => it falls back to the per-user data place (%LOCALAPPDATA%\MikuMikuDream on Windows, $XDG_DATA_HOME or ~/.local/share/MikuMikuDream on Linux)
-  in both cases %cli --data-dir tells you which one is in effect.
+  in both cases %cli data-dir tells you which one is in effect.
 
 {{variant:portable}}
 Packages you install yourself (the packages/ directory under the data root)
@@ -125,7 +125,7 @@ Packages you install yourself (the packages/ directory under the data root)
   the pip in python_vendor/ and the package's own Python and Qt are never modified: installations land under the packages/ directory, and changing MMDM_DATA_DIR gives an environment of its own.
 {{variant:minimal}}
 Python packages (your CPython installation)
-  numpy and the like are not in the package. Install them with the interpreter shown by %cli --python-info:
+  numpy and the like are not in the package. Install them with the interpreter shown by %cli python-info:
     python -m pip install numpy
 {{end}}
 {{variant:portable}}

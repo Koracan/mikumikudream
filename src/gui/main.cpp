@@ -1,3 +1,5 @@
+import cli11;
+import mmdm.clifront;
 import mmdm.gizmo;
 import mmdm.operators;
 import mmdm.session;
@@ -13,61 +15,23 @@ import mmdm.operator_base;
 import mmdm.runtime;
 
 #include <cstdio>
+#include <iostream>
 #include <string>
 #include <vector>
 
 namespace {
 
-//   This front end has no option by that name: it is opened, run as a script, or refused. The
-//   sentence names the options this run does take, so a word from an older command line is not mistaken for a feature.
-int no_such_option(const std::string &name) {
-    mmdm::ProcessLog::instance().note_front_problem(
-        mmdm::TextBuilder()
-            .literal("mmdm_gui: there is no option '")
-            .literal(name)
-            .literal("' in this front end; the command line is --help, --version, python, --port,"
-                     " --no-port and file paths; nothing was done")
-            .take());
-    return mmdm::operators::kRefused;
+std::string version_text() {
+    std::string text("mmdm_gui ");
+    text.append(MMDM_VERSION);
+    text.append(" (MikuMikuDream)");
+    return text;
 }
 
-int a_flag_that_takes_nothing_else(const std::string &flag, const std::string &surplus) {
-    mmdm::ProcessLog::instance().note_front_problem(
-        mmdm::TextBuilder()
-            .literal(flag)
-            .literal(" takes no argument, and this one was given: ")
-            .literal(surplus)
-            .literal(" (an argument it does not take would be silently ignored, so it is refused); nothing was done")
-            .take());
-    return mmdm::operators::kRefused;
-}
-
-int print_version() {
-    std::printf("mmdm_gui %s (MikuMikuDream)\n", MMDM_VERSION);
-    std::fflush(stdout);
-    return mmdm::operators::kJudgedYes;
-}
-
-int print_help() {
-    std::fputs("mmdm_gui (MikuMikuDream) - the window, built on QML\n"
-               "\n"
-               "  mmdm_gui python <script.py|-> [-- args...]\n"
-               "                          one Python script on this window's session ('-' reads the whole script from\n"
-               "                          standard input; the words after '--' are the script's own)\n"
-               "  mmdm_gui --version      this program's version\n"
-               "  mmdm_gui --help         this text\n"
-               "\n"
-               "  With no argument at all it opens the window, and while that window is open the control port answers"
-               " on the loopback address (config/control-port under the data root turns it off for good).\n"
-               "  mmdm_gui --port N       the same window, listening on that port (0 lets the system pick a free"
-               " one)\n"
-               "  mmdm_gui --no-port      the same window with no port at all for this run\n"
-               "  mmdm_gui [path...]      the same window, opening every path it names the way a drop opens one\n"
-               "\n"
-               "  Everything else this window can do is a name in its operator table: call it from a script.\n",
-               stdout);
-    std::fflush(stdout);
-    return mmdm::operators::kJudgedYes;
+std::string gui_footer() {
+    return "With no argument at all it opens the window, and while that window is open the control port answers on the "
+           "loopback address (config/control-port under the data root turns it off for good).\n"
+           "Everything else this window can do is a name in its operator table: call it from a script.\n";
 }
 
 }
@@ -76,40 +40,60 @@ int main(int argc, char **argv) {
     using mmdm::ProcessLog;
     mmdm::gui::install_operators();
     const std::vector<std::string> args(argv + 1, argv + argc);
-    const bool script_mode = !args.empty() && args.front() == "python";
-    const bool window_mode = !script_mode && (args.empty() || args.front() == "--port" || args.front() == "--no-port" ||
-                                              args.front().empty() || args.front()[0] != '-');
-    const bool lifecycle = window_mode || script_mode;
-    if (lifecycle) {
-        ProcessLog &log = ProcessLog::instance();
-        log.set_terminal(window_mode ? mmdm::LogTerminal::Stdout : mmdm::LogTerminal::Stderr);
-        log.begin();
-        log.note_process_started("mmdm_gui", MMDM_VERSION);
+    const mmdm::clifront::SplitLine line = mmdm::clifront::split_at_separator(args);
+    CLI::App app;
+    mmdm::clifront::configure(app, "mmdm_gui", "mmdm_gui (MikuMikuDream) - the window, built on QML", version_text());
+    std::string script;
+    CLI::App *python = mmdm::clifront::add_script_command(
+        app, "python",
+        "one Python script on this window's session ('-' reads the whole script from standard input; the words after "
+        "'--' are the script's own)",
+        script);
+    bool no_port = false;
+    int port = 0;
+    CLI::Option *port_option =
+        app.add_option("--port", port, "the same window, listening on that port (0 lets the system pick a free one)")
+            ->check(CLI::Range(0, 65535));
+    CLI::Option *no_port_option =
+        app.add_flag("--no-port", no_port, "the same window with no port at all for this run");
+    port_option->excludes(no_port_option);
+    no_port_option->excludes(port_option);
+    python->excludes(port_option);
+    python->excludes(no_port_option);
+    std::vector<std::string> paths;
+    app.add_option("path", paths, "the same window, opening every path it names the way a drop opens one")
+        ->expected(-1);
+    app.footer(gui_footer());
+
+    const mmdm::clifront::ParseResult parsed = mmdm::clifront::parse(app, line.before);
+    if (parsed.outcome == mmdm::clifront::Outcome::Help || parsed.outcome == mmdm::clifront::Outcome::Version) {
+        std::cout << parsed.text << "\n";
+        std::cout.flush();
+        return mmdm::operators::kJudgedYes;
     }
-    const int code = [&]() -> int {
-        if (args.empty())
-            return mmdm::gui::window_runs(argc, argv);
-        const std::string &first = args.front();
-        const bool one_flag = args.size() == 1;
-        if (first == "--port" || first == "--no-port")
-            return mmdm::gui::window_runs(argc, argv);
-        if (first == "--help" || first == "-h")
-            return print_help();
-        if (first == "--version" || first == "-v") {
-            if (!one_flag)
-                return a_flag_that_takes_nothing_else(first, args[1]);
-            return print_version();
-        }
-        if (first == "python")
-            return mmdm::gui::run_a_script(argc, argv, std::vector<std::string>(args.begin() + 1, args.end()));
-        if (!first.empty() && first[0] == '-')
-            return no_such_option(first);
-        return mmdm::gui::window_runs(argc, argv);
-    }();
-    if (lifecycle) {
-        ProcessLog &log = ProcessLog::instance();
-        log.note_process_ended("mmdm_gui", code);
-        log.end();
+    if (parsed.outcome == mmdm::clifront::Outcome::Refused) {
+        ProcessLog::instance().note_front_problem(mmdm::clifront::refusal_text("mmdm_gui", parsed.text));
+        return mmdm::operators::kRefused;
     }
+
+    const bool script_mode = python->parsed();
+    ProcessLog &log = ProcessLog::instance();
+    log.set_terminal(script_mode ? mmdm::LogTerminal::Stderr : mmdm::LogTerminal::Stdout);
+    log.begin();
+    log.note_process_started("mmdm_gui", MMDM_VERSION);
+    int code = mmdm::operators::kJudgedYes;
+    if (script_mode) {
+        code = mmdm::gui::run_a_script(argc, argv, script, line.after);
+    } else {
+        mmdm::gui::WindowWish wish;
+        wish.given = port_option->count() > 0;
+        wish.none = no_port;
+        wish.port = port;
+        wish.paths = paths;
+        wish.paths.insert(wish.paths.end(), line.after.begin(), line.after.end());
+        code = mmdm::gui::window_runs(argc, argv, wish);
+    }
+    log.note_process_ended("mmdm_gui", code);
+    log.end();
     return code;
 }

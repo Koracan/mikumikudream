@@ -78,18 +78,18 @@ def run_library_dirs(qt_root=None, python_prefix=None):
 
 def check_portable_build(exe_dir, cli_path, library_dirs=()):
     try:
-        proc = subprocess.run([cli_path, "--python-info"], capture_output=True, text=True,
+        proc = subprocess.run([cli_path, "python-info"], capture_output=True, text=True,
                               env=with_library_env(dict(os.environ), library_dirs),
                               encoding="utf-8", errors="replace", timeout=180)
     except (OSError, subprocess.SubprocessError) as exc:
-        return 2, ["[FAIL] cannot run %s --python-info: %s" % (cli_path, exc)]
+        return 2, ["[FAIL] cannot run %s python-info: %s" % (cli_path, exc)]
     blob = (proc.stdout or "") + (proc.stderr or "")
     baked = None
     for line in blob.splitlines():
         if line.startswith("[INFO] baked MMDM_PYTHON_HOME:"):
             baked = line.split(":", 1)[1].strip()
     if baked is None:
-        return 2, ["[FAIL] the output of %s --python-info has no baked MMDM_PYTHON_HOME line: %s"
+        return 2, ["[FAIL] the output of %s python-info has no baked MMDM_PYTHON_HOME line: %s"
                    % (cli_path, blob.strip().replace("\n", " | "))]
     if baked != "(undefined)":
         return 2, ["[FAIL] this is not a **portable build** exe: it has the compile-time home baked in = %s" % baked,

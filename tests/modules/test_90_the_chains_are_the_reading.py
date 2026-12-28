@@ -285,7 +285,7 @@ class IkChainsReadTheModelTest(unittest.TestCase):
         self.assertEqual(after.get("history"), before.get("history"), "读它不动撤销")
         self.assertEqual(after.get("frame"), before.get("frame"), "读它不动游标")
 
-        table = run_mmdm("--api-json")
+        table = run_mmdm("api-json")
         self.assertEqual(table.returncode, 0, fold(table.stderr))
         document = json.loads(table.stdout)
         entries = [entry for entry in document["operators"] if entry["name"] == "ik_chains"]

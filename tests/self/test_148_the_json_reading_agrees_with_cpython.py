@@ -394,9 +394,9 @@ class TheReadingAgreesWithCpythonTest(unittest.TestCase):
 class TheOperatorIsAnInternalEntryTest(unittest.TestCase):
 
     def test_the_table_carries_it_as_an_internal_entry(self):
-        proc = subprocess.run([MMDM, "--api-json"], cwd=ROOT, capture_output=True, text=True,
+        proc = subprocess.run([MMDM, "api-json"], cwd=ROOT, capture_output=True, text=True,
                               encoding="utf-8", errors="replace")
-        self.assertEqual(0, proc.returncode, "%s --api-json did not run: %s"
+        self.assertEqual(0, proc.returncode, "%s api-json did not run: %s"
                          % (MMDM, (proc.stderr or proc.stdout)[-1200:]))
         found = [one for one in json.loads(proc.stdout)["operators"] if one["name"] == OPERATOR]
         self.assertEqual(1, len(found), "the table does not carry %s exactly once" % OPERATOR)

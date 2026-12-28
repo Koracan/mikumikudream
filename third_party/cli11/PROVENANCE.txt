@@ -1,0 +1,51 @@
+vendored CLI11 溯源
+
+上游 URL：https://github.com/CLIUtils/CLI11
+tag v2.7.2，commit cbd58a3696887b34c70949aef21a71735a0c2ad5
+复制日期：2026-12-28
+
+许可证：BSD-3-Clause，正文原样保存在 LICENSE
+  LICENSE sha256 ae5cbf57119867a56a4231aefbc840cfb503ae0e62cd8475cc84e7299dae209c
+
+复制了哪些路径：上游 include/CLI/ 全部头文件 -> include/CLI/，
+  src/modules/CLI11.cppm -> src/modules/CLI11.cppm，src/Precompile.cpp -> src/Precompile.cpp，
+  加上仓库根 LICENSE。
+排除了哪些路径：其余 src/、single-include/、tests/、examples/、docs/、book/、fuzz/、cmake/、subprojects/
+  以及构建与 CI 文件。
+
+本目录 .gitattributes 是 * -text，避免换行归一化改写 vendored 字节。
+
+文件清单与 sha256（相对 third_party/cli11/）
+705fd4d6451a31d36b3df7de96f83f30ac976c9b4a6d1e51671d8e2f33e2d0da  .gitattributes
+ae5cbf57119867a56a4231aefbc840cfb503ae0e62cd8475cc84e7299dae209c  LICENSE
+cf1f1ac69f3bbb302f1ed6f64939ff6e0bd33f52347d2f51aa4210e89e370d75  include/CLI/App.hpp
+e9ba4448abd138954eec7fcbac77d5ae6e6f0bb4474f7e18f71a484f84ab97ef  include/CLI/Argv.hpp
+6799f016be5496ce25dad31c047c25c2143962b07706cf87efebde23a1aa8a2d  include/CLI/CLI.hpp
+e237e3528f037a7c6326b127ae1a3dad5b6df2a42079a982f4c17ea1722a74e7  include/CLI/Config.hpp
+fbc7bf58380d64a6f5367e65295d624f3e309fe074112c8760a6244c4cfc1049  include/CLI/ConfigFwd.hpp
+1ffbde3f32e867bce87c7729ede04529c45e5ef37031a4ee5f266f0dac0b649f  include/CLI/Encoding.hpp
+13e7314e07725c47bf650b1a36a0f565a2794e35c0cb209a5757ae5eaed5d8c2  include/CLI/Error.hpp
+59c7a64a5a0252786face0c40c61f2a7abe02219dc7c1ce6917be6169f2e596d  include/CLI/ExtraValidators.hpp
+84a6ab3ae15c19a35c625489fb6b4a6b002bf70651b8642a2b8f0978ce62451e  include/CLI/Formatter.hpp
+e02ed1369025339069f10dd336b7f67103c748893f59a2c9e5f713a559768a36  include/CLI/FormatterFwd.hpp
+0667f5140533e9ca80a5fd72ea89e3cb716f9a875b35abca13f661f7c559dcd7  include/CLI/Macros.hpp
+ba97785d42bb29a5b3cc670002e0d516930ece77cf3eb3f020b2628cf0711461  include/CLI/Option.hpp
+77efadd62f3f2cf473ac64f3e77ed8027e89434dbab45b0b549174d1810c8c33  include/CLI/Split.hpp
+f5dfc867b090a5f8e21a39cb56d224d0aef7e390077a0ec79359d010c64d9a48  include/CLI/StringTools.hpp
+d7e3baac459603666773467389ef932e81fb0a9ff73f318db74c0cb4129fa7d5  include/CLI/Timer.hpp
+33bac261dec0ba5b14715f77766a60c44c611e095e2fee93175ceec109d9b50e  include/CLI/TypeTools.hpp
+8850a38db586009490141d79e5684ff5fc8c767181a13369ee99b7d2d52c4cfa  include/CLI/Validators.hpp
+f322b562d3ef0aedc73fb56cf332954a2e307051ebae6072126c7356b7c16197  include/CLI/Version.hpp
+1ec366cb855d955dab9cc5013f41fcf6e35a6dbd1ab169dda9445f27dab9e6cf  include/CLI/impl/App_inl.hpp
+ef230006d880d57bf9f3dd8b8c029915df2dd0f9df72023aded798b9efc637f5  include/CLI/impl/Argv_inl.hpp
+d964b346a255e8f4c9386012f4f504b7cd2d9c708355e378a4a4eb61d30f245c  include/CLI/impl/Config_inl.hpp
+1b715e80668b23335f5ab582aa572923f935e9dd6e633816fbcaf907bd60981f  include/CLI/impl/Encoding_inl.hpp
+604a6721a94f32cb7a795b4f18a42132866a962f36cef78f7fdfbaeee7eb429c  include/CLI/impl/ExtraValidators_inl.hpp
+2df821a75652452a0b5e6265891709c4044f22c8ba7c58d2a6d26e31f0584cc1  include/CLI/impl/Formatter_inl.hpp
+aa2396dbbf66d4a6154eb96539ca3cd9286560894e291e69335debfe6437398a  include/CLI/impl/Option_inl.hpp
+6f155f92611a9c023a99ab361c936c0c37c3912d32611b4b871ea2ab03ed94fd  include/CLI/impl/Split_inl.hpp
+42a44d54c4188fa011029c2645a072d3bcf260317add9495f9973c0e41062bfb  include/CLI/impl/StringTools_inl.hpp
+693b8a0917ff6ddad78f199c2f7a634c86b63ed2c538091f084fbd280bdc4b36  include/CLI/impl/TypeTools_inl.hpp
+613b49e10b7cf6a2707116ed2d35e5596d11d0dd5733aaf8600976a8aae0b38e  include/CLI/impl/Validators_inl.hpp
+5b485d8e9f5e832132ca85309d59140248fa9b7b8f01007ae1a13f50df1d21ce  src/Precompile.cpp
+ddc01e3492510935682bf72c6bf4f11b0c467111e669a4079e89ab1d2ec644f8  src/modules/CLI11.cppm

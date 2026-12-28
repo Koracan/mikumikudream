@@ -93,7 +93,7 @@ class PortOnAHostWithNoWindow(object):
         self.proc = host
         self.lines = []
         self.report = None
-        # 那一行由 --session start 打印，不是宿主自己：从 start 那一行取。
+        # 那一行由 session start 打印，不是宿主自己：从 start 那一行取。
         self.fields = dict(host.fields)
 
     @property

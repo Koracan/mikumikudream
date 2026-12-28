@@ -185,15 +185,15 @@ def packaged_python_stub(root, timeout=300, env=None):
         return None, ["[FAIL] cannot create a working directory outside the package and outside the repository: %s" % "; ".join(tried)]
     try:
         try:
-            proc = subprocess.run([exe, "--python-stub"], cwd=work,
+            proc = subprocess.run([exe, "python-stub"], cwd=work,
                                   env=env if env is not None else common.purified_env(),
                                   capture_output=True, text=True, encoding="utf-8", errors="replace",
                                   timeout=timeout)
         except (OSError, subprocess.SubprocessError) as exc:
-            return None, ["[FAIL] cannot run %s --python-stub: %s" % (common.CLI_PACKAGE_NAME, exc)]
+            return None, ["[FAIL] cannot run %s python-stub: %s" % (common.CLI_PACKAGE_NAME, exc)]
         if proc.returncode != 0:
             blob = (proc.stdout or "") + (proc.stderr or "")
-            return None, ["[FAIL] %s --python-stub will not run (rc=%d): %s"
+            return None, ["[FAIL] %s python-stub will not run (rc=%d): %s"
                           % (common.CLI_PACKAGE_NAME, proc.returncode, blob.strip().replace("\n", " | ")[:400])]
         return proc.stdout or "", []
     finally:

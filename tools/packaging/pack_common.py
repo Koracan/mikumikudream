@@ -17,7 +17,7 @@ ARCHIVE_SUFFIX = ".zip" if IS_WINDOWS else ".tar.gz"
 
 SCRIPT_PACKAGE_DIR = "%s/mmdm" % python_embed.SCRIPTS_DIR_NAME
 
-#  The stub of mmdm.ops that ships beside the scripts: printed by the program itself (--python-stub), so the file an
+#  The stub of mmdm.ops that ships beside the scripts: printed by the program itself (python-stub), so the file an
 #  editor reads comes from the same generator that built the module at start-up.
 OPS_STUB_DIR = SCRIPT_PACKAGE_DIR
 OPS_STUB_PATH = OPS_STUB_DIR + "/ops.pyi"

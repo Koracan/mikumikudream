@@ -646,7 +646,7 @@ bool process_has_ended(long long pid, int milliseconds) {
 //   end read, so the number printed is the child's own reading and not a guess.
 int start_host(int wanted_port) {
     if (!socket_library_is_up()) {
-        refuse("--session start: the socket library did not start (WSAStartup failed), so this program cannot ask"
+        refuse("session start: the socket library did not start (WSAStartup failed), so this program cannot ask"
                " whether a host is already serving this data root; nothing was done");
         return operators::kRefused;
     }
@@ -655,7 +655,7 @@ int start_host(int wanted_port) {
         std::string problem;
         if (a_host_of_this_version_answers(published.port, &problem)) {
             refuse(TextBuilder()
-                       .literal("--session start: a host is already serving this data root: port=")
+                       .literal("session start: a host is already serving this data root: port=")
                        .integer(published.port)
                        .literal(" pid=")
                        .integer(published.pid)
@@ -674,7 +674,7 @@ int start_host(int wanted_port) {
 #ifdef _WIN32
     const std::wstring exe = this_executable();
     if (exe.empty()) {
-        refuse("--session start: this program's own path could not be read, so the host process cannot be started;"
+        refuse("session start: this program's own path could not be read, so the host process cannot be started;"
                " nothing was done");
         let_go_of_socket_library();
         return operators::kRefused;
@@ -682,7 +682,7 @@ int start_host(int wanted_port) {
     //   The child inherits this process's environment, so the port handed over here is its whole instruction.
     const std::wstring handed_port = std::to_wstring(wanted_port);
     if (!::SetEnvironmentVariableW(kServedPortVariableW, handed_port.c_str())) {
-        refuse("--session start: the variable the host process is started with could not be set; nothing was done");
+        refuse("session start: the variable the host process is started with could not be set; nothing was done");
         let_go_of_socket_library();
         return operators::kRefused;
     }
@@ -693,7 +693,7 @@ int start_host(int wanted_port) {
     HANDLE read_end = nullptr;
     HANDLE write_end = nullptr;
     if (!::CreatePipe(&read_end, &write_end, &inheritable, 0)) {
-        refuse("--session start: the pipe the host publishes its port on could not be created; nothing was done");
+        refuse("session start: the pipe the host publishes its port on could not be created; nothing was done");
         let_go_of_socket_library();
         return operators::kRefused;
     }
@@ -703,7 +703,7 @@ int start_host(int wanted_port) {
     if (nothing == INVALID_HANDLE_VALUE) {
         ::CloseHandle(read_end);
         ::CloseHandle(write_end);
-        refuse("--session start: the null device could not be opened for the host process's own streams; nothing was"
+        refuse("session start: the null device could not be opened for the host process's own streams; nothing was"
                " done");
         let_go_of_socket_library();
         return operators::kRefused;
@@ -740,7 +740,7 @@ int start_host(int wanted_port) {
     if (!started) {
         ::CloseHandle(read_end);
         refuse(TextBuilder()
-                   .literal("--session start: the host process could not be started (Win32 error ")
+                   .literal("session start: the host process could not be started (Win32 error ")
                    .integer(static_cast<long long>(why))
                    .literal("); nothing was done")
                    .value());
@@ -783,7 +783,7 @@ int start_host(int wanted_port) {
 #else
     const std::string exe = this_executable();
     if (exe.empty()) {
-        refuse("--session start: this program's own path could not be read, so the host process cannot be started;"
+        refuse("session start: this program's own path could not be read, so the host process cannot be started;"
                " nothing was done");
         let_go_of_socket_library();
         return operators::kRefused;
@@ -791,14 +791,14 @@ int start_host(int wanted_port) {
     //   The child inherits this process's environment, so the port handed over here is its whole instruction.
     const std::string port_text = std::to_string(wanted_port);
     if (::setenv(kServedPortVariable, port_text.c_str(), 1) != 0) {
-        refuse("--session start: the variable the host process is started with could not be set; nothing was done");
+        refuse("session start: the variable the host process is started with could not be set; nothing was done");
         let_go_of_socket_library();
         return operators::kRefused;
     }
 
     int pipe_ends[2] = {-1, -1};
     if (::pipe(pipe_ends) != 0) {
-        refuse("--session start: the pipe the host publishes its port on could not be created; nothing was done");
+        refuse("session start: the pipe the host publishes its port on could not be created; nothing was done");
         let_go_of_socket_library();
         return operators::kRefused;
     }
@@ -806,7 +806,7 @@ int start_host(int wanted_port) {
     if (nothing < 0) {
         ::close(pipe_ends[0]);
         ::close(pipe_ends[1]);
-        refuse("--session start: the null device could not be opened for the host process's own streams; nothing was"
+        refuse("session start: the null device could not be opened for the host process's own streams; nothing was"
                " done");
         let_go_of_socket_library();
         return operators::kRefused;
@@ -836,7 +836,7 @@ int start_host(int wanted_port) {
         ::close(pipe_ends[1]);
         ::close(nothing);
         refuse(TextBuilder()
-                   .literal("--session start: the host process could not be started (errno ")
+                   .literal("session start: the host process could not be started (errno ")
                    .integer(why)
                    .literal("); nothing was done")
                    .value());
@@ -886,7 +886,7 @@ int start_host(int wanted_port) {
 #endif
     let_go_of_socket_library();
     if (published_port == 0) {
-        refuse("--session start: the host process did not publish its port within 5000 ms; nothing was done");
+        refuse("session start: the host process did not publish its port within 5000 ms; nothing was done");
         return operators::kRefused;
     }
     say(port_line(kStartLineTag, control_port_loopback_address(), static_cast<int>(published_port), published_pid));
@@ -897,7 +897,7 @@ int stop_host() {
     const PortFile file = read_port_file();
     if (file.path.empty() || !file.exists) {
         TextBuilder why;
-        why.literal("--session stop: no host is serving this data root");
+        why.literal("session stop: no host is serving this data root");
         if (file.path.empty())
             why.literal(" (").literal(file.problem).literal(")");
         else
@@ -907,12 +907,12 @@ int stop_host() {
         return operators::kRefused;
     }
     if (!file.readable) {
-        refuse(TextBuilder().literal("--session stop: ").literal(file.problem).literal("; nothing was done").value());
+        refuse(TextBuilder().literal("session stop: ").literal(file.problem).literal("; nothing was done").value());
         return operators::kRefused;
     }
     if (file.pid <= 0) {
         refuse(TextBuilder()
-                   .literal("--session stop: the port file ")
+                   .literal("session stop: the port file ")
                    .literal(file.path)
                    .literal(" names a port but no pid, so there is no process this gesture could end; nothing was done")
                    .value());
@@ -927,7 +927,7 @@ int stop_host() {
         const DWORD why = ::GetLastError();
         if (why != ERROR_INVALID_PARAMETER) {
             refuse(TextBuilder()
-                       .literal("--session stop: the port file ")
+                       .literal("session stop: the port file ")
                        .literal(file.path)
                        .literal(" names pid ")
                        .integer(file.pid)
@@ -939,7 +939,7 @@ int stop_host() {
         }
         const bool removed = std::remove(file.path.c_str()) == 0;
         refuse(TextBuilder()
-                   .literal("--session stop: the port file ")
+                   .literal("session stop: the port file ")
                    .literal(file.path)
                    .literal(" named pid ")
                    .integer(file.pid)
@@ -961,7 +961,7 @@ int stop_host() {
         ::CompareStringOrdinal(there.c_str(), -1, self.c_str(), -1, TRUE) != CSTR_EQUAL) {
         ::CloseHandle(process);
         refuse(TextBuilder()
-                   .literal("--session stop: the port file ")
+                   .literal("session stop: the port file ")
                    .literal(file.path)
                    .literal(" names pid ")
                    .integer(file.pid)
@@ -976,7 +976,7 @@ int stop_host() {
     ::CloseHandle(process);
     if (!gone) {
         refuse(TextBuilder()
-                   .literal("--session stop: the process this data root published (pid ")
+                   .literal("session stop: the process this data root published (pid ")
                    .integer(file.pid)
                    .literal(") could not be ended; nothing was done")
                    .value());
@@ -990,7 +990,7 @@ int stop_host() {
     const int why = probed == 0 ? 0 : errno;
     if (why != 0 && why != ESRCH) {
         refuse(TextBuilder()
-                   .literal("--session stop: the port file ")
+                   .literal("session stop: the port file ")
                    .literal(file.path)
                    .literal(" names pid ")
                    .integer(file.pid)
@@ -1003,7 +1003,7 @@ int stop_host() {
     if (why == ESRCH) {
         const bool removed = std::remove(file.path.c_str()) == 0;
         refuse(TextBuilder()
-                   .literal("--session stop: the port file ")
+                   .literal("session stop: the port file ")
                    .literal(file.path)
                    .literal(" named pid ")
                    .integer(file.pid)
@@ -1019,7 +1019,7 @@ int stop_host() {
     const std::string self = this_executable();
     if (self.empty() || !image_of(file.pid, &image) || image != self) {
         refuse(TextBuilder()
-                   .literal("--session stop: the port file ")
+                   .literal("session stop: the port file ")
                    .literal(file.path)
                    .literal(" names pid ")
                    .integer(file.pid)
@@ -1037,7 +1037,7 @@ int stop_host() {
     }
     if (!gone) {
         refuse(TextBuilder()
-                   .literal("--session stop: the process this data root published (pid ")
+                   .literal("session stop: the process this data root published (pid ")
                    .integer(file.pid)
                    .literal(") could not be ended; nothing was done")
                    .value());
@@ -1061,69 +1061,11 @@ int stop_host() {
 
 }
 
-int run_session_gesture(const std::vector<std::string> &args) {
-    if (args.empty()) {
-        refuse("--session needs one of these values: start / stop (--session on its own would be silently ignored,"
-               " so it is refused); nothing was done");
-        return operators::kRefused;
-    }
-    const std::string name = args.front();
-    int port = 0;
-    bool port_given = false;
-    for (std::size_t i = 1; i < args.size(); ++i) {
-        const std::string &token = args[i];
-        std::string value;
-        if (token == "--port" && i + 1 < args.size()) {
-            value = args[++i];
-        } else if (token.compare(0, 7, "--port=") == 0) {
-            value = token.substr(7);
-        } else {
-            refuse(TextBuilder()
-                       .literal("--session ")
-                       .literal(name)
-                       .literal(" has no option named '")
-                       .literal(token)
-                       .literal("'; nothing was done")
-                       .value());
-            return operators::kRefused;
-        }
-        if (port_given) {
-            refuse(TextBuilder()
-                       .literal("--session ")
-                       .literal(name)
-                       .literal(" got --port twice (it takes this one once); nothing was done")
-                       .value());
-            return operators::kRefused;
-        }
-        char *end = nullptr;
-        const long number = std::strtol(value.c_str(), &end, 10);
-        if (value.empty() || end == nullptr || *end != '\0' || number < 0 || number > 65535) {
-            refuse(TextBuilder()
-                       .literal("--port ")
-                       .literal(value)
-                       .literal(" is not a port number (0 to 65535, and 0 lets the system pick a free one); nothing "
-                                "was done")
-                       .value());
-            return operators::kRefused;
-        }
-        port = static_cast<int>(number);
-        port_given = true;
-    }
-    if (name == "start")
-        return start_host(port);
-    if (name == "stop") {
-        if (port_given) {
-            refuse("--session stop does not take --port: which host is meant comes from the port file the host"
-                   " published in this program's data root, so there is exactly one reading of it; nothing was done");
-            return operators::kRefused;
-        }
+int run_session_gesture(const SessionAction &action) {
+    if (action.kind == SessionAction::Kind::Start)
+        return start_host(action.port);
+    if (action.kind == SessionAction::Kind::Stop)
         return stop_host();
-    }
-    refuse(TextBuilder()
-               .literal("--session got '")
-               .literal(name)
-               .literal("', which is not one of start / stop; nothing was done")
-               .value());
     return operators::kRefused;
 }
 

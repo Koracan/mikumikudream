@@ -7,10 +7,16 @@
 namespace mmdm {
 namespace cli {
 
+struct SessionAction {
+    enum class Kind { Start, Stop };
+    Kind kind = Kind::Start;
+    int port = 0;
+};
+
 //   The two gestures around one background host: start puts one in the background and prints where it answers, stop
 //   ends the one this data root published. Which host is meant is read from the port file the host itself writes, so
 //   there is exactly one reading of it.
-int run_session_gesture(const std::vector<std::string> &args);
+int run_session_gesture(const SessionAction &action);
 
 bool this_process_is_the_served_host();
 

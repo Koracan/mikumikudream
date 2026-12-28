@@ -140,20 +140,20 @@ def packaged_api_exit(root, timeout=300):
         return None, ["[FAIL] cannot create a working directory outside the package and outside the repository: %s" % "; ".join(tried)]
     try:
         try:
-            proc = subprocess.run([exe, "--api-json"], cwd=work, env=common.purified_env(),
+            proc = subprocess.run([exe, "api-json"], cwd=work, env=common.purified_env(),
                                   capture_output=True, text=True, encoding="utf-8", errors="replace",
                                   timeout=timeout)
         except (OSError, subprocess.SubprocessError) as exc:
-            return None, ["[FAIL] cannot run %s --api-json: %s" % (common.CLI_PACKAGE_NAME, exc)]
+            return None, ["[FAIL] cannot run %s api-json: %s" % (common.CLI_PACKAGE_NAME, exc)]
         if proc.returncode != 0:
             blob = (proc.stdout or "") + (proc.stderr or "")
-            return None, ["[FAIL] %s --api-json will not run (rc=%d): %s"
+            return None, ["[FAIL] %s api-json will not run (rc=%d): %s"
                          % (common.CLI_PACKAGE_NAME, proc.returncode,
                             blob.strip().replace("\n", " | ")[:400])]
         try:
             return json.loads(proc.stdout), []
         except ValueError as exc:
-            return None, ["[FAIL] the output of %s --api-json is not JSON: %s" % (common.CLI_PACKAGE_NAME, exc)]
+            return None, ["[FAIL] the output of %s api-json is not JSON: %s" % (common.CLI_PACKAGE_NAME, exc)]
     finally:
         shutil.rmtree(work, ignore_errors=True)
 

@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """判包内那个产品能不能被包外的客户端当宿主驱动。
 
-两族：GUI 自带控制端口，收一条 JSON 请求、回一条 JSON 响应；命令行那一份用 --session 起停宿主。两族同形：净化环境、cwd 在包外、跑副本、起不来或连不上就是红。
+两族：GUI 自带控制端口，收一条 JSON 请求、回一条 JSON 响应；命令行那一份用 session 起停宿主。两族同形：净化环境、cwd 在包外、跑副本、起不来或连不上就是红。
 """
 import json
 import os
@@ -463,7 +463,7 @@ def as_count(value):
 
 
 def reported_data_root(blob):
-    """返回 --data-dir 报出来的根；没说就是 None。"""
+    """返回 data-dir 报出来的根；没说就是 None。"""
     match = DATA_ROOT_LINE_RE.search(blob or "")
     return match.group(1).strip() if match else None
 
@@ -481,7 +481,7 @@ def run_the_packaged_cli(exe, argv, cwd, env=None, timeout=HOST_PATH_TIMEOUT):
 
 def collect_the_host(cli, work_root, host, timeout=PORT_TIMEOUT):
     """按身份收自己起的宿主，绝不按裸 pid（pid 会被回收）；返回 (结局, 理由)。"""
-    run_the_packaged_cli(cli, ["--session", "stop"], work_root, timeout=timeout)
+    run_the_packaged_cli(cli, ["session", "stop"], work_root, timeout=timeout)
     return process_identity.collect(host)
 
 
@@ -544,7 +544,7 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
         lines.append("[INFO] the windowless host: working directory %s; the data root is the package's own copy (%s); the test model is carried in from outside the package (%d bones, sha256 %s)"
                      % (work_root, copy, model["bones"], model["sha256"][:12]))
 
-        rc, blob, err = run_the_packaged_cli(cli, ["--data-dir"], work_root, timeout=timeout)
+        rc, blob, err = run_the_packaged_cli(cli, ["data-dir"], work_root, timeout=timeout)
         raw += [blob, err]
         reported = reported_data_root(blob)
         note(rc == 0 and reported is not None and os.path.normcase(reported) == os.path.normcase(copy),
@@ -552,7 +552,7 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
              "the program (rc=%d) reports the data root %r while the copy of the package is %s -- a package whose data root is not its own is not 'unpack and use': %s"
              % (rc, reported, copy, one_line(err or blob)))
 
-        start_rc, start_out, start_err = run_the_packaged_cli(cli, ["--session", "start"], work_root,
+        start_rc, start_out, start_err = run_the_packaged_cli(cli, ["session", "start"], work_root,
                                                              timeout=timeout)
         raw += [start_out, start_err]
         starts = [entry for entry in session_lines(start_out) if entry["verb"] == "start"]
@@ -566,9 +566,9 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
         missing = [name for name in ("address", "port", "pid", "authentication")
                    if name not in start_fields]
         started_ok = note(start_rc == 0 and start is not None and not missing,
-                          "--session start started a host and printed its port and pid: %s"
+                          "session start started a host and printed its port and pid: %s"
                           % ((start or {}).get("raw", "")),
-                          "--session start printed no usable start line (rc=%d, stdout=%r, stderr=%r, missing fields=%r):"
+                          "session start printed no usable start line (rc=%d, stdout=%r, stderr=%r, missing fields=%r):"
                           " the unpacked command line program cannot hold a session"
                           % (start_rc, one_line(start_out, 200), one_line(start_err, 300), missing))
         if start is not None:
@@ -673,16 +673,16 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
                  % (model["bones"], motion["end_frame"], scrub, before_script_state.get("frame")),
                  " | ".join(problems))
 
-        stop_rc, stop_out, stop_err = run_the_packaged_cli(cli, ["--session", "stop"], work_root,
+        stop_rc, stop_out, stop_err = run_the_packaged_cli(cli, ["session", "stop"], work_root,
                                                           timeout=timeout)
         raw += [stop_out, stop_err]
         stops = [entry for entry in session_lines(stop_out) if entry["verb"] == "stop"]
         stop = stops[-1] if stops else None
         stop_fields = (stop or {}).get("fields") or {}
         note(stop_rc == 0 and stop is not None and stop_fields.get("exit_code") == "0",
-             "--session stop took that host down without being told a port number (it names port=%s)"
+             "session stop took that host down without being told a port number (it names port=%s)"
              % stop_fields.get("port"),
-             "--session stop is not green (rc=%d, stdout=%r, stderr=%r): the host this data root published was not taken down"
+             "session stop is not green (rc=%d, stdout=%r, stderr=%r): the host this data root published was not taken down"
              % (stop_rc, one_line(stop_out, 200), one_line(stop_err, 300)))
         note(isinstance(host_port, int) and str(stop_fields.get("port", "")) == str(host_port),
              "the stop line names the port the start line printed (%s): both read the same file" % host_port,
@@ -690,7 +690,7 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
         if host_port:
             refused, why = PackagedPort.connect_refused(host_port, timeout=PORT_PROBE_TIMEOUT)
             note(refused, "after that gesture nobody is listening on 127.0.0.1:%s any more (%s)" % (host_port, why),
-                 "127.0.0.1:%s still answers after --session stop (%s): the host did not go down" % (host_port, why))
+                 "127.0.0.1:%s still answers after session stop (%s): the host did not go down" % (host_port, why))
             note(not os.path.isfile(port_file),
                  "the host left no %s behind on its way out" % PORT_PUBLISHED_FILE,
                  "the host is gone and %s is still there: a stale file sends the next reader to a port that no longer exists"
@@ -709,7 +709,7 @@ def check_the_windowless_host_in_a_purified_env(root, work_root=None, fixtures=N
 
     rc = 2 if any(line.startswith("[FAIL]") for line in lines) else 0
     if rc == 0:
-        lines.append("[OK] the unpacked command line program is a host in the sanitized environment: --session start"
+        lines.append("[OK] the unpacked command line program is a host in the sanitized environment: session start"
                      " => the port file and the wire agree => the session readings (a model carried in from outside"
-                     " is really in it) => --session stop takes it down and leaves nothing behind")
+                     " is really in it) => session stop takes it down and leaves nothing behind")
     return rc, lines

@@ -174,12 +174,12 @@ class StartedHost(object):
 
     def stop(self, **kwargs):
         kwargs.setdefault("env", self.env)
-        return run_mmdm("--session", "stop", **kwargs)
+        return run_mmdm("session", "stop", **kwargs)
 
 
 @contextlib.contextmanager
 def a_running_host(port=0, env=None):
-    proc = run_mmdm("--session", "start", "--port", str(port), env=env)
+    proc = run_mmdm("session", "start", "--port", str(port), env=env)
     started = None
     lines = [line for line in session_lines(proc.stdout) if line["verb"] == "start"]
     if proc.returncode == 0 and lines:
@@ -187,7 +187,7 @@ def a_running_host(port=0, env=None):
     try:
         if started is None:
             raise AssertionError(
-                "--session start did not print a start line: rc=%d stdout=%r stderr=%r"
+                "session start did not print a start line: rc=%d stdout=%r stderr=%r"
                 % (proc.returncode, fold(proc.stdout), fold(proc.stderr)))
         yield started
     finally:

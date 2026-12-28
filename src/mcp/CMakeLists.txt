@@ -4,6 +4,7 @@ add_executable(mmdm_mcp
   "${CMAKE_SOURCE_DIR}/src/io/json_reader.cpp"
   "${CMAKE_SOURCE_DIR}/src/core/text.cpp"
   "${CMAKE_SOURCE_DIR}/src/core/app_paths.cpp")
+mmdm_attach_clifront(mmdm_mcp)
 mmdm_add_modules(mmdm_mcp PRIVATE
   "${CMAKE_SOURCE_DIR}/src/core/types.cppm"
   "${CMAKE_SOURCE_DIR}/src/core/text.cppm"

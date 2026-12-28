@@ -18,6 +18,7 @@ set(MMDM_GUI_GPU_RENDER_SOURCES
   "${CMAKE_SOURCE_DIR}/src/gpu_render/bone_overlay_layer.cpp")
 
 add_executable(mmdm_gui ${MMDM_GUI_SOURCES} ${MMDM_GUI_GPU_RENDER_SOURCES})
+mmdm_attach_clifront(mmdm_gui)
 mmdm_apply_common_settings(mmdm_gui)
 target_precompile_headers(mmdm_gui PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/pch.h")
 

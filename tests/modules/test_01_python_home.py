@@ -35,7 +35,7 @@ STDLIB_SKIP = ("site-packages", "__pycache__", "idlelib", "tkinter", "turtledemo
 
 
 def baked_home(root):
-    proc = run([os.path.join(root, EXE_NAME), "--python-info"], cwd=root, env=unset_mmdm_env())
+    proc = run([os.path.join(root, EXE_NAME), "python-info"], cwd=root, env=unset_mmdm_env())
     blob = proc.stdout + proc.stderr
     found = re.search(r"baked MMDM_PYTHON_HOME:\s*(\S+)", blob)
     if not found:
@@ -164,7 +164,7 @@ class PythonHomeIsRelativeToTheExeTest(unittest.TestCase):
         os.makedirs(runtime)
         with open(os.path.join(runtime, "not-a-runtime.txt"), "w", encoding="ascii") as handle:
             handle.write("this directory is on disk but is not a python runtime\n")
-        proc = run([os.path.join(root, EXE_NAME), "--python-info"], cwd=root, env=unset_mmdm_env())
+        proc = run([os.path.join(root, EXE_NAME), "python-info"], cwd=root, env=unset_mmdm_env())
         blob = proc.stdout + proc.stderr
         self.assertNotEqual(proc.returncode, 0, "the runtime is unusable yet it is still green:\n" + blob)
         self.assertIn(norm(runtime).lower(), norm(blob).lower(),
@@ -188,7 +188,7 @@ class PythonHomeIsRelativeToTheExeTest(unittest.TestCase):
             if low.startswith("python3") and low.endswith(".dll"):
                 link_or_copy(os.path.join(os.path.dirname(MMDM), item), os.path.join(root, item))
         copy_the_program(MMDM, os.path.join(root, EXE_NAME))
-        proc = run([os.path.join(root, EXE_NAME), "--python-info"], cwd=root, env=unset_mmdm_env())
+        proc = run([os.path.join(root, EXE_NAME), "python-info"], cwd=root, env=unset_mmdm_env())
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIn("[WARN]", blob,
@@ -207,7 +207,7 @@ class PythonHomeIsRelativeToTheExeTest(unittest.TestCase):
         shutil.copytree(os.path.join(os.path.dirname(MMDM), "python_scripts"), os.path.join(root, "python_scripts"))
         stage_prefix_copy(prefix, self.source)
         env = prefix_only_env(prefix)
-        proc = run([os.path.join(root, EXE_NAME), "--python-info"], cwd=root, env=env)
+        proc = run([os.path.join(root, EXE_NAME), "python-info"], cwd=root, env=env)
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
         home = re.search(r"python home:\s*(.+)", blob)
@@ -238,7 +238,7 @@ class PythonHomeIsRelativeToTheExeTest(unittest.TestCase):
         stage_prefix_copy(chosen, self.source)
         stage_prefix_copy(on_path, self.source)
         env = prefix_only_env(on_path, {"MMDM_PYTHON_HOME": chosen})
-        proc = run([os.path.join(root, EXE_NAME), "--python-info"], cwd=root, env=env)
+        proc = run([os.path.join(root, EXE_NAME), "python-info"], cwd=root, env=env)
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
         home = re.search(r"python home:\s*(.+)", blob)
@@ -257,7 +257,7 @@ class PythonHomeIsRelativeToTheExeTest(unittest.TestCase):
         shutil.copytree(os.path.join(os.path.dirname(MMDM), "python_scripts"), os.path.join(root, "python_scripts"))
         stage_partial_prefix(partial, self.source)
         env = prefix_only_env(partial)
-        proc = run([os.path.join(root, EXE_NAME), "--python-info"], cwd=root, env=env)
+        proc = run([os.path.join(root, EXE_NAME), "python-info"], cwd=root, env=env)
         blob = proc.stdout + proc.stderr
         self.assertNotEqual(proc.returncode, 0, "a partial installation on PATH must not be mixed with the build prefix:\n" + blob)
         self.assertIn("[FAIL]", blob)

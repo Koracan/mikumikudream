@@ -1,0 +1,6 @@
+function(mmdm_attach_clifront target)
+  mmdm_attach_cli11(${target})
+  mmdm_add_modules(${target} PRIVATE "${CMAKE_SOURCE_DIR}/src/clifront/clifront.cppm")
+  target_sources(${target} PRIVATE "${CMAKE_SOURCE_DIR}/src/clifront/clifront.cpp")
+  target_include_directories(${target} PRIVATE "${CMAKE_SOURCE_DIR}/src")
+endfunction()

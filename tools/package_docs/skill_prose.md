@@ -78,7 +78,7 @@ This package has no window, no viewport and no `mmdm.window`: a script edits the
 {{variant:portable}}
 numpy and the like are not in the package. Install them with `<mikumikudream>/%cli pip install numpy` (also `uninstall`, `list`, `show`, `check`, `freeze`, `--upgrade`, `-r`): the package ships its own pinned pip in `python_vendor/` and runs it with its own interpreter, passing pip's arguments, streams and exit status straight through, installs wheels by default, and never modifies the bundled Python, Qt or pip. Install before the session you drive starts, since a running one keeps what it imported.
 {{variant:minimal}}
-numpy and the like are not in the package. Install them with the interpreter `<mikumikudream>/%cli --python-info` names:
+numpy and the like are not in the package. Install them with the interpreter `<mikumikudream>/%cli python-info` names:
     python -m pip install numpy
 Install before the session you drive starts, since a running one keeps what it imported.
 {{end}}

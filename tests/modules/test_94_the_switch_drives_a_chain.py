@@ -259,7 +259,7 @@ class IkKeyDrivesAChainTest(unittest.TestCase):
 
     def test_the_takeover_name_is_gone(self):
         reading = self.read()
-        table = run_mmdm("--api-json")
+        table = run_mmdm("api-json")
         self.assertEqual(table.returncode, 0, fold(table.stderr))
         document = json.loads(table.stdout)
         names = [entry["name"] for entry in document["operators"]]

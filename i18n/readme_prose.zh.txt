@@ -5,8 +5,8 @@ MikuMikuDream %version 便携版（%platform）
 命令行用 %cli，例如：
     %cli --help
     %cli --version
-    %cli --python-info      （会拿哪一份 CPython 运行时、为什么）
-    %cli --data-dir         （数据目录在哪、为什么；会把它建出来）
+    %cli python-info      （会拿哪一份 CPython 运行时、为什么）
+    %cli data-dir         （数据目录在哪、为什么；会把它建出来）
 
 文件：先导入模型，再导入动作，然后定位帧、打键、存盘。
   - {{action:new_project}} —— 清空会话
@@ -70,19 +70,19 @@ MikuMikuDream %version 最小版（%platform）
 
 这个包是 MikuMikuDream 的命令行与 MCP 客户端：它运行脚本和无窗口会话。它没有图形界面：Qt、PySide6、插件、Python 运行时、标准库与缓存都不在包里。
 
-请先安装同架构的标准 CPython %series.x。Windows 上把含有 %python_dll 的目录放进 PATH；Linux 上动态加载器必须能找到 %python_so。%cli --python-info 会说明它用哪一份解释器、为什么。
+请先安装同架构的标准 CPython %series.x。Windows 上把含有 %python_dll 的目录放进 PATH；Linux 上动态加载器必须能找到 %python_so。%cli python-info 会说明它用哪一份解释器、为什么。
 
 命令行用 %cli，例如：
     %cli --help
     %cli --version
-    %cli --python-info      （会拿哪一份 CPython 运行时、为什么）
-    %cli --data-dir         （数据目录在哪、为什么；会把它建出来）
+    %cli python-info      （会拿哪一份 CPython 运行时、为什么）
+    %cli data-dir         （数据目录在哪、为什么；会把它建出来）
     %cli python script.py   （在它自己的会话上跑一个脚本；- 表示从 stdin 读）
-    %cli --session start    （在后台起一个没有窗口的宿主；打印端口和 pid）
-    %cli --session stop     （结束后台宿主并删掉它的端口文件）
-    %cli --api-json         （本包的 API，机器可读 JSON）
-    %cli --python-stub      （mmdm.ops 的 stub）
-    %cli --project-schema   （工程文档的 JSON Schema）
+    %cli session start    （在后台起一个没有窗口的宿主；打印端口和 pid）
+    %cli session stop     （结束后台宿主并删掉它的端口文件）
+    %cli api-json         （本包的 API，机器可读 JSON）
+    %cli python-stub      （mmdm.ops 的 stub）
+    %cli project-schema   （工程文档的 JSON Schema）
 
 脚本用 mmdm.ops.<name>(**params) 调算子；help(mmdm.ops.<name>) 是一条算子的手册，docs/SKILL.md 是给 agent 的指南。把 mcp/ 放进 PATH 后，写一个脚本：
     import mmdm
@@ -108,7 +108,7 @@ MikuMikuDream %version 最小版（%platform）
 数据放在哪（配置 / 工程 / 缓存）
   解到可写的地方  ⇒ 数据就在 exe 旁边：config/ projects/ cache/
   解到不可写的地方（例如 Program Files）⇒ 自动落到每个用户各自的目录（Windows 是 %LOCALAPPDATA%\MikuMikuDream，Linux 是 $XDG_DATA_HOME 或 ~/.local/share/MikuMikuDream）
-  两种情况下 %cli --data-dir 都会告诉你现在生效的是哪一个。
+  两种情况下 %cli data-dir 都会告诉你现在生效的是哪一个。
 
 {{variant:portable}}
 自己装的包（数据根下的 packages/ 目录）
@@ -119,7 +119,7 @@ MikuMikuDream %version 最小版（%platform）
   python_vendor/ 里的 pip 与包自带的 Python、Qt 都不会被改动：安装只落在 packages/ 目录下；换 MMDM_DATA_DIR 就得到一套独立的环境。
 {{variant:minimal}}
 Python 包（你自己的 CPython 安装）
-  numpy、Pillow 这类不在包里。用 %cli --python-info 显示的那份解释器安装：
+  numpy、Pillow 这类不在包里。用 %cli python-info 显示的那份解释器安装：
     python -m pip install numpy
 {{end}}
 {{variant:portable}}

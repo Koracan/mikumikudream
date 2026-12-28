@@ -669,33 +669,6 @@ ScriptReport ScriptInterpreter::evaluate(const std::string &code, PyObject *glob
     return report;
 }
 
-//   The one reading of 'python <script.py> [-- args...]': the first word is the file, the words after a '--' are that
-//   file's own, and anything else is refused by name. Two front ends run scripts, so this sentence is written once.
-ScriptArguments script_this_line_names(const std::vector<std::string> &args) {
-    ScriptArguments named;
-    if (args.empty()) {
-        named.problem =
-            "python needs a script path: python <script.py|-> [-- args...] ('-' reads the script from stdin)";
-        return named;
-    }
-    named.script = args.front();
-    std::size_t from = 1;
-    if (from < args.size()) {
-        if (args[from] != "--") {
-            named.problem = TextBuilder()
-                                .literal("python: '")
-                                .literal(args[from])
-                                .literal("' is not an argument of this gesture; a script's own arguments go after "
-                                         "'--'")
-                                .take();
-            return named;
-        }
-        ++from;
-    }
-    named.script_args.assign(args.begin() + static_cast<std::vector<std::string>::difference_type>(from), args.end());
-    return named;
-}
-
 namespace {
 
 //  目录里允许有不落在菜单上的模块（被别的脚本 import）：那一段脚本自己所在的目录、以及 exe 旁那棵 python_scripts

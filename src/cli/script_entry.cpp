@@ -16,13 +16,8 @@ import mmdm.operator_base;
 namespace mmdm {
 namespace cli {
 
-int run_a_script(const std::vector<std::string> &args) {
-    const ScriptArguments named = script_this_line_names(args);
-    if (!named.problem.empty()) {
-        ProcessLog::instance().note_front_problem(
-            TextBuilder().literal(named.problem).literal("; nothing was done").take());
-        return operators::kRefused;
-    }
+int run_a_script(const std::string &script, const std::vector<std::string> &script_args) {
+    const ScriptArguments named{script, script_args};
     host::SessionHost host{false};
     host::NoWindowFront front{host};
     return front.run_script(named);

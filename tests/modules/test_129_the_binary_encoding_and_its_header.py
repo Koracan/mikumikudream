@@ -213,9 +213,9 @@ _RUN = {}
 
 
 def api_table():
-    done = subprocess.run([MMDM, "--api-json"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    done = subprocess.run([MMDM, "api-json"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if done.returncode != 0:
-        raise AssertionError("--api-json failed: %s" % (done.stderr or done.stdout)[-800:])
+        raise AssertionError("api-json failed: %s" % (done.stderr or done.stdout)[-800:])
     return json.loads(done.stdout)
 
 

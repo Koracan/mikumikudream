@@ -127,9 +127,9 @@ def run_cli(package_root, argv, cwd, env):
 
 
 def check_documents(package_root, cwd, env):
-    rc, out, err = run_cli(package_root, ["--api-json"], cwd, env)
+    rc, out, err = run_cli(package_root, ["api-json"], cwd, env)
     if rc != 0:
-        return ["[FAIL] --api-json failed (rc=%d): %s" % (rc, (out + err)[-600:])]
+        return ["[FAIL] api-json failed (rc=%d): %s" % (rc, (out + err)[-600:])]
     problems = []
     for rel, text in minimal_docs.documents(json.loads(out)).items():
         path = os.path.join(package_root, rel.replace("/", os.sep))
@@ -138,7 +138,7 @@ def check_documents(package_root, cwd, env):
             continue
         with open(path, encoding="utf-8", newline="") as handle:
             if handle.read() != text:
-                problems.append("[FAIL] %s differs from the document generated from the package --api-json" % rel)
+                problems.append("[FAIL] %s differs from the document generated from the package api-json" % rel)
     return problems
 
 
@@ -155,7 +155,7 @@ def run_mcp(package_root, argv, cwd, env, stdin=None):
 
 
 def start_session(package_root, cwd, env):
-    rc, out, err = run_cli(package_root, ["--session", "start"], cwd, env)
+    rc, out, err = run_cli(package_root, ["session", "start"], cwd, env)
     starts = [entry for entry in host_support.session_lines(out) if entry["verb"] == "start"]
     fields = (starts[-1] if starts else {}).get("fields") or {}
     return rc, out + err, host_support.as_count(fields.get("port"))
