@@ -1,0 +1,4 @@
+# vendored upstream source: keep the bytes exactly as extracted from the tag.
+# core.autocrlf=true would otherwise rewrite LF/CRLF in the commit and turn the
+# byte-for-byte proof in tools/verify_alembic_vendor.py into a false green (plan §7).
+* -text

@@ -529,6 +529,7 @@ std::vector<std::string> dump_bones_format_choices();
 std::vector<std::string> viewport_key_choices();
 std::vector<std::string> view_pointer_phase_choices();
 std::vector<std::string> view_pointer_button_choices();
+std::vector<std::string> export_baked_format_choices();
 
 }
 }

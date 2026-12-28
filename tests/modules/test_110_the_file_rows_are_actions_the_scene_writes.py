@@ -22,7 +22,7 @@ from window_face_support import prelude as face_prelude  # noqa: E402
 TMP = tmp_root.tmp_dir("t110-the-file-rows")
 MARK = "[T110] "
 ROWS = ("mmdm_action_new_project", "mmdm_action_import_pmx", "mmdm_action_import_vmd",
-        "mmdm_action_open_project", "mmdm_action_save_project", "mmdm_action_export_baked_vmd",
+        "mmdm_action_open_project", "mmdm_action_save_project", "mmdm_action_export_baked_motion",
         "mmdm_action_quit")
 
 CODE = face_prelude() + operator_call_support.prelude() + r'''

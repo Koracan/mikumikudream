@@ -25,7 +25,7 @@ MODELS = [os.path.join(ROOT, "assets", "fixtures", stem + ".pmx") for stem in ("
 MOTION = os.path.join(ROOT, "assets", "fixtures", "collision-pair.vmd")
 
 SAVE_ROW = "mmdm_action_save_project"
-EXPORT_ROW = "mmdm_action_export_baked_vmd"
+EXPORT_ROW = "mmdm_action_export_baked_motion"
 MARK = "[T6109] "
 
 UNCHANGED_PROBE = """
@@ -218,8 +218,8 @@ class TheExportRowTest(unittest.TestCase):
         reading = run.the_reading()
         self.assertEqual(reading["identities"], ["#1", "#2"],
                          "the scene holds the models %r, not the two this arm baked" % (reading["identities"],))
-        self.assertEqual(reading["called_by_the_second_export"], ["export_baked_vmd"],
-                         "the answered decision reached %r, not export_baked_vmd alone"
+        self.assertEqual(reading["called_by_the_second_export"], ["export_baked_motion"],
+                         "the answered decision reached %r, not export_baked_motion alone"
                          % (reading["called_by_the_second_export"],))
         self.assertFalse(any(reading["products_there_before_the_scene_held_a_model"]),
                          "a scene that holds no model still left %r behind" % (reading["products_there"],))

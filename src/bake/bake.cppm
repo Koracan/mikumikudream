@@ -171,16 +171,18 @@ struct BakeRequest {
     //   the edit data and the profile in hand: the bake reads them, it never resolves a second time.
     std::optional<ResolvedPreroll> preroll;
     std::string ground_truth;
+    enum class Format { Vmd, Alembic };
+    Format format = Format::Vmd;
     Switch physics = Switch::On;
     bool include_physics = true;
     bool stamp = false;
 };
 
-//   What one written model's product owns: the VMD that landed for it and the manifest beside that file.
+//   What one written model's product owns: the file that landed for it and the manifest beside that file.
 struct BakedProduct {
-    std::string vmd_path;
-    long long vmd_bytes = 0;
-    std::string vmd_sha256;
+    std::string path;
+    long long bytes = 0;
+    std::string sha256;
     std::string manifest_path;
 };
 

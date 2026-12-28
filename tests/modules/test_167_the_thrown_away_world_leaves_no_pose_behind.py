@@ -147,7 +147,7 @@ if ARM != "untouched":
 if ARM == "thrown":
     data_of("reset_physics")
 product = os.path.join(WORK, "baked-%s.vmd" % ARM)
-data_of("export_baked_vmd", paths=[product], first_frame=0, last_frame=FRAME)
+data_of("export_baked_motion", paths=[product], first_frame=0, last_frame=FRAME)
 progress = wait()
 landed = (progress.get("products") or [{}])[0]
 out = {"arm": ARM, "finished": progress.get("finished") is True, "bytes": landed.get("bytes") or 0,

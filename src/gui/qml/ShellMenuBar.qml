@@ -37,7 +37,7 @@ MenuBar {
         }
 
         ShellAction {
-            objectName: "mmdm_action_export_baked_vmd"
+            objectName: "mmdm_action_export_baked_motion"
             enabled: pythonConnected
         }
 

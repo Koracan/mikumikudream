@@ -60,7 +60,7 @@ def wait():
 
 BATCH_SCRIPT = CALLS + """
 a_scene()
-answer = call("export_baked_vmd", models=["#1", "#2"], paths=__PRODUCTS__, first_frame=0, last_frame=__LAST__)
+answer = call("export_baked_motion", models=["#1", "#2"], paths=__PRODUCTS__, first_frame=0, last_frame=__LAST__)
 out = {"answer": answer, "progress": wait()}
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
@@ -84,7 +84,7 @@ def poses_at(product, output):
 
 
 a_scene()
-answer = call("export_baked_vmd", models=["#2"], paths=[__PRODUCT__], first_frame=0, last_frame=__LAST__)
+answer = call("export_baked_motion", models=["#2"], paths=[__PRODUCT__], first_frame=0, last_frame=__LAST__)
 out = {"answer": answer, "progress": wait()}
 out["poses"] = poses_at(__PRODUCT__, __POSES__)
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
@@ -92,7 +92,7 @@ print(__MARK__ + json.dumps(out, ensure_ascii=False))
 
 MISMATCH_SCRIPT = CALLS + """
 a_scene()
-out = {"error": refused("export_baked_vmd", models=["#1", "#2"], paths=[__PRODUCT__])}
+out = {"error": refused("export_baked_motion", models=["#1", "#2"], paths=[__PRODUCT__])}
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
 

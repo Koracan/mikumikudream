@@ -125,7 +125,7 @@ data_of("external_parent", model="#2", node="左つま先", frame=0, target_mode
 before = {"prop": digest(PROP), "carrier": digest(CARRIER)}
 data_of("set_preview", name="export")
 preview = an_image(3)
-data_of("export_baked_vmd", models=["#1", "#2", "#3"], paths=PRODUCTS, first_frame=0, last_frame=LAST)
+data_of("export_baked_motion", models=["#1", "#2", "#3"], paths=PRODUCTS, first_frame=0, last_frame=LAST)
 progress = wait()
 after = {"prop": digest(PROP), "carrier": digest(CARRIER)}
 
@@ -176,7 +176,7 @@ data_of("new_project")
 data_of("_switch_physics", on=False)
 data_of("add_model", path=PROP)
 data_of("motion_set_key", model="#1", name="全ての親", frame=0, translation=[0.3, 1.2, 0.25])
-data_of("export_baked_vmd", models=["#1"], paths=[PLAIN], first_frame=0, last_frame=LAST)
+data_of("export_baked_motion", models=["#1"], paths=[PLAIN], first_frame=0, last_frame=LAST)
 progress = wait()
 manifest = manifest_of(PLAIN)
 out = {"ok": progress.get("ok"), "problem": progress.get("problem"),

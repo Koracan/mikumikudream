@@ -14,7 +14,7 @@ MikuMikuDream %version 便携版（%platform）
   - {{action:import_vmd}} —— 选一个 .vmd 把动作装进当前模型（底部时间轴上有帧可擦了）
   - {{action:open_project}} —— 打开之前保存的工程文件：模型引用与内嵌的动作一起回来，游标落在存盘时那一帧
   - {{action:save_project}} —— 把当前会话写成工程文件（模型按相对路径引用、动作内嵌在文件里）—— 下次接着做
-  - {{action:export_baked_vmd}} —— 挑要烘焙的模型、要写出的帧和文件落到哪里：每份模型一份 VMD，旁边跟着说明它由什么烘出来的清单（与 export_baked_vmd 那次调用写的字节相同）
+  - {{action:export_baked_motion}} —— 挑要烘焙的模型、要写出的帧、格式和文件落到哪里：每份模型一份 VMD 或 Alembic 产物，旁边跟着说明它由什么烘出来的清单（与 export_baked_motion 那次调用写的字节相同）
   - {{action:quit}} —— 关掉窗口
 
 编辑

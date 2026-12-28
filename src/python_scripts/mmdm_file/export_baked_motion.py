@@ -7,7 +7,7 @@ def main():
     if decision is None:
         print('nothing was exported: nobody answered the export dialog')
         return
-    mmdm.ops.export_baked_vmd(**decision)
+    mmdm.ops.export_baked_motion(**decision)
 
 
 if __name__ == '__main__':

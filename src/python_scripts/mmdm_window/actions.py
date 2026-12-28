@@ -19,7 +19,7 @@ def connect():
     backend.set_close_guard(guard)
 
     from mmdm_edit import copy_keys, cut_keys, external_parent, paste_keys, physics_config, set_start_frame
-    from mmdm_file import dropped, export_baked_vmd, import_model, import_motion, open_project, save_project
+    from mmdm_file import dropped, export_baked_motion, import_model, import_motion, open_project, save_project
     from mmdm_ik import switch
     from mmdm_view import time_view_gesture, time_view_select_all
 
@@ -28,7 +28,7 @@ def connect():
         ("import_vmd", import_motion.main),
         ("open_project", open_project.main),
         ("save_project", save_project.main),
-        ("export_baked_vmd", export_baked_vmd.main),
+        ("export_baked_motion", export_baked_motion.main),
         ("edit_start_frame", set_start_frame.main),
         ("physics_config", physics_config.main),
         ("external_parent", external_parent.main),

@@ -72,7 +72,7 @@ for one in (1, 2):
     key = "bake-%d" % one
     product = os.path.join(WORK, key + ".vmd")
     out["bakes"][key] = {"path": product,
-                         "started": call("export_baked_vmd", paths=[product], first_frame=FIRST, last_frame=LAST)}
+                         "started": call("export_baked_motion", paths=[product], first_frame=FIRST, last_frame=LAST)}
     out["bakes"][key]["progress"] = wait_for_the_bake()
 for one in (1, 2):
     key = "bake-%d" % one

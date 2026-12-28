@@ -73,7 +73,7 @@ print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
 
 BAKE = CALLS + """
-out = {"answer": call("export_baked_vmd", paths=[__PRODUCT__], first_frame=__FIRST__, last_frame=__LAST__)}
+out = {"answer": call("export_baked_motion", paths=[__PRODUCT__], first_frame=__FIRST__, last_frame=__LAST__)}
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
 

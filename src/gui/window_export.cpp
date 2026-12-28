@@ -139,7 +139,7 @@ void MainWindow::export_popup_pressed() {
 }
 
 bool MainWindow::reads_call(operators::OperatorId id, const operators::Writes &, operators::CallStatus, int) const {
-    return id == operators::OperatorId::export_baked_vmd;
+    return id == operators::OperatorId::export_baked_motion;
 }
 
 void MainWindow::note_call(const operators::OperatorCallEvent &call) {

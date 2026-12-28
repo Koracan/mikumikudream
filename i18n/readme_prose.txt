@@ -14,7 +14,7 @@ File: import a model and its motion, then move to a frame, key the pose and save
   - {{action:import_vmd}} —— pick a .vmd to load its motion into the current model (there are frames to scrub on the timeline at the bottom)
   - {{action:open_project}} —— open a project file saved earlier: the model references and the embedded motion come back together, and the cursor lands on the frame that was saved
   - {{action:save_project}} —— write the current session out as a project file (the model is referenced by a relative path, the motion is embedded) - pick it up again next time
-  - {{action:export_baked_vmd}} —— pick the models to bake, the frames to write and where the files land: one VMD per model, each with the manifest that says what it was baked from (the same bytes an export_baked_vmd call writes)
+  - {{action:export_baked_motion}} —— pick the models to bake, the frames to write, the format and where the files land: one VMD or Alembic product per model, each with the manifest that says what it was baked from (the same bytes an export_baked_motion call writes)
   - {{action:quit}} —— close the window
 
 Edit

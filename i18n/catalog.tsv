@@ -15,8 +15,8 @@ action.cut_keys	en	Cut Keys
 action.cut_keys	zh	剪切键
 action.edit_start_frame	en	Set Start Frame…
 action.edit_start_frame	zh	设置起始帧…
-action.export_baked_vmd	en	Export Baked VMD
-action.export_baked_vmd	zh	导出烘焙 VMD
+action.export_baked_motion	en	Export Baked Motion
+action.export_baked_motion	zh	导出烘焙动作
 action.external_parent	en	External parent
 action.external_parent	zh	外部親
 action.help_about	en	About
@@ -91,8 +91,8 @@ action_tip.cut_keys	en	Edit: cut those keys out of the motion into the key clipb
 action_tip.cut_keys	zh	Edit：把选中的键剪进键剪贴板并从动作里删掉
 action_tip.edit_start_frame	en	Edit: ask for the frame this timeline begins at and write it
 action_tip.edit_start_frame	zh	Edit：问一个帧号，把时间轴的起点改成它
-action_tip.export_baked_vmd	en	File: export a baked VMD
-action_tip.export_baked_vmd	zh	File：导出烘焙 VMD
+action_tip.export_baked_motion	en	File: export baked motion
+action_tip.export_baked_motion	zh	File：导出烘焙动作
 action_tip.external_parent	en	Edit: bind, unbind or take this frame's record away
 action_tip.external_parent	zh	编辑：绑、解，或删掉这一帧的记录
 action_tip.help_about	en	Help: about (version and platform)
@@ -239,42 +239,48 @@ dialog.edit-start-frame.label	en	Start frame
 dialog.edit-start-frame.label	zh	起始帧
 dialog.edit-start-frame.title	en	Set Start Frame
 dialog.edit-start-frame.title	zh	设置起始帧
-dialog.export-baked-vmd.accept	en	Export
-dialog.export-baked-vmd.accept	zh	导出
-dialog.export-baked-vmd.browse	en	Browse
-dialog.export-baked-vmd.browse	zh	浏览
-dialog.export-baked-vmd.caption	en	Export baked VMD
-dialog.export-baked-vmd.caption	zh	导出烘焙 VMD
-dialog.export-baked-vmd.dismiss	en	Cancel
-dialog.export-baked-vmd.dismiss	zh	取消
-dialog.export-baked-vmd.first-frame	en	First frame
-dialog.export-baked-vmd.first-frame	zh	首帧
-dialog.export-baked-vmd.frames	en	Frame window
-dialog.export-baked-vmd.frames	zh	帧范围
-dialog.export-baked-vmd.generated	en	Each file is named <prefix>-<model name>-<number>.vmd
-dialog.export-baked-vmd.generated	zh	每个文件按 <前缀>-<模型名>-<序号>.vmd 命名
-dialog.export-baked-vmd.include-physics	en	Include physics bone keys
-dialog.export-baked-vmd.include-physics	zh	包含物理骨键
-dialog.export-baked-vmd.last-frame	en	Last frame
-dialog.export-baked-vmd.last-frame	zh	末帧
-dialog.export-baked-vmd.models	en	Models
-dialog.export-baked-vmd.models	zh	模型
-dialog.export-baked-vmd.path	en	File
-dialog.export-baked-vmd.path	zh	文件
-dialog.export-baked-vmd.prefix	en	Prefix
-dialog.export-baked-vmd.prefix	zh	前缀
-dialog.export-baked-vmd.problem.first-before-start	en	The first frame %s is before this session's start frame %s
-dialog.export-baked-vmd.problem.first-before-start	zh	首帧 %s 在本会话的起始帧 %s 之前
-dialog.export-baked-vmd.problem.last-before-first	en	The last frame %s is before the first frame %s
-dialog.export-baked-vmd.problem.last-before-first	zh	末帧 %s 在首帧 %s 之前
-dialog.export-baked-vmd.problem.no-model	en	Tick at least one model
-dialog.export-baked-vmd.problem.no-model	zh	至少勾选一份模型
-dialog.export-baked-vmd.problem.no-prefix	en	Name the file to write
-dialog.export-baked-vmd.problem.no-prefix	zh	请填写要写出的文件
-dialog.export-baked-vmd.target	en	Target path
-dialog.export-baked-vmd.target	zh	目标路径
-dialog.export-baked-vmd.use-default	en	Default (%s)
-dialog.export-baked-vmd.use-default	zh	默认（%s）
+dialog.export-baked-motion.accept	en	Export
+dialog.export-baked-motion.accept	zh	导出
+dialog.export-baked-motion.browse	en	Browse
+dialog.export-baked-motion.browse	zh	浏览
+dialog.export-baked-motion.caption	en	Export baked motion
+dialog.export-baked-motion.caption	zh	导出烘焙动作
+dialog.export-baked-motion.dismiss	en	Cancel
+dialog.export-baked-motion.dismiss	zh	取消
+dialog.export-baked-motion.first-frame	en	First frame
+dialog.export-baked-motion.first-frame	zh	首帧
+dialog.export-baked-motion.format	en	Format
+dialog.export-baked-motion.format	zh	格式
+dialog.export-baked-motion.format-alembic	en	Alembic
+dialog.export-baked-motion.format-alembic	zh	Alembic
+dialog.export-baked-motion.format-vmd	en	VMD
+dialog.export-baked-motion.format-vmd	zh	VMD
+dialog.export-baked-motion.frames	en	Frame window
+dialog.export-baked-motion.frames	zh	帧范围
+dialog.export-baked-motion.generated	en	Each file is named <prefix>-<model name>-<number>%s
+dialog.export-baked-motion.generated	zh	每个文件按 <前缀>-<模型名>-<序号>%s 命名
+dialog.export-baked-motion.include-physics	en	Include physics
+dialog.export-baked-motion.include-physics	zh	包含物理
+dialog.export-baked-motion.last-frame	en	Last frame
+dialog.export-baked-motion.last-frame	zh	末帧
+dialog.export-baked-motion.models	en	Models
+dialog.export-baked-motion.models	zh	模型
+dialog.export-baked-motion.path	en	File
+dialog.export-baked-motion.path	zh	文件
+dialog.export-baked-motion.prefix	en	Prefix
+dialog.export-baked-motion.prefix	zh	前缀
+dialog.export-baked-motion.problem.first-before-start	en	The first frame %s is before this session's start frame %s
+dialog.export-baked-motion.problem.first-before-start	zh	首帧 %s 在本会话的起始帧 %s 之前
+dialog.export-baked-motion.problem.last-before-first	en	The last frame %s is before the first frame %s
+dialog.export-baked-motion.problem.last-before-first	zh	末帧 %s 在首帧 %s 之前
+dialog.export-baked-motion.problem.no-model	en	Tick at least one model
+dialog.export-baked-motion.problem.no-model	zh	至少勾选一份模型
+dialog.export-baked-motion.problem.no-prefix	en	Name the file to write
+dialog.export-baked-motion.problem.no-prefix	zh	请填写要写出的文件
+dialog.export-baked-motion.target	en	Target path
+dialog.export-baked-motion.target	zh	目标路径
+dialog.export-baked-motion.use-default	en	Default (%s)
+dialog.export-baked-motion.use-default	zh	默认（%s）
 dialog.external-parent.bind	en	Bind
 dialog.external-parent.bind	zh	绑
 dialog.external-parent.bone	en	Bone
@@ -307,6 +313,8 @@ dialog.external-parent.target	en	Target
 dialog.external-parent.target	zh	目标
 dialog.external-parent.unbind	en	Unbind
 dialog.external-parent.unbind	zh	解除
+dialog.filter.alembic	en	Alembic file
+dialog.filter.alembic	zh	Alembic 文件
 dialog.filter.all	en	All files
 dialog.filter.all	zh	全部文件
 dialog.filter.model	en	PMX model
@@ -407,12 +415,12 @@ export.cancel_tooltip	en	Cancel this export
 export.cancel_tooltip	zh	取消这一次导出
 export.close	en	Close
 export.close	zh	关闭
-export.progress.format	en	Export baked VMD: %1/%2 frames (%3%)
-export.progress.format	zh	导出烘焙 VMD：%1/%2 帧（%3%）
-export.progress.format_done	en	Export baked VMD: %1 of %2 files landed · %3 bytes
-export.progress.format_done	zh	导出烘焙 VMD：%1/%2 个文件已落盘 · %3 字节
-export.title	en	Export baked VMD
-export.title	zh	导出烘焙 VMD
+export.progress.format	en	Export baked motion: %1/%2 frames (%3%)
+export.progress.format	zh	导出烘焙动作：%1/%2 帧（%3%）
+export.progress.format_done	en	Export baked motion: %1 of %2 files landed · %3 bytes
+export.progress.format_done	zh	导出烘焙动作：%1/%2 个文件已落盘 · %3 字节
+export.title	en	Export baked motion
+export.title	zh	导出烘焙动作
 language.en	en	English
 language.en	zh	English
 language.zh	en	Simplified Chinese

@@ -84,12 +84,12 @@ print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
 
 BAKE = CALLS + """
-out = {"answer": call("export_baked_vmd", paths=[__PATH__], **__WINDOW__)}
+out = {"answer": call("export_baked_motion", paths=[__PATH__], **__WINDOW__)}
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """
 
 REFUSED = CALLS + """
-out = {"answer": call("export_baked_vmd", paths=[__PATH__], **__WINDOW__), "temp": temp_entries(),
+out = {"answer": call("export_baked_motion", paths=[__PATH__], **__WINDOW__), "temp": temp_entries(),
        "product": os.path.isfile(__PATH__), "manifest": os.path.isfile(__MANIFEST__)}
 print(__MARK__ + json.dumps(out, ensure_ascii=False))
 """

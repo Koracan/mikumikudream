@@ -12,9 +12,10 @@ namespace host {
 namespace {
 
 constexpr operators::OperatorId kMilestones[] = {
-    operators::OperatorId::new_project,   operators::OperatorId::open_project,     operators::OperatorId::open_motion,
-    operators::OperatorId::open_camera,   operators::OperatorId::add_model,        operators::OperatorId::save_project,
-    operators::OperatorId::export_camera, operators::OperatorId::export_baked_vmd,
+    operators::OperatorId::new_project,   operators::OperatorId::open_project,
+    operators::OperatorId::open_motion,   operators::OperatorId::open_camera,
+    operators::OperatorId::add_model,     operators::OperatorId::save_project,
+    operators::OperatorId::export_camera, operators::OperatorId::export_baked_motion,
 };
 
 bool is_milestone(operators::OperatorId id) {

@@ -63,7 +63,7 @@ toasts_before = window.toasts()
 
 @mmdm.callback
 def a_refused_export():
-    mmdm.ops.export_baked_vmd(paths=[__PRODUCT__])
+    mmdm.ops.export_baked_motion(paths=[__PRODUCT__])
 
 
 a_refused_export()
@@ -77,7 +77,7 @@ from mmdm import window
 mmdm.ops.add_model(path=__MODEL__)
 mmdm.ops.select_row(row="model:0")
 mmdm.ops.open_motion(path=__MOTION__)
-mmdm.ops.export_baked_vmd(paths=[__PRODUCT__], last_frame=600001)
+mmdm.ops.export_baked_motion(paths=[__PRODUCT__], last_frame=600001)
 result = {"popup": window.export_popup(), "progress": mmdm.ops.export_progress()}
 '''
 
@@ -110,7 +110,7 @@ before = window.toasts()
 
 @mmdm.callback
 def a_second_export():
-    mmdm.ops.export_baked_vmd(paths=[__PRODUCT__], last_frame=600001)
+    mmdm.ops.export_baked_motion(paths=[__PRODUCT__], last_frame=600001)
 
 
 a_second_export()
@@ -166,7 +166,7 @@ result = {"before": before, "after": after, "key": key,
 SUCCESS = r'''
 import json, mmdm
 from mmdm import window
-mmdm.ops.export_baked_vmd(paths=[__PRODUCT__], last_frame=6001)
+mmdm.ops.export_baked_motion(paths=[__PRODUCT__], last_frame=6001)
 result = {"popup": window.export_popup(), "progress": mmdm.ops.export_progress()}
 '''
 
@@ -174,7 +174,7 @@ BATCH = r'''
 import json, mmdm
 from mmdm import window
 mmdm.ops.add_model(path=__SECOND_MODEL__)
-mmdm.ops.export_baked_vmd(models=["#1", "#2"], paths=__BATCH_PRODUCTS__, last_frame=6001)
+mmdm.ops.export_baked_motion(models=["#1", "#2"], paths=__BATCH_PRODUCTS__, last_frame=6001)
 result = {"popup": window.export_popup(), "progress": mmdm.ops.export_progress()}
 '''
 
@@ -183,7 +183,7 @@ import json, mmdm
 from mmdm import window
 error = ""
 try:
-    mmdm.ops.export_baked_vmd(paths=[__FAIL_PRODUCT__], first_frame=-1, last_frame=10)
+    mmdm.ops.export_baked_motion(paths=[__FAIL_PRODUCT__], first_frame=-1, last_frame=10)
 except Exception as caught:
     error = str(caught)[:200]
 result = {"error": error, "popup": window.export_popup(),
@@ -193,7 +193,7 @@ result = {"error": error, "popup": window.export_popup(),
 FAIL_START = r'''
 import json, mmdm
 from mmdm import window
-start = mmdm.ops.export_baked_vmd(paths=[__FAIL_PRODUCT__], first_frame=0, last_frame=50001)
+start = mmdm.ops.export_baked_motion(paths=[__FAIL_PRODUCT__], first_frame=0, last_frame=50001)
 result = {"start": start, "popup": window.export_popup(),
           "progress": mmdm.ops.export_progress()}
 '''

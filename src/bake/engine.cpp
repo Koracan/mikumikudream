@@ -3,6 +3,7 @@ module;
 #include "core/file_ops.h"
 #include "core/path_text.h"
 #include "core/progress.h"
+#include "io/alembic_file.h"
 #include "mmdm_version.h"
 #include <LinearMath/btScalar.h>
 #include <algorithm>
@@ -16,6 +17,7 @@ module;
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <iterator>
 #include <utility>
 #include <ios>
 #include <system_error>
@@ -116,6 +118,22 @@ bool write_staging_file(const std::string &path, const void *data, std::size_t s
     return true;
 }
 
+bool read_staged_file(const std::string &path, std::vector<std::uint8_t> *bytes, std::string *error) {
+    std::ifstream in(from_utf8(path), std::ios::binary);
+    if (!in) {
+        if (error != nullptr)
+            *error = TextBuilder().literal("cannot open the staged file '").literal(path).literal("'").take();
+        return false;
+    }
+    bytes->assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    if (!in.eof() && in.fail()) {
+        if (error != nullptr)
+            *error = TextBuilder().literal("failed while reading the staged file '").literal(path).literal("'").take();
+        return false;
+    }
+    return true;
+}
+
 bool a_bone_track_is_written(const ModelAsset &model, std::size_t bone, bool include_physics) {
     return include_physics || !bone_is_driven_by_physics(model, static_cast<BoneIndex>(bone));
 }
@@ -143,6 +161,7 @@ constexpr std::size_t kMaxNonFiniteNames = 4;
 
 struct EvalOutput {
     std::vector<std::vector<std::vector<Mat4>>> worlds;
+    std::vector<std::vector<std::vector<Vec3>>> skins;
     PhysicsSettlingReport settling;
     PhysicsFeasibilitySnapshot preroll_end;
     PhysicsFeasibilitySnapshot start_frame;
@@ -164,7 +183,7 @@ std::string non_finite_eval_error(const EvalOutput &out, const char *pass) {
     text.literal(" -- ")
         .integer(out.non_finite_values)
         .literal(" non-finite value(s) in this pass. The bake STOPS here and writes NO product: a non-finite pose "
-                 "must not be laundered into one (the baked VMD would carry NaN float bytes, and every JSON number "
+                 "must not be laundered into one (the baked product would carry NaN float bytes, and every JSON number "
                  "printer turns a non-finite value into a silent 0 -- see src/core/text.cppm). Fix the input "
                  "asset (or the model/motion/profile) and bake again");
     return text.take();
@@ -183,16 +202,19 @@ using KeptFrame = std::function<void(std::size_t, FrameIndex, const std::vector<
 EvalOutput evaluate_range(const WorldTable &table, const std::vector<std::size_t> &written, PoseSet &poses,
                           PhysicsStepper *stepper, const PhysicsProfile &profile, int substeps, long long seed,
                           long long to, long long keep_from, const KeptFrame &keep_frame, bool want_worlds,
-                          bool report_progress = false) {
+                          bool want_skins, bool report_progress = false) {
     EvalOutput out;
     const long long walk_count = to - seed + 1;
     out.worlds.resize(written.size());
+    out.skins.resize(written.size());
     std::vector<std::vector<LocalPose>> frame_poses(written.size());
     for (std::size_t kept = 0; kept < written.size(); kept++) {
         const std::size_t bone_count = table[written[kept]].asset->skeleton.bones.size();
         frame_poses[kept].resize(bone_count);
         if (want_worlds)
             out.worlds[kept].assign(static_cast<std::size_t>(walk_count), std::vector<Mat4>(bone_count));
+        if (want_skins)
+            out.skins[kept].assign(static_cast<std::size_t>(to - keep_from + 1), std::vector<Vec3>{});
     }
     SkeletonEvaluator evaluator;
     evaluator.set_start_frame(static_cast<FrameIndex>(seed));
@@ -274,7 +296,35 @@ EvalOutput evaluate_range(const WorldTable &table, const std::vector<std::size_t
         }
     };
     static const std::vector<BonePose> kNoPublishedPose;
-    walk.keep_frame = [&frame_poses, &keep_frame, &published, &written, &evaluator](FrameIndex frame) {
+    walk.keep_frame = [&frame_poses, &keep_frame, &published, &written, &evaluator, &out, &table, &poses, want_skins,
+                       keep_from](FrameIndex frame) {
+        if (want_skins) {
+            const std::size_t at = static_cast<std::size_t>(static_cast<long long>(frame) - keep_from);
+            for (std::size_t kept = 0; kept < written.size(); kept++) {
+                const std::size_t model_at = written[kept];
+                if (model_at >= table.size() || at >= out.skins[kept].size())
+                    continue;
+                evaluator.skin(table, poses, model_at);
+                const std::vector<Vec3> &positions = evaluator.results()[model_at].skinned_positions;
+                for (std::size_t vertex = 0; vertex < positions.size(); vertex++) {
+                    if (finite_of(positions[vertex]))
+                        continue;
+                    out.non_finite_values++;
+                    if (out.non_finite.size() < kMaxNonFiniteNames) {
+                        TextBuilder what;
+                        what.literal("frame ")
+                            .integer(static_cast<long long>(frame))
+                            .literal(" model #")
+                            .integer(table[model_at].model_identity)
+                            .literal(" skinned vertex ")
+                            .integer(static_cast<long long>(vertex));
+                        out.non_finite.push_back(what.take());
+                    }
+                    break;
+                }
+                out.skins[kept][at].assign(positions.begin(), positions.end());
+            }
+        }
         for (std::size_t kept = 0; kept < written.size(); kept++) {
             keep_frame(kept, frame, frame_poses[kept], published[kept] != nullptr ? *published[kept] : kNoPublishedPose,
                        evaluator.bindings(), written[kept]);
@@ -364,6 +414,7 @@ BakedBatch bake_models(const BakeRequest &request) {
 
     const bool physics_on = request.physics == Switch::On;
     const bool include_physics = request.include_physics;
+    const bool alembic = request.format == BakeRequest::Format::Alembic;
     const bool stamp = request.stamp;
     const std::string ground_truth_path = request.ground_truth;
     std::string error;
@@ -544,12 +595,45 @@ BakedBatch bake_models(const BakeRequest &request) {
                                 .literal("' has no bones, there is nothing to bake")
                                 .take());
         }
+        if (alembic) {
+            if (model.vertices.empty())
+                return fail_now(TextBuilder()
+                                    .literal("bake: model '")
+                                    .literal(request.world[row].asset_path)
+                                    .literal("' has no vertices: nothing to export")
+                                    .take());
+            if (model.indices.empty() || model.indices.size() % 3 != 0)
+                return fail_now(TextBuilder()
+                                    .literal("bake: model '")
+                                    .literal(request.world[row].asset_path)
+                                    .literal("' has ")
+                                    .integer(static_cast<long long>(model.indices.size()))
+                                    .literal(" vertex indices, which is not a positive multiple of 3: cannot build "
+                                             "triangle topology")
+                                    .take());
+            for (std::uint32_t index : model.indices) {
+                if (index < model.vertices.size())
+                    continue;
+                return fail_now(TextBuilder()
+                                    .literal("bake: model '")
+                                    .literal(request.world[row].asset_path)
+                                    .literal("' has a face index ")
+                                    .integer(static_cast<long long>(index))
+                                    .literal(" >= vertex count ")
+                                    .integer(static_cast<long long>(model.vertices.size()))
+                                    .literal(": refusing to write a broken mesh")
+                                    .take());
+            }
+            continue;
+        }
         plans[at].prepare(model, request.world[row].motion, seed, from, to);
     }
 
     const auto write_keys_of_frame =
-        [&plans](std::size_t kept, FrameIndex frame, const std::vector<LocalPose> &pose_of_frame,
-                 const std::vector<BonePose> &published, const BindingChain &bindings, std::size_t model) {
+        [&plans, alembic](std::size_t kept, FrameIndex frame, const std::vector<LocalPose> &pose_of_frame,
+                          const std::vector<BonePose> &published, const BindingChain &bindings, std::size_t model) {
+            if (alembic)
+                return;
             plans[kept].write_keys_of_frame(frame, pose_of_frame, published, bindings, model);
         };
 
@@ -557,8 +641,9 @@ BakedBatch bake_models(const BakeRequest &request) {
     if (physics_on)
         stepper = make_bullet_physics_stepper(profile, gravity);
     PoseSet poses;
-    const EvalOutput ground_truth = evaluate_range(table, written_at, poses, stepper.get(), profile, substeps, seed, to,
-                                                   from, write_keys_of_frame, !ground_truth_path.empty(), true);
+    const EvalOutput ground_truth =
+        evaluate_range(table, written_at, poses, stepper.get(), profile, substeps, seed, to, from, write_keys_of_frame,
+                       !ground_truth_path.empty(), alembic, true);
     if (!ground_truth.non_finite.empty()) {
         return fail_now(non_finite_eval_error(ground_truth, "the baked frames"));
     }
@@ -580,7 +665,7 @@ BakedBatch bake_models(const BakeRequest &request) {
         const std::string &named = request.product_names[at];
         vmd_names[at] = named.empty() ? TextBuilder()
                                             .literal(file_stem(request.world[request.written_models[at]].asset_path))
-                                            .literal("_baked.vmd")
+                                            .literal(alembic ? "_baked.abc" : "_baked.vmd")
                                             .take()
                                       : named;
         vmd_paths[at] = join_path(output_dir, vmd_names[at]);
@@ -667,32 +752,88 @@ BakedBatch bake_models(const BakeRequest &request) {
     std::vector<BakedProduct> products(count);
     for (std::size_t at = 0; at < count; at++) {
         report_operator_stage("finalize", static_cast<long long>(at) + 1, static_cast<long long>(count));
-        products[at].vmd_path = vmd_paths[at];
+        products[at].path = vmd_paths[at];
         staging_paths.push_back(
             TextBuilder().literal(vmd_paths[at]).literal(".").literal(unique_suffix("staging")).take());
         std::vector<std::uint8_t> final_bytes;
         std::string write_error;
         std::vector<std::string> write_warnings;
-        if (!io::write_vmd_bytes(build_file(at), final_bytes, &write_error, &write_warnings)) {
-            drop_stagings();
-            return fail_now(TextBuilder()
-                                .literal("cannot encode the baked VMD for '")
-                                .literal(vmd_paths[at])
-                                .literal("': ")
-                                .literal(write_error)
-                                .take());
+        if (alembic) {
+            const std::size_t row = request.written_models[at];
+            const ModelAsset &model = parsed[row];
+            AbcMeshSpec spec;
+            spec.object_name = file_stem(request.world[row].asset_path);
+            spec.frame_count = static_cast<int>(frame_count);
+            spec.fps = static_cast<double>(kTimelineFPS);
+            spec.face_vertex_counts.assign(model.indices.size() / 3, 3);
+            spec.face_indices.reserve(model.indices.size());
+            for (std::uint32_t index : model.indices)
+                spec.face_indices.push_back(static_cast<int>(index));
+            if (ground_truth.skins.size() <= at ||
+                ground_truth.skins[at].size() != static_cast<std::size_t>(frame_count)) {
+                drop_stagings();
+                return fail_now(
+                    "internal error: the walk did not keep one skinned frame per frame of the write window");
+            }
+            std::vector<AbcMeshSample> samples;
+            samples.reserve(static_cast<std::size_t>(frame_count));
+            for (const std::vector<Vec3> &positions : ground_truth.skins[at]) {
+                if (positions.size() != model.vertices.size()) {
+                    drop_stagings();
+                    return fail_now(TextBuilder()
+                                        .literal("internal error: skinning produced ")
+                                        .integer(static_cast<long long>(positions.size()))
+                                        .literal(" positions for ")
+                                        .integer(static_cast<long long>(model.vertices.size()))
+                                        .literal(" vertices")
+                                        .take());
+                }
+                AbcMeshSample sample;
+                sample.vertices.reserve(positions.size());
+                for (const Vec3 &position : positions)
+                    sample.vertices.push_back({position.x, position.y, position.z});
+                samples.push_back(std::move(sample));
+            }
+            if (!write_poly_mesh_abc(staging_paths[at], spec, samples, write_error)) {
+                drop_stagings();
+                return fail_now(TextBuilder()
+                                    .literal("cannot encode the baked Alembic for '")
+                                    .literal(vmd_paths[at])
+                                    .literal("': ")
+                                    .literal(write_error)
+                                    .take());
+            }
+            if (!read_staged_file(staging_paths[at], &final_bytes, &write_error)) {
+                drop_stagings();
+                return fail_now(TextBuilder()
+                                    .literal("cannot read back '")
+                                    .literal(vmd_paths[at])
+                                    .literal("': ")
+                                    .literal(write_error)
+                                    .take());
+            }
+        } else {
+            if (!io::write_vmd_bytes(build_file(at), final_bytes, &write_error, &write_warnings)) {
+                drop_stagings();
+                return fail_now(TextBuilder()
+                                    .literal("cannot encode the baked VMD for '")
+                                    .literal(vmd_paths[at])
+                                    .literal("': ")
+                                    .literal(write_error)
+                                    .take());
+            }
+            if (!write_staging_file(staging_paths[at], final_bytes.data(), final_bytes.size(), &write_error)) {
+                drop_stagings();
+                return fail_now(TextBuilder()
+                                    .literal("cannot write '")
+                                    .literal(vmd_paths[at])
+                                    .literal("': ")
+                                    .literal(write_error)
+                                    .take());
+            }
         }
-        if (!write_staging_file(staging_paths[at], final_bytes.data(), final_bytes.size(), &write_error)) {
-            drop_stagings();
-            return fail_now(TextBuilder()
-                                .literal("cannot write '")
-                                .literal(vmd_paths[at])
-                                .literal("': ")
-                                .literal(write_error)
-                                .take());
-        }
-        products[at].vmd_sha256 = sha256_of_bytes(final_bytes);
-        products[at].vmd_bytes = static_cast<long long>(final_bytes.size());
+        products[at].sha256 = sha256_of_bytes(final_bytes);
+        products[at].bytes = static_cast<long long>(final_bytes.size());
     }
 
     for (std::size_t at = 0; at < count; at++) {
@@ -701,7 +842,7 @@ BakedBatch bake_models(const BakeRequest &request) {
         if (install_error) {
             drop_stagings();
             return fail_now(TextBuilder()
-                                .literal("cannot install the baked VMD as '")
+                                .literal("cannot install the baked product as '")
                                 .literal(vmd_paths[at])
                                 .literal("': renaming '")
                                 .literal(staging_paths[at])
@@ -709,7 +850,7 @@ BakedBatch bake_models(const BakeRequest &request) {
                                 .literal(system_error_text(install_error))
                                 .take());
         }
-        report_export_commit(vmd_paths[at], products[at].vmd_bytes, products[at].vmd_sha256, export_report_events());
+        report_export_commit(vmd_paths[at], products[at].bytes, products[at].sha256, export_report_events());
     }
 
     if (!ground_truth_path.empty()) {
@@ -832,15 +973,16 @@ BakedBatch bake_models(const BakeRequest &request) {
         //   The bindings this product's keys were folded from, named the way the world's own rows name them: the folded
         //   target is a row of the table and a bone of it, and the manifest says who that is. A product no binding reached
         //   records nothing, so the two manifests differ by this section.
-        if (const std::vector<FoldedBinding> &folded = plans[at].folded_bindings(); !folded.empty()) {
-            manifest.folds.recorded = true;
-            for (const FoldedBinding &binding : folded) {
-                ManifestFoldedTarget one;
-                one.model = table[binding.target_model].model_identity;
-                one.bone = table[binding.target_model].asset->skeleton.bones[binding.target_bone].name;
-                manifest.folds.targets.push_back(std::move(one));
+        if (!alembic)
+            if (const std::vector<FoldedBinding> &folded = plans[at].folded_bindings(); !folded.empty()) {
+                manifest.folds.recorded = true;
+                for (const FoldedBinding &binding : folded) {
+                    ManifestFoldedTarget one;
+                    one.model = table[binding.target_model].model_identity;
+                    one.bone = table[binding.target_model].asset->skeleton.bones[binding.target_bone].name;
+                    manifest.folds.targets.push_back(std::move(one));
+                }
             }
-        }
 
         manifest.settling.recorded = physics_on;
         manifest.settling.blend_steps = ground_truth.settling.blend_steps;
@@ -866,8 +1008,8 @@ BakedBatch bake_models(const BakeRequest &request) {
         }
         manifest.inputs.push_back(entry);
         entry.role = "baked_motion";
-        entry.sha256 = products[at].vmd_sha256;
-        entry.bytes = products[at].vmd_bytes;
+        entry.sha256 = products[at].sha256;
+        entry.bytes = products[at].bytes;
         entry.path = vmd_names[at];
         manifest.outputs.push_back(entry);
 
@@ -883,6 +1025,7 @@ BakedBatch bake_models(const BakeRequest &request) {
         bake_op.params["from"] = json::integer(from);
         bake_op.params["to"] = json::integer(to);
         bake_op.params["physics"] = physics_on ? "on" : "off";
+        bake_op.params["format"] = alembic ? "alembic" : "vmd";
         manifest.operators.push_back(bake_op);
 
         products[at].manifest_path = manifest_names[at];

@@ -40,6 +40,8 @@ import mmdm.project;
 namespace mmdm {
 namespace operators {
 
+std::vector<std::string> export_baked_format_choices() { return {"vmd", "alembic"}; }
+
 void ExportProduct::write(OperatorData data) const {
     data.begin_object();
     data.key("path").text(path);
@@ -163,7 +165,7 @@ std::string cancelled_verdict(const ExportFlight &flight, const ExportProgress &
     const long long wanted = static_cast<long long>(flight.targets.size());
     const long long existed = std::min(flight.targets_existed, wanted);
     TextBuilder why;
-    why.literal("export baked VMD: CANCELLED ")
+    why.literal("export baked motion: CANCELLED ")
         .literal(cancel_landing(report))
         .literal(" (a cancel was asked for while the bake was running) - NOTHING WAS INSTALLED: none of the ")
         .integer(wanted)
@@ -312,7 +314,7 @@ std::string install_baked_products(const BakedBatch &batch, const std::vector<Ex
     std::vector<std::vector<std::uint8_t>> manifest_bytes(targets.size());
     for (std::size_t at = 0; at < targets.size(); at++) {
         const BakedProduct &product = batch.products[at];
-        if (product.vmd_path.empty()) {
+        if (product.path.empty()) {
             return nothing_installed(
                 TextBuilder()
                     .literal("the bake reports success, yet it did NOT NAME which product it wrote for the model ")
@@ -329,7 +331,7 @@ std::string install_baked_products(const BakedBatch &batch, const std::vector<Ex
                     .literal(" - without it the product does not say what it was baked from, so it is not installed")
                     .take());
         }
-        if (const std::string problem = read_a_product_file(product.vmd_path, "the product", &vmd_bytes[at]);
+        if (const std::string problem = read_a_product_file(product.path, "the product", &vmd_bytes[at]);
             !problem.empty()) {
             return nothing_installed(problem);
         }
@@ -469,7 +471,8 @@ struct BakeWindow {
 //   A window a bake may run: inside the frames a frame number can hold, at or after the start frame, and with the end
 //   no earlier than the beginning. None of the three is moved into range: a window this layer cannot run is refused by
 //   name before anything on disk is touched.
-bool bake_window(const op::export_baked_vmd &params, const EditData &edit, BakeWindow *window, std::string *refusal) {
+bool bake_window(const op::export_baked_motion &params, const EditData &edit, BakeWindow *window,
+                 std::string *refusal) {
     constexpr long long kFarthestFrame = 2147483647;
     const long long start = static_cast<long long>(edit.start_frame());
     long long first = start;
@@ -570,8 +573,15 @@ std::string name_without_extension(const std::string &path) {
     return dot != std::string::npos && (slash == std::string::npos || dot > slash) ? path.substr(0, dot) : path;
 }
 
-std::string bake_rules(const op::export_baked_vmd &params) {
+std::string bake_rules(const op::export_baked_motion &params) {
     const OperatorId op = params.operator_id;
+    if (params.format && *params.format != "vmd" && *params.format != "alembic")
+        return TextBuilder()
+            .literal(name_of(op))
+            .literal(": refusing: format must be one of vmd, alembic; got '")
+            .literal(*params.format)
+            .literal("'; nothing was written")
+            .take();
     if (params.paths->count > params.paths->value.size())
         return TextBuilder()
             .literal(name_of(op))
@@ -628,13 +638,15 @@ Verdict cancel_the_export(const op::cancel_export &, OperatorData, const EditDat
     return answer;
 }
 
-Verdict bake_to_vmd(const op::export_baked_vmd &params, OperatorData, const EditData &edit, const session::View &view,
-                    const session::EditStack &, State &state) {
+Verdict bake_to_motion(const op::export_baked_motion &params, OperatorData, const EditData &edit,
+                       const session::View &view, const session::EditStack &, State &state) {
     Verdict answer;
+    const std::string format = params.format ? std::string(*params.format) : std::string("vmd");
+    const bool alembic = format == "alembic";
     ExportTable &table = state.exports;
     if (one_in_flight(table) != nullptr) {
         answer.refuse(TextBuilder()
-                          .literal("export baked VMD: an export is ALREADY RUNNING (the previous one has not"
+                          .literal("export baked motion: an export is ALREADY RUNNING (the previous one has not"
                                    " finished) - only one at a time, two bakes would land in the same temporary"
                                    " directory and trample the first product. Read ")
                           .literal(name_of(OperatorId::export_progress))
@@ -645,7 +657,7 @@ Verdict bake_to_vmd(const op::export_baked_vmd &params, OperatorData, const Edit
     }
     if (edit.models() == 0) {
         answer.refuse(
-            TextBuilder().literal("export baked VMD: this scene holds no model - what is baked is the motion of the"
+            TextBuilder().literal("export baked motion: this scene holds no model - what is baked is the motion of the"
                                   " models this call names, collapsed into pure FK, so with no model there is nothing"
                                   " to bake. Import a .pmx first, or open a project that carries one."));
         return answer;
@@ -658,7 +670,7 @@ Verdict bake_to_vmd(const op::export_baked_vmd &params, OperatorData, const Edit
         std::size_t model = 0;
         if (!model_a_call_names(edit, view, false, std::string_view(), &model, &refusal)) {
             answer.refuse(TextBuilder()
-                              .literal("export baked VMD: refusing: ")
+                              .literal("export baked motion: refusing: ")
                               .literal(refusal)
                               .literal("; nothing was written"));
             return answer;
@@ -669,7 +681,7 @@ Verdict bake_to_vmd(const op::export_baked_vmd &params, OperatorData, const Edit
             std::size_t model = 0;
             if (!model_a_call_names(edit, view, true, named_models[at], &model, &refusal)) {
                 answer.refuse(TextBuilder()
-                                  .literal("export baked VMD: refusing: models entry ")
+                                  .literal("export baked motion: refusing: models entry ")
                                   .integer(static_cast<long long>(at) + 1)
                                   .literal(": ")
                                   .literal(refusal)
@@ -680,7 +692,7 @@ Verdict bake_to_vmd(const op::export_baked_vmd &params, OperatorData, const Edit
                 if (other != model)
                     continue;
                 answer.refuse(TextBuilder()
-                                  .literal("export baked VMD: refusing: the model '")
+                                  .literal("export baked motion: refusing: the model '")
                                   .literal(named_models[at])
                                   .literal("' is named twice in models, and one bake writes one product per model it"
                                            " names; nothing was written"));
@@ -692,13 +704,13 @@ Verdict bake_to_vmd(const op::export_baked_vmd &params, OperatorData, const Edit
     const std::size_t wanted_products = models.size();
     if (named_paths.empty()) {
         answer.refuse(
-            TextBuilder().literal("export baked VMD: refusing: this call names no path, and every product is written"
+            TextBuilder().literal("export baked motion: refusing: this call names no path, and every product is written"
                                   " to a file - name one path per model (nothing was written)"));
         return answer;
     }
     if (named_paths.size() != wanted_products) {
         answer.refuse(TextBuilder()
-                          .literal("export baked VMD: refusing: this call resolves ")
+                          .literal("export baked motion: refusing: this call resolves ")
                           .integer(static_cast<long long>(wanted_products))
                           .literal(" model(s) and names ")
                           .integer(static_cast<long long>(named_paths.size()))
@@ -712,7 +724,7 @@ Verdict bake_to_vmd(const op::export_baked_vmd &params, OperatorData, const Edit
     for (std::size_t at = 0; at < named_paths.size(); at++) {
         if (named_paths[at].empty()) {
             answer.refuse(TextBuilder()
-                              .literal("export baked VMD: refusing: paths entry ")
+                              .literal("export baked motion: refusing: paths entry ")
                               .integer(static_cast<long long>(at) + 1)
                               .literal(" is empty, and every product needs a file to be written to; nothing was"
                                        " written"));
@@ -726,7 +738,7 @@ Verdict bake_to_vmd(const op::export_baked_vmd &params, OperatorData, const Edit
             if (keys[other] != key)
                 continue;
             answer.refuse(TextBuilder()
-                              .literal("export baked VMD: refusing: paths entries ")
+                              .literal("export baked motion: refusing: paths entries ")
                               .integer(static_cast<long long>(other) + 1)
                               .literal(" and ")
                               .integer(static_cast<long long>(at) + 1)
@@ -742,7 +754,7 @@ Verdict bake_to_vmd(const op::export_baked_vmd &params, OperatorData, const Edit
     std::string window_refusal;
     if (!bake_window(params, edit, &window, &window_refusal)) {
         answer.refuse(TextBuilder()
-                          .literal("export baked VMD: refusing: ")
+                          .literal("export baked motion: refusing: ")
                           .literal(window_refusal)
                           .literal("; nothing was written and no temporary directory was made"));
         return answer;
@@ -754,7 +766,7 @@ Verdict bake_to_vmd(const op::export_baked_vmd &params, OperatorData, const Edit
         const Model *held = edit.model_at(models[at]);
         if (held == nullptr) {
             answer.refuse(TextBuilder()
-                              .literal("export baked VMD: refusing: no model of this scene carries position ")
+                              .literal("export baked motion: refusing: no model of this scene carries position ")
                               .integer(static_cast<long long>(models[at]))
                               .literal("; nothing was written"));
             return answer;
@@ -762,7 +774,7 @@ Verdict bake_to_vmd(const op::export_baked_vmd &params, OperatorData, const Edit
         const std::string model_source = held->record().source_path();
         if (model_source.empty()) {
             answer.refuse(TextBuilder()
-                              .literal("export baked VMD ")
+                              .literal("export baked motion ")
                               .literal(io::quote(resolved[at]))
                               .literal(": model ")
                               .integer(static_cast<long long>(models[at]))
@@ -773,18 +785,50 @@ Verdict bake_to_vmd(const op::export_baked_vmd &params, OperatorData, const Edit
         const ModelAsset *asset = asset_of(edit, models[at]);
         if (asset == nullptr) {
             answer.refuse(TextBuilder()
-                              .literal("export baked VMD: refusing: the source file model ")
+                              .literal("export baked motion: refusing: the source file model ")
                               .integer(static_cast<long long>(models[at]))
                               .literal(" records cannot be read as a model (")
                               .literal(io::quote(model_source))
                               .literal("); nothing was written out."));
             return answer;
         }
+        if (alembic) {
+            if (asset->vertices.empty()) {
+                answer.refuse(TextBuilder()
+                                  .literal("export baked motion: refusing: model ")
+                                  .integer(static_cast<long long>(models[at]))
+                                  .literal(" has no vertices, so there is no mesh to write"));
+                return answer;
+            }
+            if (asset->indices.empty() || asset->indices.size() % 3 != 0) {
+                answer.refuse(TextBuilder()
+                                  .literal("export baked motion: refusing: model ")
+                                  .integer(static_cast<long long>(models[at]))
+                                  .literal(" has ")
+                                  .integer(static_cast<long long>(asset->indices.size()))
+                                  .literal(" vertex indices, which is not a positive multiple of 3: cannot build "
+                                           "triangle topology"));
+                return answer;
+            }
+            for (std::uint32_t index : asset->indices) {
+                if (index < asset->vertices.size())
+                    continue;
+                answer.refuse(TextBuilder()
+                                  .literal("export baked motion: refusing: model ")
+                                  .integer(static_cast<long long>(models[at]))
+                                  .literal(" has a face index ")
+                                  .integer(static_cast<long long>(index))
+                                  .literal(" >= vertex count ")
+                                  .integer(static_cast<long long>(asset->vertices.size()))
+                                  .literal("; nothing was written"));
+                return answer;
+            }
+        }
         const std::filesystem::path target = from_utf8(resolved[at]);
         const std::filesystem::path parent = target.parent_path();
         if (!parent.empty() && !std::filesystem::is_directory(parent, error)) {
             answer.refuse(TextBuilder()
-                              .literal("export baked VMD ")
+                              .literal("export baked motion ")
                               .literal(io::quote(resolved[at]))
                               .literal(": the DIRECTORY to write into does not exist:")
                               .literal(io::quote(parent.string()))
@@ -794,7 +838,7 @@ Verdict bake_to_vmd(const op::export_baked_vmd &params, OperatorData, const Edit
         }
         if (std::filesystem::is_directory(target, error)) {
             answer.refuse(TextBuilder()
-                              .literal("export baked VMD ")
+                              .literal("export baked motion ")
                               .literal(io::quote(resolved[at]))
                               .literal(": the target is already a DIRECTORY, so nothing can be written into it - the"
                                        " product path must point at a file (this layer does not guess which one you"
@@ -817,7 +861,7 @@ Verdict bake_to_vmd(const op::export_baked_vmd &params, OperatorData, const Edit
     const std::filesystem::path temp_root = std::filesystem::temp_directory_path(error);
     if (error) {
         answer.refuse(TextBuilder()
-                          .literal("export baked VMD: cannot get the system temporary directory (")
+                          .literal("export baked motion: cannot get the system temporary directory (")
                           .literal(system_error_text(error))
                           .literal(") - the bake needs an output directory and without it there is nothing to run"
                                    " (not one byte was written out)."));
@@ -830,7 +874,7 @@ Verdict bake_to_vmd(const op::export_baked_vmd &params, OperatorData, const Edit
         scratch_key.literal(keys[at]);
     }
     const std::filesystem::path scratch = temp_root / TextBuilder()
-                                                          .literal("mmdm-export-baked-vmd-")
+                                                          .literal("mmdm-export-baked-motion-")
                                                           .literal(sha256_of_text(scratch_key.take()).substr(0, 16))
                                                           .literal("-")
                                                           .literal(unique_suffix("run"))
@@ -839,15 +883,16 @@ Verdict bake_to_vmd(const op::export_baked_vmd &params, OperatorData, const Edit
     std::filesystem::create_directories(scratch, error);
     if (error) {
         answer.refuse(TextBuilder()
-                          .literal("export baked VMD: cannot create the temporary directory ")
+                          .literal("export baked motion: cannot create the temporary directory ")
                           .literal(io::quote(scratch.string()))
                           .literal(":")
                           .literal(system_error_text(error))
                           .literal(" (not one byte was written out)"));
         return answer;
     }
-    const BakeRequest request =
+    BakeRequest request =
         bake_request(edit, models, scratch.string(), product_names, window, params.include_physics.value_or(true));
+    request.format = alembic ? BakeRequest::Format::Alembic : BakeRequest::Format::Vmd;
     const std::shared_ptr<ExportFlight> flight = std::make_shared<ExportFlight>();
     {
         std::lock_guard<std::mutex> lock(flight->mutex);
@@ -891,7 +936,7 @@ Verdict bake_to_vmd(const op::export_baked_vmd &params, OperatorData, const Edit
     } catch (const std::exception &thread_error) {
         std::filesystem::remove_all(scratch, error);
         answer.refuse(TextBuilder()
-                          .literal("export baked VMD: cannot start the WORKER THREAD:")
+                          .literal("export baked motion: cannot start the WORKER THREAD:")
                           .literal(thread_error.what())
                           .literal(" (the bake did not run - not one byte was written out by this run; the temporary"
                                    " directory has been deleted)"));
@@ -917,9 +962,10 @@ MMDM_BIND(cancel_export, cancel_the_export, nullptr, declare_nothing,
           "ask the running export to stop; nothing is answered, and with no export running there is nothing "
           "to cancel so the call is refused by name")
 
-MMDM_BIND(export_baked_vmd, bake_to_vmd, bake_rules, declare_nothing,
-          "bake the named models with the motion each has in this scene, writing one VMD per model with a "
-          "manifest beside it under .manifest.json; nothing is answered")
+MMDM_BIND(export_baked_motion, bake_to_motion, bake_rules, declare_nothing,
+          "bake the named models with the motion each has in this scene, writing one product per model (a VMD or "
+          "an Alembic poly mesh cache as format asks) with a manifest beside it under .manifest.json; nothing is "
+          "answered")
 
 }
 }
