@@ -17,7 +17,7 @@ namespace mmdm {
 namespace {
 
 std::string bullet_version_text() {
-    return TextBuilder().literal("2.76 (BT_BULLET_VERSION=").integer(BT_BULLET_VERSION).literal(")").take();
+    return TextBuilder().literal("BT_BULLET_VERSION=").integer(BT_BULLET_VERSION).take();
 }
 
 constexpr long cxx_standard_level() {
@@ -64,12 +64,8 @@ std::vector<std::string> version_lines() {
     btBoxShape probe(btVector3(0.5f, 0.5f, 0.5f));
     btVector3 inertia(0.0f, 0.0f, 0.0f);
     probe.calculateLocalInertia(1.0f, inertia);
-    return {
-        TextBuilder().literal("[INFO] MikuMikuDream ").literal(MMDM_VERSION).literal(" (tool version)").take(),
-        TextBuilder().literal("[INFO] Bullet ").literal(bullet_version_text()).take(),
-        TextBuilder().literal("[INFO] ").literal(compiler_text()).take(),
-        "[OK] version",
-    };
+    return {TextBuilder().literal("MikuMikuDream ").literal(MMDM_VERSION).take(),
+            TextBuilder().literal("Bullet ").literal(bullet_version_text()).take(), compiler_text()};
 }
 
 }
